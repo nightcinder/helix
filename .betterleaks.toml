@@ -1,0 +1,10 @@
+title = "Helix betterleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Vendored Plezy UI translation strings (generic-password false positives on translated password labels)"
+paths = [
+  '''^media-plezy/lib/i18n/''',
+]

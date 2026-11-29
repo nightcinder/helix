@@ -9,16 +9,16 @@
 -keep class android.hardware.display.** { *; }
 
 # JNI entry points called from libhelix_moonlight.so (helix_moonlight_jni.cpp)
--keep class com.nightcinder.helix.stream.MoonlightNativeBridge {
+-keep class com.onyxlens.helix.stream.MoonlightNativeBridge {
     public <methods>;
     native <methods>;
 }
--keep class com.nightcinder.helix.core.model.StreamTelemetry {
+-keep class com.onyxlens.helix.core.model.StreamTelemetry {
     public <init>(...);
     <fields>;
 }
--keep class com.nightcinder.helix.core.model.StreamTransportMode { *; }
--keep class com.nightcinder.helix.core.model.StreamCodec { *; }
+-keep class com.onyxlens.helix.core.model.StreamTransportMode { *; }
+-keep class com.onyxlens.helix.core.model.StreamCodec { *; }
 
 # kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
@@ -29,11 +29,11 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.nightcinder.helix.**$$serializer { *; }
--keepclassmembers class com.nightcinder.helix.** {
+-keep,includedescriptorclasses class com.onyxlens.helix.**$$serializer { *; }
+-keepclassmembers class com.onyxlens.helix.** {
     *** Companion;
 }
--keepclasseswithmembers class com.nightcinder.helix.** {
+-keepclasseswithmembers class com.onyxlens.helix.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

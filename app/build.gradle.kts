@@ -2,7 +2,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -29,19 +28,23 @@ val SITE_VARIABLES = listOf(
 // GameStream pairing/serverinfo is plain HTTP on 47989, so the stream host needs a cleartext exception.
 // With HELIX_STREAM_HOST set, only that address gets it; without it the host is entered at runtime and can be
 // any LAN address, so cleartext is allowed app-wide (all Helix's own server traffic is https/wss regardless).
-val generateNetworkSecurityConfig by tasks.registering {
-    val streamHost = siteValue("HELIX_STREAM_HOST")
-    val outDir = layout.buildDirectory.dir("generated/helixSite/res")
-    inputs.property("streamHost", streamHost)
-    outputs.dir(outDir)
-    doLast {
+abstract class GenerateNetworkSecurityConfig : DefaultTask() {
+    @get:Input
+    abstract val streamHost: Property<String>
+
+    @get:OutputDirectory
+    abstract val outDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val host = streamHost.get()
         val xml = outDir.get().file("xml/network_security_config.xml").asFile
         xml.parentFile.mkdirs()
-        val body = if (streamHost.isNotEmpty()) {
+        val body = if (host.isNotEmpty()) {
             """
             |    <base-config cleartextTrafficPermitted="false" />
             |    <domain-config cleartextTrafficPermitted="true">
-            |        <domain includeSubdomains="false">$streamHost</domain>
+            |        <domain includeSubdomains="false">$host</domain>
             |    </domain-config>
             """.trimMargin()
         } else {
@@ -55,10 +58,25 @@ val generateNetworkSecurityConfig by tasks.registering {
     }
 }
 
+val generateNetworkSecurityConfig = tasks.register<GenerateNetworkSecurityConfig>("generateNetworkSecurityConfig") {
+    streamHost.set(siteValue("HELIX_STREAM_HOST"))
+    outDir.set(layout.buildDirectory.dir("generated/helixSite/res"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.res?.addGeneratedSourceDirectory(
+            generateNetworkSecurityConfig,
+            GenerateNetworkSecurityConfig::outDir,
+        )
+    }
+}
+
 android {
-    namespace = "com.nightcinder.helix"
-    sourceSets["main"].res.srcDir(layout.buildDirectory.dir("generated/helixSite/res"))
-    compileSdk = 36
+    namespace = "com.onyxlens.helix"
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
@@ -80,6 +98,12 @@ android {
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            jniLibs.directories.add(project(":plezy_native").layout.buildDirectory.dir("mpv-android/libcxx/jni").get().asFile.path)
         }
     }
 
@@ -140,6 +164,10 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Plezy's native modules each package libc++_shared.so; the mpv-android copy (added below) is the one libmpv links.
+            pickFirsts += "lib/*/libc++_shared.so"
+        }
         resources {
             // bcprov + bcpkix + bcutil 1.87 ship multi-release metadata & duplicate LICENSE.md.
             excludes += setOf("META-INF/versions/**", "META-INF/DEPENDENCIES", "META-INF/LICENSE*")
@@ -152,8 +180,6 @@ android {
         }
     }
 }
-
-tasks.named("preBuild") { dependsOn(generateNetworkSecurityConfig) }
 
 kotlin {
     compilerOptions {
@@ -198,7 +224,10 @@ dependencies {
     implementation(libs.androidx.xr.compose)
     implementation(libs.androidx.xr.scenecore)
 
-    implementation(libs.androidx.media3.exoplayer)
+    // Embedded Plezy (media-plezy): native player code + Flutter module AARs. Release needs `flutter build aar --release`.
+    implementation(project(":plezy_native"))
+    debugImplementation("com.nightcinder.helix.plezy:flutter_debug:1.0")
+    releaseImplementation("com.nightcinder.helix.plezy:flutter_release:1.0")
 
     constraints {
         // Guava arrives transitively (AndroidX) at 33.3.1-android, which has CVE-2026-102554 /
@@ -211,4 +240,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(":plezy_native:extractMpvNatives")
 }

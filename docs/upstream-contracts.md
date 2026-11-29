@@ -2,7 +2,7 @@
 
 Helix depends on behaviour in five upstream projects that they don't document as a stable API: Termix, Authentik, Sunshine/Vibepollo, moonlight-web and the Android XR libraries. This file records what Helix relies on, how it breaks when upstream changes, and what to check after an upgrade.
 
-Last checked against Termix 26.11.3 (the client headers still say 26.11.2), Authentik 2026.8.5 and moonlight-web v3.0.2. Paths are relative to `app/src/main/java/com/nightcinder/helix/`.
+Last checked against Termix 26.11.3 (the client headers still say 26.11.2), Authentik 2026.8.5 and moonlight-web v3.0.2. Paths are relative to `app/src/main/java/com/onyxlens/helix/`.
 
 ## 1. Termix private API (`/plugin-api/...`, `/plugin-ws/...`)
 
@@ -13,6 +13,8 @@ Last checked against Termix 26.11.3 (the client headers still say 26.11.2), Auth
 | `api/TermixApiClient.kt` | `GET /plugin-api/host-metrics/metrics/summary`, `GET /plugin-api/host-metrics/health/summary`, `GET /plugin-api/host-metrics/host-metrics/managers/live/{hostId}`, `POST /plugin-api/host-metrics/metrics/start/{hostId}`, `POST /plugin-api/host-metrics/metrics/heartbeat/{hostId}`, `GET /plugin-api/wake-on-lan/devices`, `POST /plugin-api/wake-on-lan/devices/{hostId}/wake` (falls back to `POST /plugin-api/wake-on-lan/host/{hostId}/wake`), `GET /plugin-api/snippets`, `POST /plugin-api/snippets/secrets/resolve`, `POST /plugin-api/snippets/execute` |
 | `api/DockerApiClient.kt` | `POST /plugin-api/docker/ssh/connect`, `POST /plugin-api/docker/ssh/keepalive`, `GET /plugin-api/docker/containers/{sessionId}`, container actions under `/containers/{sessionId}/{containerId}/{action}`, `GET .../logs?tail=N`, `GET /plugin-api/docker/stacks/{sessionId}`, `GET` and `PUT .../stacks/{sessionId}/{stackName}/compose`, `POST .../stacks/{sessionId}/{stackName}/action` |
 | `api/SftpApiClient.kt` | `GET /host/db/host/{hostId}`, `POST /plugin-api/file-manager/connect`, `GET .../listFiles`, `GET .../readFile`, `POST .../writeFile`, `POST .../downloadFileStream`, `POST .../uploadFileStream`, `POST .../transferToHost` |
+
+Session behaviour: Termix keeps Docker and file-manager SSH sessions in memory, so after a Termix restart a cached session id answers HTTP 400 `SSH session not found or not connected`. Helix drops the cached session, reconnects and retries once. `ssh/connect` answers 403 `DOCKER_DISABLED` when Docker is off in the host's Termix settings; Helix shows "Docker is not enabled for this host in Termix Host Settings".
 
 The same contracts are summarised in `core/api/TermixContracts.kt` and `core/api/Phase2Contracts.kt`.
 
@@ -178,3 +180,17 @@ From `gradle/libs.versions.toml`:
 1. Build; fix compile errors in the files above.
 2. On the headset (or the Android XR emulator), open both cockpits in Full Space and Home Space.
 3. Detach a panel window and play the floating media panel in Full Space.
+
+## 6. YouTube WebView & SponsorBlock
+
+### What Helix relies on
+
+- Authenticated `youtube.com` embedded in Android `WebView` (`YouTubeWebViewHost`) with persistent `CookieManager` cookies and Chrome-like User-Agent (`stripWebViewUaToken` removes `; wv)` and `Version/...` tokens so Google sign-in does not return `disallowed_useragent`).
+- SponsorBlock k-anonymity API: `GET https://sponsor.ajay.app/api/skipSegments/<sha256_4hex_prefix>?categories=["sponsor","selfpromo","interaction","intro","outro"]` via a plain `OkHttpClient` (no homelab cookies or auth interceptors).
+- YouTube SPA route events (`yt-navigate-finish`, `popstate`, DOM mutations) and HTML5 `<video>` `timeupdate` / `play` / `pause` / `ended` events.
+
+### How it breaks
+
+- Google updates `accounts.google.com` WebView detection (e.g., `X-Requested-With` header or UA checks), requiring sign-in UA/policy updates.
+- YouTube changes SPA navigation events or `<video>` element lifecycle, breaking `buildSponsorBlockBootstrapJs()` playback/skip hooks.
+- SponsorBlock API outage or `404` (treated gracefully as no segments for that video).

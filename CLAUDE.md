@@ -1,0 +1,51 @@
+# CLAUDE.md
+
+Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, URXR; on URXR the phone is only a trackpad). It is also a plain Android app, not XR-only. Kotlin, Jetpack Compose, Gradle, with a native Moonlight core built through CMake. Read `README.md`, `docs/configuration.md`, `docs/upstream-contracts.md` and `docs/server-setup.md` before touching auth, streaming or server contracts.
+
+## Layout
+- `app/` is the application. Code is under `app/src/main/java/com/onyxlens/helix/` (`auth`, `api`, `core/model`, `monitoring`, `media`, `spotify`, `stream` and `stream/nv`, `ui/*`). Native code is in `app/src/main/cpp`. Unit tests are in `app/src/test/java/com/onyxlens/helix/`.
+- `xr_extensions_stubs/` holds XR API stubs. `server/authentik-patch/` is the Authentik patch the passkey sign-in needs. `tool/` holds `check_release_apk.py`, `mobsf_scan.py`, `export-public.ps1`.
+- Two layouts exist and both stay: Panels (default, the main cockpit) and Tree.
+- Development happens in the private `project-helix` repo. `nightcinder/helix` is the public mirror (`.public-exclude`, `tool/export-public.ps1`). Do not add anything that must not be public.
+
+## Commands (run from the repo root)
+- Done gate, identical to the CI job "Build, Unit Tests & Lint": `bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
+- One test class: `bash ./gradlew --no-daemon testDebugUnitTest --tests 'com.onyxlens.helix.<package>.<Class>'`
+- Release build (R8, runs only on release tags and manual dispatch): `bash ./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
+- `gradlew` may not be executable in a fresh checkout. Use `bash ./gradlew` and do not commit a mode change.
+- Requirements: JDK 17 or newer (CI uses 21), Android SDK, NDK `28.2.13676358`, CMake `3.22.1`. `ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the SDK.
+- Builds are heavy (cold gate on liesa with JDK 17: about 7 minutes). On liesa, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% bash ./gradlew --no-daemon ...`
+
+## Definition of done
+1. The done gate passes. Paste its final result line (BUILD SUCCESSFUL or the failing task) in the PR or issue. Never write "should pass".
+2. New behavior has a unit test. Tests must not need a device, a network or real hostnames.
+3. Nothing is described as verified on a device or glasses unless the owner reported it. Mark such results "user-reported".
+4. Docs change in the same PR when behavior, configuration or a server contract changes.
+5. A PR is reviewed by the Paperclip reviewer only when CI is green and the PR is marked ready. A draft PR always shows "Paperclip Review" as failed. That is expected, not a real failure.
+
+## Product decisions already made (do not reopen)
+- Sign-in is a plain native Authentik passkey, one step. No second secret, header or token on top of it. Once signed in the login persists, with no periodic re-sign-in.
+- Streaming is native in-app Moonlight only. No WebView or moonlight-web stopgap for the main path.
+- Clipboard auto-sync is on by default, including clips that apps flag as sensitive.
+- No app lock, no session recording, no agent console.
+- Media panels and Spotify are core features. Plex and Jellyfin playback comes from the embedded Plezy client (media-plezy). Media lives inside the Helix APK, not as a second app.
+- YouTube playback must not show ads for a Premium user, and must not use a scraping route (NewPipeExtractor style).
+- Helix is a personal app. Do not add enterprise-style security checks.
+- Host status is shared between Tree and Panels (PR #21). Do not fork it per layout.
+- The package name is moving to `com.onyxlens.helix` (branch `helix-package-onyxlens`). No release is published yet, so renaming is safe. Do not rename on any other branch.
+- URXR hand tracking is done by the glasses, not by a companion app. Input goes where the cursor is, with no mode switch on the trackpad.
+
+## Conventions
+- Small PRs, one concern each, squash merges. Merges, release tags and branch deletes need the owner's explicit yes.
+- Never commit hostnames, IP addresses or credentials. Use `example.com` and `192.0.2.0/24` in code, tests and docs.
+- Never commit secrets, keystores or `local.properties`. Release signing reads `HELIX_RELEASE_*` from the environment. Deployment defaults come from `HELIX_*` variables (`docs/configuration.md`).
+- Do not run MobSF on every PR. It runs on release tags only. Follow `wmr-companion` for CI conventions.
+- Keep Kotlin idiomatic (`kotlin.code.style=official`). Keep the `release` R8 keep rules working: `tool/check_release_apk.py` is the check.
+- Commit messages end with the Co-Authored-By and Claude-Session lines given by the session.
+- Local `.gitleaksignore` entries are false positives only. Do not add a real finding to it.
+
+## Code intelligence
+- Kotlin bulk rewrites: `ast-grep run --lang kotlin -p '<pattern>' app/src/main` (checked working 2026-11-27), then `./gradlew --no-daemon lintDebug`. Review the diff first.
+- Symbol navigation: the JetBrains kotlin-lsp (alpha, about 1.5 GB JVM, experimental AGP support) is the only maintained Kotlin language server; Serena is not the Kotlin default. Start one server per session and stop it when done; never run it beside another language server or a Gradle build (a leftover code-intel run overloaded the liesa build host on 2026-11-27).
+- Native C++ (`app/src/main/cpp`): clangd over `app/.cxx/Debug/<hash>/<abi>/compile_commands.json` (abis: arm64-v8a, x86_64) after `./gradlew :app:externalNativeBuildDebug`.
+- The Plezy Flutter module (`media-plezy`) is upstream code: do not refactor it. Its pinned upstream commit is recorded in `media-plezy/HELIX-NOTICE.md`.

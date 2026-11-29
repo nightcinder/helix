@@ -14,8 +14,8 @@ REQUIRED_LIBS = (
 )
 
 REQUIRED_DEX_DESCRIPTORS = (
-    b"Lcom/nightcinder/helix/stream/MoonlightNativeBridge;",
-    b"Lcom/nightcinder/helix/core/model/StreamTelemetry;",
+    b"Lcom/onyxlens/helix/stream/MoonlightNativeBridge;",
+    b"Lcom/onyxlens/helix/core/model/StreamTelemetry;",
 )
 
 FORBIDDEN_BYTES = (
