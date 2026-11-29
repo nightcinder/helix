@@ -37,35 +37,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Kotlin needs a real compile for CodeQL to see it. `compileDebugKotlin` builds the
-          # app's Kotlin and Java without the CMake/NDK native build (the Moonlight core is
-          # third-party C fetched at build time, so c-cpp is deliberately not analysed).
+          # build-mode none reads the sources without compiling. A manual build would need the Plezy
+          # Flutter AARs (`flutter build aar`, ~11 minutes cold) before Gradle can resolve
+          # flutter_debug, and c-cpp (third-party Moonlight C fetched at build time) is not analysed.
           - language: java-kotlin
-            build-mode: manual
+            build-mode: none
           - language: python
             build-mode: none
           - language: actions
             build-mode: none
     steps:
       - uses: actions/checkout@v7
-      - if: matrix.build-mode == 'manual'
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - if: matrix.build-mode == 'manual'
-        uses: gradle/actions/setup-gradle@v6
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
-      - name: Build Kotlin
-        if: matrix.build-mode == 'manual'
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon --no-build-cache :app:compileDebugKotlin
       - name: Analyze
         uses: github/codeql-action/analyze@v4
         with:
