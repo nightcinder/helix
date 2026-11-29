@@ -237,6 +237,9 @@ class YouTubeWebViewHost(
     private inner class YouTubeJsBridge {
         @JavascriptInterface
         fun onVideoChanged(url: String?) {
+            // The bridge is reachable by any script on a page in this WebView; only accept YouTube URLs
+            // (same policy as navigation) so it cannot be used to drive the host with arbitrary input.
+            if (!isAllowedYouTubeUrl(url)) return
             mainHandler.post { handleUrlChange(url) }
         }
 
