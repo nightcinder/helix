@@ -7,7 +7,6 @@
 
     <queries>
         <package android:name="com.spotify.music" />
-        <package android:name="dev.spatialfin" />
     </queries>
 
     <uses-feature
@@ -76,7 +75,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="com.nightcinder.helix"
+                    android:scheme="${applicationId}"
                     android:host="spotify-callback" />
             </intent-filter>
         </activity>

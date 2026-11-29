@@ -1,0 +1,246 @@
+package com.onyxlens.helix.ui.cockpit
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.edde746.plezy.shared.PlezyEmbedding
+import io.flutter.embedding.android.ExclusiveAppComponent
+import io.flutter.embedding.android.FlutterTextureView
+import io.flutter.embedding.android.FlutterView
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.platform.PlatformPlugin
+
+/**
+ * Embeds Plezy (GPL-3.0, https://github.com/edde746/plezy) through Flutter add-to-app. The Flutter module lives in
+ * `media-plezy/`; its AARs (Dart code + pub plugins) come from `flutter build aar` and Plezy's native player code
+ * from the `:plezy_native` library module.
+ *
+ * One FlutterEngine is created lazily and cached for the whole process, so sign-in state and playback survive the slot
+ * moving between the compact, centre and swap placements. A FlutterView can attach to one engine at a time, so each
+ * placement change attaches a fresh view to the same engine.
+ *
+ * Ownership: attaching happens in a DisposableEffect (never during composition) and claims a token from
+ * [PlezyEngine.ownership]. When a new placement attaches it first hands off from the previous one (detaching its view
+ * and moving the video container into the new root); the old placement's later `release()` then sees a stale token and
+ * does nothing, so it cannot undo the new placement's attachment.
+ */
+class PlezyMediaHost(private val activity: Activity, private val lifecycle: Lifecycle) : EmbeddedMediaHost {
+    override val id: String = "plezy"
+
+    override val providesOwnVideoSurface: Boolean = true
+
+    @Composable
+    override fun isAvailable(): Boolean = true
+
+    @Composable
+    override fun hasVideo(): Boolean = PlezyEngine.videoActive
+
+    @Composable
+    override fun Content(state: EmbeddedMediaState, modifier: Modifier) {
+        val holder = remember { PlezyViewHolder(activity, lifecycle) }
+        DisposableEffect(holder) {
+            holder.attach()
+            onDispose { holder.release() }
+        }
+        AndroidView(
+            factory = { holder.root },
+            modifier = modifier.onFocusChanged { holder.setFocused(it.hasFocus) },
+        )
+    }
+}
+
+/** Process-wide cached FlutterEngine for Plezy plus the "video is up" flag the cockpit slot reads. */
+object PlezyEngine {
+    private const val ENGINE_ID = "plezy"
+
+    var videoActive by mutableStateOf(false)
+        internal set
+
+    internal val ownership = PlezyOwnership()
+
+    /** The placement that currently owns the engine; null when no Plezy slot is on screen. */
+    internal var currentHolder: PlezyViewHolder? = null
+
+    fun get(context: Context): FlutterEngine {
+        val cache = FlutterEngineCache.getInstance()
+        cache.get(ENGINE_ID)?.let { return it }
+        val app = context.applicationContext
+        // automaticallyRegisterPlugins = true: the generated registrant wires every pub plugin from the module AAR.
+        val engine = FlutterEngine(app, null, true)
+        PlezyEmbedding.configureEngine(engine, app)
+        engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+        cache.put(ENGINE_ID, engine)
+        return engine
+    }
+
+    /** The engine, only while a Plezy slot owns it (so non-Plezy hosts never touch it). */
+    internal fun activeEngine(): FlutterEngine? =
+        if (currentHolder != null) FlutterEngineCache.getInstance().get(ENGINE_ID) else null
+}
+
+/**
+ * Forwards Activity callbacks to the Plezy engine. Safe to call from any host Activity: it does nothing unless a Plezy
+ * slot currently owns the engine.
+ */
+object PlezyHostBridge {
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean =
+        PlezyEngine.activeEngine()?.activityControlSurface?.onActivityResult(requestCode, resultCode, data) ?: false
+
+    fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray): Boolean =
+        PlezyEngine.activeEngine()?.activityControlSurface
+            ?.onRequestPermissionsResult(requestCode, permissions, grantResults) ?: false
+
+    fun onNewIntent(intent: Intent) {
+        PlezyEngine.activeEngine()?.activityControlSurface?.onNewIntent(intent)
+    }
+
+    fun onUserLeaveHint() {
+        PlezyEngine.activeEngine()?.activityControlSurface?.onUserLeaveHint()
+    }
+
+    fun onSaveInstanceState(outState: Bundle) {
+        PlezyEngine.activeEngine()?.activityControlSurface?.onSaveInstanceState(outState)
+    }
+}
+
+/** Owns the FlutterView and the FrameLayout it shares with Plezy's video SurfaceViews, for one placement. */
+internal class PlezyViewHolder(private val activity: Activity, private val lifecycle: Lifecycle) {
+    private var token = 0L
+    private var engine: FlutterEngine? = null
+    private var platformPlugin: PlatformPlugin? = null
+    private var focused = false
+
+    // Back goes to Plezy's navigator only while the slot has focus. When Flutter has nothing left to pop it calls
+    // SystemNavigator.pop, which lands in popSystemNavigator() below and re-dispatches to Helix with this disabled.
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = popRoute()
+    }
+
+    private val platformDelegate = object : PlatformPlugin.PlatformPluginDelegate {
+        override fun popSystemNavigator(): Boolean {
+            val dispatcher = (activity as? ComponentActivity)?.onBackPressedDispatcher ?: return false
+            backCallback.isEnabled = false
+            try {
+                dispatcher.onBackPressed()
+            } finally {
+                backCallback.isEnabled = focused && PlezyEngine.ownership.isOwner(token)
+            }
+            return true
+        }
+    }
+
+    fun setFocused(value: Boolean) {
+        focused = value
+        backCallback.isEnabled = value && PlezyEngine.ownership.isOwner(token)
+    }
+
+    private val component = object : ExclusiveAppComponent<Activity> {
+        override fun detachFromFlutterEngine() = Unit
+        override fun getAppComponent(): Activity = activity
+    }
+
+    private val flutterView = FlutterView(activity, FlutterTextureView(activity)).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+    }
+
+    val root: FrameLayout = FrameLayout(activity).apply {
+        addView(flutterView)
+        setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            // Plezy adds its video container (FlutterView stays last) while a video is on screen.
+            override fun onChildViewAdded(parent: View?, child: View?) = syncVideoActive()
+            override fun onChildViewRemoved(parent: View?, child: View?) = syncVideoActive()
+        })
+    }
+
+    private val lifecycleObserver = LifecycleEventObserver { _, event ->
+        if (!PlezyEngine.ownership.isOwner(token)) return@LifecycleEventObserver
+        val channel = engine?.lifecycleChannel ?: return@LifecycleEventObserver
+        when (event) {
+            Lifecycle.Event.ON_RESUME -> channel.appIsResumed()
+            Lifecycle.Event.ON_PAUSE -> channel.appIsInactive()
+            Lifecycle.Event.ON_STOP -> channel.appIsPaused()
+            Lifecycle.Event.ON_DESTROY -> channel.appIsDetached()
+            else -> Unit
+        }
+    }
+
+    private fun syncVideoActive() {
+        // Only the owning placement drives the flag; a stale root's child changes must not clobber it.
+        if (PlezyEngine.ownership.isOwner(token)) PlezyEngine.videoActive = root.childCount > 1
+    }
+
+    /** Called from a DisposableEffect (apply phase), never during composition. */
+    fun attach() {
+        val eng = PlezyEngine.get(activity)
+        engine = eng
+        token = PlezyEngine.ownership.claim()
+        val previous = PlezyEngine.currentHolder
+        PlezyEngine.currentHolder = this
+        previous?.takeIf { it !== this }?.handOffTo(this)
+
+        PlezyEmbedding.surfaceRoot = root
+        PlezyEmbedding.adoptParkedVideo(root)
+        (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(backCallback)
+        backCallback.isEnabled = focused
+        flutterView.attachToFlutterEngine(eng)
+        eng.activityControlSurface.attachToActivity(component, lifecycle)
+        platformPlugin = PlatformPlugin(activity, eng.platformChannel, platformDelegate)
+        // Adding the observer replays the current lifecycle state, so a resumed host sends appIsResumed() here.
+        lifecycle.addObserver(lifecycleObserver)
+        syncVideoActive()
+    }
+
+    /** The new owner has claimed; tear down this placement's view and move the video container across. */
+    private fun handOffTo(next: PlezyViewHolder) {
+        engine?.activityControlSurface?.detachFromActivityForConfigChanges()
+        detachView()
+        PlezyEmbedding.reparentVideo(root, next.root)
+    }
+
+    private fun detachView() {
+        lifecycle.removeObserver(lifecycleObserver)
+        backCallback.remove()
+        platformPlugin?.destroy()
+        platformPlugin = null
+        if (flutterView.isAttachedToFlutterEngine) flutterView.detachFromFlutterEngine()
+    }
+
+    fun popRoute() {
+        if (PlezyEngine.ownership.isOwner(token)) engine?.navigationChannel?.popRoute()
+    }
+
+    fun release() {
+        // A stale holder was already torn down by the new owner's hand-off; touching the engine now would undo it.
+        if (!PlezyEngine.ownership.release(token)) return
+        if (PlezyEngine.currentHolder === this) PlezyEngine.currentHolder = null
+        if (PlezyEmbedding.surfaceRoot === root) PlezyEmbedding.surfaceRoot = null
+        PlezyEngine.videoActive = false
+        // Compose disposes the old placement before the new one attaches, so park the video container for adoption.
+        PlezyEmbedding.parkVideo(root)
+        engine?.lifecycleChannel?.appIsInactive()
+        engine?.activityControlSurface?.detachFromActivityForConfigChanges()
+        detachView()
+    }
+}

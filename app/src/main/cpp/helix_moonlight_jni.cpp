@@ -203,7 +203,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeLaunchQueryParameters(JNIEnv* env, jobject) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeLaunchQueryParameters(JNIEnv* env, jobject) {
     const char* p = LiGetLaunchUrlQueryParameters();
     return env->NewStringUTF(p != nullptr ? p : "");
 }
@@ -213,7 +213,7 @@ Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeLaunchQueryParamet
  * "connected" is reported only after moonlight-common-c invokes connectionStarted.
  */
 JNIEXPORT jboolean JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeStart(
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeStart(
         JNIEnv* env, jobject thiz,
         jstring host, jstring appVersion, jstring gfeVersion, jstring rtspSessionUrl,
         jint serverCodecModeSupport,
@@ -335,14 +335,14 @@ Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeStart(
 
 // Swaps the render target. Safe to call at any time (including with null); never touches the session lifecycle.
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSetSurface(JNIEnv* env, jobject, jobject surface) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSetSurface(JNIEnv* env, jobject, jobject surface) {
     ANativeWindow* window = surface != nullptr ? ANativeWindow_fromSurface(env, surface) : nullptr;
     helix::videoSetWindow(window);
 }
 
 // Idempotent: a no-op when no session exists.
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeStop(JNIEnv* env, jobject) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeStop(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(S.lifecycleMutex);
     stopSessionLocked();
     setBridge(env, nullptr);
@@ -350,25 +350,25 @@ Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeStop(JNIEnv* env, 
 }
 
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendMouseMove(JNIEnv*, jobject, jshort dx, jshort dy) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSendMouseMove(JNIEnv*, jobject, jshort dx, jshort dy) {
     if (S.active.load(std::memory_order_acquire)) LiSendMouseMoveEvent(dx, dy);
 }
 
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendMousePosition(
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSendMousePosition(
         JNIEnv*, jobject, jshort x, jshort y, jshort refW, jshort refH) {
     if (S.active.load(std::memory_order_acquire)) LiSendMousePositionEvent(x, y, refW, refH);
 }
 
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendMouseButton(JNIEnv*, jobject, jbyte button, jboolean down) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSendMouseButton(JNIEnv*, jobject, jbyte button, jboolean down) {
     if (S.active.load(std::memory_order_acquire)) {
         LiSendMouseButtonEvent(down == JNI_TRUE ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, static_cast<int>(button));
     }
 }
 
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendKeyboard(
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSendKeyboard(
         JNIEnv*, jobject, jshort keyCode, jbyte keyAction, jbyte modifiers) {
     if (S.active.load(std::memory_order_acquire)) {
         LiSendKeyboardEvent(keyCode, static_cast<char>(keyAction), static_cast<char>(modifiers));
@@ -376,17 +376,17 @@ Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendKeyboard(
 }
 
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendScroll(JNIEnv*, jobject, jbyte clicks) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSendScroll(JNIEnv*, jobject, jbyte clicks) {
     if (S.active.load(std::memory_order_acquire)) LiSendScrollEvent(static_cast<signed char>(clicks));
 }
 
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendHighResScroll(JNIEnv*, jobject, jshort amount) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSendHighResScroll(JNIEnv*, jobject, jshort amount) {
     if (S.active.load(std::memory_order_acquire)) LiSendHighResScrollEvent(amount);
 }
 
 JNIEXPORT void JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendHighResHScroll(JNIEnv*, jobject, jshort amount) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeSendHighResHScroll(JNIEnv*, jobject, jshort amount) {
     if (S.active.load(std::memory_order_acquire)) LiSendHighResHScrollEvent(amount);
 }
 
@@ -395,7 +395,7 @@ Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeSendHighResHScroll
  * Returns null while no connection is active.
  */
 JNIEXPORT jdoubleArray JNICALL
-Java_com_nightcinder_helix_stream_MoonlightNativeBridge_nativeGetStats(JNIEnv* env, jobject) {
+Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeGetStats(JNIEnv* env, jobject) {
     if (!S.active.load(std::memory_order_acquire)) return nullptr;
 
     const helix::VideoStats vs = helix::videoStats();

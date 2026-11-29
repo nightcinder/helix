@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Project Helix</string>
+    <string name="media_chooser_title">Media</string>
+    <string name="media_source_plezy">Plezy</string>
+    <string name="media_source_spotify">Spotify</string>
+    <string name="media_source_youtube">YouTube</string>
+    <string name="media_source_youtube_soon">YouTube: coming soon</string>
+    <string name="media_change_source">Change source</string>
 </resources>

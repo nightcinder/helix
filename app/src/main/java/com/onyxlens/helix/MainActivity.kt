@@ -1,0 +1,366 @@
+package com.onyxlens.helix
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.xr.compose.platform.SpaceRequestResult
+import androidx.xr.compose.platform.requestFullSpace
+import androidx.xr.compose.platform.requestHomeSpace
+import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
+import com.onyxlens.helix.di.AppContainer
+import com.onyxlens.helix.spotify.SpotifyViewModel
+import com.onyxlens.helix.spotify.shouldAutoPauseSpotify
+import com.onyxlens.helix.ui.auth.BiometricLockHost
+import com.onyxlens.helix.ui.cockpit.PlezyHostBridge
+import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
+import com.onyxlens.helix.ui.dashboard.DashboardDestination
+import com.onyxlens.helix.ui.dashboard.DashboardScreen
+import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
+import kotlinx.coroutines.launch
+import com.onyxlens.helix.ui.spatial.LocalUrxrCursorController
+import com.onyxlens.helix.ui.spatial.UrxrCursorController
+import com.onyxlens.helix.ui.spatial.UrxrPresentationHostEffect
+import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.state.SpatialViewModel
+import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.TerminalViewModel
+import com.onyxlens.helix.ui.state.TreeViewModel
+import com.onyxlens.helix.ui.state.WorkspaceViewModel
+import com.onyxlens.helix.ui.theme.HelixTheme
+
+class MainActivity : FragmentActivity() {
+
+    private lateinit var appContainer: AppContainer
+    private lateinit var dashboardViewModel: DashboardViewModel
+    private lateinit var monitoringViewModel: MonitoringViewModel
+    private lateinit var terminalViewModel: TerminalViewModel
+    private lateinit var workspaceViewModel: WorkspaceViewModel
+    private lateinit var streamViewModel: StreamViewModel
+    private lateinit var spatialViewModel: SpatialViewModel
+    private lateinit var treeViewModel: TreeViewModel
+    private lateinit var spotifyViewModel: SpotifyViewModel
+
+    /** True while the URXR glasses / external presentation trackpad deck is in use. */
+    private var urxrCursorController: UrxrCursorController? = null
+
+    private fun isTrackpadDeckActive(): Boolean {
+        val s = spatialViewModel.uiState.value
+        return s.isUrxrGlasses || s.urxrPresentationActive ||
+            s.displayBackend is WorkspaceDisplayBackend.ExternalPresentation
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+
+        val helixApp = application as HelixApp
+        appContainer = helixApp.getOrCreateContainer { app ->
+            AppContainer.create(app)
+        }
+
+        // Attach Activity to ActivityProvider for CredentialManager Passkey assertions
+        appContainer.activityProvider.attachActivity(this)
+
+        val dashboardFactory = DashboardViewModel.provideFactory(
+            authManager = appContainer.authManager,
+            repository = appContainer.homelabRepository,
+            displayBackendDetector = appContainer.displayBackendDetector,
+            monitoringRepository = appContainer.monitoringRepository,
+        )
+        dashboardViewModel = ViewModelProvider(this, dashboardFactory)[DashboardViewModel::class.java]
+
+        val monitoringFactory = MonitoringViewModel.provideFactory(appContainer.monitoringRepository)
+        monitoringViewModel = ViewModelProvider(this, monitoringFactory)[MonitoringViewModel::class.java]
+
+        val terminalFactory = TerminalViewModel.provideFactory(
+            transport = appContainer.terminalTransport,
+            workspaceRepo = appContainer.workspaceTreeRepository,
+        )
+        terminalViewModel = ViewModelProvider(this, terminalFactory)[TerminalViewModel::class.java]
+
+        val workspaceFactory = WorkspaceViewModel.provideFactory(
+            workspaceRepo = appContainer.workspaceTreeRepository,
+        )
+        workspaceViewModel = ViewModelProvider(this, workspaceFactory)[WorkspaceViewModel::class.java]
+
+        val streamFactory = StreamViewModel.provideFactory(
+            streamClient = appContainer.moonlightStreamClient,
+            clipboardBridge = appContainer.clipboardBridge,
+            moonlightBaseUrlProvider = { appContainer.authManager.sessionState.value.config.moonlightBaseUrl },
+        )
+        streamViewModel = ViewModelProvider(this, streamFactory)[StreamViewModel::class.java]
+
+        val spatialFactory = SpatialViewModel.provideFactory(
+            displayBackendDetector = appContainer.displayBackendDetector,
+        )
+        spatialViewModel = ViewModelProvider(this, spatialFactory)[SpatialViewModel::class.java]
+
+        val treeFactory = TreeViewModel.provideFactory(
+            workspaceRepo = appContainer.workspaceTreeRepository,
+        )
+        treeViewModel = ViewModelProvider(this, treeFactory)[TreeViewModel::class.java]
+
+        val spotifyFactory = SpotifyViewModel.provideFactory(
+            auth = appContainer.spotifyAuthService,
+            api = appContainer.spotifyWebApi,
+            localPlayer = appContainer.localSpotifyPlayer,
+            config = appContainer.spotifyClientConfig,
+            prefsStore = appContainer.spotifyPreferencesStore,
+        )
+        spotifyViewModel = ViewModelProvider(this, spotifyFactory)[SpotifyViewModel::class.java]
+
+        // OLED keep-screen-on only while the Pixel Trackpad Deck / external presentation is active
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                spatialViewModel.uiState.collect {
+                    if (isTrackpadDeckActive()) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+            }
+        }
+
+        handleOidcIntent(intent)
+
+        val initialPanelId = intent?.getStringExtra("helix_panel_id")
+        val initialDestination = when (initialPanelId) {
+            "terminal" -> DashboardDestination.TERMINAL
+            "workspace" -> DashboardDestination.WORKSPACE
+            else -> DashboardDestination.HOSTS
+        }
+
+        setContent {
+            HelixTheme {
+                val dashboardUiState = dashboardViewModel.uiState.collectAsStateWithLifecycle().value
+                val monitoringUiState = monitoringViewModel.uiState.collectAsStateWithLifecycle().value
+                val terminalUiState = terminalViewModel.uiState.collectAsStateWithLifecycle().value
+                val workspaceUiState = workspaceViewModel.uiState.collectAsStateWithLifecycle().value
+                val streamUiState = streamViewModel.uiState.collectAsStateWithLifecycle().value
+                val spatialUiState = spatialViewModel.uiState.collectAsStateWithLifecycle().value
+                val treeUiState = treeViewModel.uiState.collectAsStateWithLifecycle().value
+
+                val mediaChooserHost = remember {
+                    com.onyxlens.helix.ui.cockpit.MediaChooserHost(
+                        plezy = com.onyxlens.helix.ui.cockpit.PlezyMediaHost(this@MainActivity, lifecycle),
+                        youtube = com.onyxlens.helix.ui.cockpit.YouTubeWebViewHost(
+                            context = this@MainActivity,
+                            lifecycle = lifecycle,
+                            sponsorBlockClient = appContainer.sponsorBlockClient,
+                        ),
+                    )
+                }
+                val spotifyUiState = spotifyViewModel.uiState.collectAsStateWithLifecycle().value
+                val mediaVideoActive = mediaChooserHost.hasVideo()
+                var previousMediaVideoActive by remember { mutableStateOf(false) }
+                LaunchedEffect(mediaVideoActive) {
+                    if (
+                        shouldAutoPauseSpotify(
+                            wasVideoActive = previousMediaVideoActive,
+                            isVideoActive = mediaVideoActive,
+                            pauseOnVideoStart = spotifyUiState.pauseOnVideoStart,
+                        )
+                    ) {
+                        spotifyViewModel.pauseIfPlaying()
+                    }
+                    previousMediaVideoActive = mediaVideoActive
+                }
+                val cursorController = remember {
+                    UrxrCursorController(
+                        onStreamInput = streamViewModel::sendInput,
+                        onTerminalInput = terminalViewModel::sendInput,
+                        onTerminalSpecialKey = terminalViewModel::sendSpecialKey,
+                        onBoundaryCrossHaptic = {
+                            window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        },
+                    ).also { urxrCursorController = it }
+                }
+
+                CompositionLocalProvider(
+                    LocalCockpitLayoutManager provides appContainer.cockpitLayoutManager,
+                    LocalSpotifyViewModel provides spotifyViewModel,
+                    LocalEmbeddedMediaHost provides mediaChooserHost,
+                    LocalUrxrCursorController provides cursorController,
+                ) {
+                    BiometricLockHost(
+                        activity = this@MainActivity,
+                        lockManager = appContainer.biometricLockManager,
+                        isAuthenticated = dashboardUiState.authState.isAuthenticated,
+                        onSignOut = { dashboardViewModel.signOut() },
+                    ) {
+                        UrxrPresentationHostEffect(
+                            presentationManager = appContainer.urxrPresentationManager,
+                            enabled = dashboardUiState.authState.isAuthenticated && !spatialUiState.isAndroidXr,
+                            streamViewModel = streamViewModel,
+                            streamUiState = streamViewModel.uiState,
+                            terminalViewModel = terminalViewModel,
+                            terminalUiState = terminalViewModel.uiState,
+                            workspaceViewModel = workspaceViewModel,
+                            workspaceUiState = workspaceViewModel.uiState,
+                            dashboardUiState = dashboardViewModel.uiState,
+                            monitoringUiState = monitoringViewModel.uiState,
+                            spatialViewModel = spatialViewModel,
+                            cursorController = cursorController,
+                            mediaChooserHost = mediaChooserHost,
+                            spotifyViewModel = spotifyViewModel,
+                        )
+                        DashboardScreen(
+                            viewModel = dashboardViewModel,
+                            uiState = dashboardUiState,
+                            terminalViewModel = terminalViewModel,
+                            terminalUiState = terminalUiState,
+                            workspaceViewModel = workspaceViewModel,
+                            workspaceUiState = workspaceUiState,
+                            streamViewModel = streamViewModel,
+                            streamUiState = streamUiState,
+                            spatialViewModel = spatialViewModel,
+                            spatialUiState = spatialUiState,
+                            monitoringViewModel = monitoringViewModel,
+                            monitoringUiState = monitoringUiState,
+                            treeViewModel = treeViewModel,
+                            treeUiState = treeUiState,
+                            initialDestination = initialDestination,
+                            initialPanelId = initialPanelId,
+                            onDetachWindow = { panelId -> launchDetachedPanelWindow(panelId) },
+                            onRequestFullSpace = {
+                                lifecycleScope.launch {
+                                    runCatching { requestFullSpace() }
+                                        .onSuccess { res ->
+                                            if (res is SpaceRequestResult.Success) {
+                                                spatialViewModel.setFullSpace()
+                                            }
+                                        }
+                                }
+                            },
+                            onRequestHomeSpace = {
+                                lifecycleScope.launch {
+                                    runCatching { requestHomeSpace() }
+                                        .onSuccess { res ->
+                                            if (res is SpaceRequestResult.Success) {
+                                                spatialViewModel.setHomeSpace()
+                                            }
+                                        }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOidcIntent(intent)
+        PlezyHostBridge.onNewIntent(intent)
+    }
+
+    @Deprecated("Forwarded to the embedded Plezy engine")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        PlezyHostBridge.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        PlezyHostBridge.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        PlezyHostBridge.onUserLeaveHint()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        PlezyHostBridge.onSaveInstanceState(outState)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        appContainer.biometricLockManager.onActivityStarted(
+            dashboardViewModel.uiState.value.authState.isAuthenticated,
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+        appContainer.biometricLockManager.onActivityStopped(
+            dashboardViewModel.uiState.value.authState.isAuthenticated,
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appContainer.activityProvider.attachActivity(this)
+        dashboardViewModel.detectDisplayBackend()
+        spatialViewModel.detectDisplayBackend()
+        // Back in the foreground (often the next day): renew the Authentik outpost cookies if they are older than
+        // the refresh interval, so the first Termix call does not have to bounce. With implicit-consent authorization
+        // on the proxy providers (docs/server-setup.md) this needs no passkey prompt.
+        if (appContainer.authManager.sessionState.value.isAuthenticated) {
+            lifecycleScope.launch { appContainer.authManager.refreshOutpostCookies(force = false) }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        appContainer.activityProvider.detachActivity(this)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && isTrackpadDeckActive()) {
+            // Track the press so onKeyLongPress fires once; the system volume stays untouched on the deck.
+            if (event?.repeatCount == 0) event.startTracking()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && isTrackpadDeckActive()) {
+            // Long press volume down triggers 3DoF recenter (once per press)
+            spatialViewModel.recenter3Dof()
+            urxrCursorController?.recenter()
+            return true
+        }
+        return super.onKeyLongPress(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && isTrackpadDeckActive()) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun handleOidcIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        // Termix OIDC callback intent filter: scheme="termix-mobile", host="oidc-callback"
+        if (data.scheme == "termix-mobile" && data.host == "oidc-callback") {
+            dashboardViewModel.onOidcCallbackUri(data.toString())
+        }
+    }
+
+    private fun launchDetachedPanelWindow(panelId: String) {
+        DetachedPanelActivity.launch(this, panelId)
+    }
+}

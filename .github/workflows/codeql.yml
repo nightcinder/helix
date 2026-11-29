@@ -25,7 +25,8 @@ jobs:
     # public mirror (nightcinder/helix). The private repo keeps the same file unchanged.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A cold Plezy Flutter AAR build adds ~11 minutes before the Kotlin compile; the AARs are cached.
+    timeout-minutes: 60
     permissions:
       # Job-level permissions replace the workflow-level set, so every scope the job needs is
       # listed here.
@@ -55,6 +56,40 @@ jobs:
           java-version: '21'
       - if: matrix.build-mode == 'manual'
         uses: gradle/actions/setup-gradle@v6
+      # compileDebugKotlin resolves flutter_debug from media-plezy/build/host/outputs/repo, which only
+      # `flutter build aar` produces. Same steps, key and Flutter version as ci.yml, so a cache entry saved
+      # by one workflow is restored by the other. Built before CodeQL is initialised so the Flutter module's
+      # own Gradle build is not traced; only the app compile below is analysed.
+      - name: Restore the Plezy Flutter module AARs
+        id: plezy-aar
+        if: matrix.build-mode == 'manual'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-plezy/build/host/outputs/repo
+          key: plezy-aar-v1-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
+      - if: matrix.build-mode == 'manual' && steps.plezy-aar.outputs.cache-hit != 'true'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+      - name: Build the Plezy Flutter module AARs
+        if: matrix.build-mode == 'manual' && steps.plezy-aar.outputs.cache-hit != 'true'
+        working-directory: media-plezy
+        run: |
+          set -euo pipefail
+          flutter pub get
+          # Flutter rewrites the tracked .android host when it finds it stale; restore the committed files
+          # so the Helix tweaks survive (same as ci.yml).
+          git checkout -- .android/build.gradle .android/gradle .android/gradlew
+          flutter build aar --no-profile
+          (cd .android && ./gradlew --stop) || true
+          pkill -f 'GradleDaemon|KotlinCompileDaemon' || true
+      - name: Save the Plezy Flutter module AARs
+        if: matrix.build-mode == 'manual' && steps.plezy-aar.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-plezy/build/host/outputs/repo
+          key: ${{ steps.plezy-aar.outputs.cache-primary-key }}
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:

@@ -7,7 +7,7 @@ URXR-style glasses that use the phone as a trackpad). It puts your homelab in on
 - **Desktop streaming:** native GameStream/Moonlight streaming from Sunshine or Vibepollo, with a
   moonlight-web WebSocket fallback over port 443.
 - **Monitoring:** host metrics from Prometheus, alerts from Grafana, Uptime Kuma (through Prometheus) and Diun.
-- **Media:** a small floating Jellyfin/Plex player and Spotify Connect control.
+- **Media:** Spotify Connect control, plus an embedded Plezy media client for Plex and Jellyfin.
 - **Wake-on-LAN** for hosts that Termix knows about.
 
 Two layouts are available: **Panels** (the default) and **Tree**.
@@ -26,7 +26,7 @@ work without Authentik today. You need:
 | [Sunshine](https://github.com/LizardByte/Sunshine) or Vibepollo | Streaming | Pair from Helix with a PIN. |
 | [moonlight-web](https://github.com/MrCreativ3001/moonlight-web-stream) | Streaming away from home (optional) | WebSocket fallback on port 443. |
 | Prometheus, Grafana | Metrics and alerts (optional) | Behind Authentik as well. |
-| Jellyfin or Plex, Spotify | Media (optional) | Spotify needs your own client ID. |
+| Plex or Jellyfin (via Plezy), Spotify | Media (optional) | Spotify needs your own client ID. |
 
 ## Build
 

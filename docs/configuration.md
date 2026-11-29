@@ -7,8 +7,8 @@ You can set them in two ways:
 - **At runtime:** the sign-in screen has an **Edit** button for the Authentik, Termix, Moonlight, Prometheus
   and Grafana URLs. The Jellyfin server currently comes only from `HELIX_JELLYFIN_URL`.
 - **At build time:** set environment variables (or Gradle properties, `-PNAME=value` or
-  `~/.gradle/gradle.properties`) when you build. They become the app's defaults. In GitHub Actions, the CI
-  release build reads them from repository **variables** (not secrets; none of them is secret).
+  `~/.gradle/gradle.properties`) when you build. They become the app's defaults. In this project's own CI, the
+  release build loads them from a 1Password Environment with `op run --environment`; no deployment value lives in the repo or in GitHub variables (only the Spotify client ID is still a repository variable).
 
 | Variable | Example | Used for |
 | --- | --- | --- |

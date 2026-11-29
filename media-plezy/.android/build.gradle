@@ -1,0 +1,37 @@
+// Generated file. Do not edit.
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: "com.android.library"
+
+android {
+    namespace = "com.nightcinder.helix.plezy"
+    compileSdk = 36
+    defaultConfig {
+        minSdk = 24
+        targetSdk = 36
+    }
+}
+
+// --- Helix add-to-app tweaks (not generated; keep when regenerating the module) ---
+subprojects {
+    // Flutter's AAR publishing runs Dokka javadoc generation, which fails offline/on plugins; the AARs need no javadoc.
+    tasks.configureEach { t ->
+        if (t.name.startsWith("javaDoc") && t.name.endsWith("Generation")) t.enabled = false
+    }
+    plugins.withId("com.android.library") {
+        // Plezy (upstream android/build.gradle.kts): file_picker 11 assumes built-in Kotlin; apply KGP explicitly.
+        if (name == "file_picker" && !pluginManager.hasPlugin("org.jetbrains.kotlin.android")) {
+            pluginManager.apply("org.jetbrains.kotlin.android")
+            tasks.configureEach { kt -> if (kt.class.name.contains("KotlinCompile")) kt.compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+        }
+        extensions.getByType(com.android.build.api.variant.LibraryAndroidComponentsExtension).finalizeDsl { ext ->
+            ext.compileSdk = 36
+        }
+    }
+}

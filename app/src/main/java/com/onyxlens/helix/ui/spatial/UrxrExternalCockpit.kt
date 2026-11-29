@@ -1,0 +1,980 @@
+package com.onyxlens.helix.ui.spatial
+
+import android.app.Presentation
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.spatial.UrxrPresentationManager
+import com.onyxlens.helix.spotify.SpotifyViewModel
+import com.onyxlens.helix.ui.cockpit.CockpitDock
+import com.onyxlens.helix.ui.cockpit.DockTouchTarget
+import com.onyxlens.helix.ui.cockpit.EmbeddedMediaHost
+import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
+import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
+import com.onyxlens.helix.ui.cockpit.MediaChooserHost
+import com.onyxlens.helix.ui.cockpit.MediaPlacement
+import com.onyxlens.helix.ui.cockpit.PanelCorner
+import com.onyxlens.helix.ui.cockpit.dockStreamChip
+import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
+import com.onyxlens.helix.ui.state.DashboardUiState
+import com.onyxlens.helix.ui.state.MonitoringUiState
+import com.onyxlens.helix.ui.state.SpatialViewModel
+import com.onyxlens.helix.ui.state.StreamUiState
+import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.TerminalUiState
+import com.onyxlens.helix.ui.state.TerminalViewModel
+import com.onyxlens.helix.ui.state.WorkspaceUiState
+import com.onyxlens.helix.ui.state.WorkspaceViewModel
+import com.onyxlens.helix.ui.stream.StreamControls
+import com.onyxlens.helix.ui.stream.StreamScreen
+import com.onyxlens.helix.ui.stream.isInAppStreaming
+import com.onyxlens.helix.ui.stream.streamControlsVisibility
+import com.onyxlens.helix.ui.terminal.TerminalScreen
+import com.onyxlens.helix.ui.theme.CockpitOutlineSubtle
+import com.onyxlens.helix.ui.theme.CockpitSurfaceBright
+import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.CornerXLarge
+import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonSize
+import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.HelixMotion
+import com.onyxlens.helix.ui.theme.HelixTheme
+import com.onyxlens.helix.ui.theme.OnCyanPrimary
+import com.onyxlens.helix.ui.theme.pressScale
+import com.onyxlens.helix.ui.theme.rememberReducedMotion
+import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
+import kotlinx.coroutines.flow.StateFlow
+
+enum class UrxrCenterSlot {
+    MOONLIGHT,
+    MEDIA,
+}
+
+enum class UrxrRightSlot {
+    NONE,
+    WORKSPACE,
+    MEDIA_COMPACT,
+    MOONLIGHT_COMPACT,
+}
+
+@Immutable
+data class UrxrCockpitLayout(
+    val showLeftTerminal: Boolean,
+    val center: UrxrCenterSlot,
+    val right: UrxrRightSlot,
+)
+
+/**
+ * Pure column placement rules for `UrxrExternalCockpit` (`docs/media-native-design.md` §2.1 & Step 12):
+ * - Compact Media replaces Workspace in the right column (`weight 1.1`).
+ * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column.
+ * - Terminal steps aside while active video occupies the centre column.
+ */
+fun urxrCockpitLayout(
+    terminalRequested: Boolean,
+    workspaceRequested: Boolean,
+    mediaOpen: Boolean,
+    mediaExpanded: Boolean,
+    hasVideo: Boolean,
+): UrxrCockpitLayout {
+    if (mediaOpen && (mediaExpanded || hasVideo)) {
+        return UrxrCockpitLayout(
+            showLeftTerminal = terminalRequested && !hasVideo,
+            center = UrxrCenterSlot.MEDIA,
+            right = UrxrRightSlot.MOONLIGHT_COMPACT,
+        )
+    }
+    if (mediaOpen) {
+        return UrxrCockpitLayout(
+            showLeftTerminal = terminalRequested,
+            center = UrxrCenterSlot.MOONLIGHT,
+            right = UrxrRightSlot.MEDIA_COMPACT,
+        )
+    }
+    return UrxrCockpitLayout(
+        showLeftTerminal = terminalRequested,
+        center = UrxrCenterSlot.MOONLIGHT,
+        right = if (workspaceRequested) UrxrRightSlot.WORKSPACE else UrxrRightSlot.NONE,
+    )
+}
+
+/**
+ * URXR 3DoF External Presentation Cockpit.
+ * Renders the 3-column ultrawide glasses layout (Terminal | Moonlight or Media | Workspace or Media)
+ * on connected URXR glasses or an external presentation display (3840x1200 or 1920x1200), paired with
+ * [UrxrCursorController] for single-cursor position routing, the 1-second rest gesture cheat sheet,
+ * and the on-glasses keyboard.
+ */
+@Composable
+fun UrxrExternalCockpit(
+    streamViewModel: StreamViewModel,
+    streamUiState: StreamUiState,
+    terminalViewModel: TerminalViewModel,
+    terminalUiState: TerminalUiState,
+    workspaceViewModel: WorkspaceViewModel,
+    workspaceUiState: WorkspaceUiState,
+    dashboardUiState: DashboardUiState,
+    modifier: Modifier = Modifier,
+    alertCount: Int = 0,
+    hasCriticalAlerts: Boolean = false,
+    showTerminal: Boolean = true,
+    showWorkspace: Boolean = true,
+    initialMediaOpen: Boolean = false,
+    mediaHost: EmbeddedMediaHost = LocalEmbeddedMediaHost.current,
+    cursorController: UrxrCursorController? = LocalUrxrCursorController.current,
+) {
+    var terminalRequested by remember(showTerminal) { mutableStateOf(showTerminal) }
+    var workspaceRequested by remember(showWorkspace) { mutableStateOf(showWorkspace) }
+    var mediaOpen by remember(initialMediaOpen) { mutableStateOf(initialMediaOpen) }
+    var mediaExpanded by remember { mutableStateOf(false) }
+
+    val mediaAvailable = mediaHost.isAvailable()
+    val hasVideo = mediaHost.hasVideo()
+    LaunchedEffect(mediaOpen) {
+        if (!mediaOpen) mediaExpanded = false
+    }
+
+    val currentMediaOpen by rememberUpdatedState(mediaOpen)
+    val currentMediaExpanded by rememberUpdatedState(mediaExpanded)
+    val currentMediaHost by rememberUpdatedState(mediaHost)
+    DisposableEffect(cursorController) {
+        cursorController?.setBackHandler {
+            when {
+                currentMediaOpen && currentMediaExpanded -> {
+                    mediaExpanded = false
+                    true
+                }
+                currentMediaOpen && (currentMediaHost as? MediaChooserHost)?.choice != null -> {
+                    (currentMediaHost as? MediaChooserHost)?.choice = null
+                    true
+                }
+                currentMediaOpen -> {
+                    mediaOpen = false
+                    true
+                }
+                else -> false
+            }
+        }
+        onDispose { cursorController?.setBackHandler(null) }
+    }
+
+    val layout = urxrCockpitLayout(
+        terminalRequested = terminalRequested,
+        workspaceRequested = workspaceRequested,
+        mediaOpen = mediaOpen && mediaAvailable,
+        mediaExpanded = mediaExpanded,
+        hasVideo = hasVideo,
+    )
+
+    val isActivelyStreaming = isInAppStreaming(streamUiState.streamState)
+    val streamingControlsVisible = streamControlsVisibility(streamUiState.streamState).any
+    val cursorState = cursorController?.state?.collectAsState()?.value
+    val reducedMotion = rememberReducedMotion()
+
+    var moonlightRawBounds by remember { mutableStateOf<UrxrRect?>(null) }
+    val aspectRatio = streamUiState.config.resolution.aspectRatio
+    val remoteWidth = streamUiState.config.resolution.width
+    val remoteHeight = streamUiState.config.resolution.height
+
+    LaunchedEffect(cursorController, moonlightRawBounds, isActivelyStreaming, aspectRatio, remoteWidth, remoteHeight) {
+        val raw = moonlightRawBounds
+        val fitted = if (raw != null) fitAspectRect(raw, aspectRatio) else null
+        cursorController?.setMoonlightPanel(
+            bounds = fitted,
+            streamActive = isActivelyStreaming,
+            remoteWidth = remoteWidth,
+            remoteHeight = remoteHeight,
+        )
+    }
+
+    val mediaSlotState = { placement: MediaPlacement ->
+        EmbeddedMediaState(
+            placement = placement,
+            hasVideo = hasVideo,
+            canPlayVideo = true,
+            onOpenSettings = {},
+            onToggleExpand = { mediaExpanded = placement == MediaPlacement.COMPACT },
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .onSizeChanged { size ->
+                cursorController?.setViewportSize(size.width.toFloat(), size.height.toFloat())
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CockpitDock(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .onGloballyPositioned { coords ->
+                        cursorController?.setDockBounds(coords.boundsInRoot().toUrxrRect())
+                    },
+                compact = streamingControlsVisible,
+                streamChip = dockStreamChip(streamUiState),
+                terminalSelected = layout.showLeftTerminal,
+                onToggleTerminal = { terminalRequested = !terminalRequested },
+                workspaceSelected = layout.right == UrxrRightSlot.WORKSPACE,
+                onToggleWorkspace = {
+                    if (mediaOpen) {
+                        mediaOpen = false
+                        workspaceRequested = true
+                    } else {
+                        workspaceRequested = !workspaceRequested
+                    }
+                },
+                mediaSelected = mediaOpen && mediaAvailable,
+                onToggleMedia = if (mediaAvailable) {
+                    { mediaOpen = !mediaOpen }
+                } else {
+                    null
+                },
+                alertCount = alertCount,
+                hasCriticalAlerts = hasCriticalAlerts,
+                streamControls = if (streamingControlsVisible) {
+                    { StreamControls(viewModel = streamViewModel, uiState = streamUiState, compact = false) }
+                } else {
+                    null
+                },
+            )
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (layout.showLeftTerminal) {
+                    DisposableEffect(cursorController) {
+                        onDispose { cursorController?.setTerminalPanel(null) }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .fillMaxHeight()
+                            .onGloballyPositioned { coords ->
+                                cursorController?.setTerminalPanel(coords.boundsInRoot().toUrxrRect())
+                            },
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(PanelCorner),
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            UrxrPanelHeader(title = "Terminal")
+                            TerminalScreen(
+                                viewModel = terminalViewModel,
+                                uiState = terminalUiState,
+                            )
+                        }
+                    }
+                }
+
+                when (layout.center) {
+                    UrxrCenterSlot.MOONLIGHT -> {
+                        Surface(
+                            modifier = Modifier
+                                .weight(1.8f)
+                                .fillMaxHeight()
+                                .onGloballyPositioned { coords ->
+                                    moonlightRawBounds = coords.boundsInRoot().toUrxrRect()
+                                },
+                            color = Color.Black,
+                            shape = RoundedCornerShape(if (isActivelyStreaming) 0.dp else PanelCorner),
+                        ) {
+                            StreamScreen(
+                                viewModel = streamViewModel,
+                                uiState = streamUiState,
+                                controlsInHeader = true,
+                            )
+                        }
+                    }
+
+                    UrxrCenterSlot.MEDIA -> {
+                        Surface(
+                            modifier = Modifier
+                                .weight(1.8f)
+                                .fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(PanelCorner),
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (!hasVideo) {
+                                    UrxrPanelHeader(
+                                        title = "Media",
+                                        actionLabel = "Collapse",
+                                        onAction = { mediaExpanded = false },
+                                    )
+                                }
+                                mediaHost.Content(
+                                    state = mediaSlotState(MediaPlacement.CENTER),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                when (layout.right) {
+                    UrxrRightSlot.WORKSPACE -> {
+                        Surface(
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(PanelCorner),
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                UrxrPanelHeader(title = "Workspace")
+                                WorkspaceTreeScreen(
+                                    viewModel = workspaceViewModel,
+                                    uiState = workspaceUiState,
+                                    hosts = dashboardUiState.hosts,
+                                    onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
+                                        terminalViewModel.openDockerConsoleTab(
+                                            hostId,
+                                            hostName,
+                                            containerId,
+                                            containerName,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    UrxrRightSlot.MEDIA_COMPACT -> {
+                        Surface(
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(PanelCorner),
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                UrxrPanelHeader(
+                                    title = "Media",
+                                    actionLabel = "Expand",
+                                    onAction = { mediaExpanded = true },
+                                )
+                                mediaHost.Content(
+                                    state = mediaSlotState(MediaPlacement.COMPACT),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+
+                    UrxrRightSlot.MOONLIGHT_COMPACT -> {
+                        Surface(
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .fillMaxHeight()
+                                .onGloballyPositioned { coords ->
+                                    moonlightRawBounds = coords.boundsInRoot().toUrxrRect()
+                                },
+                            color = Color.Black,
+                            shape = RoundedCornerShape(PanelCorner),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                StreamScreen(
+                                    viewModel = streamViewModel,
+                                    uiState = streamUiState,
+                                    controlsInHeader = true,
+                                )
+                                // While video plays, urxrCockpitLayout keeps Media in the centre column,
+                                // so clearing mediaExpanded would do nothing. Hide the button then.
+                                if (!hasVideo) {
+                                    HelixButton(
+                                        label = "Swap back",
+                                        onClick = { mediaExpanded = false },
+                                        variant = HelixButtonVariant.Primary,
+                                        size = HelixButtonSize.Medium,
+                                        icon = Icons.Default.SwapHoriz,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    UrxrRightSlot.NONE -> Unit
+                }
+            }
+        }
+
+        // On-glasses keyboard opened from the bottom thumb edge of PixelTrackpadDeck.
+        if (cursorController != null && cursorState != null) {
+            val enterDuration = if (reducedMotion) HelixMotion.FAST_MS else HelixMotion.STANDARD_MS
+            val exitDuration = HelixMotion.EXIT_MS
+
+            AnimatedVisibility(
+                visible = cursorState.keyboardVisible,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+                enter = fadeIn(tween(enterDuration, easing = HelixMotion.StandardEasing)),
+                exit = fadeOut(tween(exitDuration, easing = HelixMotion.ExitEasing)),
+            ) {
+                UrxrOnGlassesKeyboard(
+                    target = cursorState.keyboardTarget,
+                    onChar = cursorController::sendKeyboardChar,
+                    onBackspace = cursorController::sendKeyboardBackspace,
+                    onEnter = cursorController::sendKeyboardEnter,
+                    onEscape = cursorController::sendKeyboardEscape,
+                    onClose = { cursorController.setKeyboardVisible(false) },
+                )
+            }
+
+            AnimatedVisibility(
+                visible = cursorState.cheatSheetVisible,
+                modifier = Modifier.align(Alignment.Center),
+                enter = fadeIn(tween(enterDuration, easing = HelixMotion.StandardEasing)),
+                exit = fadeOut(tween(exitDuration, easing = HelixMotion.ExitEasing)),
+            ) {
+                UrxrGestureCheatSheet()
+            }
+
+            UrxrCursorOverlay(state = cursorState)
+        }
+    }
+}
+
+@Composable
+private fun UrxrPanelHeader(
+    title: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 16.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (actionLabel != null && onAction != null) {
+            HelixButton(
+                label = actionLabel,
+                onClick = onAction,
+                variant = HelixButtonVariant.Tertiary,
+                size = HelixButtonSize.Medium,
+            )
+        }
+    }
+}
+
+/** Gesture cheat-sheet card shown on the glasses when one finger rests still on the pad for 1 second. */
+@Composable
+private fun UrxrGestureCheatSheet() {
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 520.dp)
+            .padding(24.dp),
+        color = CockpitSurfaceBright,
+        shape = RoundedCornerShape(CornerLarge),
+        border = BorderStroke(1.dp, CockpitOutlineSubtle),
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Trackpad gestures",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            CheatSheetRow("One-finger move", "Move cursor")
+            CheatSheetRow("One-finger tap", "Click or select")
+            CheatSheetRow("Two-finger drag", "Scroll")
+            CheatSheetRow("Two-finger tap", "Right click")
+            CheatSheetRow("Left thumb edge", "Back")
+            CheatSheetRow("Right thumb edge", "Jump to dock")
+            CheatSheetRow("Bottom thumb edge", "Keyboard")
+            CheatSheetRow("Hold Volume down", "Recenter")
+        }
+    }
+}
+
+@Composable
+private fun CheatSheetRow(gesture: String, effect: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = gesture,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = effect,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private val KEYBOARD_DIGITS = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=')
+private val KEYBOARD_ROW_TOP = listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p')
+private val KEYBOARD_ROW_HOME = listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '/')
+private val KEYBOARD_ROW_BOTTOM = listOf('z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.')
+
+@Composable
+private fun UrxrOnGlassesKeyboard(
+    target: UrxrKeyboardTarget,
+    onChar: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    onEnter: () -> Unit,
+    onEscape: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var shifted by remember { mutableStateOf(false) }
+    val targetLabel = when (target) {
+        UrxrKeyboardTarget.HELIX_UI -> "Keyboard · Media and search"
+        UrxrKeyboardTarget.TERMINAL -> "Keyboard · Terminal"
+        UrxrKeyboardTarget.MOONLIGHT -> "Keyboard · Desktop"
+    }
+
+    Surface(
+        modifier = Modifier.widthIn(max = 860.dp),
+        color = CockpitSurfaceBright,
+        shape = RoundedCornerShape(CornerXLarge),
+        border = BorderStroke(1.dp, CockpitOutlineSubtle),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = targetLabel,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KeyboardKey(label = "Esc", onClick = onEscape)
+                    HelixButton(
+                        label = "Close",
+                        onClick = onClose,
+                        variant = HelixButtonVariant.Tertiary,
+                        size = HelixButtonSize.Medium,
+                    )
+                }
+            }
+
+            KeyboardCharRow(chars = KEYBOARD_DIGITS, shifted = shifted, onChar = { ch ->
+                onChar(ch)
+                if (shifted) shifted = false
+            })
+            KeyboardCharRow(chars = KEYBOARD_ROW_TOP, shifted = shifted, onChar = { ch ->
+                onChar(ch)
+                if (shifted) shifted = false
+            })
+            KeyboardCharRow(chars = KEYBOARD_ROW_HOME, shifted = shifted, onChar = { ch ->
+                onChar(ch)
+                if (shifted) shifted = false
+            })
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                KeyboardKey(
+                    label = "Shift",
+                    selected = shifted,
+                    onClick = { shifted = !shifted },
+                )
+                KEYBOARD_ROW_BOTTOM.forEach { base ->
+                    val ch = mapShiftedChar(base, shifted)
+                    KeyboardKey(
+                        label = ch.toString(),
+                        onClick = {
+                            onChar(ch)
+                            if (shifted) shifted = false
+                        },
+                    )
+                }
+                KeyboardKey(label = "Backspace", onClick = onBackspace)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                KeyboardKey(label = "@", onClick = { onChar('@') })
+                KeyboardKey(label = ":", onClick = { onChar(':') })
+                KeyboardKey(
+                    label = "Space",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onChar(' ') },
+                )
+                KeyboardKey(
+                    label = "Enter",
+                    primary = true,
+                    onClick = onEnter,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyboardCharRow(
+    chars: List<Char>,
+    shifted: Boolean,
+    onChar: (Char) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        chars.forEach { base ->
+            val ch = mapShiftedChar(base, shifted)
+            KeyboardKey(
+                label = ch.toString(),
+                modifier = Modifier.weight(1f),
+                onClick = { onChar(ch) },
+            )
+        }
+    }
+}
+
+private fun mapShiftedChar(ch: Char, shifted: Boolean): Char {
+    if (!shifted) return ch
+    if (ch in 'a'..'z') return ch.uppercaseChar()
+    return when (ch) {
+        '1' -> '!'
+        '2' -> '@'
+        '3' -> '#'
+        '4' -> '$'
+        '5' -> '%'
+        '6' -> '^'
+        '7' -> '&'
+        '8' -> '*'
+        '9' -> '('
+        '0' -> ')'
+        '-' -> '_'
+        '=' -> '+'
+        '/' -> '?'
+        ',' -> '<'
+        '.' -> '>'
+        else -> ch
+    }
+}
+
+@Composable
+private fun KeyboardKey(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    primary: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val scheme = MaterialTheme.colorScheme
+    val container = when {
+        primary -> CyanPrimary
+        selected -> scheme.primaryContainer
+        else -> scheme.surfaceContainerHigh
+    }
+    val content = when {
+        primary -> OnCyanPrimary
+        selected -> scheme.onPrimaryContainer
+        else -> scheme.onSurface
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .pressScale(interaction)
+            .defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget)
+            .clip(RoundedCornerShape(CornerSmall))
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = content,
+        )
+    }
+}
+
+private fun Rect.toUrxrRect(): UrxrRect = UrxrRect(
+    left = left,
+    top = top,
+    right = right,
+    bottom = bottom,
+)
+
+/**
+ * Android Presentation helper to render the URXR Cockpit on an external presentation display.
+ */
+class UrxrCockpitPresentation(
+    outerContext: Context,
+    display: Display,
+    private val streamViewModel: StreamViewModel,
+    // Flows, not snapshots: the Presentation outlives the state it was created with, so it must keep observing.
+    private val streamUiState: StateFlow<StreamUiState>,
+    private val terminalViewModel: TerminalViewModel,
+    private val terminalUiState: StateFlow<TerminalUiState>,
+    private val workspaceViewModel: WorkspaceViewModel,
+    private val workspaceUiState: StateFlow<WorkspaceUiState>,
+    private val dashboardUiState: StateFlow<DashboardUiState>,
+    private val monitoringUiState: StateFlow<MonitoringUiState>? = null,
+    private val cursorController: UrxrCursorController? = null,
+    private val mediaChooserHost: EmbeddedMediaHost? = null,
+    private val spotifyViewModel: SpotifyViewModel? = null,
+    private val preferredDisplayModeId: Int? = null,
+) : Presentation(outerContext, display) {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val win = window
+        if (win != null && preferredDisplayModeId != null) {
+            win.attributes = win.attributes.apply {
+                preferredDisplayModeId = this@UrxrCockpitPresentation.preferredDisplayModeId
+            }
+        }
+        val composeView = ComposeView(context).apply {
+            setContent {
+                HelixTheme {
+                    val stream by streamUiState.collectAsState()
+                    val terminal by terminalUiState.collectAsState()
+                    val workspace by workspaceUiState.collectAsState()
+                    val dashboard by dashboardUiState.collectAsState()
+                    val monitoring = monitoringUiState?.collectAsState()?.value
+
+                    val providedMediaHost = mediaChooserHost ?: LocalEmbeddedMediaHost.current
+                    CompositionLocalProvider(
+                        LocalUrxrCursorController provides cursorController,
+                        LocalEmbeddedMediaHost provides providedMediaHost,
+                        LocalSpotifyViewModel provides spotifyViewModel,
+                    ) {
+                        UrxrExternalCockpit(
+                            streamViewModel = streamViewModel,
+                            streamUiState = stream,
+                            terminalViewModel = terminalViewModel,
+                            terminalUiState = terminal,
+                            workspaceViewModel = workspaceViewModel,
+                            workspaceUiState = workspace,
+                            dashboardUiState = dashboard,
+                            alertCount = monitoring?.activeAlertCount ?: 0,
+                            hasCriticalAlerts = monitoring?.hasCriticalAlerts ?: false,
+                            mediaHost = providedMediaHost,
+                            cursorController = cursorController,
+                        )
+                    }
+                }
+            }
+        }
+        setContentView(composeView)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        window?.let { win ->
+            cursorController?.attachMotionSink(PresentationWindowMotionSink(win))
+            cursorController?.attachKeySink(PresentationWindowKeySink(win))
+        }
+    }
+
+    override fun onStop() {
+        cursorController?.attachMotionSink(null)
+        cursorController?.attachKeySink(null)
+        super.onStop()
+    }
+}
+
+/**
+ * Observes external presentation displays via [DisplayManager] and mounts [UrxrCockpitPresentation] while
+ * [enabled] is true, wiring [mediaChooserHost], [spotifyViewModel] and [cursorController] into the glasses window.
+ */
+@Composable
+fun UrxrPresentationHostEffect(
+    presentationManager: UrxrPresentationManager,
+    enabled: Boolean,
+    streamViewModel: StreamViewModel,
+    streamUiState: StateFlow<StreamUiState>,
+    terminalViewModel: TerminalViewModel,
+    terminalUiState: StateFlow<TerminalUiState>,
+    workspaceViewModel: WorkspaceViewModel,
+    workspaceUiState: StateFlow<WorkspaceUiState>,
+    dashboardUiState: StateFlow<DashboardUiState>,
+    monitoringUiState: StateFlow<MonitoringUiState>,
+    spatialViewModel: SpatialViewModel,
+    cursorController: UrxrCursorController,
+    mediaChooserHost: EmbeddedMediaHost,
+    spotifyViewModel: SpotifyViewModel,
+) {
+    val context = LocalContext.current
+    val latestMediaHost by rememberUpdatedState(mediaChooserHost)
+    val latestCursor by rememberUpdatedState(cursorController)
+
+    DisposableEffect(context, enabled) {
+        if (!enabled) {
+            spatialViewModel.setUrxrPresentationActive(false)
+            return@DisposableEffect onDispose {}
+        }
+
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        var activePresentation: UrxrCockpitPresentation? = null
+        var activeDisplayId: Int? = null
+
+        fun syncPresentation() {
+            val display = presentationManager.getExternalPresentationDisplay()
+            if (display == null) {
+                activePresentation?.let { runCatching { it.dismiss() } }
+                activePresentation = null
+                activeDisplayId = null
+                spatialViewModel.setUrxrPresentationActive(false)
+                return
+            }
+            if (activeDisplayId == display.displayId && activePresentation?.isShowing == true) {
+                return
+            }
+            activePresentation?.let { runCatching { it.dismiss() } }
+            val modeId = presentationManager.getPreferredDisplayModeId(display)
+            val presentation = UrxrCockpitPresentation(
+                outerContext = context,
+                display = display,
+                streamViewModel = streamViewModel,
+                streamUiState = streamUiState,
+                terminalViewModel = terminalViewModel,
+                terminalUiState = terminalUiState,
+                workspaceViewModel = workspaceViewModel,
+                workspaceUiState = workspaceUiState,
+                dashboardUiState = dashboardUiState,
+                monitoringUiState = monitoringUiState,
+                cursorController = latestCursor,
+                mediaChooserHost = latestMediaHost,
+                spotifyViewModel = spotifyViewModel,
+                preferredDisplayModeId = modeId,
+            )
+            runCatching {
+                presentation.show()
+                activePresentation = presentation
+                activeDisplayId = display.displayId
+                spatialViewModel.setUrxrPresentationActive(true)
+            }.onFailure {
+                activePresentation = null
+                activeDisplayId = null
+                spatialViewModel.setUrxrPresentationActive(false)
+            }
+        }
+
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = syncPresentation()
+            override fun onDisplayChanged(displayId: Int) = syncPresentation()
+            override fun onDisplayRemoved(displayId: Int) = syncPresentation()
+        }
+        displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        syncPresentation()
+
+        onDispose {
+            displayManager?.unregisterDisplayListener(listener)
+            activePresentation?.let { runCatching { it.dismiss() } }
+            activePresentation = null
+            activeDisplayId = null
+            spatialViewModel.setUrxrPresentationActive(false)
+        }
+    }
+}

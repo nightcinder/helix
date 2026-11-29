@@ -13,8 +13,10 @@ on:
       - 'LICENSE'
       - '.github/dependabot.yml'
       - '.github/workflows/security.yml'
-  # Every pull request builds: "Build, Unit Tests & Lint" is a required check in the branch ruleset, and a
-  # path-filtered workflow would leave docs-only PRs waiting on a check that never reports.
+  # Every pull request starts this workflow: "Build, Unit Tests & Lint" is a required check in the branch
+  # ruleset, and a path-filtered workflow would leave docs-only PRs waiting on a check that never reports.
+  # The `changes` job below skips the build job on docs-only PRs instead. A job skipped by `if` reports
+  # "Skipped", which satisfies the required check.
   pull_request:
 
 permissions:
@@ -25,22 +27,84 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether the build job runs. Only pull requests can skip it: every other trigger builds.
+  # "Docs only" uses the same file list as the `paths-ignore` of the push trigger above; keep the two in step.
+  changes:
+    name: Detect code changes
+    # CI_RUNS_ON is a repository variable holding a JSON array of runner labels, for example
+    # ["self-hosted","linux","anya"]. Unset, both jobs use a GitHub-hosted runner. When the variable
+    # points at a runner that is switched off, jobs wait in the queue: unset the variable first.
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["ubuntu-latest"]') }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the base branch
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")"
+          echo "$files"
+          if [ -n "$(printf '%s\n' "$files" | grep -vE '(\.md$|^docs/|^LICENSE$|^\.github/dependabot\.yml$|^\.github/workflows/security\.yml$)' | grep -v '^$' || true)" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change: the build job is skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   android-build-and-test:
     name: Build, Unit Tests & Lint
-    # Always a GitHub-hosted runner, tags included: liesa runs only the R8 release build.
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    needs: changes
+    # `!cancelled()` stops the implicit `success()`: if `changes` fails, the output is empty, the build runs,
+    # and a skipped job can never pass the required check by accident. Only an explicit `false` skips it.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    # A GitHub-hosted runner unless CI_RUNS_ON says otherwise (see the `changes` job). Tags included:
+    # liesa runs only the R8 release build.
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["ubuntu-latest"]') }}
+    # The Flutter AAR build plus the four-ABI Plezy native build exceed an hour on a cold hosted runner.
+    timeout-minutes: 120
     env:
       ANDROID_NDK_VERSION: 28.2.13676358
       ANDROID_CMAKE_VERSION: 3.22.1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Flutter AAR build and the four-ABI native build fill the hosted runner's disk (job died with
+      # 'No space left on device'). Drop toolchains this job never uses before building.
+      # The deletion takes 35-130 s and nothing needs the space until Gradle runs, so it proceeds in the
+      # background while the caches restore; the Gradle step waits for it (see FREE_DISK_PID).
+      - name: Free disk space
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          set -euo pipefail
+          df -h /
+          (
+            sudo rm -rf /usr/share/dotnet /usr/local/share/powershell /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift /opt/az /usr/local/julia* || true
+            sudo docker image prune --all --force > /dev/null 2>&1 || true
+          ) > /dev/null 2>&1 &
+          echo "FREE_DISK_PID=$!" >> "$GITHUB_ENV"
 
       # Same idea as wmr-companion: every run restores the pinned NDK and CMake, only a push to main
-      # writes the entry, so pull requests and tags never store another multi-GB copy.
+      # writes the entry, so pull requests and tags never store another multi-GB copy. Release tags skip
+      # cache restore in this publishing workflow to avoid cache poisoning.
       - name: Restore the Android NDK and CMake
         id: sdk-cache
-        uses: actions/cache/restore@v4
+        if: ${{ runner.environment == 'github-hosted' && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             /usr/local/lib/android/sdk/ndk/${{ env.ANDROID_NDK_VERSION }}
@@ -71,20 +135,75 @@ jobs:
           test -d "$cmake"
 
       - name: Save the Android NDK and CMake
-        if: ${{ github.ref == 'refs/heads/main' && steps.sdk-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        if: ${{ runner.environment == 'github-hosted' && github.ref == 'refs/heads/main' && steps.sdk-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             /usr/local/lib/android/sdk/ndk/${{ env.ANDROID_NDK_VERSION }}
             /usr/local/lib/android/sdk/cmake/${{ env.ANDROID_CMAKE_VERSION }}
           key: android-ndk-${{ env.ANDROID_NDK_VERSION }}-cmake-${{ env.ANDROID_CMAKE_VERSION }}
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v6
+      # The Flutter module AARs only change when media-plezy changes, and building them costs ~11 minutes,
+      # so they are cached like the NDK above. The key hashes every tracked media-plezy file except the
+      # Gradle-built native modules (the module build never reads media-plezy/native), the lockfile for them
+      # and docs; build output is not in the checkout yet, so it cannot leak into the hash. Bump the `v1`
+      # prefix or the Flutter version to force a rebuild. Restored on non-tag refs; saved by the build step
+      # below on main and on pull requests (the entry is small, and a pull request that touches media-plezy
+      # then rebuilds once instead of on every push).
+      - name: Restore the Plezy Flutter module AARs
+        id: plezy-aar
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-plezy/build/host/outputs/repo
+          key: plezy-aar-v1-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
+
+      # Plezy is a Flutter module: Gradle resolves flutter_debug/flutter_release from
+      # media-plezy/build/host/outputs/repo, which only `flutter build aar` produces. On a cache hit the
+      # directory is already in place and the Flutter SDK, `pub get`, the .android restore and the daemon
+      # stop below are all unnecessary (nothing started a Gradle daemon).
+      # Guard subosito/flutter-action cache against release-tag cache poisoning (cache: false on tags and
+      # on persistent self-hosted runners).
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: ${{ runner.environment == 'github-hosted' && !startsWith(github.ref, 'refs/tags/') }}
+
+      - name: Build the Plezy Flutter module AARs
+        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
+        working-directory: media-plezy
+        run: |
+          set -euo pipefail
+          while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
+          flutter pub get
+          # Flutter rewrites the tracked .android host (dropping the Helix tweaks at the bottom of
+          # .android/build.gradle) when it finds it stale, as it does on a fresh checkout. Restore the committed
+          # files so the KGP/compileSdk/Dokka tweaks survive, then build.
+          git checkout -- .android/build.gradle .android/gradle .android/gradlew
+          flutter build aar --no-profile
+          # The module build leaves an 8 GB Gradle daemon and a Kotlin daemon running; with them alive the
+          # app build was OOM-killed mid-compile (AAPT2 daemon exited, job cancelled). Stop them first.
+          (cd .android && ./gradlew --stop) || true
+          pkill -f 'GradleDaemon|KotlinCompileDaemon' || true
+
+      - name: Save the Plezy Flutter module AARs
+        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-plezy/build/host/outputs/repo
+          key: ${{ steps.plezy-aar.outputs.cache-primary-key }}
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # zizmor: ignore[cache-poisoning] -- disabled on tag refs; release publishes r8-release-check's APK, not this debug job.
+          cache-disabled: ${{ runner.environment != 'github-hosted' || startsWith(github.ref, 'refs/tags/') }}
 
       - name: Run unit tests, lint and the debug build
         env:
@@ -92,25 +211,43 @@ jobs:
           HELIX_SPOTIFY_CLIENT_ID: ${{ vars.HELIX_SPOTIFY_CLIENT_ID }}
         run: |
           set -euo pipefail
+          while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
+          df -h /
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+          # --parallel lets the three CMake builds (app, plezy_native, libass) and the Kotlin/lint tasks of
+          # different modules overlap; --build-cache reuses task outputs from the main-branch cache.
+          # The repo's 2 GB default heap slowed the parallel D8 dex merge (268 s in a profiled run) and the
+          # lint analyses; with 6 GB for Gradle and 3 GB for Kotlin the dex merge took 43 s. Set for this
+          # invocation only; local builds keep gradle.properties.
+          ./gradlew --no-daemon --parallel --build-cache \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs=-Xmx3g \
+            testDebugUnitTest lintDebug assembleDebug
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: android-ci-outputs
-          path: |
-            app/build/reports/lint-results-debug.html
-            app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/reports/lint-results-debug.html
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 3
+
+      # The debug APK is about 196 MB. Keep it only for pushes to main so PR runs do not fill the
+      # repo's Actions artifact quota.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
+          retention-days: 3
 
   r8-release-check:
     name: R8 DEX Check
     # Release build plus tool/check_release_apk.py. Runs only for release tags, like wmr-companion, and for a
     # manual run on main; the release job publishes this APK. Pull requests and pushes never run it. It decodes
     # the signing keystore on the shared liesa runner, so a dispatch from any other branch is refused here and a
-    # tag must point at a commit on main (checked below, before the keystore step).
+    # tag must point at a commit on main (checked below, before the build step that decodes the keystore).
     if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     runs-on: [self-hosted, liesa, android]
     timeout-minutes: 30
@@ -118,16 +255,20 @@ jobs:
       ANDROID_NDK_VERSION: 28.2.13676358
       ANDROID_CMAKE_VERSION: 3.22.1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history for the main-ancestry check below.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Refuse a tag that is not on main
         if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin main
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on origin/main; refusing to build with the release keystore."
             exit 1
@@ -156,49 +297,72 @@ jobs:
           test -d "$ndk"
           test -d "$cmake"
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v6
+      # Plezy is a Flutter module: Gradle resolves flutter_debug/flutter_release from
+      # media-plezy/build/host/outputs/repo, which only `flutter build aar` produces. On manual dispatch on
+      # main, restore the main-branch AAR cache; release tags build clean from source to prevent cache poisoning.
+      - name: Restore the Plezy Flutter module AARs
+        id: plezy-aar
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: media-plezy/build/host/outputs/repo
+          key: plezy-aar-v1-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
 
-      - name: Decode release keystore (if configured)
-        env:
-          KEYSTORE_B64: ${{ secrets.HELIX_RELEASE_KEYSTORE_BASE64 }}
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          # liesa is persistent: ~/.gradle and the pub cache stay on disk, so saving them again only adds post-job time.
+          cache: false
+
+      - name: Build the Plezy Flutter module AARs
+        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
+        working-directory: media-plezy
         run: |
           set -euo pipefail
-          if [ -n "${KEYSTORE_B64:-}" ]; then
-            ks_path="$RUNNER_TEMP/helix-release.jks"
-            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$ks_path"
-            chmod 600 "$ks_path"
-            echo "HELIX_RELEASE_KEYSTORE_PATH=$ks_path" >> "$GITHUB_ENV"
-          fi
+          flutter pub get
+          # Flutter rewrites the tracked .android host (dropping the Helix tweaks at the bottom of
+          # .android/build.gradle) when it finds it stale, as it does on a fresh checkout. Restore the committed
+          # files so the KGP/compileSdk/Dokka tweaks survive, then build.
+          git checkout -- .android/build.gradle .android/gradle .android/gradlew
+          flutter build aar --no-profile
+          # The module build leaves an 8 GB Gradle daemon and a Kotlin daemon running; with them alive the
+          # app build was OOM-killed mid-compile (AAPT2 daemon exited, job cancelled). Stop them first.
+          (cd .android && ./gradlew --stop) || true
+          pkill -f 'GradleDaemon|KotlinCompileDaemon' || true
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
 
       - name: Build the release APK
         env:
-          HELIX_RELEASE_STORE_PASSWORD: ${{ secrets.HELIX_RELEASE_STORE_PASSWORD }}
-          HELIX_RELEASE_KEY_PASSWORD: ${{ secrets.HELIX_RELEASE_KEY_PASSWORD }}
-          HELIX_RELEASE_KEY_ALIAS: ${{ secrets.HELIX_RELEASE_KEY_ALIAS }}
           HELIX_SPOTIFY_CLIENT_ID: ${{ vars.HELIX_SPOTIFY_CLIENT_ID }}
-          # Deployment defaults (docs/configuration.md). Repository variables; unset => blank, set in the app.
-          # Unit tests above deliberately run without them.
-          HELIX_AUTHENTIK_URL: ${{ vars.HELIX_AUTHENTIK_URL }}
-          HELIX_TERMIX_URL: ${{ vars.HELIX_TERMIX_URL }}
-          HELIX_MOONLIGHT_URL: ${{ vars.HELIX_MOONLIGHT_URL }}
-          HELIX_PROMETHEUS_URL: ${{ vars.HELIX_PROMETHEUS_URL }}
-          HELIX_GRAFANA_URL: ${{ vars.HELIX_GRAFANA_URL }}
-          HELIX_JELLYFIN_URL: ${{ vars.HELIX_JELLYFIN_URL }}
-          HELIX_STREAM_HOST: ${{ vars.HELIX_STREAM_HOST }}
-          HELIX_STREAM_HOST_NAME: ${{ vars.HELIX_STREAM_HOST_NAME }}
-          HELIX_WOL_HOST: ${{ vars.HELIX_WOL_HOST }}
-          HELIX_WOL_MAC: ${{ vars.HELIX_WOL_MAC }}
-          HELIX_DIUN_HOST: ${{ vars.HELIX_DIUN_HOST }}
-          HELIX_HOST_ALIASES: ${{ vars.HELIX_HOST_ALIASES }}
+          # Deployment defaults (docs/configuration.md) come from the Helix 1Password Environment, the single
+          # source of truth. The token only reads that Environment. Unit tests above deliberately run without
+          # them. No token (a fork, say) => blank defaults, set in the app.
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          HELIX_OP_ENVIRONMENT_ID: hmctpvgpycnvkh7wx7l6jxsm24
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          if [ -n "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+            # The signing keystore, its passwords and alias also live in the Environment: decode the keystore
+            # inside `op run` so no secret is ever a GitHub secret.
+            op run --environment "$HELIX_OP_ENVIRONMENT_ID" -- bash -c '
+              set -euo pipefail
+              ks="$RUNNER_TEMP/helix-release.jks"
+              printf "%s" "$HELIX_RELEASE_KEYSTORE_BASE64" | tr -d "\r\n " | base64 -d > "$ks"
+              chmod 600 "$ks"
+              HELIX_RELEASE_KEYSTORE_PATH="$ks" exec ./gradlew --no-daemon assembleRelease'
+          else
+            ./gradlew --no-daemon assembleRelease
+          fi
           if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
             echo "RELEASE_APK_PATH=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
           else
@@ -208,13 +372,13 @@ jobs:
       - name: Verify release APK R8 retention & native libs
         run: python3 tool/check_release_apk.py "$RELEASE_APK_PATH"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: release-apk
           path: ${{ env.RELEASE_APK_PATH }}
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 3
 
   release:
     name: Publish release
@@ -226,7 +390,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      # Creating the GitHub Release and uploading the signed APK + SHA256SUMS.
       contents: write
+      # Downloading the release-apk artifact produced by r8-release-check in this workflow run.
       actions: read
     env:
       VERSION: ${{ github.ref_name }}
@@ -234,14 +400,16 @@ jobs:
     steps:
       # The ancestry guard compares the tagged commit with origin/main; the
       # default depth-1 checkout has no history to compare against.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Refuse a tag that is not on main
         run: |
           set -euo pipefail
-          git fetch --no-tags origin main
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::Tag $VERSION points at $GITHUB_SHA, which is not an ancestor of origin/main; refusing to publish a release."
             exit 1
@@ -255,7 +423,7 @@ jobs:
             --name release-apk --dir "$RUNNER_TEMP/ci-outputs"
           signed="$(find "$RUNNER_TEMP/ci-outputs" -name 'app-release.apk' | head -n 1)"
           if [ -z "$signed" ]; then
-            echo "::error::no signed app-release.apk in the CI outputs (only an unsigned build?); refusing to publish. Check the HELIX_RELEASE_KEYSTORE_* secrets."
+            echo "::error::no signed app-release.apk in the CI outputs (only an unsigned build?); refusing to publish. Check the HELIX_RELEASE_* values in the Helix 1Password Environment."
             exit 1
           fi
           out="$RUNNER_TEMP/release-assets"
@@ -295,9 +463,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       # The previous tag is found by walking history; a depth-1 checkout has none.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Preflight the self-hosted runner
         run: |
@@ -362,6 +531,7 @@ jobs:
         # and shared, and the process list is readable by every local user.
         env:
           MOBSF_API_KEY: ${{ secrets.MOBSF_API_KEY }}
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
         run: |
           set -euo pipefail
           args=(
@@ -373,7 +543,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/mobsf/baseline.json" ]; then
             args+=(
               --baseline "$RUNNER_TEMP/mobsf/baseline.json"
-              --baseline-tag "${{ steps.baseline.outputs.tag }}"
+              --baseline-tag "$BASELINE_TAG"
             )
           fi
           if [ -n "$MOBSF_API_KEY" ]; then
@@ -387,7 +557,7 @@ jobs:
 
       - name: Upload the reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobsf-${{ github.ref_name }}
           path: |
