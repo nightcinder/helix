@@ -1,0 +1,16 @@
+title = "Helix gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# Upstream Plezy code vendored in media-plezy. Both hits are false positives for this repo:
+# the Trakt app's registered client secret (published upstream, shipped in every client build)
+# and a SharedPreferences key name. .gitleaksignore fingerprints are tied to one commit, and the public
+# mirror gets one new commit per sync, so a path allowlist is the stable form.
+[[allowlists]]
+description = "Vendored Plezy: Trakt public client credentials and a prefs key name (generic-api-key only)"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^media-plezy/lib/services/trackers/trakt/trakt_constants\.dart$''',
+  '''^media-plezy/lib/services/base_shared_preferences_service\.dart$''',
+]
