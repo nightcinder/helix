@@ -8,3 +8,9 @@ description = "Vendored Plezy UI translation strings (generic-password false pos
 paths = [
   '''^media-plezy/lib/i18n/''',
 ]
+
+[[allowlists]]
+description = "Vendored Plezy: the Trakt app's registered client credentials, published upstream and shipped in every client build (generic-api-key false positive). Same path allowlist as .gitleaks.toml."
+paths = [
+  '''^media-plezy/lib/services/trackers/trakt/trakt_constants\.dart$''',
+]
