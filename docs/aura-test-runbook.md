@@ -5,23 +5,14 @@ Package: `com.onyxlens.helix` (the `applicationId` and the Kotlin namespace).
 
 ## 1. Get the APK
 
-The APK is a signed release build of `main`, built with the release keystore the assetlinks
-dual-hash cutover trusts (ONY-1759), so `adb install -r` upgrades in place and passkey SSO keeps working.
-No release tag is cut.
+Build a signed release APK from the commit under test, on a build machine with the release keystore:
 
-**Final integrated build (all Epics 1-3):**
+1. `bash ./gradlew --no-daemon assembleRelease` with the `HELIX_RELEASE_*` signing variables in the environment (see `docs/configuration.md`), then `python3 tool/check_release_apk.py <apk>`.
+2. Record the commit: `git rev-parse HEAD`.
+3. Confirm it is signed: `apksigner verify --print-certs app-release.apk` must list a signer.
+   `app-release-unsigned.apk` means the signing variables were missing: stop.
 
-- Run `45760915760`, SHA `5a61f12cb2e3c2c0b3896cac0fb12a9acf4add3c` (`main` with 3A, 3B, 3C, 1B/1C).
-- Artifact `release-apk` contains `app-release.apk` (sha256 `84c89b63ac6cfc75aefcdf1b6510cb071eb710dfe19020f094da245d830eb375`).
-- Its `R8 DEX Check` job passed. The run's unit-test job failed on one flaky test
-  (`SpatialViewModelTest.togglePanel_showsFloatingMedia`, `UncaughtExceptionsBeforeTest`); the push run at the same SHA passed all jobs.
-
-1. Download: `gh run download 45760915760 -R nightcinder/helix -n release-apk`
-   (if `gh` refuses with a path error, use `gh api repos/nightcinder/helix/actions/artifacts/<id>/zip > a.zip`).
-2. To rebuild later: GitHub, **Actions**, **CI**, **Run workflow** on `main` (or `gh workflow run CI --ref main`). The `R8 DEX Check` job builds it on `liesa`.
-3. Record the SHA: `gh run view <run-id> --json headSha -q .headSha`.
-4. Confirm it is signed: `apksigner verify --print-certs app-release.apk` must list a signer.
-   `app-release-unsigned.apk` means the keystore secrets were missing: stop.
+Use the same release key every time, so `adb install -r` upgrades in place and passkey SSO keeps working.
 
 ## 2. Install
 
@@ -37,12 +28,12 @@ different key. Stop and report it; do not uninstall without asking.
 ## 3. Preflight
 
 - [ ] Headset on the LAN or WireGuard; `ping 192.0.2.170` works from the host.
-- [ ] `ixhel` is up with Vibepollo running and reachable from the headset.
+- [ ] The streaming host is up with Vibepollo running and reachable from the headset.
 - [ ] Spotify app installed on the Aura, signed in, Premium account.
 - [ ] Jellyfin and Plex servers reachable.
 - [ ] Signing cert: `apksigner verify --print-certs app-release.apk` shows SHA-256
-      `f2d689b59e9284ad32068cff01d72485830aecc5c12a1385385e0305fae32d36` (verified for run `45760915760`).
-      The `liesa` assetlinks hash was **not** verified from this environment; passkey SSO (step 2) is the check.
+      `f2d689b59e9284ad32068cff01d72485830aecc5c12a1385385e0305fae32d36`.
+      The assetlinks hash was **not** verified from this environment; passkey SSO (step 2) is the check.
 - [ ] Off-LAN step (G): a network path that reaches the host only over port 443 (e.g. phone hotspot, WireGuard off).
 - [ ] Hardware keyboard and mouse paired to the Aura (step F).
 - [ ] Start capture in a second terminal: `adb logcat -c && adb logcat -v time | tee helix-logcat.txt`
@@ -71,7 +62,7 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 11. Move and resize the panel; close it. **Pass:** no crash, panel is released.
 
 ### E. Vibepollo app / virtual-display picker (3A)
-12. Open the stream picker (**App / virtual display**). **Pass:** apps and displays from `ixhel` are listed.
+12. Open the stream picker (**App / virtual display**). **Pass:** apps and displays from the streaming host are listed.
 13. Pick an app and **Start Stream**. **Pass:** stream opens in its own panel; video and audio arrive.
 14. With a session running, reopen the picker. **Pass:** **Resume `<title>`** and **Replace & Launch** are offered.
 15. Resume. **Pass:** the same session reattaches. Then Replace & Launch a different app. **Pass:** old one ends, new one starts.

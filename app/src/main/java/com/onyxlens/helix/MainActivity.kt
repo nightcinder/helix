@@ -52,6 +52,7 @@ import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
 
@@ -417,11 +418,15 @@ class MainActivity : FragmentActivity() {
             displayDetectionRerunRequested = true
             return
         }
-        displayDetectionJob = lifecycleScope.launch(Dispatchers.IO) {
+        // The loop runs on Main and only the probe hops to IO. The re-run flag and isActive are then read and
+        // written on the same thread, so a request can not slip in between the last flag read and the job ending.
+        displayDetectionJob = lifecycleScope.launch {
             do {
                 displayDetectionRerunRequested = false
-                dashboardViewModel.detectDisplayBackend()
-                spatialViewModel.detectDisplayBackend()
+                withContext(Dispatchers.IO) {
+                    dashboardViewModel.detectDisplayBackend()
+                    spatialViewModel.detectDisplayBackend()
+                }
             } while (displayDetectionRerunRequested)
         }
     }
