@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    URXR glasses. The ids must stay equal to UrxrUsbBulkSpec.VID/PID and DEV_VID/DEV_PID
+    (app/src/main/java/com/onyxlens/helix/core/spatial/SpatialCockpitContracts.kt):
+    0x371A:0x0101 = 14106:257 and 0x2207:0x0006 = 8711:6.
+    UrxrUsbAttachFilterTest checks this file against those constants.
+-->
+<resources>
+    <usb-device
+        product-id="257"
+        vendor-id="14106" />
+    <usb-device
+        product-id="6"
+        vendor-id="8711" />
+</resources>

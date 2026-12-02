@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
@@ -266,7 +267,9 @@ fun HelixPanelsHost(
                 }
             }
         }
-        Column {
+        // The app draws edge to edge, so the header must clear the status bar itself or the dock chip is
+        // painted over the clock. On an external presentation display there is no status bar and this is zero.
+        Column(modifier = Modifier.statusBarsPadding()) {
             CockpitDock(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 fillWidth = true,

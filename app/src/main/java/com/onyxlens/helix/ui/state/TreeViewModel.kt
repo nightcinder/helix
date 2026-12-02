@@ -89,7 +89,7 @@ class TreeViewModel(
         viewModelScope.launch {
             workspaceRepo.lastError.collect { error ->
                 // Per-action messages wrap this same error; mergeMessage keeps only one of them.
-                error?.message?.let { postMessage(it) }
+                userFacingErrorMessage(error)?.let { postMessage(it) }
             }
         }
     }
@@ -183,7 +183,7 @@ class TreeViewModel(
             _uiState.update {
                 val next = result.fold(
                     onSuccess = { LogsState(text = it.combinedText) },
-                    onFailure = { e -> LogsState(error = e.message ?: "Failed to load logs") },
+                    onFailure = { e -> LogsState(error = userFacingErrorMessage(e) ?: "Failed to load logs") },
                 )
                 it.copy(logsByTab = it.logsByTab + (tabId to next))
             }

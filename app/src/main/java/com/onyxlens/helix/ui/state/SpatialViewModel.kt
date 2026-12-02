@@ -9,6 +9,7 @@ import com.onyxlens.helix.core.spatial.SpatialPanelConfig
 import com.onyxlens.helix.core.spatial.SpatialPanelId
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.spatial.WING_YAW_DEGREES
+import com.onyxlens.helix.ui.spatial.nextGlassesSessionEpoch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +21,14 @@ data class SpatialUiState(
     val spatialMode: SpatialMode = SpatialMode.HOME_SPACE,
     val panels: Map<SpatialPanelId, SpatialPanelConfig> = defaultSpatialPanels(),
     val urxrPresentationActive: Boolean = false,
+    /** Session key of a dismissed trackpad deck, or null when the deck has not been dismissed. */
+    val dismissedTrackpadKey: String? = null,
+    /**
+     * Counter of the current glasses session, advanced on attach/detach and when the glasses presentation
+     * comes up. The trackpad deck dismissal is stored against it, so backing out survives recomposition but
+     * a new attach or presentation brings the deck back.
+     */
+    val glassesSessionEpoch: Long = 0L,
     val recenterEpochMs: Long = 0L,
     val errorMessage: String? = null,
 ) {
@@ -91,13 +100,23 @@ class SpatialViewModel(
     private val _uiState = MutableStateFlow(SpatialUiState())
     val uiState: StateFlow<SpatialUiState> = _uiState.asStateFlow()
 
-    init {
-        detectDisplayBackend()
-    }
-
+    /**
+     * Probes `PackageManager`, `UsbManager` and `DisplayManager`, which are binder calls into the system
+     * server. MainActivity runs this off the main thread: on the main thread the probe blocks the frame
+     * during cold start and on every USB attach, which is how the app stopped responding after a relaunch.
+     */
     fun detectDisplayBackend() {
         val backend = displayBackendDetector.detect()
-        _uiState.update { it.copy(displayBackend = backend) }
+        _uiState.update { current ->
+            current.copy(
+                displayBackend = backend,
+                glassesSessionEpoch = nextGlassesSessionEpoch(
+                    currentEpoch = current.glassesSessionEpoch,
+                    wasGlasses = current.isUrxrGlasses,
+                    isGlasses = backend is WorkspaceDisplayBackend.Urxr3Dof,
+                ),
+            )
+        }
     }
 
     fun setHomeSpace() {
@@ -121,8 +140,27 @@ class SpatialViewModel(
         _uiState.update { it.copy(recenterEpochMs = System.currentTimeMillis()) }
     }
 
+    /**
+     * Single source of truth for "the owner backed out of the trackpad deck". Both the dashboard and the tree
+     * host read it, so dismissing once cannot be undone by the other owner's copy of the state.
+     */
+    fun setTrackpadDismissed(sessionKey: String?) {
+        _uiState.update { it.copy(dismissedTrackpadKey = sessionKey) }
+    }
+
     fun setUrxrPresentationActive(active: Boolean) {
-        _uiState.update { it.copy(urxrPresentationActive = active) }
+        _uiState.update { current ->
+            current.copy(
+                urxrPresentationActive = active,
+                glassesSessionEpoch = nextGlassesSessionEpoch(
+                    currentEpoch = current.glassesSessionEpoch,
+                    wasGlasses = current.isUrxrGlasses,
+                    isGlasses = current.isUrxrGlasses,
+                    presentationWasActive = current.urxrPresentationActive,
+                    presentationIsActive = active,
+                ),
+            )
+        }
     }
 
     companion object {

@@ -209,4 +209,12 @@ sealed class TermixApiException(
         message: String,
         cause: Throwable? = null,
     ) : TermixApiException(message, cause)
+
+    /**
+     * The Termix base URL is blank or not an absolute http(s) URL: a fresh install without HELIX_TERMIX_URL,
+     * or signed out before the URL was entered on the sign-in screen. No request is built for this case.
+     */
+    class NotConfigured(
+        message: String = "Termix base URL is not configured",
+    ) : TermixApiException(message)
 }

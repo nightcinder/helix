@@ -21,8 +21,7 @@ concurrency:
 jobs:
   analyze:
     name: codeql (${{ matrix.language }})
-    # Code scanning needs GitHub Advanced Security on a private repo, so this only runs on the
-    # public mirror (nightcinder/helix). The private repo keeps the same file unchanged.
+    # Code scanning needs GitHub Advanced Security on a private repo, so this only runs on a public repo.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     # A cold Plezy Flutter AAR build adds ~11 minutes before the Kotlin compile; the AARs are cached.

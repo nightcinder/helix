@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,6 +102,8 @@ import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.monitoring.AlertsFeedPanel
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
+import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
+import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
@@ -411,8 +414,9 @@ fun HelixTreeApp(
         return
     }
 
-    var showTrackpad by remember { mutableStateOf(false) }
-    if (spatialUiState.isUrxrGlasses && showTrackpad) {
+    // Glasses attached: the phone is the trackpad. Backing out is remembered against the glasses session, so
+    // the cockpit stays put until a new attach or presentation instead of flipping back on recomposition.
+    if (shouldShowTrackpadDeck(spatialUiState, spatialUiState.dismissedTrackpadKey)) {
         PixelTrackpadDeck(
             streamViewModel = streamViewModel,
             terminalViewModel = terminalViewModel,
@@ -421,7 +425,7 @@ fun HelixTreeApp(
             dashboardUiState = dashboardUiState,
             terminalUiState = terminalUiState,
         )
-        IconButtonFloatingExit { showTrackpad = false }
+        IconButtonFloatingExit { spatialViewModel.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) }
         return
     }
 
@@ -518,7 +522,10 @@ fun HelixTreeApp(
             },
             trailing = {
                 if (spatialUiState.isUrxrGlasses) {
-                    IconButton(onClick = { onOpenTrackpad?.invoke() ?: run { showTrackpad = true } }, modifier = Modifier.size(32.dp)) {
+                    IconButton(
+                        onClick = { onOpenTrackpad?.invoke() ?: spatialViewModel.setTrackpadDismissed(null) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
                         Icon(Icons.Default.Mouse, contentDescription = "Trackpad deck", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

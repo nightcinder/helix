@@ -63,7 +63,7 @@ interface WebSocketAudioSink {
 }
 
 /**
- * High-level Moonlight / Sunshine streaming client contract for Project Helix.
+ * High-level Moonlight / Sunshine streaming client contract for Helix.
  *
  * Supports dual-path operation:
  * - Direct UDP streaming via native bridge (`DIRECT_UDP` on LAN / VPN, `<host>:47989`)

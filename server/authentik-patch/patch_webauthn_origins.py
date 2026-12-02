@@ -1,4 +1,4 @@
-"""Patch Authentik's WebAuthn validation to accept extra origins (Project Helix).
+"""Patch Authentik's WebAuthn validation to accept extra origins (Helix).
 
 Replaces the single expected_origin in authenticator_validate/challenge.py with a list:
 the normal https origin plus HELIX_WEBAUTHN_EXTRA_ORIGINS (comma separated).

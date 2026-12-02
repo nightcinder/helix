@@ -7,6 +7,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
+import android.view.WindowManager
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -53,10 +58,27 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.onyxlens.helix.R
+import com.onyxlens.helix.auth.BiometricLockState
+import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.spatial.UrxrPresentationManager
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.ui.cockpit.CockpitDock
@@ -805,12 +827,91 @@ private fun Rect.toUrxrRect(): UrxrRect = UrxrRect(
     bottom = bottom,
 )
 
+/** What the glasses are allowed to show right now. */
+internal enum class UrxrPresentationContent {
+    /** Not signed in to Helix: no session content on the glasses. */
+    SIGNED_OUT,
+
+    /** Signed in, but the phone lock is engaged: no session content on the glasses. */
+    LOCKED,
+
+    /** Signed in and unlocked: the cockpit. */
+    COCKPIT,
+}
+
 /**
- * Android Presentation helper to render the URXR Cockpit on an external presentation display.
+ * Access rule for the glasses display.
+ *
+ * The Presentation window and its ViewTree owners stay attached across lock and sign-in changes (see
+ * [UrxrPresentationHostEffect]); that stability is the crash fix, so the access gate belongs in the content.
+ * Only [UrxrPresentationContent.COCKPIT] renders terminals, workspace, streams or monitoring.
  */
+internal fun urxrPresentationContent(
+    isAuthenticated: Boolean,
+    isLocked: Boolean,
+): UrxrPresentationContent = when {
+    !isAuthenticated -> UrxrPresentationContent.SIGNED_OUT
+    isLocked -> UrxrPresentationContent.LOCKED
+    else -> UrxrPresentationContent.COCKPIT
+}
+
+/**
+ * Owns the Compose tree rendered inside the glasses [Presentation] window.
+ *
+ * A Presentation is a separate window with no ViewTree owners, so a ComposeView in it cannot attach
+ * ("ViewTreeLifecycleOwner not found"). This owner belongs to the Presentation, not to the Activity, so the
+ * glasses keep rendering while Helix is in the background on the phone.
+ *
+ * It also provides [OnBackPressedDispatcherOwner]. The glasses window is not an Activity, so nothing on that
+ * path supplies the owner, and material3 calls `BackHandler` unconditionally from `ExposedDropdownMenuBox`:
+ * without this the workspace screen killed the glasses window with
+ * "No NavigationEventDispatcherOwner ... and no OnBackPressedDispatcherOwner ...".
+ *
+ * One instance covers the whole life of the Presentation. It is never swapped, because the ComposeView is
+ * attached to the window once, and Compose reads the ViewTree owners at that moment only.
+ */
+internal class UrxrPresentationOwner :
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner,
+    OnBackPressedDispatcherOwner {
+    private val registry = LifecycleRegistry(this)
+    private val savedState = SavedStateRegistryController.create(this)
+    override val viewModelStore = ViewModelStore()
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
+
+    /**
+     * Back handling for the Presentation window: Compose screens register `BackHandler` callbacks here (the
+     * workspace host dropdown does), and back from the glasses runs them before falling back to the window.
+     */
+    override val onBackPressedDispatcher = OnBackPressedDispatcher()
+
+    init {
+        savedState.performAttach()
+        savedState.performRestore(null)
+        registry.currentState = Lifecycle.State.CREATED
+    }
+
+    fun resume() {
+        if (registry.currentState == Lifecycle.State.CREATED) {
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+    }
+
+    fun destroy() {
+        if (registry.currentState == Lifecycle.State.DESTROYED) return
+        registry.currentState = Lifecycle.State.DESTROYED
+        viewModelStore.clear()
+    }
+}
+
+/** Android Presentation helper to render the URXR Cockpit on an external presentation display. */
 class UrxrCockpitPresentation(
     outerContext: Context,
     display: Display,
+    private val authSession: StateFlow<AuthSessionState>,
+    private val lockState: StateFlow<BiometricLockState>,
     private val streamViewModel: StreamViewModel,
     // Flows, not snapshots: the Presentation outlives the state it was created with, so it must keep observing.
     private val streamUiState: StateFlow<StreamUiState>,
@@ -826,6 +927,18 @@ class UrxrCockpitPresentation(
     private val preferredDisplayModeId: Int? = null,
 ) : Presentation(outerContext, display) {
 
+    private var owner: UrxrPresentationOwner? = null
+
+    override fun show() {
+        try {
+            super.show()
+        } catch (error: WindowManager.InvalidDisplayException) {
+            // Dialog adds its window after onStart and never calls onStop when the display is already gone.
+            onStop()
+            throw error
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val win = window
@@ -834,34 +947,65 @@ class UrxrCockpitPresentation(
                 preferredDisplayModeId = this@UrxrCockpitPresentation.preferredDisplayModeId
             }
         }
+        // Owners before setContentView: the ComposeView is attached to the window by show(), and Compose
+        // resolves its ViewTree owners when it attaches, not when setContent() is called.
+        val presentationOwner = UrxrPresentationOwner()
+        owner = presentationOwner
+        win?.decorView?.let { decor ->
+            decor.setViewTreeLifecycleOwner(presentationOwner)
+            decor.setViewTreeViewModelStoreOwner(presentationOwner)
+            decor.setViewTreeSavedStateRegistryOwner(presentationOwner)
+            decor.setViewTreeOnBackPressedDispatcherOwner(presentationOwner)
+        }
         val composeView = ComposeView(context).apply {
             setContent {
-                HelixTheme {
-                    val stream by streamUiState.collectAsState()
-                    val terminal by terminalUiState.collectAsState()
-                    val workspace by workspaceUiState.collectAsState()
-                    val dashboard by dashboardUiState.collectAsState()
-                    val monitoring = monitoringUiState?.collectAsState()?.value
-
-                    val providedMediaHost = mediaChooserHost ?: LocalEmbeddedMediaHost.current
-                    CompositionLocalProvider(
-                        LocalUrxrCursorController provides cursorController,
-                        LocalEmbeddedMediaHost provides providedMediaHost,
-                        LocalSpotifyViewModel provides spotifyViewModel,
-                    ) {
-                        UrxrExternalCockpit(
-                            streamViewModel = streamViewModel,
-                            streamUiState = stream,
-                            terminalViewModel = terminalViewModel,
-                            terminalUiState = terminal,
-                            workspaceViewModel = workspaceViewModel,
-                            workspaceUiState = workspace,
-                            dashboardUiState = dashboard,
-                            alertCount = monitoring?.activeAlertCount ?: 0,
-                            hasCriticalAlerts = monitoring?.hasCriticalAlerts ?: false,
-                            mediaHost = providedMediaHost,
-                            cursorController = cursorController,
+                // Wraps every branch, not just the cockpit: any panel may register a BackHandler.
+                CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides presentationOwner) {
+                    HelixTheme {
+                        val session by authSession.collectAsState()
+                        val locked by lockState.collectAsState()
+                        val content = urxrPresentationContent(
+                            isAuthenticated = session.isAuthenticated,
+                            // Same rule as BiometricLockHost on the phone: the lock only applies once signed in.
+                            isLocked = locked.isLocked && session.isAuthenticated,
                         )
+                        if (content != UrxrPresentationContent.COCKPIT) {
+                            UrxrPresentationMessage(
+                                text = stringResource(
+                                    when (content) {
+                                        UrxrPresentationContent.SIGNED_OUT -> R.string.urxr_signed_out
+                                        else -> R.string.urxr_locked_on_phone
+                                    },
+                                ),
+                            )
+                            return@HelixTheme
+                        }
+                        val stream by streamUiState.collectAsState()
+                        val terminal by terminalUiState.collectAsState()
+                        val workspace by workspaceUiState.collectAsState()
+                        val dashboard by dashboardUiState.collectAsState()
+                        val monitoring = monitoringUiState?.collectAsState()?.value
+
+                        val providedMediaHost = mediaChooserHost ?: LocalEmbeddedMediaHost.current
+                        CompositionLocalProvider(
+                            LocalUrxrCursorController provides cursorController,
+                            LocalEmbeddedMediaHost provides providedMediaHost,
+                            LocalSpotifyViewModel provides spotifyViewModel,
+                        ) {
+                            UrxrExternalCockpit(
+                                streamViewModel = streamViewModel,
+                                streamUiState = stream,
+                                terminalViewModel = terminalViewModel,
+                                terminalUiState = terminal,
+                                workspaceViewModel = workspaceViewModel,
+                                workspaceUiState = workspace,
+                                dashboardUiState = dashboard,
+                                alertCount = monitoring?.activeAlertCount ?: 0,
+                                hasCriticalAlerts = monitoring?.hasCriticalAlerts ?: false,
+                                mediaHost = providedMediaHost,
+                                cursorController = cursorController,
+                            )
+                        }
                     }
                 }
             }
@@ -869,8 +1013,23 @@ class UrxrCockpitPresentation(
         setContentView(composeView)
     }
 
+    /**
+     * Back inside the glasses window runs Compose `BackHandler` callbacks first (dropdowns, future panels), then
+     * the Dialog's own behaviour. Before this, back was registered nowhere and always dismissed the window.
+     */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        val dispatcher = owner?.onBackPressedDispatcher
+        if (dispatcher != null && dispatcher.hasEnabledCallbacks()) {
+            dispatcher.onBackPressed()
+            return
+        }
+        super.onBackPressed()
+    }
+
     override fun onStart() {
         super.onStart()
+        owner?.resume()
         window?.let { win ->
             cursorController?.attachMotionSink(PresentationWindowMotionSink(win))
             cursorController?.attachKeySink(PresentationWindowKeySink(win))
@@ -880,18 +1039,60 @@ class UrxrCockpitPresentation(
     override fun onStop() {
         cursorController?.attachMotionSink(null)
         cursorController?.attachKeySink(null)
+        // Dialog.onStop runs when this Presentation is dismissed, or when the glasses display is pulled while
+        // it is shown. The host never shows the same instance twice (each attach builds a new one), so the owner
+        // is destroyed here and cannot be re-attached to an already attached ComposeView.
+        owner?.destroy()
+        owner = null
+        window?.decorView?.let { decor ->
+            decor.setViewTreeLifecycleOwner(null)
+            decor.setViewTreeViewModelStoreOwner(null)
+            decor.setViewTreeSavedStateRegistryOwner(null)
+            // setViewTreeOnBackPressedDispatcherOwner has no nullable overload; the decor view goes away with the
+            // window, so the stale owner is never read again.
+        }
         super.onStop()
+    }
+}
+
+/**
+ * Full-screen message shown on the glasses instead of the cockpit while Helix is locked or signed out.
+ */
+@Composable
+private fun UrxrPresentationMessage(text: String) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
     }
 }
 
 /**
  * Observes external presentation displays via [DisplayManager] and mounts [UrxrCockpitPresentation] while
  * [enabled] is true, wiring [mediaChooserHost], [spotifyViewModel] and [cursorController] into the glasses window.
+ *
+ * [authSession] and [lockState] do not control whether the window exists: the window and its owners stay
+ * attached so nothing swaps wholesale at unlock. They control what the window renders, see
+ * [urxrPresentationContent].
  */
 @Composable
 fun UrxrPresentationHostEffect(
     presentationManager: UrxrPresentationManager,
     enabled: Boolean,
+    authSession: StateFlow<AuthSessionState>,
+    lockState: StateFlow<BiometricLockState>,
     streamViewModel: StreamViewModel,
     streamUiState: StateFlow<StreamUiState>,
     terminalViewModel: TerminalViewModel,
@@ -906,10 +1107,11 @@ fun UrxrPresentationHostEffect(
     spotifyViewModel: SpotifyViewModel,
 ) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestMediaHost by rememberUpdatedState(mediaChooserHost)
     val latestCursor by rememberUpdatedState(cursorController)
 
-    DisposableEffect(context, enabled) {
+    DisposableEffect(context, lifecycle, enabled) {
         if (!enabled) {
             spatialViewModel.setUrxrPresentationActive(false)
             return@DisposableEffect onDispose {}
@@ -936,6 +1138,8 @@ fun UrxrPresentationHostEffect(
             val presentation = UrxrCockpitPresentation(
                 outerContext = context,
                 display = display,
+                authSession = authSession,
+                lockState = lockState,
                 streamViewModel = streamViewModel,
                 streamUiState = streamUiState,
                 terminalViewModel = terminalViewModel,
@@ -967,9 +1171,16 @@ fun UrxrPresentationHostEffect(
             override fun onDisplayRemoved(displayId: Int) = syncPresentation()
         }
         displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        // A singleTop USB attach intent is delivered to the running activity and followed by onResume, with no
+        // display add/change callback when the display is already up, so re-sync on resume as well.
+        val resumeObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) syncPresentation()
+        }
+        lifecycle.addObserver(resumeObserver)
         syncPresentation()
 
         onDispose {
+            lifecycle.removeObserver(resumeObserver)
             displayManager?.unregisterDisplayListener(listener)
             activePresentation?.let { runCatching { it.dismiss() } }
             activePresentation = null

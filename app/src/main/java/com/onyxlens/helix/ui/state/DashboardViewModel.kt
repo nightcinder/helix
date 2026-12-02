@@ -67,11 +67,15 @@ class DashboardViewModel(
     private var metricsHeartbeatJob: Job? = null
 
     init {
-        detectDisplayBackend()
+        // No display probe here: it is binder IPC to UsbManager/DisplayManager, and the ViewModel is built on
+        // the main thread. MainActivity.detectDisplayBackend() runs it on a background dispatcher instead.
         observeAuthSession()
         observeHomelabData()
     }
 
+    /**
+     * Probes `PackageManager`, `UsbManager` and `DisplayManager`. Callers must not run this on the main thread.
+     */
     fun detectDisplayBackend() {
         val backend = displayBackendDetector.detect()
         _uiState.update { it.copy(displayBackend = backend) }
@@ -145,7 +149,7 @@ class DashboardViewModel(
         viewModelScope.launch {
             repository.lastError.collect { error ->
                 if (error != null) {
-                    _uiState.update { it.copy(errorMessage = error.message) }
+                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
                 }
             }
         }

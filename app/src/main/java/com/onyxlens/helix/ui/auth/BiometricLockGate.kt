@@ -140,7 +140,7 @@ fun BiometricLockOverlay(
                         modifier = Modifier.size(44.dp),
                     )
                     Text(
-                        text = "Project Helix Locked",
+                        text = "Helix Locked",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,

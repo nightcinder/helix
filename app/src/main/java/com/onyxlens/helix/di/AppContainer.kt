@@ -74,7 +74,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
- * Dependency injection container interface for Project Helix.
+ * Dependency injection container interface for Helix.
  */
 interface AppContainer {
     val activityProvider: ActivityProvider

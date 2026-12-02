@@ -4,9 +4,9 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 
 ## Layout
 - `app/` is the application. Code is under `app/src/main/java/com/onyxlens/helix/` (`auth`, `api`, `core/model`, `monitoring`, `media`, `spotify`, `stream` and `stream/nv`, `ui/*`). Native code is in `app/src/main/cpp`. Unit tests are in `app/src/test/java/com/onyxlens/helix/`.
-- `xr_extensions_stubs/` holds XR API stubs. `server/authentik-patch/` is the Authentik patch the passkey sign-in needs. `tool/` holds `check_release_apk.py`, `mobsf_scan.py`, `export-public.ps1`.
+- `xr_extensions_stubs/` holds XR API stubs. `server/authentik-patch/` is the Authentik patch the passkey sign-in needs. `tool/` holds `check_release_apk.py`, `mobsf_scan.py`.
 - Two layouts exist and both stay: Panels (default, the main cockpit) and Tree.
-- Development happens in the private `project-helix` repo. `nightcinder/helix` is the public mirror (`.public-exclude`, `tool/export-public.ps1`). Do not add anything that must not be public.
+- `nightcinder/helix` is the only repo and it is public: development, CI, issues and pull requests all live here. The old private `project-helix` repo is archived. Everything committed or written in a PR, issue, comment or workflow log is public, so keep hostnames, IP addresses, credentials and personal details out of all of it.
 
 ## Commands (run from the repo root)
 - Done gate, identical to the CI job "Build, Unit Tests & Lint": `bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
