@@ -55,3 +55,16 @@ allows it:
 - With `HELIX_STREAM_HOST` set, the build allows plain HTTP to that address only.
 - Without it, the stream host is chosen at runtime and can be any address, so the build allows plain HTTP
   app-wide. All of Helix's own server traffic still uses `https://` and `wss://`.
+
+## Release signing
+
+A release build is signed only when all four variables are set in the environment. Without them Gradle
+produces `app-release-unsigned.apk`, which will not install over a signed build.
+
+- `HELIX_RELEASE_KEYSTORE_PATH`: path to the keystore file.
+- `HELIX_RELEASE_STORE_PASSWORD`: keystore password.
+- `HELIX_RELEASE_KEY_ALIAS`: key alias.
+- `HELIX_RELEASE_KEY_PASSWORD`: key password.
+
+Keep these out of the repo and out of logs. Use the same key for every build you install on a device, so
+`adb install -r` upgrades in place and passkey sign-in keeps matching the signing certificate.
