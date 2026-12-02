@@ -1,0 +1,5 @@
+# False positive: a docker image tag in a docs example (generic-api-key); the line was reworded in a later commit.
+ff40677956933951a702d1b26b27975e796d7205:docs/server-setup.md:generic-api-key:33
+# Upstream Plezy code (vendored in media-plezy): Trakt public client secret and a prefs key name, both false positives for this repo.
+f83f997fd4598734dc786abd5d3a1b0e822f92ce:media-plezy/lib/services/base_shared_preferences_service.dart:generic-api-key:117
+f83f997fd4598734dc786abd5d3a1b0e822f92ce:media-plezy/lib/services/trackers/trakt/trakt_constants.dart:generic-api-key:14

@@ -95,6 +95,8 @@ class DualPathMoonlightClient(
 
     private var currentConfig = StreamConfig()
 
+    private val surfaceLock = Any()
+
     @Volatile
     private var attachedSurface: Surface? = null
     private var pollJob: Job? = null
@@ -108,8 +110,7 @@ class DualPathMoonlightClient(
     @Volatile
     private var nativeSessionId = 0
 
-    /** True from native start until stop is requested: only then may surface changes reach JNI. */
-    @Volatile
+    /** Guarded by surfaceLock. Surface changes reach JNI only after native start returns. */
     private var nativeSessionActive = false
 
     @Volatile
@@ -318,10 +319,18 @@ class DualPathMoonlightClient(
             riKey = launch.riKey,
             riKeyId = launch.riKeyId,
         )
-        nativeSessionActive = true
-        val started = withContext(nativeDispatcher) { nativeBridge.start(params, attachedSurface) }
+        val started = withContext(nativeDispatcher) {
+            // nativeStart clears the previous window. Publish the current surface only after that reset.
+            val accepted = nativeBridge.start(params, null)
+            synchronized(surfaceLock) {
+                if (accepted && sessionId == nativeSessionId) {
+                    nativeSessionActive = true
+                    attachedSurface?.let { nativeBridge.setSurface(it) }
+                }
+                accepted
+            }
+        }
         if (!started) {
-            nativeSessionActive = false
             failDirect("Could not start the native stream engine")
         }
         // On success the state stays Connecting until the native connectionStarted callback arrives.
@@ -384,8 +393,10 @@ class DualPathMoonlightClient(
         pollJob?.cancel()
         pollJob = null
         clientScope.launch(nativeDispatcher) {
-            if (sessionId != nativeSessionId) return@launch
-            nativeSessionActive = false
+            synchronized(surfaceLock) {
+                if (sessionId != nativeSessionId) return@launch
+                nativeSessionActive = false
+            }
             nativeBridge.stop()
         }
     }
@@ -613,8 +624,10 @@ class DualPathMoonlightClient(
         cancelWebSocketCollectors()
 
         // Invalidate the native session first so late callbacks cannot resurrect the UI state.
-        nativeSessionId++
-        nativeSessionActive = false
+        synchronized(surfaceLock) {
+            nativeSessionId++
+            nativeSessionActive = false
+        }
 
         _telemetry.value = StreamTelemetry()
         _state.update {
@@ -636,10 +649,14 @@ class DualPathMoonlightClient(
 
     override fun attachSurface(surface: Surface) {
         // The most recently attached surface renders (the stream is shared across windows).
-        attachedSurface = surface
-        if (nativeSessionActive) {
-            nativeBridge.setSurface(surface)
-        } else if (_state.value.activeTransport != StreamTransportMode.DIRECT_UDP) {
+        synchronized(surfaceLock) {
+            attachedSurface = surface
+            if (nativeSessionActive) {
+                nativeBridge.setSurface(surface)
+                return
+            }
+        }
+        if (_state.value.activeTransport != StreamTransportMode.DIRECT_UDP) {
             frameSink.configure(currentConfig.width, currentConfig.height, currentConfig.codec, surface)
             frameSink.lastError?.let { reportDecoderError(it) }
             if (_state.value.activeTransport == StreamTransportMode.WEBSOCKET_443 &&
@@ -651,15 +668,17 @@ class DualPathMoonlightClient(
     }
 
     override fun detachSurface() {
-        detachCurrent()
+        synchronized(surfaceLock) { detachCurrent() }
     }
 
     override fun detachSurface(surface: Surface) {
         // A window closing must not disturb the stream if another window already took over rendering.
-        if (attachedSurface !== surface) return
-        detachCurrent()
+        synchronized(surfaceLock) {
+            if (attachedSurface === surface) detachCurrent()
+        }
     }
 
+    // Caller holds surfaceLock.
     private fun detachCurrent() {
         attachedSurface = null
         if (nativeSessionActive) {

@@ -257,7 +257,7 @@ class SftpApiClient(
         queryParams: Map<String, String> = emptyMap(),
         body: RequestBody? = null,
     ): Request {
-        val base = baseUrlProvider().trimEnd('/')
+        val base = requireTermixBaseUrl(baseUrlProvider())
         val cleanPath = if (path.startsWith("/")) path else "/$path"
         val httpUrlBuilder = "$base$cleanPath".toHttpUrl().newBuilder()
         for ((k, v) in queryParams) {

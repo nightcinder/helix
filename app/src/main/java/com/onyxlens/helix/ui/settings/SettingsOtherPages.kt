@@ -154,7 +154,7 @@ internal fun AboutPage(
     onAdvancedOpenChange: (Boolean) -> Unit,
 ) {
     SettingsCard {
-        CardTitle("Project Helix")
+        CardTitle("Helix")
         BodyText("Version ${BuildConfig.VERSION_NAME}")
     }
     SettingsCard {

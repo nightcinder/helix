@@ -95,6 +95,8 @@ import com.onyxlens.helix.ui.state.MonitoringViewModel
 import androidx.compose.material.icons.filled.Tv
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
+import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
+import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
 import com.onyxlens.helix.ui.state.SpatialUiState
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamUiState
@@ -186,11 +188,11 @@ fun DashboardScreen(
         return
     }
 
-    // Glasses connected: the trackpad deck is opt-in (menu entry) with a way back, instead of replacing the
-    // whole app for as long as the glasses stay plugged in.
-    var showTrackpad by rememberSaveable { mutableStateOf(false) }
+    // Glasses attached (USB or a DP Alt Mode presentation display): the phone screen is the trackpad, not an
+    // opt-in screen. Backing out is remembered against the current glasses session, so the cockpit stays put
+    // until the glasses are re-attached or the presentation comes up again.
     val glasses = spatialUiState.isUrxrGlasses
-    if (glasses && showTrackpad) {
+    if (shouldShowTrackpadDeck(spatialUiState, spatialUiState.dismissedTrackpadKey)) {
         Box(modifier = modifier.fillMaxSize()) {
             PixelTrackpadDeck(
                 streamViewModel = streamViewModel,
@@ -201,7 +203,7 @@ fun DashboardScreen(
                 terminalUiState = terminalUiState,
             )
             OutlinedButton(
-                onClick = { showTrackpad = false },
+                onClick = { spatialViewModel.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) },
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
             ) {
                 Text("Back to cockpit")
@@ -237,7 +239,7 @@ fun DashboardScreen(
                 initialPanelId = initialPanelId,
                 monitoringViewModel = monitoringViewModel,
                 monitoringUiState = monitoringUiState,
-                onOpenTrackpad = if (glasses) ({ showTrackpad = true }) else null,
+                onOpenTrackpad = if (glasses) ({ spatialViewModel.setTrackpadDismissed(null) }) else null,
             )
         } else {
             HelixPanelsHost(
@@ -258,7 +260,7 @@ fun DashboardScreen(
                 onRequestFullSpace = onRequestFullSpace,
                 onRequestHomeSpace = onRequestHomeSpace,
                 modifier = modifier,
-                onOpenTrackpad = if (glasses) ({ showTrackpad = true }) else null,
+                onOpenTrackpad = if (glasses) ({ spatialViewModel.setTrackpadDismissed(null) }) else null,
             )
         }
     }

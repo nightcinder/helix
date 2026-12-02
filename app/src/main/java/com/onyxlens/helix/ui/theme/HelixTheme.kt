@@ -97,7 +97,7 @@ fun HelixTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    // Project Helix is a dark-first homelab cockpit interface
+    // Helix is a dark-first homelab cockpit interface
     val reducedMotion = rememberObservedReducedMotion()
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
         MaterialTheme(

@@ -122,7 +122,8 @@ TLS rules (the reasons are in the comments in `NvHttp.kt`):
 ### Check after an upgrade
 
 1. Pair from scratch and confirm the PIN flow completes.
-2. Open the app list, launch, resume and quit. None should hang.
+2. Open the app list, launch, resume and quit. None should hang. Confirm the first direct
+   connection shows video without switching tabs and that video returns after switching away and back.
 3. Make two quick calls in a row (for example two clipboard pushes). The second must not stall.
 4. Copy text both ways and confirm it arrives.
 5. Restart the host and confirm Helix still sees the pairing.

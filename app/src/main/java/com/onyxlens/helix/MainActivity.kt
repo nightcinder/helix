@@ -1,6 +1,8 @@
 package com.onyxlens.helix
 
 import android.content.Intent
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -8,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.content.IntentCompat
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.xr.compose.platform.SpaceRequestResult
 import androidx.xr.compose.platform.requestFullSpace
 import androidx.xr.compose.platform.requestHomeSpace
+import com.onyxlens.helix.core.spatial.UrxrUsbBulkSpec
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.spotify.SpotifyViewModel
@@ -45,6 +49,9 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
@@ -60,6 +67,13 @@ class MainActivity : FragmentActivity() {
 
     /** True while the URXR glasses / external presentation trackpad deck is in use. */
     private var urxrCursorController: UrxrCursorController? = null
+
+    /** In-flight off-main display probe; see [detectDisplayBackend]. */
+    private var displayDetectionJob: Job? = null
+
+    /** Set when a probe is requested while one is already running, so the last request always wins. */
+    @Volatile
+    private var displayDetectionRerunRequested = false
 
     private fun isTrackpadDeckActive(): Boolean {
         val s = spatialViewModel.uiState.value
@@ -142,6 +156,11 @@ class MainActivity : FragmentActivity() {
 
         handleOidcIntent(intent)
 
+        // Off the main thread: the probe is binder IPC to UsbManager/DisplayManager and used to stall the frame
+        // on cold start and on every USB attach.
+        detectDisplayBackend()
+        handleUrxrAttachIntent(intent)
+
         val initialPanelId = intent?.getStringExtra("helix_panel_id")
         val initialDestination = when (initialPanelId) {
             "terminal" -> DashboardDestination.TERMINAL
@@ -201,28 +220,35 @@ class MainActivity : FragmentActivity() {
                     LocalEmbeddedMediaHost provides mediaChooserHost,
                     LocalUrxrCursorController provides cursorController,
                 ) {
+                    // Outside BiometricLockHost on purpose, and `enabled` deliberately ignores auth: the glasses
+                    // window and its ViewTree owners stay attached through lock and sign-in changes, which is the
+                    // crash fix. What the glasses may *show* is gated inside the presentation composition
+                    // (urxrPresentationContent): cockpit only when signed in and unlocked, otherwise a panel
+                    // saying to unlock or sign in on the phone. Attaching the glasses never demands a fingerprint.
+                    UrxrPresentationHostEffect(
+                        presentationManager = appContainer.urxrPresentationManager,
+                        enabled = !spatialUiState.isAndroidXr,
+                        authSession = appContainer.authManager.sessionState,
+                        lockState = appContainer.biometricLockManager.state,
+                        streamViewModel = streamViewModel,
+                        streamUiState = streamViewModel.uiState,
+                        terminalViewModel = terminalViewModel,
+                        terminalUiState = terminalViewModel.uiState,
+                        workspaceViewModel = workspaceViewModel,
+                        workspaceUiState = workspaceViewModel.uiState,
+                        dashboardUiState = dashboardViewModel.uiState,
+                        monitoringUiState = monitoringViewModel.uiState,
+                        spatialViewModel = spatialViewModel,
+                        cursorController = cursorController,
+                        mediaChooserHost = mediaChooserHost,
+                        spotifyViewModel = spotifyViewModel,
+                    )
                     BiometricLockHost(
                         activity = this@MainActivity,
                         lockManager = appContainer.biometricLockManager,
                         isAuthenticated = dashboardUiState.authState.isAuthenticated,
                         onSignOut = { dashboardViewModel.signOut() },
                     ) {
-                        UrxrPresentationHostEffect(
-                            presentationManager = appContainer.urxrPresentationManager,
-                            enabled = dashboardUiState.authState.isAuthenticated && !spatialUiState.isAndroidXr,
-                            streamViewModel = streamViewModel,
-                            streamUiState = streamViewModel.uiState,
-                            terminalViewModel = terminalViewModel,
-                            terminalUiState = terminalViewModel.uiState,
-                            workspaceViewModel = workspaceViewModel,
-                            workspaceUiState = workspaceViewModel.uiState,
-                            dashboardUiState = dashboardViewModel.uiState,
-                            monitoringUiState = monitoringViewModel.uiState,
-                            spatialViewModel = spatialViewModel,
-                            cursorController = cursorController,
-                            mediaChooserHost = mediaChooserHost,
-                            spotifyViewModel = spotifyViewModel,
-                        )
                         DashboardScreen(
                             viewModel = dashboardViewModel,
                             uiState = dashboardUiState,
@@ -272,6 +298,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOidcIntent(intent)
+        handleUrxrAttachIntent(intent)
         PlezyHostBridge.onNewIntent(intent)
     }
 
@@ -313,8 +340,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         appContainer.activityProvider.attachActivity(this)
-        dashboardViewModel.detectDisplayBackend()
-        spatialViewModel.detectDisplayBackend()
+        detectDisplayBackend()
         // Back in the foreground (often the next day): renew the Authentik outpost cookies if they are older than
         // the refresh interval, so the first Termix call does not have to bounce. With implicit-consent authorization
         // on the proxy providers (docs/server-setup.md) this needs no passkey prompt.
@@ -362,5 +388,41 @@ class MainActivity : FragmentActivity() {
 
     private fun launchDetachedPanelWindow(panelId: String) {
         DetachedPanelActivity.launch(this, panelId)
+    }
+
+    /**
+     * Handles the singleTop intent the system delivers for an attached USB device that matches
+     * res/xml/usb_device_filter.xml. The filter already limits which devices reach us; this is the second
+     * guard so only URXR glasses (`UrxrUsbBulkSpec`) trigger a re-probe of the display backend.
+     */
+    private fun handleUrxrAttachIntent(intent: Intent?) {
+        if (intent?.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return
+        val device = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+            ?: return
+        if (UrxrUsbBulkSpec.matchesDevice(device.vendorId, device.productId)) {
+            detectDisplayBackend()
+        }
+    }
+
+    /**
+     * Runs the display / URXR probe off the main thread, single flight with re-run. Attach intents and onResume
+     * arrive together, and every probe is binder IPC into UsbManager and DisplayManager; running it inline on the
+     * main thread is what stalled the app on cold start and on relaunch.
+     *
+     * A request that arrives mid-probe is not dropped: an attach intent handled here can beat the enumeration the
+     * in-flight probe already did, so the loop probes once more and the latest request wins.
+     */
+    private fun detectDisplayBackend() {
+        if (displayDetectionJob?.isActive == true) {
+            displayDetectionRerunRequested = true
+            return
+        }
+        displayDetectionJob = lifecycleScope.launch(Dispatchers.IO) {
+            do {
+                displayDetectionRerunRequested = false
+                dashboardViewModel.detectDisplayBackend()
+                spatialViewModel.detectDisplayBackend()
+            } while (displayDetectionRerunRequested)
+        }
     }
 }

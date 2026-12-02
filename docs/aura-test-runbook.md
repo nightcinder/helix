@@ -1,0 +1,107 @@
+# Helix on-device test runbook (Aura / Android XR)
+
+One APK, one ordered pass. It replaces the per-epic checks (ONY-1761, ONY-1764, ONY-1768).
+Package: `com.onyxlens.helix` (the `applicationId` and the Kotlin namespace).
+
+## 1. Get the APK
+
+The APK is a signed release build of `main`, built with the release keystore the assetlinks
+dual-hash cutover trusts (ONY-1759), so `adb install -r` upgrades in place and passkey SSO keeps working.
+No release tag is cut.
+
+**Final integrated build (all Epics 1-3):**
+
+- Run `45760915760`, SHA `5a61f12cb2e3c2c0b3896cac0fb12a9acf4add3c` (`main` with 3A, 3B, 3C, 1B/1C).
+- Artifact `release-apk` contains `app-release.apk` (sha256 `84c89b63ac6cfc75aefcdf1b6510cb071eb710dfe19020f094da245d830eb375`).
+- Its `R8 DEX Check` job passed. The run's unit-test job failed on one flaky test
+  (`SpatialViewModelTest.togglePanel_showsFloatingMedia`, `UncaughtExceptionsBeforeTest`); the push run at the same SHA passed all jobs.
+
+1. Download: `gh run download 45760915760 -R nightcinder/helix -n release-apk`
+   (if `gh` refuses with a path error, use `gh api repos/nightcinder/helix/actions/artifacts/<id>/zip > a.zip`).
+2. To rebuild later: GitHub, **Actions**, **CI**, **Run workflow** on `main` (or `gh workflow run CI --ref main`). The `R8 DEX Check` job builds it on `liesa`.
+3. Record the SHA: `gh run view <run-id> --json headSha -q .headSha`.
+4. Confirm it is signed: `apksigner verify --print-certs app-release.apk` must list a signer.
+   `app-release-unsigned.apk` means the keystore secrets were missing: stop.
+
+## 2. Install
+
+```
+adb connect 192.0.2.170:<port>     # port from Aura Developer options > Wireless debugging
+adb install -r app-release.apk      # never uninstall: it would drop the passkey and Spotify/Jellyfin/Plex sessions
+adb shell am start -n com.onyxlens.helix/com.onyxlens.helix.MainActivity
+```
+
+If `install -r` reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the installed copy was signed with a
+different key. Stop and report it; do not uninstall without asking.
+
+## 3. Preflight
+
+- [ ] Headset on the LAN or WireGuard; `ping 192.0.2.170` works from the host.
+- [ ] `ixhel` is up with Vibepollo running and reachable from the headset.
+- [ ] Spotify app installed on the Aura, signed in, Premium account.
+- [ ] Jellyfin and Plex servers reachable.
+- [ ] Signing cert: `apksigner verify --print-certs app-release.apk` shows SHA-256
+      `f2d689b59e9284ad32068cff01d72485830aecc5c12a1385385e0305fae32d36` (verified for run `45760915760`).
+      The `liesa` assetlinks hash was **not** verified from this environment; passkey SSO (step 2) is the check.
+- [ ] Off-LAN step (G): a network path that reaches the host only over port 443 (e.g. phone hotspot, WireGuard off).
+- [ ] Hardware keyboard and mouse paired to the Aura (step F).
+- [ ] Start capture in a second terminal: `adb logcat -c && adb logcat -v time | tee helix-logcat.txt`
+
+## 4. Test pass (in order)
+
+Record pass/fail per step. Stop a section on the first failure and capture (section 6).
+
+### A. Launch and sign-in
+1. App opens with no crash. **Pass:** auth screen shows the layout selector (Panels (Default) / Tree).
+2. Sign in with the passkey (SSO). **Pass:** lands in the cockpit; no browser dead-end.
+
+### B. Tree and Panels switcher (Epic 2)
+3. Select **Tree**, sign in. **Pass:** Tree cockpit renders with live hosts.
+4. Switch to **Panels** and back using the switcher. **Pass:** each switch keeps the session, no restart, data stays live.
+
+### C. Spotify (1A)
+5. Tap **Open Spotify** (music-note icon). **Pass:** the mini-player opens in Full Space.
+6. First time only: Connect (OAuth2 PKCE). **Pass:** browser round trip returns via `com.onyxlens.helix://spotify-callback` and devices list.
+7. Pick a device, play, pause, skip. **Pass:** playback follows; with the list empty it says "No Connect devices available."
+8. Close with the X. **Pass:** panel closes, playback state is not lost.
+
+### D. Media3 video panel (1B and 1C)
+9. Media panel: sign in to Jellyfin (Quick Connect) and Plex (PIN). **Pass:** both show signed in.
+10. Play a title from each. **Pass:** a floating SpatialPanel video opens, audio and video sync, seek works.
+11. Move and resize the panel; close it. **Pass:** no crash, panel is released.
+
+### E. Vibepollo app / virtual-display picker (3A)
+12. Open the stream picker (**App / virtual display**). **Pass:** apps and displays from `ixhel` are listed.
+13. Pick an app and **Start Stream**. **Pass:** stream opens in its own panel; video and audio arrive.
+14. With a session running, reopen the picker. **Pass:** **Resume `<title>`** and **Replace & Launch** are offered.
+15. Resume. **Pass:** the same session reattaches. Then Replace & Launch a different app. **Pass:** old one ends, new one starts.
+16. **Launch in Artemis** (if installed). **Pass:** Artemis opens against the same host.
+
+### F. Input (3B, ONY-1766)
+17. In a running stream, type on the hardware keyboard. **Pass:** keys arrive on the host, including modifiers and arrows.
+18. Move and click the mouse, scroll. **Pass:** pointer follows, buttons and wheel work.
+19. Hand-pinch: pinch to click, pinch-drag. **Pass:** acts as left click/drag; releasing the pinch releases the button.
+
+### G. Off-LAN `WEBSOCKET_443` (3C, ONY-1767)
+20. Leave the LAN (see preflight) and start a stream from the picker. **Pass:** it connects through the moonlight-web WebSocket transport on 443.
+21. If the host's moonlight-web is older than v3.0.2. **Pass:** the app shows an explicit capability message instead of a blank or hung stream.
+22. Back on the LAN, start again. **Pass:** the direct transport is used and works.
+
+### H. Native media browse
+SpatialFin embedding was removed. The native browse checks are in section 8 of `docs/media-native-design.md`.
+
+### I. Teardown
+27. Close the stream and exit the app. **Pass:** relaunch is clean; no ANR dialog.
+
+## 5. Scope
+
+Everything above is included in this build. No items are skipped.
+
+Out of scope by guardrail (ONY-1747): VITURE, Home Assistant, URXR.
+
+## 6. On failure, capture
+
+- `helix-logcat.txt` from the preflight capture, or `adb logcat -d -v time | grep -E "helix|AndroidRuntime|FATAL|Spotify|Media3|Vibepollo|NvHttp|WebSocket"`.
+- Screenshot: `adb exec-out screencap -p > fail-<step>.png`.
+- Crash: `adb logcat -b crash -d`.
+- Report: build SHA, step number, expected vs actual, files above.

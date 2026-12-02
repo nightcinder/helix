@@ -12,7 +12,7 @@ interface ContainerProvider {
 }
 
 /**
- * Application entry point for Project Helix.
+ * Application entry point for Helix.
  *
  * Registers Tink AEAD primitives eagerly while keeping DI container instantiation lazy and decoupled
  * from `AppContainer`.

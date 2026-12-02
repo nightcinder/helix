@@ -20,6 +20,8 @@ concurrency:
 jobs:
   gitleaks:
     name: gitleaks
+    # Kept for one cycle so the existing required check keeps reporting; removed once the required check moves to betterleaks in Settings -> Branches.
+    continue-on-error: true
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["ubuntu-latest"]') }}
     permissions:
       contents: read
@@ -39,15 +41,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
+          # The private repo's Actions artifact quota is shared with every artifact in the account and is
+          # routinely full (2026-11-30), which made this step fail with "Artifact storage quota has been hit"
+          # before it ever reported a finding. The scan still fails on a real leak; only the SARIF upload is off.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
 
   # Betterleaks (github.com/betterleaks/betterleaks, MIT) is the gitleaks author's successor and reads
-  # .gitleaksignore plus .betterleaks.toml. It runs next to gitleaks while its findings are compared, and is
-  # informational: continue-on-error keeps a finding or a tool problem from failing the run, and it is not a
-  # required check.
+  # .gitleaksignore plus .betterleaks.toml. This is the secret-scanning gate: a finding fails the job, and so
+  # does a tool or config failure that produces no findings report.
   betterleaks:
     name: betterleaks
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["ubuntu-latest"]') }}
-    continue-on-error: true
     timeout-minutes: 10
     permissions:
       contents: read
@@ -71,12 +75,27 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/betterleaks" betterleaks
       - name: Scan for secrets
         run: |
-          # Exit code 1 means findings: report them as a warning, keep the job green (informational).
+          set -uo pipefail
+          # Exit code 0 is clean. Exit code 1 means findings, but only when the report exists and holds at
+          # least one result; a 1 with no report is a tool or config failure, not a leak. Any other non-zero
+          # code is a tool or config failure. Everything except 0 fails the job; the messages tell them apart.
+          rc=0
           "$RUNNER_TEMP/betterleaks/betterleaks" git . --config .betterleaks.toml --no-banner --redact \
-            --report-format json --report-path betterleaks.json \
-            || echo "::warning::betterleaks exited non-zero; see the betterleaks-report artifact (informational, gitleaks is the gate)"
+            --report-format json --report-path betterleaks.json || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "betterleaks found no secrets"
+            exit 0
+          fi
+          if [ "$rc" -eq 1 ] && [ -s betterleaks.json ] && grep -q '"RuleID"' betterleaks.json; then
+            echo "::error::betterleaks found secrets; see the betterleaks-report artifact"
+            exit 1
+          fi
+          echo "::error::betterleaks failed with exit code $rc and produced no findings report; this is a tool or config error, not a leak"
+          exit 1
       - name: Upload report
+        # Informational upload: a full account artifact quota must not turn the report into a failure.
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: betterleaks-report
@@ -129,7 +148,9 @@ jobs:
             --sarif \
             --output semgrep.sarif
       - name: Upload Semgrep SARIF artifact
+        # Informational upload: a full account artifact quota must not turn the report into a failure.
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: semgrep-sarif
@@ -200,7 +221,9 @@ jobs:
             --format sarif \
             --output-file osv.sarif
       - name: Upload SARIF
+        # Informational upload: a full account artifact quota must not turn the report into a failure.
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osv-sarif

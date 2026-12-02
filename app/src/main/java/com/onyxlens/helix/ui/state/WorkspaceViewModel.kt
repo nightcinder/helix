@@ -105,7 +105,7 @@ class WorkspaceViewModel(
         viewModelScope.launch {
             workspaceRepo.lastError.collect { error ->
                 if (error != null) {
-                    _uiState.update { it.copy(errorMessage = error.message) }
+                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
                 }
             }
         }
@@ -120,7 +120,7 @@ class WorkspaceViewModel(
             workspaceRepo.browseSftpDirectory(hostId, "/")
             // Set the failure explicitly: the shared lastError flow is reset by the SFTP call right after
             // and a conflated collector would never see it.
-            _uiState.update { it.copy(isLoading = false, errorMessage = refresh.exceptionOrNull()?.message ?: it.errorMessage) }
+            _uiState.update { it.copy(isLoading = false, errorMessage = userFacingErrorMessage(refresh.exceptionOrNull()) ?: it.errorMessage) }
         }
     }
 
@@ -131,7 +131,7 @@ class WorkspaceViewModel(
             val result = workspaceRepo.performContainerAction(hostId, containerId, action)
             _uiState.update { it.copy(isLoading = false) }
             result.onFailure { error ->
-                _uiState.update { it.copy(errorMessage = error.message) }
+                _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
             }
         }
     }
@@ -152,7 +152,7 @@ class WorkspaceViewModel(
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = error.message) }
+                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
                 }
             )
         }
@@ -165,7 +165,7 @@ class WorkspaceViewModel(
             val result = workspaceRepo.performStackAction(hostId, stackName, action)
             _uiState.update { it.copy(isLoading = false) }
             result.onFailure { error ->
-                _uiState.update { it.copy(errorMessage = error.message) }
+                _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
             }
         }
     }
@@ -177,7 +177,7 @@ class WorkspaceViewModel(
             val result = workspaceRepo.browseSftpDirectory(hostId, path)
             _uiState.update { it.copy(isLoading = false) }
             result.onFailure { error ->
-                _uiState.update { it.copy(errorMessage = error.message) }
+                _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
             }
         }
     }
@@ -198,7 +198,7 @@ class WorkspaceViewModel(
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = error.message) }
+                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
                 }
             )
         }
@@ -215,7 +215,7 @@ class WorkspaceViewModel(
                     dismissDialog()
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = error.message) }
+                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
                 }
             )
         }

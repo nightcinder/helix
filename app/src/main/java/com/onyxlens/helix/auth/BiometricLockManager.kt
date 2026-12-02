@@ -260,7 +260,7 @@ fun launchBiometricPrompt(
         },
     )
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("Unlock Project Helix")
+        .setTitle("Unlock Helix")
         .setSubtitle("Authenticate to access homelab sessions")
         .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
         .build()

@@ -35,6 +35,7 @@ class DirectStreamClientTest {
         var startOk = true
         var startParams: NativeStartParams? = null
         var startSurface: Surface? = null
+        var duringStart: () -> Unit = {}
         val surfaceCalls = mutableListOf<Surface?>()
         var stopCount = 0
         var fakeStats: StreamTelemetry? = null
@@ -45,6 +46,7 @@ class DirectStreamClientTest {
         override fun start(params: NativeStartParams, surface: Surface?): Boolean {
             startParams = params
             startSurface = surface
+            duringStart()
             return startOk
         }
 
@@ -319,6 +321,34 @@ class DirectStreamClientTest {
         assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
         assertEquals(0, gateway.launches)
         h.close()
+    }
+
+    @Test
+    fun firstSurfaceAttachedDuringNativeStart_isSentAfterStartReturns() = harnessTest { h ->
+        val surface = Surface(android.graphics.SurfaceTexture(0))
+        h.bridge.duringStart = {
+            h.client.attachSurface(surface)
+            assertTrue(h.bridge.surfaceCalls.isEmpty())
+        }
+
+        h.client.connect(h.config)
+
+        assertEquals(listOf(surface), h.bridge.surfaceCalls)
+        h.client.disconnect()
+    }
+
+    @Test
+    fun surfaceDestroyedDuringNativeStart_isNotPassedToNative() = harnessTest { h ->
+        val surface = Surface(android.graphics.SurfaceTexture(0))
+        h.client.attachSurface(surface)
+        h.bridge.duringStart = { h.client.detachSurface(surface) }
+
+        h.client.connect(h.config)
+
+        assertNotNull(h.bridge.startParams)
+        assertNull(h.bridge.startSurface)
+        assertTrue(h.bridge.surfaceCalls.isEmpty())
+        h.client.disconnect()
     }
 
     @Test

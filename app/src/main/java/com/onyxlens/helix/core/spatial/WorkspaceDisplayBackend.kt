@@ -7,7 +7,7 @@ import android.hardware.usb.UsbManager
 import android.view.Display
 
 /**
- * Active spatial / display presentation backend detected for the Project Helix workspace.
+ * Active spatial / display presentation backend detected for the Helix workspace.
  */
 sealed class WorkspaceDisplayBackend {
     abstract val displayLabel: String
@@ -29,10 +29,21 @@ sealed class WorkspaceDisplayBackend {
         val vendorName: String? = null,
         val vendorId: Int? = null,
         val productId: Int? = null,
+        /**
+         * True when the glasses were identified from a USB device. False when the only signal was the
+         * presentation display: with DisplayPort Alt Mode up no USB device enumerates, so the EDID/display
+         * name is the only hardware identity available. No vendor/product ids are invented in that case.
+         */
+        val viaUsb: Boolean = true,
+        val displayId: Int? = null,
+        val displayName: String? = null,
     ) : WorkspaceDisplayBackend() {
-        override val displayLabel: String =
-            vendorName?.takeIf { it.isNotBlank() }?.let { "$it 3DoF XR" }
-                ?: "USB 3DoF XR"
+        override val displayLabel: String
+            get() {
+                val base = vendorName?.takeIf { it.isNotBlank() }?.let { "$it 3DoF XR" }
+                    ?: if (viaUsb) "USB 3DoF XR" else "3DoF XR"
+                return if (viaUsb) base else "$base via display"
+            }
     }
 
     data class AndroidXrSpatial(
@@ -101,8 +112,11 @@ class AndroidDisplayEnvironmentProbe(
  * 1. Android XR platform features (`android.software.xr.api.spatial`, `android.software.xr.api.openxr`)
  *    checked via [PackageManager.hasSystemFeature] BEFORE any USB VID/PID or external display checks.
  * 2. USB-attached 3DoF XR glasses (URXR / XREAL vendor IDs).
- * 3. External presentation displays.
- * 4. Standard 2D adaptive layout fallback.
+ * 3. A presentation display whose EDID/display name identifies XR glasses (URXR ONE and the short,
+ *    documented list in [XR_GLASSES_DISPLAY_NAMES]). DisplayPort Alt Mode keeps the USB device from
+ *    enumerating, so this branch is the only way to see the glasses while DP Alt Mode is up.
+ * 4. Any other external presentation display.
+ * 5. Standard 2D adaptive layout fallback.
  */
 class DisplayBackendDetector(
     private val probe: DisplayEnvironmentProbe,
@@ -134,8 +148,23 @@ class DisplayBackendDetector(
             }
         }
 
-        // 3. External presentation display (wired DP-Alt / casting presentation).
-        val presentationDisplay = probe.externalPresentationDisplays().firstOrNull()
+        val presentationDisplays = probe.externalPresentationDisplays()
+
+        // 3. XR glasses visible only as a presentation display (DP Alt Mode up: no USB enumeration).
+        val glassesDisplay = presentationDisplays.firstOrNull { isXrGlassesDisplayName(it.name) }
+        if (glassesDisplay != null) {
+            return WorkspaceDisplayBackend.Urxr3Dof(
+                vendorName = xrGlassesVendorForDisplayName(glassesDisplay.name),
+                vendorId = null,
+                productId = null,
+                viaUsb = false,
+                displayId = glassesDisplay.displayId,
+                displayName = glassesDisplay.name,
+            )
+        }
+
+        // 4. Any other external presentation display (wired DP-Alt / casting presentation).
+        val presentationDisplay = presentationDisplays.firstOrNull()
         if (presentationDisplay != null) {
             return WorkspaceDisplayBackend.ExternalPresentation(
                 displayId = presentationDisplay.displayId,
@@ -143,7 +172,7 @@ class DisplayBackendDetector(
             )
         }
 
-        // 4. Default adaptive 2D workspace.
+        // 5. Default adaptive 2D workspace.
         return WorkspaceDisplayBackend.Standard2D
     }
 
@@ -160,5 +189,37 @@ class DisplayBackendDetector(
             VENDOR_ID_URXR_DEV to "URXR",
             VENDOR_ID_XREAL to "XREAL",
         )
+
+        /**
+         * Presentation display (EDID) names that identify XR glasses, matched exactly after
+         * [normaliseDisplayName] (case-insensitive, whitespace collapsed). Deliberately short: this list is
+         * what makes the phone a trackpad on a DP Alt Mode attach, so it must not grow to generic monitors.
+         * Device evidence: the URXR glasses report 1920x1080@60 as "URXR ONE" on displayId 37.
+         */
+        val XR_GLASSES_DISPLAY_NAMES: Map<String, String> = mapOf(
+            "urxr one" to "URXR",
+            "xreal one" to "XREAL",
+            "viture one" to "VITURE",
+        )
+
+        /** Families that append a model suffix, e.g. "XREAL Air 2 Pro", matched on the leading words. */
+        val XR_GLASSES_DISPLAY_NAME_PREFIXES: Map<String, String> = mapOf(
+            "xreal air" to "XREAL",
+            "nreal air" to "NREAL",
+        )
+
+        fun normaliseDisplayName(name: String?): String? =
+            name?.trim()?.lowercase()?.replace(Regex("\\s+"), " ")?.trim()
+
+        /** Vendor name for a glasses presentation display, or null when [name] is not a known glasses EDID. */
+        fun xrGlassesVendorForDisplayName(name: String?): String? {
+            val normalised = normaliseDisplayName(name) ?: return null
+            XR_GLASSES_DISPLAY_NAMES[normalised]?.let { return it }
+            return XR_GLASSES_DISPLAY_NAME_PREFIXES.entries
+                .firstOrNull { normalised.startsWith(it.key) }
+                ?.value
+        }
+
+        fun isXrGlassesDisplayName(name: String?): Boolean = xrGlassesVendorForDisplayName(name) != null
     }
 }

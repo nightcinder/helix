@@ -254,7 +254,7 @@ class DockerApiClient(
         path: String,
         body: RequestBody? = null,
     ): Request {
-        val base = baseUrlProvider().trimEnd('/')
+        val base = requireTermixBaseUrl(baseUrlProvider())
         val cleanPath = if (path.startsWith("/")) path else "/$path"
         val fullUrl = "$base$cleanPath"
 

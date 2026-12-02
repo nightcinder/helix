@@ -60,6 +60,22 @@
                     android:scheme="termix-mobile"
                     android:host="oidc-callback" />
             </intent-filter>
+
+            <!--
+                URXR glasses attach: the system starts this activity for a matching USB device, which is also
+                the permission grant for the device. The DISPLAY/DEFAULT category is required: the system starts
+                this intent implicitly and activity-start resolution forces PackageManager.MATCH_DEFAULT_ONLY,
+                so a filter without CATEGORY_DEFAULT never resolves (the device then falls back to the system's
+                "Choose an app for this USB device" resolver). Ids live in res/xml/usb_device_filter.xml and must
+                match com.onyxlens.helix.core.spatial.UrxrUsbBulkSpec.
+            -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_device_filter" />
         </activity>
 
         <!-- Non-UI PKCE callback trampoline: consumes the URI, forwards to the singleTop MainActivity. -->
