@@ -6,7 +6,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 - `app/` is the application. Code is under `app/src/main/java/com/onyxlens/helix/` (`auth`, `api`, `core/model`, `monitoring`, `media`, `spotify`, `stream` and `stream/nv`, `ui/*`). Native code is in `app/src/main/cpp`. Unit tests are in `app/src/test/java/com/onyxlens/helix/`.
 - `xr_extensions_stubs/` holds XR API stubs. `server/authentik-patch/` is the Authentik patch the passkey sign-in needs. `tool/` holds `check_release_apk.py`, `mobsf_scan.py`.
 - Two layouts exist and both stay: Panels (default, the main cockpit) and Tree.
-- `nightcinder/helix` is the only repo and it is public: development, CI, issues and pull requests all live here. The old private `project-helix` repo is archived. Everything committed or written in a PR, issue, comment or workflow log is public, so keep hostnames, IP addresses, credentials and personal details out of all of it.
+- `nightcinder/helix` is the only repo and it is public: development, CI, issues and pull requests all live here. Everything committed or written in a PR, issue, comment or workflow log is public, so keep hostnames, IP addresses, credentials and personal details out of all of it.
 
 ## Commands (run from the repo root)
 - Done gate, identical to the CI job "Build, Unit Tests & Lint": `bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
@@ -19,9 +19,9 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 ## Definition of done
 1. The done gate passes. Paste its final result line (BUILD SUCCESSFUL or the failing task) in the PR or issue. Never write "should pass".
 2. New behavior has a unit test. Tests must not need a device, a network or real hostnames.
-3. Nothing is described as verified on a device or glasses unless the owner reported it. Mark such results "user-reported".
+3. Nothing is described as verified on a device or glasses unless the maintainer reported it. Mark such results "user-reported".
 4. Docs change in the same PR when behavior, configuration or a server contract changes.
-5. A PR is reviewed by the Paperclip reviewer only when CI is green and the PR is marked ready. A draft PR always shows "Paperclip Review" as failed. That is expected, not a real failure.
+5. The automated PR review runs only when CI is green and the PR is marked ready. A draft PR always shows that review check as failed. That is expected, not a real failure.
 
 ## Product decisions already made (do not reopen)
 - Sign-in is a plain native Authentik passkey, one step. No second secret, header or token on top of it. Once signed in the login persists, with no periodic re-sign-in.
@@ -36,7 +36,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 - URXR hand tracking is done by the glasses, not by a companion app. Input goes where the cursor is, with no mode switch on the trackpad.
 
 ## Conventions
-- Small PRs, one concern each, squash merges. Merges, release tags and branch deletes need the owner's explicit yes.
+- Small PRs, one concern each, squash merges. Merges, release tags and branch deletes need the maintainer's explicit yes.
 - Never commit hostnames, IP addresses or credentials. Use `example.com` and `192.0.2.0/24` in code, tests and docs.
 - Never commit secrets, keystores or `local.properties`. Release signing reads `HELIX_RELEASE_*` from the environment. Deployment defaults come from `HELIX_*` variables (`docs/configuration.md`).
 - Do not run MobSF on every PR. It is parked with the release pipeline and runs only when someone starts it by hand. Follow `wmr-companion` for CI conventions.
