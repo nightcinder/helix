@@ -198,14 +198,6 @@ class DisplayBackendDetector(
          */
         val XR_GLASSES_DISPLAY_NAMES: Map<String, String> = mapOf(
             "urxr one" to "URXR",
-            "xreal one" to "XREAL",
-            "viture one" to "VITURE",
-        )
-
-        /** Families that append a model suffix, e.g. "XREAL Air 2 Pro", matched on the leading words. */
-        val XR_GLASSES_DISPLAY_NAME_PREFIXES: Map<String, String> = mapOf(
-            "xreal air" to "XREAL",
-            "nreal air" to "NREAL",
         )
 
         fun normaliseDisplayName(name: String?): String? =
@@ -214,10 +206,7 @@ class DisplayBackendDetector(
         /** Vendor name for a glasses presentation display, or null when [name] is not a known glasses EDID. */
         fun xrGlassesVendorForDisplayName(name: String?): String? {
             val normalised = normaliseDisplayName(name) ?: return null
-            XR_GLASSES_DISPLAY_NAMES[normalised]?.let { return it }
-            return XR_GLASSES_DISPLAY_NAME_PREFIXES.entries
-                .firstOrNull { normalised.startsWith(it.key) }
-                ?.value
+            return XR_GLASSES_DISPLAY_NAMES[normalised]
         }
 
         fun isXrGlassesDisplayName(name: String?): Boolean = xrGlassesVendorForDisplayName(name) != null
