@@ -11,7 +11,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 ## Commands (run from the repo root)
 - Done gate, identical to the CI job "Build, Unit Tests & Lint": `bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
 - One test class: `bash ./gradlew --no-daemon testDebugUnitTest --tests 'com.onyxlens.helix.<package>.<Class>'`
-- Release build (R8, runs only on release tags and manual dispatch): `bash ./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
+- Release build (R8; not run in CI while the release pipeline is parked, so run it locally): `bash ./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
 - `gradlew` may not be executable in a fresh checkout. Use `bash ./gradlew` and do not commit a mode change.
 - Requirements: JDK 17 or newer (CI uses 21), Android SDK, NDK `28.2.13676358`, CMake `3.22.1`. `ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the SDK.
 - Builds are heavy (cold gate on the build host with JDK 17: about 7 minutes). On the build host, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% bash ./gradlew --no-daemon ...`
@@ -39,7 +39,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 - Small PRs, one concern each, squash merges. Merges, release tags and branch deletes need the owner's explicit yes.
 - Never commit hostnames, IP addresses or credentials. Use `example.com` and `192.0.2.0/24` in code, tests and docs.
 - Never commit secrets, keystores or `local.properties`. Release signing reads `HELIX_RELEASE_*` from the environment. Deployment defaults come from `HELIX_*` variables (`docs/configuration.md`).
-- Do not run MobSF on every PR. It runs on release tags only. Follow `wmr-companion` for CI conventions.
+- Do not run MobSF on every PR. It is parked with the release pipeline and runs only when someone starts it by hand. Follow `wmr-companion` for CI conventions.
 - Keep Kotlin idiomatic (`kotlin.code.style=official`). Keep the `release` R8 keep rules working: `tool/check_release_apk.py` is the check.
 - Commit messages end with the Co-Authored-By and Claude-Session lines given by the session.
 - Local `.gitleaksignore` entries are false positives only. Do not add a real finding to it.
