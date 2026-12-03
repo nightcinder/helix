@@ -146,9 +146,9 @@ class DetachedPanelActivity : FragmentActivity() {
                 val layoutMode = appContainer.cockpitLayoutManager.mode.collectAsStateWithLifecycle().value
 
                 val title = when (panelId) {
-                    PANEL_WORKSPACE -> "PROJECT HELIX · WORKSPACE"
-                    PANEL_STREAM -> "PROJECT HELIX · STREAM"
-                    else -> "PROJECT HELIX · TERMINAL"
+                    PANEL_WORKSPACE -> "HELIX · WORKSPACE"
+                    PANEL_STREAM -> "HELIX · STREAM"
+                    else -> "HELIX · TERMINAL"
                 }
                 val isActivelyStreaming = panelId == PANEL_STREAM &&
                     streamUiState.streamState.status == com.onyxlens.helix.core.model.StreamConnectionStatus.Connected &&

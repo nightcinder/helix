@@ -19,16 +19,16 @@ import org.junit.Test
 class CockpitLogicTest {
 
     private fun alert(id: String, source: AlertSource, severity: AlertSeverity, title: String = id) =
-        MonitoringAlert(id = id, source = source, severity = severity, title = title, summary = "", targetHostName = "liesa")
+        MonitoringAlert(id = id, source = source, severity = severity, title = title, summary = "", targetHostName = "server")
 
     @Test
     fun chipLabelShowsHostAndLatencyWhenConnected() {
-        assertEquals("ixhel · 14 ms", streamChipLabel("ixhel", 14, StreamConnectionStatus.Connected))
-        assertEquals("ixhel · streaming", streamChipLabel("ixhel", 0, StreamConnectionStatus.Connected))
-        assertEquals("ixhel · 60 fps · 8 ms", streamChipLabel("ixhel", 8, StreamConnectionStatus.Connected, fps = 60.0))
-        assertEquals("ixhel · connecting", streamChipLabel("ixhel", 0, StreamConnectionStatus.Connecting))
+        assertEquals("desktop · 14 ms", streamChipLabel("desktop", 14, StreamConnectionStatus.Connected))
+        assertEquals("desktop · streaming", streamChipLabel("desktop", 0, StreamConnectionStatus.Connected))
+        assertEquals("desktop · 60 fps · 8 ms", streamChipLabel("desktop", 8, StreamConnectionStatus.Connected, fps = 60.0))
+        assertEquals("desktop · connecting", streamChipLabel("desktop", 0, StreamConnectionStatus.Connecting))
         assertEquals("No host · idle", streamChipLabel(null, 0, StreamConnectionStatus.Disconnected))
-        assertEquals("ixhel · sign-in expired", streamChipLabel("ixhel", 0, StreamConnectionStatus.DataExpired))
+        assertEquals("desktop · sign-in expired", streamChipLabel("desktop", 0, StreamConnectionStatus.DataExpired))
     }
 
     @Test
@@ -56,14 +56,14 @@ class CockpitLogicTest {
     @Test
     fun popoverShowsOnlyRealTelemetryWhileStreaming() {
         val fields = chipPopoverFields(
-            host = "ixhel", app = "Desktop", network = "LAN",
+            host = "desktop", app = "Desktop", network = "LAN",
             status = StreamConnectionStatus.Connected,
             transport = StreamTransportMode.DIRECT_UDP, codec = StreamCodec.AV1,
             telemetry = StreamTelemetry(fps = 59.6, bitrateKbps = 0, rttMs = 8),
         )
         assertEquals(
             listOf(
-                ChipField("Host", "ixhel"), ChipField("App", "Desktop"), ChipField("Status", "streaming"),
+                ChipField("Host", "desktop"), ChipField("App", "Desktop"), ChipField("Status", "streaming"),
                 ChipField("Network", "LAN"), ChipField("Transport", "Direct UDP"), ChipField("Codec", "AV1"),
                 ChipField("FPS", "59"), ChipField("RTT", "8 ms"),
             ),
@@ -74,7 +74,7 @@ class CockpitLogicTest {
     @Test
     fun popoverHidesTransportAndCodecBeforeAStreamRuns() {
         val fields = chipPopoverFields(
-            host = "ixhel", app = null, network = "WAN",
+            host = "desktop", app = null, network = "WAN",
             status = StreamConnectionStatus.Connecting,
             transport = StreamTransportMode.DIRECT_UDP, codec = StreamCodec.HEVC,
             telemetry = StreamTelemetry(fps = 30.0),

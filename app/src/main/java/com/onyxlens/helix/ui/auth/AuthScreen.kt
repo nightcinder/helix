@@ -129,7 +129,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "PROJECT HELIX",
+                        text = "HELIX",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 2.sp,

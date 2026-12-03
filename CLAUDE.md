@@ -14,7 +14,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 - Release build (R8, runs only on release tags and manual dispatch): `bash ./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
 - `gradlew` may not be executable in a fresh checkout. Use `bash ./gradlew` and do not commit a mode change.
 - Requirements: JDK 17 or newer (CI uses 21), Android SDK, NDK `28.2.13676358`, CMake `3.22.1`. `ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the SDK.
-- Builds are heavy (cold gate on liesa with JDK 17: about 7 minutes). On liesa, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% bash ./gradlew --no-daemon ...`
+- Builds are heavy (cold gate on the build host with JDK 17: about 7 minutes). On the build host, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% bash ./gradlew --no-daemon ...`
 
 ## Definition of done
 1. The done gate passes. Paste its final result line (BUILD SUCCESSFUL or the failing task) in the PR or issue. Never write "should pass".
@@ -46,6 +46,6 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 
 ## Code intelligence
 - Kotlin bulk rewrites: `ast-grep run --lang kotlin -p '<pattern>' app/src/main` (checked working 2026-11-27), then `./gradlew --no-daemon lintDebug`. Review the diff first.
-- Symbol navigation: the JetBrains kotlin-lsp (alpha, about 1.5 GB JVM, experimental AGP support) is the only maintained Kotlin language server; Serena is not the Kotlin default. Start one server per session and stop it when done; never run it beside another language server or a Gradle build (a leftover code-intel run overloaded the liesa build host on 2026-11-27).
+- Symbol navigation: the JetBrains kotlin-lsp (alpha, about 1.5 GB JVM, experimental AGP support) is the only maintained Kotlin language server; Serena is not the Kotlin default. Start one server per session and stop it when done; never run it beside another language server or a Gradle build (a leftover code-intel run overloaded the build host on 2026-11-27).
 - Native C++ (`app/src/main/cpp`): clangd over `app/.cxx/Debug/<hash>/<abi>/compile_commands.json` (abis: arm64-v8a, x86_64) after `./gradlew :app:externalNativeBuildDebug`.
 - The Plezy Flutter module (`media-plezy`) is upstream code: do not refactor it. Its pinned upstream commit is recorded in `media-plezy/HELIX-NOTICE.md`.
