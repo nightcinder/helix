@@ -21,8 +21,8 @@ class TreeLogicTest {
     }
 
 
-    private val core = TermixHost(id = 1, name = "core", ip = "10.0.0.1", tags = listOf("core"), os = "Debian")
-    private val desktop = TermixHost(id = 2, name = "desktop", ip = "10.0.0.2")
+    private val core = TermixHost(id = 1, name = "core", ip = "192.0.2.1", tags = listOf("core"), os = "Debian")
+    private val desktop = TermixHost(id = 2, name = "desktop", ip = "192.0.2.2")
     private val stack = TreeNode.Stack(1, "core", "media", running = 1, total = 2)
     private val container = TreeNode.Container(
         1, "core",
@@ -65,7 +65,7 @@ class TreeLogicTest {
         fun keys(q: String) = flattenTree(hosts, emptyMap(), emptyMap(), emptySet(), query = q).map { it.node.key }
         assertEquals(listOf("h:1", "h:2"), keys(""))
         assertEquals(listOf("h:1"), keys("COR"))
-        assertEquals(listOf("h:2"), keys("10.0.0.2"))
+        assertEquals(listOf("h:2"), keys("192.0.2.2"))
         assertEquals(listOf("h:1"), keys("core"))
         assertEquals(listOf("h:1"), keys("debian"))
         assertEquals(emptyList<String>(), keys("nothing"))

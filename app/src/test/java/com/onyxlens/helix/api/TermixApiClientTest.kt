@@ -50,7 +50,7 @@ class TermixApiClientTest {
             MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
-                .setBody("""[{"id":1,"name":"core","ip":"192.168.1.10"},{"id":2,"name":"desktop","ip":"192.168.1.11"}]""")
+                .setBody("""[{"id":1,"name":"core","ip":"192.0.2.10"},{"id":2,"name":"desktop","ip":"192.0.2.11"}]""")
         )
 
         val hosts = client.getHosts()
@@ -70,7 +70,7 @@ class TermixApiClientTest {
             MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
-                .setBody("""{"hosts":[{"id":3,"name":"workstation","ip":"192.168.1.12"}]}""")
+                .setBody("""{"hosts":[{"id":3,"name":"workstation","ip":"192.0.2.12"}]}""")
         )
 
         val hosts = client.getHosts()
@@ -86,7 +86,7 @@ class TermixApiClientTest {
             MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
-                .setBody("""{"id":1,"name":"core","ip":"192.168.1.10","tags":["homelab","core"]}""")
+                .setBody("""{"id":1,"name":"core","ip":"192.0.2.10","tags":["homelab","core"]}""")
         )
 
         val host = client.getHost(1)

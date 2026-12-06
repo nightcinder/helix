@@ -18,7 +18,7 @@ You can set them in two ways:
 | `HELIX_PROMETHEUS_URL` | `https://prometheus.example.com` | Host metrics and Uptime Kuma alerts. |
 | `HELIX_GRAFANA_URL` | `https://grafana.example.com` | Grafana alerts. |
 | `HELIX_JELLYFIN_URL` | `https://jellyfin.example.com` | Default Jellyfin server. |
-| `HELIX_STREAM_HOST` | `10.0.0.20` | Default Sunshine/Vibepollo host IP. See "Cleartext" below. |
+| `HELIX_STREAM_HOST` | `192.0.2.20` | Default Sunshine/Vibepollo host IP. See "Cleartext" below. |
 | `HELIX_STREAM_HOST_NAME` | `desktop` | Termix host name to highlight as the recommended stream target. |
 | `HELIX_WOL_HOST` | `workstation` | Termix host name for the quick Wake-on-LAN action. |
 | `HELIX_WOL_MAC` | `aa:bb:cc:dd:ee:ff` | MAC address for that host, if Termix has none. |
@@ -32,7 +32,7 @@ Prometheus instance labels, Uptime Kuma monitors and Grafana alert labels rarely
 Termix hosts. `HELIX_HOST_ALIASES` maps them:
 
 ```text
-server=docker-host,nvidia-gpu-exporter,10.0.0.10;desktop=10.0.0.20;nas=esxi,vcenter
+server=docker-host,nvidia-gpu-exporter,192.0.2.10;desktop=192.0.2.20;nas=esxi,vcenter
 ```
 
 - Entries are separated by `;`. Each entry is `termix-host=alias,alias,...`.

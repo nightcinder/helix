@@ -29,7 +29,7 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Canonical host key mapping across Termix hosts, Prometheus instance labels, Uptime Kuma monitors,
  * and Grafana alert labels. The aliases come from [SiteConfig.HOST_ALIASES] (HELIX_HOST_ALIASES), e.g.
- * `server=docker-host,nvidia-gpu,10.0.0.5;desktop=sunshine,moonlight`; tests can swap them with [configure].
+ * `server=docker-host,nvidia-gpu,192.0.2.5;desktop=sunshine,moonlight`; tests can swap them with [configure].
  */
 object HostKeyMatcher {
     private val IPV4_REGEX = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
