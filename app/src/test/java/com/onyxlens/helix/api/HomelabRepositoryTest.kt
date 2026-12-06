@@ -55,9 +55,9 @@ class HomelabRepositoryTest {
     @Test
     fun refreshDashboard_aggregatesHostsMetricsHealthAndWol() = runTest(testDispatcher) {
         fakeApi.hostsList = listOf(
-            TermixHost(id = 1, name = "core", ip = "192.168.1.10"),
-            TermixHost(id = 2, name = "desktop", ip = "192.168.1.11"),
-            TermixHost(id = 3, name = "workstation", ip = "192.168.1.12"),
+            TermixHost(id = 1, name = "core", ip = "192.0.2.10"),
+            TermixHost(id = 2, name = "desktop", ip = "192.0.2.11"),
+            TermixHost(id = 3, name = "workstation", ip = "192.0.2.12"),
         )
         fakeApi.metricsSummaryResponse = MetricsSummary(
             hosts = listOf(HostMetricsOverview(hostId = 1, cpuPercent = 15.0)),

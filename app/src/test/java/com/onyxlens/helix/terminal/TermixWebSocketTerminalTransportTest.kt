@@ -153,7 +153,7 @@ class TermixWebSocketTerminalTransportTest {
                 tmuxSession = "homelab",
             ),
             size = TerminalSize(cols = 120, rows = 36),
-            hostIp = "192.168.1.10",
+            hostIp = "192.0.2.10",
             hostPort = 22,
             hostUsername = "user",
         )

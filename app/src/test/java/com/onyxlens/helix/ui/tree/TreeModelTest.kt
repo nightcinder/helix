@@ -16,9 +16,9 @@ class TreeModelTest {
     }
 
 
-    private val core = TermixHost(id = 1, name = "core", ip = "10.0.0.1")
-    private val desktop = TermixHost(id = 2, name = "desktop", ip = "10.0.0.2")
-    private val workstation = TermixHost(id = 3, name = "workstation", ip = "10.0.0.3", macAddress = "aa:bb")
+    private val core = TermixHost(id = 1, name = "core", ip = "192.0.2.1")
+    private val desktop = TermixHost(id = 2, name = "desktop", ip = "192.0.2.2")
+    private val workstation = TermixHost(id = 3, name = "workstation", ip = "192.0.2.3", macAddress = "aa:bb")
 
     private fun c(id: String, name: String, stack: String?, state: String = "running") =
         DockerContainer(id = id, name = name, image = "img", state = state, stackName = stack)

@@ -415,7 +415,7 @@ class WorkspaceTreeRepositoryTest {
             return SftpSession(
                 sessionId = if (uniqueSessions) "sftp-session-$hostId-$connectCount" else "sftp-session-$hostId",
                 hostId = hostId,
-                homePath = "/root",
+                homePath = "/home/user",
                 connected = true,
             )
         }

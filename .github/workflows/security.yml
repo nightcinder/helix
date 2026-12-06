@@ -229,3 +229,18 @@ jobs:
         with:
           sarif_file: osv.sarif
           category: osv-scanner
+
+  public-check:
+    name: public-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run public-check unit tests
+        run: python3 -m unittest -v tools/test_check_public.py
+      - name: Scan repository for private data
+        run: python3 tools/check_public.py

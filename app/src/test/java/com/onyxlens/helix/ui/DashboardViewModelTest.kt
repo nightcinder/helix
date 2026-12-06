@@ -297,7 +297,7 @@ class DashboardViewModelTest {
         val workstationHost = TermixHost(
             id = 42L,
             name = "workstation",
-            ip = "192.168.1.50",
+            ip = "192.0.2.50",
             status = HostStatus.OFFLINE,
             macAddress = HomelabDefaults.WOL_MAC,
         )
@@ -317,7 +317,7 @@ class DashboardViewModelTest {
 
     @Test
     fun executeSnippet_runsSnippetAgainstSelectedHost() = runTest {
-        val host = TermixHost(id = 10L, name = "core", ip = "192.168.1.10")
+        val host = TermixHost(id = 10L, name = "core", ip = "192.0.2.10")
         val snippet = TermixSnippet(id = 101L, name = "Check Uptime", command = "uptime")
         repository._hosts.value = listOf(host)
         repository._snippets.value = listOf(snippet)

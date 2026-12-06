@@ -10,9 +10,9 @@ class HostAliasTableTest {
 
     @Test
     fun parsesHostsAliasesAndOrder() {
-        val t = HostAliasTable.parse(" Server = docker-host, 10.0.0.10 ;desktop=sunshine;; nas= ")
+        val t = HostAliasTable.parse(" Server = docker-host, 192.0.2.10 ;desktop=sunshine;; nas= ")
         assertEquals(listOf("server", "desktop", "nas"), t.canonicalHosts.toList())
-        assertEquals(listOf("docker-host", "10.0.0.10"), t.aliasesByHost["server"])
+        assertEquals(listOf("docker-host", "192.0.2.10"), t.aliasesByHost["server"])
         assertEquals(listOf("sunshine"), t.aliasesByHost["desktop"])
         assertEquals(emptyList<String>(), t.aliasesByHost["nas"])
         assertEquals("server", t.fallbackHost)

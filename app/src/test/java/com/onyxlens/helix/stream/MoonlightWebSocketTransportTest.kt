@@ -251,7 +251,7 @@ class MoonlightWebSocketTransportTest {
 
     @Test
     fun probeCapabilities_resolvesHostByNameOrSinglePairedFallback(): Unit = runBlocking {
-        enqueueProbeResponses(hostAddress = "10.99.0.5", localIp = "10.99.0.5", paired = "Paired")
+        enqueueProbeResponses(hostAddress = "198.51.100.5", localIp = "198.51.100.5", paired = "Paired")
         val wsUrl = server.url("/api/host/stream/web_socket").toString().replace("http://", "ws://")
 
         // Matches by case-insensitive name

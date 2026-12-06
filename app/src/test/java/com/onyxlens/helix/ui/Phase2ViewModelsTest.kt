@@ -231,7 +231,7 @@ class Phase2ViewModelsTest {
 
     @Test
     fun terminalViewModel_openHostSshTab_connectsAndSelects() = runTest(testDispatcher) {
-        val host = TermixHost(id = 1L, name = "core", ip = "192.168.1.100")
+        val host = TermixHost(id = 1L, name = "core", ip = "192.0.2.100")
         terminalViewModel.openHostSshTab(host)
         advanceUntilIdle()
 
@@ -244,7 +244,7 @@ class Phase2ViewModelsTest {
 
     @Test
     fun terminalViewModel_sendsSpecialKeysCorrectly() = runTest(testDispatcher) {
-        val host = TermixHost(id = 2L, name = "desktop", ip = "192.168.1.101")
+        val host = TermixHost(id = 2L, name = "desktop", ip = "192.0.2.101")
         terminalViewModel.openHostSshTab(host)
         advanceUntilIdle()
 
