@@ -1,74 +1,101 @@
 # Helix
 
-Helix is a homelab cockpit for Android XR headsets and spatial glasses (for example Android XR devices and
-URXR-style glasses that use the phone as a trackpad). It puts your homelab in one set of floating panels:
+[![CI](https://github.com/nightcinder/helix/actions/workflows/ci.yml/badge.svg)](https://github.com/nightcinder/helix/actions/workflows/ci.yml)
+[![security](https://github.com/nightcinder/helix/actions/workflows/security.yml/badge.svg)](https://github.com/nightcinder/helix/actions/workflows/security.yml)
 
-- **Terminal and files:** SSH terminals, SFTP and Docker through [Termix](https://github.com/Termix-SSH/Termix).
-- **Desktop streaming:** native GameStream/Moonlight streaming from Sunshine or Vibepollo, with a
-  moonlight-web WebSocket fallback over port 443.
-- **Monitoring:** host metrics from Prometheus, alerts from Grafana, Uptime Kuma (through Prometheus) and Diun.
-- **Media:** Spotify Connect control, plus an embedded Plezy media client for Plex and Jellyfin.
-- **Wake-on-LAN** for hosts that Termix knows about.
+Helix is a homelab cockpit for Android XR headsets, spatial glasses and Android phones. On URXR glasses the phone works as a trackpad. It shows the homelab in a set of floating panels:
 
-Two layouts are available: **Panels** (the default) and **Tree**.
+- Terminal and files: SSH terminals, SFTP and Docker through [Termix](https://github.com/Termix-SSH/Termix).
+- Desktop streaming: native GameStream/Moonlight streaming from Sunshine or Vibepollo. Away from home, an optional moonlight-web WebSocket fallback uses port 443.
+- Monitoring: host metrics from Prometheus, alerts from Grafana, Uptime Kuma (through Prometheus) and Diun.
+- Media: Spotify Connect control, plus an embedded Plezy media client for Plex and Jellyfin.
+- Wake-on-LAN for hosts that Termix knows about.
 
-> Status: early and personal. Helix is built for one homelab and shared as-is. Expect rough edges.
+Two layouts are available: Panels (the default) and Tree.
 
-## What you need
+Status: early and personal. Helix is built for one homelab and shared as-is. Expect rough edges.
 
-Helix signs in with an **Authentik passkey**, then uses Termix's OIDC login behind Authentik. It does not
-work without Authentik today. You need:
+## Requirements
+
+Helix signs in with an Authentik passkey. It then uses the OIDC login of Termix through Authentik. Helix does not work without Authentik today.
 
 | Service | Needed for | Notes |
 | --- | --- | --- |
-| [Authentik](https://goauthentik.io) | Sign-in | A passkey-only authentication flow, proxy outposts in front of Termix and moonlight-web, and a small patch so it accepts the Android app's passkey origin. See [docs/server-setup.md](docs/server-setup.md). |
-| [Termix](https://github.com/Termix-SSH/Termix) | Hosts, terminals, files, Docker, WoL | OIDC login through Authentik. |
+| [Authentik](https://goauthentik.io) | Sign-in | A passkey-only authentication flow, proxy outposts in front of Termix and moonlight-web, and a small patch that accepts the passkey origin of the Android app. See [docs/server-setup.md](docs/server-setup.md). |
+| [Termix](https://github.com/Termix-SSH/Termix) | Hosts, terminals, files, Docker, Wake-on-LAN | OIDC login through Authentik. |
 | [Sunshine](https://github.com/LizardByte/Sunshine) or Vibepollo | Streaming | Pair from Helix with a PIN. |
 | [moonlight-web](https://github.com/MrCreativ3001/moonlight-web-stream) | Streaming away from home (optional) | WebSocket fallback on port 443. |
 | Prometheus, Grafana | Metrics and alerts (optional) | Behind Authentik as well. |
-| Plex or Jellyfin (via Plezy), Spotify | Media (optional) | Spotify needs your own client ID. |
+| Plex or Jellyfin, Spotify | Media (optional) | Plex and Jellyfin use the embedded Plezy client. Spotify needs your own client ID. |
 
 ## Build
 
-Requirements: JDK 17 or newer, the Android SDK, and NDK `28.2.13676358` (the native Moonlight core is
-built with CMake).
+You need JDK 17 or newer, the Android SDK, NDK `28.2.13676358`, CMake `3.22.1` and Flutter 3.47.7. Flutter 3.47.7 is the version that CI uses.
+
+Helix embeds Plezy, a Flutter media client. Gradle loads the Plezy AAR files from `media-plezy/build/host/outputs/repo`, and only `flutter build aar` creates them. Build them before the APK.
+
+1. Build the Plezy AAR files:
 
 ```sh
-./gradlew assembleDebug
+cd media-plezy
+flutter pub get
+git checkout -- .android/build.gradle .android/gradle .android/gradlew
+flutter build aar --no-profile
+cd ..
 ```
 
-The APK is in `app/build/outputs/apk/debug/`.
+Flutter rewrites the tracked `.android` build files when it finds them stale. The checkout restores the Helix changes before the build.
 
-Every server URL is blank by default. Either enter the URLs on the sign-in screen (**Edit** under the
-endpoints), or bake your defaults into the build with `HELIX_*` environment variables or Gradle properties.
-All options are listed in [docs/configuration.md](docs/configuration.md).
+2. Build the debug APK:
+
+```sh
+bash ./gradlew assembleDebug
+```
+
+Use `bash` because a fresh clone does not mark `gradlew` as executable. The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+
+To run the unit tests and lint:
+
+```sh
+bash ./gradlew --no-daemon testDebugUnitTest lintDebug
+```
+
+Every server URL is blank by default. Enter the URLs on the sign-in screen with the Edit button, or set build-time defaults with `HELIX_*` environment variables or Gradle properties. All options are listed in [docs/configuration.md](docs/configuration.md).
 
 ```sh
 HELIX_AUTHENTIK_URL=https://auth.example.com \
 HELIX_TERMIX_URL=https://termix.example.com \
 HELIX_MOONLIGHT_URL=https://moonlight.example.com \
-./gradlew assembleDebug
+bash ./gradlew assembleDebug
 ```
 
-### Signing and passkeys
+## Install
 
-Android passkeys are bound to the app's signing certificate. Whatever key signs your build (the debug key
-or your own release key), its SHA-256 fingerprint must be in Authentik's `assetlinks.json` and its
-`android:apk-key-hash:` origin must be allowed by the Authentik patch. [docs/server-setup.md](docs/server-setup.md)
-shows how to get both values.
+No release APK is published. Build the APK from source, then install it:
 
-Release signing reads `HELIX_RELEASE_KEYSTORE_PATH`, `HELIX_RELEASE_STORE_PASSWORD`, `HELIX_RELEASE_KEY_ALIAS`
-and `HELIX_RELEASE_KEY_PASSWORD`. Without them the release build is unsigned.
+```sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.onyxlens.helix/com.onyxlens.helix.MainActivity
+```
+
+Use the same signing key for every build you install. `adb install -r` then upgrades in place, and passkey sign-in keeps working. On a phone with a work profile, install with `--user 0`. See [docs/configuration.md](docs/configuration.md).
+
+## Signing and passkeys
+
+Android passkeys are bound to the signing certificate of the app. The SHA-256 fingerprint of the key must be in Authentik's `assetlinks.json`. Authentik must also allow the `android:apk-key-hash:` origin of that key. [docs/server-setup.md](docs/server-setup.md) shows how to get both values.
+
+Release signing reads `HELIX_RELEASE_KEYSTORE_PATH`, `HELIX_RELEASE_STORE_PASSWORD`, `HELIX_RELEASE_KEY_ALIAS` and `HELIX_RELEASE_KEY_PASSWORD`. Without all four variables the release build is unsigned.
 
 ## Contributing
 
-Issues and pull requests are welcome. Pull requests run the unit tests, lint and a debug build on
-GitHub-hosted runners, plus gitleaks and semgrep. Please don't include real hostnames, IP addresses or
-credentials in code or tests: use `example.com` and the `192.0.2.0/24` documentation range.
+Issues and pull requests are welcome. Pull requests run the `CI`, `security` and `codeql` workflows:
+
+- `CI` runs the unit tests, lint and a debug build.
+- `security` runs betterleaks, gitleaks, semgrep, zizmor, osv-scanner and public-check.
+- `codeql` analyses Kotlin, Python and the workflows. It also runs each week.
+
+Do not include real hostnames, IP addresses or credentials in code or tests. Use `example.com` and the `192.0.2.0/24` documentation range.
 
 ## License
 
-Helix is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE). Helix includes
-[moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c) and code ported from
-[moonlight-android](https://github.com/moonlight-stream/moonlight-android), both GPL-3.0. Third-party
-notices are in [NOTICE](NOTICE).
+Helix is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE). Helix includes [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c) and code ported from [moonlight-android](https://github.com/moonlight-stream/moonlight-android), both GPL-3.0. Third-party notices are in [NOTICE](NOTICE).
