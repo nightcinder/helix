@@ -98,7 +98,6 @@ jobs:
       - name: Build Kotlin
         if: matrix.build-mode == 'manual'
         run: |
-          chmod +x gradlew
           ./gradlew --no-daemon --no-build-cache :app:compileDebugKotlin
       - name: Analyze
         uses: github/codeql-action/analyze@v4

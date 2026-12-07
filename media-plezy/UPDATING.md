@@ -20,7 +20,7 @@ A weekly scheduled check compares upstream `main` HEAD with that pin and adds a 
    `shared/PlezyEmbedding.kt`, `PlayerSurfaceHost.attachToContent`), for example `git checkout -- <file>` for the manifest and `PlezyEmbedding.kt`, and check the result with `git diff`.
 5. Build: `cd media-plezy && flutter pub get && flutter build aar --no-profile --no-release`
    (build host: Flutter is on the PATH, `/snap/bin/flutter`).
-6. Gate, from the repo root (build host, JDK 17, about 7 minutes, `ANDROID_HOME=$HOME/android-sdk`): `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`.
+6. Gate, from the repo root (build host, JDK 17, about 7 minutes, `ANDROID_HOME=$HOME/android-sdk`): `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`.
 7. Test on the emulator: sign in, open a library, play a video, switch the slot between compact and centre.
 8. Update the pinned commit and version line in `HELIX-NOTICE.md`, then open a PR.
 

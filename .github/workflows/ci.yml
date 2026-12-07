@@ -203,7 +203,6 @@ jobs:
           set -euo pipefail
           while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
           df -h /
-          chmod +x gradlew
           # --parallel lets the three CMake builds (app, plezy_native, libass) and the Kotlin/lint tasks of
           # different modules overlap; --build-cache reuses task outputs from the main-branch cache.
           # The repo's 2 GB default heap slowed the parallel D8 dex merge (268 s in a profiled run) and the

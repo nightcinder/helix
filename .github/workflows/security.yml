@@ -195,7 +195,6 @@ jobs:
               dependencyLocking { lockAllConfigurations() }
           }
           EOF
-          chmod +x gradlew
           ./gradlew --no-daemon -I "$RUNNER_TEMP/lock-all.init.gradle" \
             :app:dependencies --configuration releaseRuntimeClasspath --write-locks > /dev/null
           find . -name '*gradle.lockfile' -not -path './.gradle/*'

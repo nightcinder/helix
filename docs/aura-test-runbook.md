@@ -7,7 +7,7 @@ Package: `com.onyxlens.helix` (the `applicationId` and the Kotlin namespace).
 
 Build a signed release APK from the commit under test, on a build machine with the release keystore:
 
-1. `bash ./gradlew --no-daemon assembleRelease` with the `HELIX_RELEASE_*` signing variables in the environment (see `docs/configuration.md`), then `python3 tool/check_release_apk.py <apk>`.
+1. `./gradlew --no-daemon assembleRelease` with the `HELIX_RELEASE_*` signing variables in the environment (see `docs/configuration.md`), then `python3 tool/check_release_apk.py <apk>`.
 2. Record the commit: `git rev-parse HEAD`.
 3. Confirm it is signed: `apksigner verify --print-certs app-release.apk` must list a signer.
    `app-release-unsigned.apk` means the signing variables were missing: stop.

@@ -9,12 +9,11 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 - `nightcinder/helix` is the only repo and it is public: development, CI, issues and pull requests all live here. Everything committed or written in a PR, issue, comment or workflow log is public, so keep hostnames, IP addresses, credentials and personal details out of all of it.
 
 ## Commands (run from the repo root)
-- Done gate, identical to the CI job "Build, Unit Tests & Lint": `bash ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
-- One test class: `bash ./gradlew --no-daemon testDebugUnitTest --tests 'com.onyxlens.helix.<package>.<Class>'`
-- Release build (R8; not run in CI while the release pipeline is parked, so run it locally): `bash ./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
-- `gradlew` may not be executable in a fresh checkout. Use `bash ./gradlew` and do not commit a mode change.
+- Done gate, identical to the CI job "Build, Unit Tests & Lint": `./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
+- One test class: `./gradlew --no-daemon testDebugUnitTest --tests 'com.onyxlens.helix.<package>.<Class>'`
+- Release build (R8; not run in CI while the release pipeline is parked, so run it locally): `./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
 - Requirements: JDK 17 or newer (CI uses 21), Android SDK, NDK `28.2.13676358`, CMake `3.22.1`. `ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the SDK.
-- Builds are heavy (cold gate on the build host with JDK 17: about 7 minutes). On the build host, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% bash ./gradlew --no-daemon ...`
+- Builds are heavy (cold gate on the build host with JDK 17: about 7 minutes). On the build host, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% ./gradlew --no-daemon ...`
 
 ## Definition of done
 1. The done gate passes. Paste its final result line (BUILD SUCCESSFUL or the failing task) in the PR or issue. Never write "should pass".

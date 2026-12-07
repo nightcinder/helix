@@ -49,15 +49,15 @@ Flutter rewrites the tracked `.android` build files when it finds them stale. Th
 2. Build the debug APK:
 
 ```sh
-bash ./gradlew assembleDebug
+./gradlew assembleDebug
 ```
 
-Use `bash` because a fresh clone does not mark `gradlew` as executable. The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 
 To run the unit tests and lint:
 
 ```sh
-bash ./gradlew --no-daemon testDebugUnitTest lintDebug
+./gradlew --no-daemon testDebugUnitTest lintDebug
 ```
 
 Every server URL is blank by default. Enter the URLs on the sign-in screen with the Edit button, or set build-time defaults with `HELIX_*` environment variables or Gradle properties. All options are listed in [docs/configuration.md](docs/configuration.md).
@@ -66,7 +66,7 @@ Every server URL is blank by default. Enter the URLs on the sign-in screen with 
 HELIX_AUTHENTIK_URL=https://auth.example.com \
 HELIX_TERMIX_URL=https://termix.example.com \
 HELIX_MOONLIGHT_URL=https://moonlight.example.com \
-bash ./gradlew assembleDebug
+./gradlew assembleDebug
 ```
 
 ## Install
