@@ -42,3 +42,11 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
+
+# Flutter (media-plezy): FlutterEngine finds GeneratedPluginRegistrant by
+# reflection, so R8 sees registerWith() as unused and strips every pub plugin
+# it registers (url_launcher, etc.). Release builds then fail with
+# "channel-error ... Unable to establish connection on channel" (Plex sign-in).
+-keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+-keep class io.flutter.plugins.** { *; }
+-keep class * implements io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
