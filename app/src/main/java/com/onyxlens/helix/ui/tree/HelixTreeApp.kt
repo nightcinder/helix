@@ -98,6 +98,7 @@ import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
+import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.monitoring.AlertsFeedPanel
 import com.onyxlens.helix.ui.resolveHostStatus
@@ -1285,7 +1286,7 @@ private fun HelixTopBar(
                     color = CyanPrimary,
                     maxLines = 1,
                 )
-                BackendPill(backend)
+                DisplayBackendPill(backend)
             }
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1335,30 +1336,6 @@ private fun HelixTopBar(
 private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
         Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun BackendPill(backend: WorkspaceDisplayBackend) {
-    val (bg, fg) = when (backend) {
-        is WorkspaceDisplayBackend.AndroidXrSpatial -> EmeraldAccent.copy(alpha = 0.2f) to EmeraldAccent
-        is WorkspaceDisplayBackend.Urxr3Dof -> CyanPrimary.copy(alpha = 0.2f) to CyanPrimary
-        is WorkspaceDisplayBackend.ExternalPresentation -> AmberAccent.copy(alpha = 0.2f) to AmberAccent
-        WorkspaceDisplayBackend.Standard2D -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(
-        modifier = Modifier.clip(RoundedCornerShape(CornerLarge)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(Icons.Default.ViewInAr, contentDescription = null, tint = fg, modifier = Modifier.size(12.dp))
-        Text(
-            backend.displayLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
