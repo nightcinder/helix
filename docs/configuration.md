@@ -68,3 +68,6 @@ produces `app-release-unsigned.apk`, which will not install over a signed build.
 
 Keep these out of the repo and out of logs. Use the same key for every build you install on a device, so
 `adb install -r` upgrades in place and passkey sign-in keeps matching the signing certificate.
+
+On a phone with a work profile, install with `adb install -r --user 0 app-release.apk`. Without `--user 0`,
+Android installs the app in the personal profile and the work profile.
