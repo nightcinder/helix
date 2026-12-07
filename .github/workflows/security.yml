@@ -98,7 +98,8 @@ jobs:
 
   # Static analysis of the workflow files themselves (template injection, unpinned actions, excessive
   # permissions). Informational for now: continue-on-error so existing findings do not block pull requests.
-  # The repo is private, so there is no code scanning upload; findings are printed in the log as annotations.
+  # The repo is public, but the action runs with advanced-security: false, so there is no code scanning
+  # upload; findings are printed in the log as annotations.
   zizmor:
     name: zizmor
     runs-on: ubuntu-latest

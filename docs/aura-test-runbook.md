@@ -88,7 +88,16 @@ SpatialFin embedding was removed. The native browse checks are in section 8 of `
 
 Everything above is included in this build. No items are skipped.
 
-Out of scope by guardrail (ONY-1747): VITURE, Home Assistant, URXR.
+Out of scope by guardrail (ONY-1747): VITURE, Home Assistant.
+
+URXR glasses are in scope. The app finds them on a USB attach, or as a display called `URXR ONE` when
+only DisplayPort Alt Mode is up. It then runs the same cockpit, and the phone is a trackpad.
+
+URXR steps are not written yet. One check comes from the code:
+
+1. Attach the glasses by USB, or by DisplayPort Alt Mode with no USB device.
+   **Pass:** in the Tree cockpit the backend pill reads `URXR 3DoF XR` (USB) or
+   `URXR 3DoF XR via display` (DisplayPort Alt Mode).
 
 ## 6. On failure, capture
 
