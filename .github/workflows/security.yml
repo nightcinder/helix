@@ -122,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # Required for SARIF upload to GitHub code scanning on the public mirror.
+      # Required for SARIF upload to GitHub code scanning.
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,8 +151,8 @@ jobs:
           path: semgrep.sarif
           if-no-files-found: warn
           retention-days: 30
-      # Code scanning keeps state across runs and dedupes fixed findings. It needs GitHub Advanced
-      # Security on a private repo, so only the public mirror (nightcinder/helix) publishes there.
+      # Code scanning keeps state across runs and dedupes fixed findings. The repo is public, so
+      # the upload runs on every push.
       - name: Publish to code scanning
         if: always() && !github.event.repository.private
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -169,7 +169,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      # Required for SARIF upload to GitHub code scanning on the public mirror.
+      # Required for SARIF upload to GitHub code scanning.
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
