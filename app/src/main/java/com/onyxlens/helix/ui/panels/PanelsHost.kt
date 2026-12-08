@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.compose.material.icons.filled.Close
 import com.onyxlens.helix.ui.cockpit.CockpitDock
+import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
@@ -257,7 +259,14 @@ fun HelixPanelsHost(
         // A tight phone header moves the HUD to its own row so the status chip keeps its width.
         val controlsOwnRow = streamControlsPlacement(screenWidthDp, streaming, phone) == StreamControlsPlacement.OWN_ROW
         val tabsSlot: @Composable () -> Unit = {
-            AreaTabs(CockpitArea.entries, nav.area, onSelect = { nav = nav.selectArea(it) })
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AreaTabs(CockpitArea.entries, nav.area, onSelect = { nav = nav.selectArea(it) })
+                // The dock never named the display backend the panels render into. Phones keep the space for tabs.
+                if (!phone && screenWidthDp >= 720) DisplayBackendPill(dashboardUiState.displayBackend)
+            }
         }
         val controlsSlot: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
