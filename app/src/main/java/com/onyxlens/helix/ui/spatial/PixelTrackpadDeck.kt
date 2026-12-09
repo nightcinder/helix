@@ -55,6 +55,35 @@ private val EdgeBandSize = 56.dp
 private val TopEndClearWidth = 180.dp
 private val TopEndClearHeight = 72.dp
 
+/** Sanity bounds for the per-axis cursor gain, so a stale or nonsense viewport cannot make the pointer unusable. */
+private const val MIN_AXIS_GAIN = 0.25f
+private const val MAX_AXIS_GAIN = 8f
+
+/**
+ * Per-axis cursor gain for the eyes-free deck.
+ *
+ * A trackpad maps pad travel onto display travel, but the phone pad and the glasses Presentation have different
+ * shapes (a portrait phone drives a landscape or ultrawide display). One fixed gain therefore moves the cursor a
+ * different fraction of the screen per finger pixel on each axis: on a 1080x2400 phone driving a 1920x1080 display,
+ * vertical finger movement is about 3.5x as sensitive as horizontal, so ordinary finger tremor becomes visible
+ * cursor jitter. Deriving one gain per axis from the two viewports makes a full swipe across the pad cross the
+ * display in both directions and keeps the two axes equally sensitive.
+ */
+fun trackpadCursorGains(
+    padWidthPx: Float,
+    padHeightPx: Float,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+): Pair<Float, Float> {
+    if (padWidthPx <= 0f || padHeightPx <= 0f || viewportWidthPx <= 0f || viewportHeightPx <= 0f) {
+        return TrackpadGestureMachine.DEFAULT_CURSOR_GAIN to TrackpadGestureMachine.DEFAULT_CURSOR_GAIN
+    }
+    fun gain(padPx: Float, viewportPx: Float): Float =
+        (viewportPx / padPx).takeIf { it.isFinite() }?.coerceIn(MIN_AXIS_GAIN, MAX_AXIS_GAIN)
+            ?: TrackpadGestureMachine.DEFAULT_CURSOR_GAIN
+    return gain(padWidthPx, viewportWidthPx) to gain(padHeightPx, viewportHeightPx)
+}
+
 enum class TrackpadEdgeZone {
     NONE,
     LEFT_BACK,
@@ -112,7 +141,8 @@ class TrackpadGestureMachine(
     private val tapSlopPx: Float,
     private val topEndClearWidthPx: Float = 0f,
     private val topEndClearHeightPx: Float = 0f,
-    private val cursorGain: Float = DEFAULT_CURSOR_GAIN,
+    private val cursorGainX: Float = DEFAULT_CURSOR_GAIN,
+    private val cursorGainY: Float = cursorGainX,
 ) {
     private var startX = 0f
     private var startY = 0f
@@ -236,8 +266,8 @@ class TrackpadGestureMachine(
             }
         }
         if (movedOneFinger) {
-            val dx = (x - lastX) * cursorGain
-            val dy = (y - lastY) * cursorGain
+            val dx = (x - lastX) * cursorGainX
+            val dy = (y - lastY) * cursorGainY
             if (dx != 0f || dy != 0f) {
                 onAction(TrackpadAction.MoveCursor(dx, dy))
             }
@@ -463,6 +493,20 @@ fun PixelTrackpadDeck(
                     edgeBandPx = edgeBandPx,
                     topEndClearWidthPx = topEndClearWidthPx,
                     topEndClearHeightPx = topEndClearHeightPx,
+                    cursorGains = {
+                        val viewport = currentController.value?.state?.value
+                        if (viewport != null) {
+                            trackpadCursorGains(
+                                padWidthPx = size.width.toFloat(),
+                                padHeightPx = size.height.toFloat(),
+                                viewportWidthPx = viewport.viewportWidthPx,
+                                viewportHeightPx = viewport.viewportHeightPx,
+                            )
+                        } else {
+                            TrackpadGestureMachine.DEFAULT_CURSOR_GAIN to
+                                TrackpadGestureMachine.DEFAULT_CURSOR_GAIN
+                        }
+                    },
                     onAction = dispatchAction,
                 )
             },
@@ -519,6 +563,7 @@ private suspend fun PointerInputScope.eyesFreePadGestures(
     edgeBandPx: Float,
     topEndClearWidthPx: Float,
     topEndClearHeightPx: Float,
+    cursorGains: () -> Pair<Float, Float>,
     onAction: (TrackpadAction) -> Unit,
 ) {
     val tapSlop = viewConfiguration.touchSlop
@@ -526,6 +571,7 @@ private suspend fun PointerInputScope.eyesFreePadGestures(
         val first = awaitFirstDown(requireUnconsumed = false)
         first.consume()
 
+        val (cursorGainX, cursorGainY) = cursorGains()
         val machine = TrackpadGestureMachine(
             viewportWidthPx = size.width.toFloat(),
             viewportHeightPx = size.height.toFloat(),
@@ -533,6 +579,8 @@ private suspend fun PointerInputScope.eyesFreePadGestures(
             tapSlopPx = tapSlop,
             topEndClearWidthPx = topEndClearWidthPx,
             topEndClearHeightPx = topEndClearHeightPx,
+            cursorGainX = cursorGainX,
+            cursorGainY = cursorGainY,
         )
         machine.onFirstDown(first.position.x, first.position.y, first.uptimeMillis)
 
