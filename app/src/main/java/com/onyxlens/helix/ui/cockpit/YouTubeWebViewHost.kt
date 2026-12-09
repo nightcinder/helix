@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -59,7 +60,6 @@ import kotlinx.coroutines.launch
  * smoothly without reloading, and is tied to [lifecycle] (`ON_STOP` pauses, `ON_START` resumes, `ON_DESTROY` destroys).
  */
 class YouTubeWebViewHost(
-    private val context: Context,
     private val lifecycle: Lifecycle,
     private val sponsorBlockClient: SponsorBlockClient,
 ) : EmbeddedMediaHost {
@@ -71,6 +71,7 @@ class YouTubeWebViewHost(
     private val videoLoadTracker = YouTubeVideoLoadTracker()
 
     private var webView: WebView? = null
+    private var webViewDensityDpi: Int = 0
     private var fetchJob: Job? = null
     private var destroyed = false
     private var videoActive by mutableStateOf(false)
@@ -120,25 +121,35 @@ class YouTubeWebViewHost(
         if (destroyed) return
         destroyed = true
         lifecycle.removeObserver(lifecycleObserver)
-        fetchJob?.cancel()
         scope.cancel()
+        releaseWebView()
+    }
+
+    /**
+     * Drops the current `WebView` without disabling the host, so [Content] can build a new one when the display
+     * density changes (the phone cockpit and the glasses `Presentation` are different displays).
+     */
+    private fun releaseWebView() {
+        fetchJob?.cancel()
+        fetchJob = null
         videoActive = false
-        val wv = webView
+        canGoBack = false
+        webViewDensityDpi = 0
+        val wv = webView ?: return
         webView = null
-        if (wv != null) {
-            mainHandler.post {
-                CookieManager.getInstance().flush()
-                (wv.parent as? ViewGroup)?.removeView(wv)
-                wv.stopLoading()
-                wv.onPause()
-                wv.removeJavascriptInterface(JS_BRIDGE_NAME)
-                wv.destroy()
-            }
+        mainHandler.post {
+            CookieManager.getInstance().flush()
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.stopLoading()
+            wv.onPause()
+            wv.removeJavascriptInterface(JS_BRIDGE_NAME)
+            wv.destroy()
         }
     }
 
     @Composable
     override fun Content(state: EmbeddedMediaState, modifier: Modifier) {
+        val viewContext = LocalContext.current
         DisposableEffect(Unit) {
             mainHandler.post { if (!destroyed) webView?.onResume() }
             onDispose { CookieManager.getInstance().flush() }
@@ -161,7 +172,7 @@ class YouTubeWebViewHost(
             }
             AndroidView(
                 factory = {
-                    val wv = getOrCreateWebView()
+                    val wv = getOrCreateWebView(viewContext)
                     (wv.parent as? ViewGroup)?.removeView(wv)
                     wv
                 },
@@ -171,9 +182,15 @@ class YouTubeWebViewHost(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun getOrCreateWebView(): WebView {
-        webView?.let { return it }
-        val wv = WebView(context.applicationContext).apply {
+    private fun getOrCreateWebView(viewContext: Context): WebView {
+        val densityDpi = viewContext.resources.displayMetrics.densityDpi
+        webView?.let { existing ->
+            if (webViewDensityDpi == densityDpi) return existing
+            // The WebView derives CSS pixels from its context's density. The phone cockpit and the glasses
+            // Presentation are separate displays, so a view built for one must not be reused on the other.
+            releaseWebView()
+        }
+        val wv = WebView(viewContext).apply {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -181,6 +198,11 @@ class YouTubeWebViewHost(
                 allowContentAccess = false
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                // Honour YouTube's <meta name="viewport"> and fit the page to the window. Without these the
+                // WebView lays the page out at its default desktop-width viewport and does not zoom it to the
+                // window, so the mobile site opens massively magnified with only a slice visible.
+                useWideViewPort = true
+                loadWithOverviewMode = true
                 userAgentString = stripWebViewUaToken(userAgentString)
             }
             CookieManager.getInstance().let { cm ->
@@ -208,6 +230,7 @@ class YouTubeWebViewHost(
             loadUrl(YOUTUBE_HOME_URL)
         }
         webView = wv
+        webViewDensityDpi = densityDpi
         return wv
     }
 
