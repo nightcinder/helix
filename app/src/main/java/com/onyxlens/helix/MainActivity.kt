@@ -183,7 +183,6 @@ class MainActivity : FragmentActivity() {
                     com.onyxlens.helix.ui.cockpit.MediaChooserHost(
                         plezy = com.onyxlens.helix.ui.cockpit.PlezyMediaHost(this@MainActivity, lifecycle),
                         youtube = com.onyxlens.helix.ui.cockpit.YouTubeWebViewHost(
-                            context = this@MainActivity,
                             lifecycle = lifecycle,
                             sponsorBlockClient = appContainer.sponsorBlockClient,
                         ),
