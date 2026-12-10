@@ -10,6 +10,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 
 ## Commands (run from the repo root)
 - Done gate, identical to the CI job "Build, Unit Tests & Lint": `./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
+- Before every push, run detekt: `./gradlew --no-daemon detekt` (all Kotlin modules; fails only on findings not in `config/detekt/baseline-<module>.xml`). Do not add new findings to a baseline to make it pass; regenerate one only with `./gradlew --no-daemon detektBaseline` for a deliberate rule or version change.
 - One test class: `./gradlew --no-daemon testDebugUnitTest --tests 'com.onyxlens.helix.<package>.<Class>'`
 - Release build (R8; not run in CI while the release pipeline is parked, so run it locally): `./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
 - Requirements: JDK 17 or newer (CI uses 21), Android SDK, NDK `28.2.13676358`, CMake `3.22.1`. `ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the SDK.

@@ -1,0 +1,1235 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$result.callbackUri == null &amp;&amp; stoppedOn != null &amp;&amp; stoppedOn.host == cfg.authentikBaseUrl.toHostOrSelf() &amp;&amp; (stoppedOn.encodedPath.startsWith("/if/flow/") || stoppedOn.encodedPath.startsWith("/api/v3/flows/executor/"))</ID>
+    <ID>ComplexCondition:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$result.callbackUri == null &amp;&amp; stoppedOn.host == cfg.authentikBaseUrl.toHostOrSelf() &amp;&amp; (stoppedOn.encodedPath.startsWith("/if/flow/") || stoppedOn.encodedPath.startsWith("/api/v3/flows/executor/"))</ID>
+    <ID>ComplexCondition:BiometricLockManager.kt:BiometricLockManager$isAuthenticated &amp;&amp; current.enabled &amp;&amp; !current.isLocked &amp;&amp; !promptInFlight</ID>
+    <ID>ComplexCondition:DashboardScreen.kt:spatialViewModel == null || spatialUiState == null || streamViewModel == null || streamUiState == null || terminalViewModel == null || terminalUiState == null || workspaceViewModel == null || workspaceUiState == null</ID>
+    <ID>ComplexCondition:DashboardViewModel.kt:DashboardViewModel$prom.gpuUtilizationPercent != null || prom.gpuTemperatureCelsius != null || prom.gpuMemoryUsedBytes != null || prom.gpuMemoryTotalBytes != null || prom.gpuPowerWatts != null</ID>
+    <ID>ComplexCondition:DiunLogAlertSource.kt:DiunLogAlertSource.Companion$line.length &gt;= 8 &amp;&amp; (line[0] == '\u0001' || line[0] == '\u0002') &amp;&amp; line[1] == '\u0000' &amp;&amp; line[2] == '\u0000' &amp;&amp; line[3] == '\u0000'</ID>
+    <ID>ComplexCondition:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$isConfigured.get() &amp;&amp; failure == null &amp;&amp; width == currentWidth &amp;&amp; height == currentHeight &amp;&amp; codec == currentCodec</ID>
+    <ID>ComplexCondition:PixelTrackpadDeck.kt:TrackpadGestureMachine$edgeZone != TrackpadEdgeZone.NONE || sawTwoFingers || movedOneFinger || cheatSheetShown</ID>
+    <ID>ComplexCondition:PixelTrackpadDeck.kt:padWidthPx &lt;= 0f || padHeightPx &lt;= 0f || viewportWidthPx &lt;= 0f || viewportHeightPx &lt;= 0f</ID>
+    <ID>ComplexCondition:PrometheusApiClient.kt:PrometheusApiClient$t is MonitoringSourceException &amp;&amp; (t.httpStatus == 401 || t.httpStatus == 403 || t.message.contains("SSO", ignoreCase = true))</ID>
+    <ID>ComplexCondition:SponsorBlockClient.kt:!start.isFinite() || !end.isFinite() || start &lt; 0.0 || end &lt;= start</ID>
+    <ID>ComplexCondition:SpotifyAuthService.kt:SpotifyAuthService$refresh == null || clientId == null || storedScopes == null || !hasRequiredScopes(storedScopes)</ID>
+    <ID>ComplexCondition:StreamLaunchCard.kt:enterStarts &amp;&amp; isEnter &amp;&amp; event.type == KeyEventType.KeyDown &amp;&amp; event.nativeKeyEvent.repeatCount == 0</ID>
+    <ID>ComplexCondition:TerminalScreen.kt:cell.char != ' ' || cell.bgColor != TerminalCell.DEFAULT_BG || cell.inverse || cell.underline || cell.strikethrough</ID>
+    <ID>ComplexCondition:YouTubeWebViewPolicy.kt:!seg.startSec.isFinite() || !seg.endSec.isFinite() || seg.startSec &lt; 0.0 || seg.endSec &lt;= seg.startSec</ID>
+    <ID>CyclomaticComplexMethod:AndroidXrCockpitScreen.kt:@Composable fun AndroidXrCockpitScreen</ID>
+    <ID>CyclomaticComplexMethod:AuthScreen.kt:@Composable fun AuthScreen</ID>
+    <ID>CyclomaticComplexMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeAuthentikFlow: FollowResult</ID>
+    <ID>CyclomaticComplexMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeCallback</ID>
+    <ID>CyclomaticComplexMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun establishBestEffortMonitoringAuth</ID>
+    <ID>CyclomaticComplexMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun runPasskeyFlow</ID>
+    <ID>CyclomaticComplexMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun startOidcLocked</ID>
+    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>CyclomaticComplexMethod:DashboardViewModel.kt:DashboardViewModel$private fun mergeHostMetrics: Map&lt;Long, LiveHostMetrics&gt;</ID>
+    <ID>CyclomaticComplexMethod:DiunLogAlertSource.kt:DiunLogAlertSource$suspend fun fetchDiunAlerts: List&lt;MonitoringAlert&gt;</ID>
+    <ID>CyclomaticComplexMethod:GrafanaAlertsClient.kt:GrafanaAlertsClient$private fun parseAlertmanagerV2Alerts: AlertmanagerParseResult</ID>
+    <ID>CyclomaticComplexMethod:GrafanaAlertsClient.kt:GrafanaAlertsClient$private fun parseGrafanaRules: List&lt;MonitoringAlert&gt;</ID>
+    <ID>CyclomaticComplexMethod:HelixTreeApp.kt:@Composable fun HelixTreeApp</ID>
+    <ID>CyclomaticComplexMethod:HelixTreeApp.kt:@Composable fun rememberTreeWiring: TreeWiring</ID>
+    <ID>CyclomaticComplexMethod:HelixTreeApp.kt:@Composable private fun FullSpaceLayout</ID>
+    <ID>CyclomaticComplexMethod:KeyboardTranslator.kt:KeyboardTranslator$fun vkForChar: Pair&lt;Int, Boolean&gt;?</ID>
+    <ID>CyclomaticComplexMethod:KeyboardTranslator.kt:KeyboardTranslator$private fun vkFor: Int</ID>
+    <ID>CyclomaticComplexMethod:LiveMetricsParser.kt:internal fun parseLiveHostMetrics: LiveHostMetrics</ID>
+    <ID>CyclomaticComplexMethod:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$@Synchronized override fun configure</ID>
+    <ID>CyclomaticComplexMethod:MediaSlot.kt:@Composable fun MusicSlot</ID>
+    <ID>CyclomaticComplexMethod:MonitoringRepositoryImpl.kt:MonitoringRepositoryImpl$override suspend fun refresh: Result&lt;MonitoringSnapshot&gt;</ID>
+    <ID>CyclomaticComplexMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun handleTextMessage</ID>
+    <ID>CyclomaticComplexMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun runCapabilityProbe: WebSocketProbeResult</ID>
+    <ID>CyclomaticComplexMethod:PanelsHost.kt:@Composable fun HelixPanelsHost</ID>
+    <ID>CyclomaticComplexMethod:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
+    <ID>CyclomaticComplexMethod:PixelTrackpadDeck.kt:@Composable fun PixelTrackpadDeck</ID>
+    <ID>CyclomaticComplexMethod:PixelTrackpadDeck.kt:TrackpadGestureMachine$fun onPointerEvent</ID>
+    <ID>CyclomaticComplexMethod:PrometheusApiClient.kt:PrometheusApiClient$private fun parseAlertsResponse: List&lt;MonitoringAlert&gt;</ID>
+    <ID>CyclomaticComplexMethod:PrometheusApiClient.kt:PrometheusApiClient$suspend fun fetchAll: PrometheusFetchResult</ID>
+    <ID>CyclomaticComplexMethod:PrometheusHostMetricsSection.kt:@Composable fun PrometheusHostMetricsSection</ID>
+    <ID>CyclomaticComplexMethod:SnippetsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SnippetsScreen</ID>
+    <ID>CyclomaticComplexMethod:SponsorBlockClient.kt:fun filterSkipSegments: List&lt;SkipSegment&gt;</ID>
+    <ID>CyclomaticComplexMethod:SpotifyWebApi.kt:SpotifyWebApi$private suspend fun call: Result&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:StreamControls.kt:@Composable fun StreamControls</ID>
+    <ID>CyclomaticComplexMethod:StreamHeroCopy.kt:fun streamHeroCopy: StreamHeroCopy</ID>
+    <ID>CyclomaticComplexMethod:StreamInput.kt:PinchTouchTracker$fun onPointerEvent</ID>
+    <ID>CyclomaticComplexMethod:StreamInput.kt:private suspend fun PointerInputScope.touchGestures</ID>
+    <ID>CyclomaticComplexMethod:StreamLaunchCard.kt:@Composable internal fun StreamLaunchCard</ID>
+    <ID>CyclomaticComplexMethod:StreamScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun StreamScreen</ID>
+    <ID>CyclomaticComplexMethod:TabbedContent.kt:@Composable fun TabbedContent</ID>
+    <ID>CyclomaticComplexMethod:TabbedContent.kt:@Composable private fun HostInfoCard</ID>
+    <ID>CyclomaticComplexMethod:TabbedContent.kt:@Composable private fun MetricsTabContent</ID>
+    <ID>CyclomaticComplexMethod:TerminalScreen.kt:@Composable fun TerminalTabBar</ID>
+    <ID>CyclomaticComplexMethod:TerminalScreen.kt:fun buildTerminalAnnotatedString: AnnotatedString</ID>
+    <ID>CyclomaticComplexMethod:TerminalScreen.kt:internal fun mapHardwareKeyEventToVt100: String?</ID>
+    <ID>CyclomaticComplexMethod:TerminalScreen.kt:private fun keyToPrintableChar: Char?</ID>
+    <ID>CyclomaticComplexMethod:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$private fun handleIncomingMessage</ID>
+    <ID>CyclomaticComplexMethod:TreeController.kt:TreeController$fun perform: Boolean</ID>
+    <ID>CyclomaticComplexMethod:TreePane.kt:@Composable private fun TreeRowItem</ID>
+    <ID>CyclomaticComplexMethod:UrxrCursorController.kt:internal fun androidKeyCodeForAscii: Int</ID>
+    <ID>CyclomaticComplexMethod:UrxrExternalCockpit.kt:@Composable fun UrxrExternalCockpit</ID>
+    <ID>CyclomaticComplexMethod:UrxrExternalCockpit.kt:private fun mapShiftedChar: Char</ID>
+    <ID>CyclomaticComplexMethod:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$private fun applySgr</ID>
+    <ID>CyclomaticComplexMethod:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$private fun eraseInDisplay</ID>
+    <ID>CyclomaticComplexMethod:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$private fun handleCsiCommand</ID>
+    <ID>CyclomaticComplexMethod:WorkspaceOverview.kt:@Composable fun WorkspaceOverviewPanel</ID>
+    <ID>CyclomaticComplexMethod:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$private fun mergeStacksAndContainers: List&lt;DockerStack&gt;</ID>
+    <ID>EmptyFunctionBlock:DashboardViewModelTest.kt:FakeAuthManager${}</ID>
+    <ID>EmptyFunctionBlock:DirectStreamClientTest.kt:DirectStreamClientTest.NoopSink${}</ID>
+    <ID>EmptyFunctionBlock:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.FakeVideoFrameSink${}</ID>
+    <ID>EmptyFunctionBlock:FakeWebSocketClient.kt:FakeWebSocket${}</ID>
+    <ID>EmptyFunctionBlock:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest.FakeVideoFrameSink${}</ID>
+    <ID>EmptyFunctionBlock:StreamScreen.kt:&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:TermixTransportReconnectTest.kt:TermixTransportReconnectTest.FakeSocket${}</ID>
+    <ID>EmptyFunctionBlock:UnifiedClipboardBridgeTest.kt:UnifiedClipboardBridgeTest.FakeClipboardGateway${}</ID>
+    <ID>EmptyFunctionBlock:UnifiedClipboardBridgeTest.kt:UnifiedClipboardBridgeTest.FakeTerminalTransport${}</ID>
+    <ID>FunctionNaming:AlertBadge.kt:@Composable fun AlertCountBadge</ID>
+    <ID>FunctionNaming:AlertsPanel.kt:@Composable fun AlertsFeedPanel</ID>
+    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun AlertFeedItemCard</ID>
+    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun AlertSourceFilterBar</ID>
+    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun AlertsEmptyStateCard</ID>
+    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun SourceErrorsBanner</ID>
+    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun SourceFilterChip</ID>
+    <ID>FunctionNaming:AndroidXrCockpitScreen.kt:@Composable fun AndroidXrCockpitScreen</ID>
+    <ID>FunctionNaming:AuthScreen.kt:@Composable fun AuthScreen</ID>
+    <ID>FunctionNaming:AuthScreen.kt:@Composable fun DekStatusRow</ID>
+    <ID>FunctionNaming:AuthScreen.kt:@Composable fun HostStatusRow</ID>
+    <ID>FunctionNaming:AuthScreen.kt:@Composable internal fun CockpitLayoutCard</ID>
+    <ID>FunctionNaming:AuthScreen.kt:@Composable internal fun SessionLockCard</ID>
+    <ID>FunctionNaming:BiometricLockGate.kt:@Composable fun BiometricLockHost</ID>
+    <ID>FunctionNaming:BiometricLockGate.kt:@Composable fun BiometricLockOverlay</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable fun CockpitDock</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable fun DockActionButton</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable fun SectionLabel</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable private fun ChipFieldRow</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable private fun DockAlertsButton</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable private fun DockSpaceButton</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable private fun DockToggle</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable private fun StatusIconView</ID>
+    <ID>FunctionNaming:CockpitDock.kt:@Composable private fun StreamStatusChip</ID>
+    <ID>FunctionNaming:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>FunctionNaming:DashboardScreen.kt:@Composable fun DisplayBackendPill</ID>
+    <ID>FunctionNaming:DashboardScreen.kt:@Composable fun MetricGaugeCard</ID>
+    <ID>FunctionNaming:DashboardScreen.kt:@Composable fun WolStatusBanner</ID>
+    <ID>FunctionNaming:EmbeddedMediaHost.kt:EmbeddedMediaHost$@Composable fun Content</ID>
+    <ID>FunctionNaming:HelixButton.kt:@Composable fun HelixButton</ID>
+    <ID>FunctionNaming:HelixChip.kt:@Composable fun HelixFilterChip</ID>
+    <ID>FunctionNaming:HelixTheme.kt:@Composable fun HelixTheme</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable fun DetachedTreeWorkspace</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable fun HelixTreeApp</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun Banner</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun BarIcon</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun DetachButton</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun FullSpaceControls</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun FullSpaceLayout</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun HelixTopBar</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun HomeSpaceLayout</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun IconButtonFloatingExit</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun PanelToggle</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun SnippetBanner</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun StatusBanners</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun TreeBanners</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@Composable private fun TreeEmptyLaunchSurface</ID>
+    <ID>FunctionNaming:HelixTreeApp.kt:@OptIn(ExperimentalMaterial3AdaptiveApi::class) @Composable private fun AdaptiveTreeLayout</ID>
+    <ID>FunctionNaming:MediaChooserHost.kt:@Composable private fun ChooserTile</ID>
+    <ID>FunctionNaming:MediaChooserHost.kt:@Composable private fun MediaChooser</ID>
+    <ID>FunctionNaming:MediaChooserHost.kt:@Composable private fun SourceBar</ID>
+    <ID>FunctionNaming:MediaSlot.kt:@Composable fun MusicSlot</ID>
+    <ID>FunctionNaming:PanelsHost.kt:@Composable fun HelixPanelsHost</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun AreaTabs</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun CenterPanel</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun ErrorBanner</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun HeaderLoadingBar</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun HostPicker</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun OverflowMenuButton</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun RightWingPanel</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun SessionDialog</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun SessionPanel</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable fun TerminalPanel</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable internal fun PanelDivider</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun AlertsTab</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun HostInfoCard</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun HostPickerButton</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun MiniBar</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun SnippetResultCard</ID>
+    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun WorkspaceTab</ID>
+    <ID>FunctionNaming:PhoneLayout.kt:@Composable internal fun ImmersiveCollapseButton</ID>
+    <ID>FunctionNaming:PhoneLayout.kt:@Composable internal fun ImmersiveRevealPill</ID>
+    <ID>FunctionNaming:PhoneLayout.kt:@Composable internal fun ImmersiveSystemBars</ID>
+    <ID>FunctionNaming:PhoneLayout.kt:@Composable internal fun PhoneStreamControlsRow</ID>
+    <ID>FunctionNaming:PixelTrackpadDeck.kt:@Composable fun PixelTrackpadDeck</ID>
+    <ID>FunctionNaming:PrometheusHostMetricsSection.kt:@Composable fun PrometheusHostMetricsSection</ID>
+    <ID>FunctionNaming:PrometheusHostMetricsSection.kt:@Composable private fun TelemetryGaugeRow</ID>
+    <ID>FunctionNaming:PrometheusHostMetricsSection.kt:@Composable private fun TelemetryStatColumn</ID>
+    <ID>FunctionNaming:SettingsMediaPage.kt:@Composable internal fun MediaPage</ID>
+    <ID>FunctionNaming:SettingsMediaPage.kt:@Composable private fun SpotifyCard</ID>
+    <ID>FunctionNaming:SettingsOtherPages.kt:@Composable internal fun AboutPage</ID>
+    <ID>FunctionNaming:SettingsOtherPages.kt:@Composable internal fun AccountPage</ID>
+    <ID>FunctionNaming:SettingsOtherPages.kt:@Composable internal fun ServersPage</ID>
+    <ID>FunctionNaming:SettingsOtherPages.kt:@Composable internal fun StreamPage</ID>
+    <ID>FunctionNaming:SettingsOtherPages.kt:@Composable internal fun TerminalPage</ID>
+    <ID>FunctionNaming:SettingsOtherPages.kt:@Composable private fun SaveButton</ID>
+    <ID>FunctionNaming:SettingsOtherPages.kt:@Composable private fun SpotifyClientIdField</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable internal fun BodyText</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable internal fun CardTitle</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable internal fun SettingsCard</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable internal fun SourceCard</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable internal fun UrlField</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable private fun SettingsNav</ID>
+    <ID>FunctionNaming:SnippetsScreen.kt:@Composable fun SnippetItemRow</ID>
+    <ID>FunctionNaming:SnippetsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SnippetsScreen</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable fun ColumnScope.SpotifyBrowse</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable fun SpotifyPanel</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable fun SpotifySetupSection</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable internal fun NotConfiguredCard</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun AlbumRow</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun CollectionDetailView</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun CollectionRow</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun ColumnScope.SpotifyBrowseContent</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun EmptyStateRow</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun GroupHeader</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun LibraryTabContent</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun LikeToggleButton</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun LikesTabContent</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun LoadingRow</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun LocalIdleRow</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun MessageBanner</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun NowPlayingControls</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun NowPlayingHeader</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun PlaylistRow</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun PrimaryPlayPauseButton</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun QueueTabContent</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun SearchTabContent</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun SignInSection</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun SpotifyIconAction</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun StatusRow</ID>
+    <ID>FunctionNaming:SpotifyPanel.kt:@Composable private fun TrackRow</ID>
+    <ID>FunctionNaming:StreamControls.kt:@Composable fun StreamControls</ID>
+    <ID>FunctionNaming:StreamInput.kt:@Composable fun StreamInputLayer</ID>
+    <ID>FunctionNaming:StreamLaunchCard.kt:@Composable internal fun StreamLaunchCard</ID>
+    <ID>FunctionNaming:StreamLaunchCard.kt:@Composable private fun AppSection</ID>
+    <ID>FunctionNaming:StreamLaunchCard.kt:@Composable private fun CardHeading</ID>
+    <ID>FunctionNaming:StreamLaunchCard.kt:@Composable private fun LaunchActions</ID>
+    <ID>FunctionNaming:StreamLaunchCard.kt:@Composable private fun OpenInArtemis</ID>
+    <ID>FunctionNaming:StreamLaunchCard.kt:@Composable private fun ProgressLine</ID>
+    <ID>FunctionNaming:StreamScreen.kt:@Composable private fun ForgetPairingDialog</ID>
+    <ID>FunctionNaming:StreamScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun StreamScreen</ID>
+    <ID>FunctionNaming:StreamSettingsSheet.kt:@Composable internal fun StreamSettingsSheet</ID>
+    <ID>FunctionNaming:StreamSettingsSheet.kt:@Composable private fun &lt;T&gt; SegmentedChoice</ID>
+    <ID>FunctionNaming:StreamSettingsSheet.kt:@Composable private fun SettingsGroup</ID>
+    <ID>FunctionNaming:StreamSettingsSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun &lt;T&gt; StreamDropdown</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable fun OpenTabsStrip</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable fun TabContent</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable fun TabbedContent</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun AlertsTabContent</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun ContentTabChip</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun FilesTabContent</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun HostInfoCard</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun LogsTabContent</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun MetricsTabContent</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun StreamTabContent</ID>
+    <ID>FunctionNaming:TabbedContent.kt:@Composable private fun TerminalTabContent</ID>
+    <ID>FunctionNaming:TerminalScreen.kt:@Composable fun ModifierKeyButton</ID>
+    <ID>FunctionNaming:TerminalScreen.kt:@Composable fun TerminalModifierBar</ID>
+    <ID>FunctionNaming:TerminalScreen.kt:@Composable fun TerminalScreen</ID>
+    <ID>FunctionNaming:TerminalScreen.kt:@Composable fun TerminalTabBar</ID>
+    <ID>FunctionNaming:TreePane.kt:@Composable fun TreePane</ID>
+    <ID>FunctionNaming:TreePane.kt:@Composable private fun InlineRowQuickActions</ID>
+    <ID>FunctionNaming:TreePane.kt:@Composable private fun NodeOverflowMenu</ID>
+    <ID>FunctionNaming:TreePane.kt:@Composable private fun QuickActionIcon</ID>
+    <ID>FunctionNaming:TreePane.kt:@Composable private fun Surface</ID>
+    <ID>FunctionNaming:TreePane.kt:@Composable private fun TreeRowItem</ID>
+    <ID>FunctionNaming:UrxrCursorController.kt:@Composable fun UrxrCursorOverlay</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable fun UrxrExternalCockpit</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable fun UrxrPresentationHostEffect</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable private fun CheatSheetRow</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable private fun KeyboardCharRow</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable private fun KeyboardKey</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable private fun UrxrGestureCheatSheet</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable private fun UrxrOnGlassesKeyboard</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable private fun UrxrPanelHeader</ID>
+    <ID>FunctionNaming:UrxrExternalCockpit.kt:@Composable private fun UrxrPresentationMessage</ID>
+    <ID>FunctionNaming:WorkspaceOverview.kt:@Composable fun WorkspaceOverviewPanel</ID>
+    <ID>FunctionNaming:WorkspaceOverview.kt:@Composable private fun AttentionRow</ID>
+    <ID>FunctionNaming:WorkspaceOverview.kt:@Composable private fun HostCard</ID>
+    <ID>FunctionNaming:WorkspaceOverview.kt:@Composable private fun StackRow</ID>
+    <ID>FunctionNaming:WorkspaceOverview.kt:@Composable private fun ViewToggle</ID>
+    <ID>FunctionNaming:WorkspaceTreeScreen.kt:@Composable fun DockerContainerRow</ID>
+    <ID>FunctionNaming:WorkspaceTreeScreen.kt:@Composable fun DockerTreePanel</ID>
+    <ID>FunctionNaming:WorkspaceTreeScreen.kt:@Composable fun SftpFileManagerPanel</ID>
+    <ID>FunctionNaming:WorkspaceTreeScreen.kt:@Composable fun WorkspaceDialogs</ID>
+    <ID>FunctionNaming:WorkspaceTreeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun WorkspaceTreeScreen</ID>
+    <ID>FunctionNaming:YouTubeWebViewHost.kt:@Composable private fun YouTubeControlsBar</ID>
+    <ID>LargeClass:Vt100ScreenBuffer.kt:Vt100ScreenBuffer</ID>
+    <ID>LongMethod:AlertsPanel.kt:@Composable fun AlertsFeedPanel</ID>
+    <ID>LongMethod:AlertsPanel.kt:@Composable private fun AlertFeedItemCard</ID>
+    <ID>LongMethod:AlertsPanel.kt:@Composable private fun AlertsEmptyStateCard</ID>
+    <ID>LongMethod:AndroidXrCockpitScreen.kt:@Composable fun AndroidXrCockpitScreen</ID>
+    <ID>LongMethod:AuthScreen.kt:@Composable fun AuthScreen</ID>
+    <ID>LongMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeAuthentikFlow: FollowResult</ID>
+    <ID>LongMethod:BiometricLockGate.kt:@Composable fun BiometricLockOverlay</ID>
+    <ID>LongMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>LongMethod:DashboardViewModelTest.kt:DashboardViewModelTest$@Test fun monitoringMerge_nonLinuxZeroTermixSampleDoesNotClobberPrometheusTelemetry</ID>
+    <ID>LongMethod:DashboardViewModelTest.kt:DashboardViewModelTest$@Test fun monitoringMerge_populatesDiskGpuEsxiMetricsAndResolvesUnknownHostStatuses</ID>
+    <ID>LongMethod:DetachedPanelActivity.kt:DetachedPanelActivity$override fun onCreate</ID>
+    <ID>LongMethod:DiunLogAlertSource.kt:DiunLogAlertSource$suspend fun fetchDiunAlerts: List&lt;MonitoringAlert&gt;</ID>
+    <ID>LongMethod:GrafanaAlertsClient.kt:GrafanaAlertsClient$private fun parseAlertmanagerV2Alerts: AlertmanagerParseResult</ID>
+    <ID>LongMethod:GrafanaAlertsClient.kt:GrafanaAlertsClient$private fun parseGrafanaRules: List&lt;MonitoringAlert&gt;</ID>
+    <ID>LongMethod:GrafanaAlertsClientTest.kt:GrafanaAlertsClientTest.&lt;no name provided&gt;$override fun dispatch: MockResponse</ID>
+    <ID>LongMethod:HelixTreeApp.kt:@Composable fun HelixTreeApp</ID>
+    <ID>LongMethod:HelixTreeApp.kt:@Composable fun rememberTreeWiring: TreeWiring</ID>
+    <ID>LongMethod:HelixTreeApp.kt:@Composable private fun FullSpaceControls</ID>
+    <ID>LongMethod:HelixTreeApp.kt:@Composable private fun FullSpaceLayout</ID>
+    <ID>LongMethod:HelixTreeApp.kt:@Composable private fun HelixTopBar</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
+    <ID>LongMethod:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$@Synchronized override fun configure</ID>
+    <ID>LongMethod:MediaSlot.kt:@Composable fun MusicSlot</ID>
+    <ID>LongMethod:MonitoringRepositoryImpl.kt:MonitoringRepositoryImpl$override suspend fun refresh: Result&lt;MonitoringSnapshot&gt;</ID>
+    <ID>LongMethod:MonitoringViewModelTest.kt:MonitoringViewModelTest$@Test fun sourceFiltering_andSeverityTimestampSorting_ordersCorrectly</ID>
+    <ID>LongMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$fun connect</ID>
+    <ID>LongMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun runCapabilityProbe: WebSocketProbeResult</ID>
+    <ID>LongMethod:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest$@Test fun protocol_exactByteAssertions_requestIdr_serverTermination_andAllInputVariants</ID>
+    <ID>LongMethod:MoonlightWsProtocol.kt:MoonlightWsProtocol$fun encodeInputPacket: ByteArray</ID>
+    <ID>LongMethod:PanelsHost.kt:@Composable fun HelixPanelsHost</ID>
+    <ID>LongMethod:PanelsUi.kt:@Composable fun HostPicker</ID>
+    <ID>LongMethod:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
+    <ID>LongMethod:PixelTrackpadDeck.kt:@Composable fun PixelTrackpadDeck</ID>
+    <ID>LongMethod:PixelTrackpadDeck.kt:TrackpadGestureMachine$fun onPointerEvent</ID>
+    <ID>LongMethod:PrometheusApiClient.kt:PrometheusApiClient$suspend fun fetchAll: PrometheusFetchResult</ID>
+    <ID>LongMethod:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$override fun dispatch: MockResponse</ID>
+    <ID>LongMethod:PrometheusHostMetricsSection.kt:@Composable fun PrometheusHostMetricsSection</ID>
+    <ID>LongMethod:SftpApiClientTest.kt:SftpApiClientTest$@Test fun connect_and_listFiles_and_readFile_and_writeFile</ID>
+    <ID>LongMethod:SnippetsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SnippetsScreen</ID>
+    <ID>LongMethod:SpotifyPanel.kt:@Composable fun SpotifyPanel</ID>
+    <ID>LongMethod:SpotifyPanel.kt:@Composable private fun ColumnScope.SpotifyBrowseContent</ID>
+    <ID>LongMethod:SpotifyPanel.kt:@Composable private fun LibraryTabContent</ID>
+    <ID>LongMethod:SpotifyPanel.kt:@Composable private fun NowPlayingControls</ID>
+    <ID>LongMethod:SpotifyPanel.kt:@Composable private fun SearchTabContent</ID>
+    <ID>LongMethod:SpotifyPanel.kt:@Composable private fun TrackRow</ID>
+    <ID>LongMethod:StreamControls.kt:@Composable fun StreamControls</ID>
+    <ID>LongMethod:StreamInput.kt:@Composable fun StreamInputLayer</ID>
+    <ID>LongMethod:StreamInput.kt:private suspend fun PointerInputScope.touchGestures</ID>
+    <ID>LongMethod:StreamInputLayerTest.kt:StreamInputLayerTest$@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) @Test fun pinchTracker_timerDrivenLongPressLatchesAt420msDespiteJitterAt300ms</ID>
+    <ID>LongMethod:StreamLaunchCard.kt:@Composable internal fun StreamLaunchCard</ID>
+    <ID>LongMethod:StreamScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun StreamScreen</ID>
+    <ID>LongMethod:StreamSettingsSheet.kt:@Composable internal fun StreamSettingsSheet</ID>
+    <ID>LongMethod:TabbedContent.kt:@Composable fun TabbedContent</ID>
+    <ID>LongMethod:TabbedContent.kt:@Composable private fun MetricsTabContent</ID>
+    <ID>LongMethod:TerminalScreen.kt:@Composable fun TerminalScreen</ID>
+    <ID>LongMethod:TerminalScreen.kt:@Composable fun TerminalTabBar</ID>
+    <ID>LongMethod:TerminalScreen.kt:fun buildTerminalAnnotatedString: AnnotatedString</ID>
+    <ID>LongMethod:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$private fun handleIncomingMessage</ID>
+    <ID>LongMethod:TermixWebSocketTerminalTransportTest.kt:TermixWebSocketTerminalTransportTest$@Test fun connectDockerConsole_and_close1008_emitsDataExpired</ID>
+    <ID>LongMethod:TermixWebSocketTerminalTransportTest.kt:TermixWebSocketTerminalTransportTest$@Test fun connectSsh_mintsWsTicket_setsSubprotocol_sendsConnectToHost_and_handlesFrames</ID>
+    <ID>LongMethod:TreePane.kt:@Composable private fun InlineRowQuickActions</ID>
+    <ID>LongMethod:TreePane.kt:@Composable private fun TreeRowItem</ID>
+    <ID>LongMethod:UrxrCursorController.kt:PresentationWindowMotionSink$override fun dispatch</ID>
+    <ID>LongMethod:UrxrExternalCockpit.kt:@Composable fun UrxrExternalCockpit</ID>
+    <ID>LongMethod:UrxrExternalCockpit.kt:@Composable private fun UrxrOnGlassesKeyboard</ID>
+    <ID>LongMethod:UrxrExternalCockpit.kt:UrxrCockpitPresentation$override fun onCreate</ID>
+    <ID>LongMethod:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$private fun handleCsiCommand</ID>
+    <ID>LongMethod:WorkspaceOverview.kt:@Composable fun WorkspaceOverviewPanel</ID>
+    <ID>LongMethod:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$private fun mergeStacksAndContainers: List&lt;DockerStack&gt;</ID>
+    <ID>LongMethod:WorkspaceTreeScreen.kt:@Composable fun DockerContainerRow</ID>
+    <ID>LongMethod:WorkspaceTreeScreen.kt:@Composable fun DockerTreePanel</ID>
+    <ID>LongMethod:WorkspaceTreeScreen.kt:@Composable fun SftpFileManagerPanel</ID>
+    <ID>LongMethod:WorkspaceTreeScreen.kt:@Composable fun WorkspaceDialogs</ID>
+    <ID>LongMethod:WorkspaceTreeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun WorkspaceTreeScreen</ID>
+    <ID>LongMethod:YouTubeWebViewPolicy.kt:fun buildSponsorBlockBootstrapJs: String</ID>
+    <ID>LoopWithTooManyJumpStatements:DiunLogAlertSource.kt:DiunLogAlertSource.Companion$for</ID>
+    <ID>LoopWithTooManyJumpStatements:DualPathMoonlightClient.kt:DualPathMoonlightClient$while</ID>
+    <ID>LoopWithTooManyJumpStatements:GrafanaAlertsClient.kt:GrafanaAlertsClient$for</ID>
+    <ID>LoopWithTooManyJumpStatements:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$for</ID>
+    <ID>LoopWithTooManyJumpStatements:PixelTrackpadDeck.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:PrometheusApiClient.kt:PrometheusApiClient$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SponsorBlockClient.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:SpotifyWebApi.kt:SpotifyWebApi$for</ID>
+    <ID>LoopWithTooManyJumpStatements:StreamInput.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:StreamInputLayerTest.kt:StreamInputLayerTest$while</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$1000</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$160</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$200</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$299</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$300</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$302</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$310</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$399</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$4</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$400</ID>
+    <ID>MagicNumber:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$401</ID>
+    <ID>MagicNumber:CockpitLogic.kt:100.0</ID>
+    <ID>MagicNumber:CockpitLogic.kt:1000.0</ID>
+    <ID>MagicNumber:DiunLogAlertSource.kt:DiunLogAlertSource.Companion$3</ID>
+    <ID>MagicNumber:DiunLogAlertSource.kt:DiunLogAlertSource.Companion$8</ID>
+    <ID>MagicNumber:DockerApiClient.kt:DockerApiClient$401</ID>
+    <ID>MagicNumber:DualPathMoonlightClient.kt:DualPathMoonlightClient$1000L</ID>
+    <ID>MagicNumber:DualPathMoonlightClient.kt:DualPathMoonlightClient.Companion$1000</ID>
+    <ID>MagicNumber:GrafanaAlertsClient.kt:GrafanaAlertsClient$401</ID>
+    <ID>MagicNumber:GrafanaAlertsClient.kt:GrafanaAlertsClient$403</ID>
+    <ID>MagicNumber:HelixTreeApp.kt:0xFF1F2937</ID>
+    <ID>MagicNumber:HelixTreeApp.kt:14f</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x08</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x09</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x13</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x14</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x1B</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x20</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x21</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x22</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x23</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x24</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x25</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x26</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x27</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x28</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x2C</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x2E</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x30</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x41</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x5B</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x5C</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x5D</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x60</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x6A</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x6B</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x6D</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x6E</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x6F</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x70</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x90</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0x91</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xA0</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xA1</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xA2</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xA3</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xA4</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xA5</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xBA</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xBB</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xBC</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xBD</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xBE</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xBF</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xC0</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xDB</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xDC</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xDD</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$0xDE</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$111</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$112</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$113</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$114</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$115</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$116</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$117</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$118</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$120</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$121</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$122</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$123</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$124</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$131</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$142</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$143</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$144</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$153</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$154</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$155</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$156</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$157</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$158</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$16</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$160</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$19</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$20</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$21</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$22</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$23</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$29</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$54</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$55</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$56</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$57</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$58</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$59</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$60</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$61</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$62</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$66</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$67</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$68</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$69</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$7</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$70</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$71</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$72</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$73</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$74</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$75</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$76</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$8</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$81</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$82</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$92</ID>
+    <ID>MagicNumber:KeyboardTranslator.kt:KeyboardTranslator$93</ID>
+    <ID>MagicNumber:LiveMetricsParser.kt:1024</ID>
+    <ID>MagicNumber:LiveMetricsParser.kt:3</ID>
+    <ID>MagicNumber:MediaChooserHost.kt:0.5f</ID>
+    <ID>MagicNumber:MonitoringRepositoryImpl.kt:HostKeyMatcher$6</ID>
+    <ID>MagicNumber:MoonlightNativeBridge.kt:MoonlightNativeBridge$6</ID>
+    <ID>MagicNumber:MoonlightNativeBridge.kt:MoonlightNativeBridge$7</ID>
+    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$403</ID>
+    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.&lt;no name provided&gt;$16</ID>
+    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.Companion$200</ID>
+    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.Companion$401</ID>
+    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$0x03</ID>
+    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$10</ID>
+    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$14</ID>
+    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$5</ID>
+    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$6</ID>
+    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$8</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$10</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$16</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$168</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$172</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$192</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$255</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$31</ID>
+    <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$4</ID>
+    <ID>MagicNumber:NvCrypto.kt:NvCrypto$10_000</ID>
+    <ID>MagicNumber:NvCrypto.kt:NvCrypto$16</ID>
+    <ID>MagicNumber:NvCrypto.kt:NvCrypto$4</ID>
+    <ID>MagicNumber:NvCrypto.kt:PairingHash.Companion$7</ID>
+    <ID>MagicNumber:NvCrypto.kt:PairingHash.SHA1$20</ID>
+    <ID>MagicNumber:NvCrypto.kt:PairingHash.SHA256$32</ID>
+    <ID>MagicNumber:NvHttp.kt:NvHttp.Companion$200</ID>
+    <ID>MagicNumber:NvHttp.kt:NvHttp.Companion$3</ID>
+    <ID>MagicNumber:NvIdentityStore.kt:NvIdentityStore$8</ID>
+    <ID>MagicNumber:OpusAudioSink.kt:OpusAudioSink$1000L</ID>
+    <ID>MagicNumber:OpusAudioSink.kt:OpusAudioSink$19</ID>
+    <ID>MagicNumber:OpusAudioSink.kt:OpusAudioSink$8</ID>
+    <ID>MagicNumber:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$300</ID>
+    <ID>MagicNumber:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$399</ID>
+    <ID>MagicNumber:PairingManager.kt:PairingManager$16</ID>
+    <ID>MagicNumber:PanelNavState.kt:PanelNavState.Companion$3</ID>
+    <ID>MagicNumber:PanelsHost.kt:0.85f</ID>
+    <ID>MagicNumber:PanelsHost.kt:0.88f</ID>
+    <ID>MagicNumber:PanelsHost.kt:0.92f</ID>
+    <ID>MagicNumber:PanelsHost.kt:0.94f</ID>
+    <ID>MagicNumber:PanelsUi.kt:1024</ID>
+    <ID>MagicNumber:PanelsUi.kt:1024L</ID>
+    <ID>MagicNumber:PanelsUi.kt:10_000L</ID>
+    <ID>MagicNumber:PanelsUi.kt:3</ID>
+    <ID>MagicNumber:PanelsUi.kt:5</ID>
+    <ID>MagicNumber:PrometheusApiClient.kt:PrometheusApiClient$100.0</ID>
+    <ID>MagicNumber:PrometheusApiClient.kt:PrometheusApiClient$1024.0</ID>
+    <ID>MagicNumber:PrometheusApiClient.kt:PrometheusApiClient$401</ID>
+    <ID>MagicNumber:PrometheusApiClient.kt:PrometheusApiClient$403</ID>
+    <ID>MagicNumber:SftpApiClient.kt:SftpApiClient$401</ID>
+    <ID>MagicNumber:SnippetsScreen.kt:1.1f</ID>
+    <ID>MagicNumber:SnippetsScreen.kt:1.3f</ID>
+    <ID>MagicNumber:SponsorBlockClient.kt:SponsorBlockClient$200</ID>
+    <ID>MagicNumber:SponsorBlockClient.kt:SponsorBlockClient$404</ID>
+    <ID>MagicNumber:SpotifyAuthService.kt:SpotifyAuthService$1000L</ID>
+    <ID>MagicNumber:SpotifyAuthService.kt:SpotifyAuthService$400</ID>
+    <ID>MagicNumber:SpotifyAuthService.kt:SpotifyAuthService$401</ID>
+    <ID>MagicNumber:SpotifyWebApi.kt:SpotifyWebApi$200</ID>
+    <ID>MagicNumber:SpotifyWebApi.kt:SpotifyWebApi$299</ID>
+    <ID>MagicNumber:SpotifyWebApi.kt:SpotifyWebApi$401</ID>
+    <ID>MagicNumber:SpotifyWebApi.kt:SpotifyWebApi$403</ID>
+    <ID>MagicNumber:SpotifyWebApi.kt:SpotifyWebApi$404</ID>
+    <ID>MagicNumber:SpotifyWebApi.kt:SpotifyWebApi$429</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.HD_1080P$1080</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.HD_1080P$1920</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.HD_1080P$20000</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.QHD_1440P$1440</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.QHD_1440P$2560</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.QHD_1440P$30000</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.SUPER_ULTRAWIDE_1200P$1200</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.SUPER_ULTRAWIDE_1200P$3840</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.SUPER_ULTRAWIDE_1200P$40000</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.UHD_4K$2160</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.UHD_4K$3840</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.UHD_4K$50000</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.ULTRAWIDE_1200P$1200</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.ULTRAWIDE_1200P$2560</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.ULTRAWIDE_1200P$30000</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.UWQHD_1440P$1440</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.UWQHD_1440P$3440</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.UWQHD_1440P$40000</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.WQXGA_1600P$1600</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.WQXGA_1600P$2560</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.WQXGA_1600P$30000</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.WUXGA_1200P$1200</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.WUXGA_1200P$1920</ID>
+    <ID>MagicNumber:StreamModels.kt:StreamResolution.WUXGA_1200P$20000</ID>
+    <ID>MagicNumber:StreamSettingsSheet.kt:1000</ID>
+    <ID>MagicNumber:TabbedContent.kt:0.5</ID>
+    <ID>MagicNumber:TabbedContent.kt:0xFFE2E8F0</ID>
+    <ID>MagicNumber:TabbedContent.kt:100.0</ID>
+    <ID>MagicNumber:TabbedContent.kt:1024</ID>
+    <ID>MagicNumber:TabbedContent.kt:10_000</ID>
+    <ID>MagicNumber:TabbedContent.kt:3</ID>
+    <ID>MagicNumber:TabbedContent.kt:5</ID>
+    <ID>MagicNumber:TerminalScreen.kt:0x20</ID>
+    <ID>MagicNumber:TerminalScreen.kt:15</ID>
+    <ID>MagicNumber:TerminalScreen.kt:16</ID>
+    <ID>MagicNumber:TerminalScreen.kt:231</ID>
+    <ID>MagicNumber:TerminalScreen.kt:232</ID>
+    <ID>MagicNumber:TerminalScreen.kt:255</ID>
+    <ID>MagicNumber:TermixApiClient.kt:TermixApiClient$401</ID>
+    <ID>MagicNumber:TermixAuthInterceptor.kt:TermixAuthInterceptor$401</ID>
+    <ID>MagicNumber:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport.&lt;no name provided&gt;$401</ID>
+    <ID>MagicNumber:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport.Companion$10</ID>
+    <ID>MagicNumber:UnifiedClipboardBridge.kt:UnifiedClipboardBridge$401</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:29</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:55</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:56</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:62</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:68</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:69</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:7</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:70</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:71</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:72</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:73</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:74</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:75</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:76</ID>
+    <ID>MagicNumber:UrxrCursorController.kt:77</ID>
+    <ID>MagicNumber:UrxrExternalCockpit.kt:1.1f</ID>
+    <ID>MagicNumber:UrxrExternalCockpit.kt:1.8f</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$100</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$1000</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$100_000_000L</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$1200</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$16</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$1920</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$3840</ID>
+    <ID>MagicNumber:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$50_000_000L</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:TerminalCell.Companion$0x00FFFFFF</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:TerminalCell.Companion$16</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:TerminalCell.Companion$8</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100KeyEncoder$64</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$0x20</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$0x40</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$0x7E</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$100</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$1047</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$1049</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$107</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$128</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$22</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$23</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$24</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$255</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$27</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$29</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$3</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$30</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$37</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$38</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$39</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$4</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$40</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$47</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$48</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$49</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$5</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$512</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$7</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$8</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$9</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$90</ID>
+    <ID>MagicNumber:Vt100ScreenBuffer.kt:Vt100ScreenBuffer$97</ID>
+    <ID>MagicNumber:WorkspaceTreeRepositoryImpl.kt:400</ID>
+    <ID>MagicNumber:WorkspaceTreeScreen.kt:0xFFE2E8F0</ID>
+    <ID>MagicNumber:WorkspaceTreeScreen.kt:1024</ID>
+    <ID>MatchingDeclarationName:DashboardScreen.kt:DashboardDestination</ID>
+    <ID>MatchingDeclarationName:FormFactor.kt:HelixFormFactor</ID>
+    <ID>MatchingDeclarationName:MediaSlot.kt:SpotifySlotState</ID>
+    <ID>MatchingDeclarationName:MonitoringContracts.kt:MonitoringRepository</ID>
+    <ID>MatchingDeclarationName:Motion.kt:HelixMotion</ID>
+    <ID>MaxLineLength:AlertsPanel.kt:text</ID>
+    <ID>MaxLineLength:AndroidXrCockpitScreen.kt:// Alerts and Settings share the same spot (780x580 at x=0), so opening one closes the other.</ID>
+    <ID>MaxLineLength:AndroidXrCockpitScreen.kt:Surface</ID>
+    <ID>MaxLineLength:AndroidXrCockpitScreen.kt:colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = OnCyanPrimary)</ID>
+    <ID>MaxLineLength:AndroidXrCockpitScreen.kt:shape = RoundedCornerShape(if (isActivelyStreaming &amp;&amp; mode != MediaSlotMode.WATCHING) 0.dp else PanelCorner)</ID>
+    <ID>MaxLineLength:AppContainer.kt:DefaultAppContainer$setOf(cfg.termixBaseUrl, cfg.moonlightBaseUrl).map { it.toHostOrSelf() }.filter { it.isNotBlank() }.toSet()</ID>
+    <ID>MaxLineLength:AuthScreen.kt:colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black)</ID>
+    <ID>MaxLineLength:AuthScreen.kt:text = "Authentik: ${sessionState.config.authentikBaseUrl}\nTermix: ${sessionState.config.termixBaseUrl}\nMoonlight: ${sessionState.config.moonlightBaseUrl}"</ID>
+    <ID>MaxLineLength:AuthScreen.kt:text = if (sessionState.isAuthenticated) "Authenticated Session" else "Hardware Passkey Required"</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$*</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$?:</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$AuthError.OidcCallbackFailure(obj["error_message"]?.jsonPrimitive?.contentOrNull ?: "Access denied by Authentik")</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$else</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$else -&gt; throw AuthFailure(AuthError.OidcCallbackFailure("Unsupported stage '$component' in Authentik flow '$slug'"))</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$execute(Request.Builder().url("${cfg.authentikBaseUrl.trimEnd('/')}/if/flow/${cfg.flowSlug}/").get().build())</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$if (jwt.startsWith("tmx_")) throw AuthFailure(AuthError.OidcCallbackFailure("Static API keys are not supported"))</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$throw AuthFailure(AuthError.OutpostFailure(cfg.authentikBaseUrl.toHostOrSelf(), "No valid authentik_session"))</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$throw AuthFailure(AuthError.PasskeyFailed(obj["error_message"]?.jsonPrimitive?.contentOrNull ?: "Access denied"))</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManagerTest.kt:AuthentikPasskeyAuthManagerTest$assertTrue(manager.onOidcCallbackUri("termix-mobile://oidc-callback?error=denied&amp;helix_state=$state2").isFailure)</ID>
+    <ID>MaxLineLength:AuthentikPasskeyAuthManagerTest.kt:AuthentikPasskeyAuthManagerTest.&lt;no name provided&gt;$request.method == "GET" &amp;&amp; request.path!!.startsWith("/api/v3/flows/executor/passkey-only-authentication/")</ID>
+    <ID>MaxLineLength:CockpitDock.kt:.</ID>
+    <ID>MaxLineLength:CockpitDock.kt:/** Builds the dock's stream chip from the stream view-model state. [network] is "LAN" / "WAN", or null while unknown. */</ID>
+    <ID>MaxLineLength:CockpitDock.kt:/** Labeled Full Space / Home Space switch: the label names the space you will move to. Same 48dp height as the toggles. */</ID>
+    <ID>MaxLineLength:CockpitDock.kt:/** Shared corner radii: dock items and panels use the 24dp step of the theme scale; the dock shell is [CornerDockShell] (28 = 24 + 4 padding). */</ID>
+    <ID>MaxLineLength:CockpitDock.kt:Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { StreamStatusChip(streamChip) }</ID>
+    <ID>MaxLineLength:CockpitDock.kt:StatusIcon.SPINNER -&gt; CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = color)</ID>
+    <ID>MaxLineLength:CockpitDock.kt:StatusIcon.TRIANGLE -&gt; Icon(Icons.Default.Warning, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))</ID>
+    <ID>MaxLineLength:CockpitLogic.kt:*</ID>
+    <ID>MaxLineLength:CockpitLogicTest.kt:CockpitLogicTest$MonitoringAlert(id = id, source = source, severity = severity, title = title, summary = "", targetHostName = "server")</ID>
+    <ID>MaxLineLength:CockpitLogicTest.kt:CockpitLogicTest$assertEquals("desktop · 60 fps · 8 ms", streamChipLabel("desktop", 8, StreamConnectionStatus.Connected, fps = 60.0))</ID>
+    <ID>MaxLineLength:CockpitSwitchTest.kt:CockpitSwitchTest$val terminalVm = TerminalViewModel(transport, workspaceRepo, TerminalBufferRegistry(CoroutineScope(testDispatcher)))</ID>
+    <ID>MaxLineLength:DashboardScreen.kt:Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt:Text(text = title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt:Text(text = value, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = accentColor)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt:WorkspaceDisplayBackend.Standard2D -&gt; MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:DashboardScreen.kt:text = "WOL: ${status.message ?: if (status.success) "Magic packet transmitted to ${status.deviceName ?: status.macAddress}" else "Failed to send magic packet"}"</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$_uiState.update { it.copy(errorMessage = "Failed to wake ${HomelabDefaults.WOL_HOST.ifBlank { "host" }}: ${error.message}") }</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$cpuPercent = if (hasValidTermixSample) (base.cpuPercent ?: prom.cpuPercent) else (prom.cpuPercent ?: base.cpuPercent)</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$diskPercent = if (hasValidTermixDisk || base.diskTotalBytes == null) (base.diskPercent ?: prom.diskPercent) else (prom.diskPercent ?: base.diskPercent)</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$diskUsedBytes = if (hasValidTermixDisk) (base.diskUsedBytes ?: prom.diskUsedBytes) else prom.diskUsedBytes</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$memoryPercent = if (hasValidTermixSample) (base.memoryPercent ?: prom.memoryPercent) else (prom.memoryPercent ?: base.memoryPercent)</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$memoryUsedBytes = if (hasValidTermixMemory) (base.memoryUsedBytes ?: prom.memoryUsedBytes) else prom.memoryUsedBytes</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$networkRxBytesPerSec = if (hasValidTermixSample) (base.networkRxBytesPerSec ?: prom.networkRxBytesPerSec) else (prom.networkRxBytesPerSec ?: base.networkRxBytesPerSec)</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$networkTxBytesPerSec = if (hasValidTermixSample) (base.networkTxBytesPerSec ?: prom.networkTxBytesPerSec) else (prom.networkTxBytesPerSec ?: base.networkTxBytesPerSec)</ID>
+    <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$uptimeSeconds = if (hasValidTermixSample) (base.uptimeSeconds?.takeIf { it &gt; 0L } ?: prom.uptimeSeconds ?: base.uptimeSeconds) else (prom.uptimeSeconds ?: base.uptimeSeconds)</ID>
+    <ID>MaxLineLength:DashboardViewModelTest.kt:FakeHomelabRepository$override suspend</ID>
+    <ID>MaxLineLength:DetachedPanelActivity.kt:DetachedPanelActivity$streamUiState.streamState.activeTransport != com.onyxlens.helix.core.model.StreamTransportMode.EXTERNAL_NATIVE</ID>
+    <ID>MaxLineLength:DetachedPanelActivity.kt:DetachedPanelActivity$streamUiState.streamState.status == com.onyxlens.helix.core.model.StreamConnectionStatus.Connected</ID>
+    <ID>MaxLineLength:DiunLogAlertSourceTest.kt:DiunLogAlertSourceTest$val muxLine = "\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u005F2026-11-23T23:00:34Z Mon, 23 Nov 2026 18:00:34 EST INF New image found image=ghcr.io/authelia/authelia:4.38"</ID>
+    <ID>MaxLineLength:DiunLogAlertSourceTest.kt:DiunLogAlertSourceTest.&lt;no name provided&gt;$override suspend</ID>
+    <ID>MaxLineLength:DiunLogAlertSourceTest.kt:DiunLogAlertSourceTest.&lt;no name provided&gt;$override suspend fun updateStackCompose</ID>
+    <ID>MaxLineLength:DiunLogAlertSourceTest.kt:DiunLogAlertSourceTest.FakeDockerApi$override suspend fun updateStackCompose</ID>
+    <ID>MaxLineLength:DockerApiClientTest.kt:DockerApiClientTest$.</ID>
+    <ID>MaxLineLength:DualPathMoonlightClient.kt:DualPathMoonlightClient$_state.update { if (it.status == StreamConnectionStatus.DataExpired) it.copy(isReauthenticating = true) else it }</ID>
+    <ID>MaxLineLength:DualPathMoonlightClient.kt:DualPathMoonlightClient$is StreamInputEvent.Key -&gt; nativeBridge.sendKeyboard(event.keyCode, event.keyAction, event.modifiers)</ID>
+    <ID>MaxLineLength:DualPathMoonlightClient.kt:DualPathMoonlightClient$while</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest$assertEquals(h.wsConfig.wsUrl, h.http.sockets[1].request().url.toString().replace("https://", "wss://").trimEnd('/'))</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest$assertTrue(client.capabilityStatus.value is com.onyxlens.helix.core.model.WebSocketCapabilityStatus.Available)</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest$while</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$override</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path == "/api/host/stream/web_socket"</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path == "/api/hosts" -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"hosts":[{"host_id":7,"name":"desktop","paired":"Paired"}]}""")</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/apps") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""[{"id":1,"title":"Desktop"}]""")</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/host?") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"host_id":7,"name":"desktop","address":"192.0.2.20","paired":"Paired"}""")</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/role") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"allow_transport_websockets":true}""")</ID>
+    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/user") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"id":1,"role_id":2}""")</ID>
+    <ID>MaxLineLength:EncryptedCookieJar.kt:EncryptedCookieJar$cookies.addAll(0, loaded.map { if (!it.persistent &amp;&amp; it.savedAt == 0L) it.copy(savedAt = now) else it })</ID>
+    <ID>MaxLineLength:EncryptedCookieJarTest.kt:EncryptedCookieJarTest$val jar = EncryptedCookieJar(InMemoryCryptoStore(), sessionCookieMaxAgeMs = 1_000L) { System.currentTimeMillis() + offset }</ID>
+    <ID>MaxLineLength:FormFactor.kt:fun helixFormFactor: HelixFormFactor</ID>
+    <ID>MaxLineLength:GrafanaAlertsClient.kt:GrafanaAlertsClient$if</ID>
+    <ID>MaxLineLength:GrafanaAlertsClient.kt:GrafanaAlertsClient$val seenKeys = alerts.map { "${it.title.lowercase(Locale.US)}|${it.instance.orEmpty().lowercase(Locale.US)}" }.toMutableSet()</ID>
+    <ID>MaxLineLength:GrafanaAlertsClientTest.kt:GrafanaAlertsClientTest$// "OperationalAuditNotice" contains "vcenter" substring inside "Operational", must NOT match server1 or fake host!</ID>
+    <ID>MaxLineLength:HelixButton.kt:.</ID>
+    <ID>MaxLineLength:HelixButton.kt:CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)</ID>
+    <ID>MaxLineLength:HelixButton.kt:HelixButtonVariant.Destructive -&gt; HelixButtonColors(Color.Transparent, scheme.error, Color.Transparent, disabledContent)</ID>
+    <ID>MaxLineLength:HelixButton.kt:HelixButtonVariant.Tertiary -&gt; HelixButtonColors(Color.Transparent, scheme.primary, Color.Transparent, disabledContent)</ID>
+    <ID>MaxLineLength:HelixButton.kt:if (this == HelixButtonVariant.Primary &amp;&amp; formFactor == HelixFormFactor.Xr) HelixButtonSize.Large else HelixButtonSize.Medium</ID>
+    <ID>MaxLineLength:HelixTheme.kt:/** Deepest inset: terminal and code wells. Replaces the 05080C / 030507 / 070B0E literals. Not for chrome: on optical see-through it reads as a hole. */</ID>
+    <ID>MaxLineLength:HelixTheme.kt:/** Type scale: the stock Material 3 defaults, which carry the platform line-height trimming the screens already render with. */</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:AnimatedVisibility(visible = message != null) { message?.let { Banner(it, AmberAccent, onDismiss = onClearMessage) } }</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:CircularProgressIndicator(Modifier.padding(horizontal = 6.dp).size(18.dp), strokeWidth = 2.dp, color = CyanPrimary)</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Dock stream back", tint = CyanPrimary)</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:Icon(Icons.Default.Mouse, contentDescription = "Trackpad deck", tint = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:Icon(Icons.Default.Refresh, contentDescription = "Recenter", tint = CyanPrimary, modifier = Modifier.size(16.dp))</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:Row</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:Text(text, color = color, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 3)</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black)</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:colors = ButtonDefaults.buttonColors(containerColor = RoseError, contentColor = Color.White)</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)</ID>
+    <ID>MaxLineLength:HelixTreeApp.kt:text = "WOL: ${it.message ?: if (it.success) "Magic packet sent to ${it.deviceName ?: it.macAddress}" else "Failed to send magic packet"}"</ID>
+    <ID>MaxLineLength:HomelabRepositoryImpl.kt:HomelabRepositoryImpl$message = "No WOL device found matching MAC='$macAddress', hostName='$hostName', hostId=$hostId at runtime"</ID>
+    <ID>MaxLineLength:HostModels.kt:HomelabDefaults$/** Quick-wake target from HELIX_WOL_HOST / HELIX_WOL_MAC ([SiteConfig.wolHost]/[SiteConfig.wolMac]); blank when unset. */</ID>
+    <ID>MaxLineLength:HostStatusResolverTest.kt:HostStatusResolverTest$val health = HealthSummary(hosts = listOf(HostHealthItem(hostId = 1L, hostName = "core", healthy = false, status = "warn")))</ID>
+    <ID>MaxLineLength:LiveMetricsParser.kt:memoryPercent = if (memKb != null &amp;&amp; memTotalKb != null &amp;&amp; memTotalKb &gt; 0) memKb / memTotalKb * 100.0 else null</ID>
+    <ID>MaxLineLength:LiveMetricsParser.kt:private fun JsonObject.num: Double?</ID>
+    <ID>MaxLineLength:LiveMetricsParserTest.kt:LiveMetricsParserTest$val wrapped = parseLiveHostMetrics(json, """{"sample":{"cpu":5,"memTotalKb":200,"memUsedKb":50,"load":[1,1,1]}}""")</ID>
+    <ID>MaxLineLength:MediaChooserHost.kt:ChooserTile(stringResource(R.string.media_source_plezy), onClick = { onPick(MediaChoice.PLEZY) }, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MediaChooserHost.kt:ChooserTile(stringResource(R.string.media_source_spotify), onClick = { onPick(MediaChoice.SPOTIFY) }, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MediaChooserHost.kt:Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MediaChooserHost.kt:label = stringResource(if (youtubeAvailable) R.string.media_source_youtube else R.string.media_source_youtube_soon)</ID>
+    <ID>MaxLineLength:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$setInteger(MediaFormat.KEY_COLOR_FORMAT, android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)</ID>
+    <ID>MaxLineLength:MediaSlot.kt:IconButton</ID>
+    <ID>MaxLineLength:MediaSlot.kt:Text("Nothing playing", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)</ID>
+    <ID>MaxLineLength:MediaSlot.kt:Text(if (spotify.auth == SpotifyAuthState.Authorizing) "Waiting for browser..." else "Connect Spotify")</ID>
+    <ID>MaxLineLength:MediaSlot.kt:Text(s.artist, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:MediaSlotLayoutTest.kt:MediaSlotLayoutTest$private</ID>
+    <ID>MaxLineLength:MonitoringRepositoryImplTest.kt:MonitoringRepositoryImplTest$StubDiunDockerApi("Mon, 23 Nov 2026 18:00:34 EST INF New image found image=ghcr.io/paperless-ngx/paperless-ngx:3.5")</ID>
+    <ID>MaxLineLength:MonitoringRepositoryImplTest.kt:MonitoringRepositoryImplTest$TermixHost(id = 4L, name = "workstation", ip = "192.0.2.40", macAddress = "02:00:00:00:00:01", status = HostStatus.UNKNOWN)</ID>
+    <ID>MaxLineLength:MonitoringRepositoryImplTest.kt:MonitoringRepositoryImplTest.&lt;no name provided&gt;$override suspend</ID>
+    <ID>MaxLineLength:MonitoringRepositoryImplTest.kt:MonitoringRepositoryImplTest.&lt;no name provided&gt;$override suspend fun getContainerLogs</ID>
+    <ID>MaxLineLength:MonitoringRepositoryImplTest.kt:MonitoringRepositoryImplTest.&lt;no name provided&gt;$override suspend fun updateStackCompose</ID>
+    <ID>MaxLineLength:MonitoringRepositoryImplTest.kt:MonitoringRepositoryImplTest.StubDiunDockerApi$override suspend fun updateStackCompose</ID>
+    <ID>MaxLineLength:MonitoringViewModelTest.kt:MonitoringViewModelTest$// Expected order: CRITICAL (kuma-crit) -&gt; WARNING newer (graf-warn-newer) -&gt; WARNING older (graf-warn-older) -&gt; INFO (diun-1)</ID>
+    <ID>MaxLineLength:MoonlightNativeBridge.kt:DecoderSupport$infos.any { info -&gt; !info.isEncoder &amp;&amp; info.supportedTypes.any { it.equals(codec.mimeType, ignoreCase = true) } }</ID>
+    <ID>MaxLineLength:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$return WebSocketProbeResult.Unavailable("Bitrate ${config.bitrateKbps} kbps exceeds role limit ($maxBitrate kbps)")</ID>
+    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest$// MousePosition: input_len=14, magic=0x00000005, x=300 (01 2C), y=200 (00 C8), 0, refW=1920 (07 80), refH=1200 (04 B0)</ID>
+    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest$fun</ID>
+    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest.&lt;no name provided&gt;$"""{"host_id":7,"name":"desktop","address":"$hostAddress","local_ip":"$localIp","paired":"$paired"}"""</ID>
+    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest.&lt;no name provided&gt;$"""{"host_id":7,"name":"desktop","address":"192.0.2.20","local_ip":"192.0.2.20","paired":"Paired"}"""</ID>
+    <ID>MaxLineLength:Motion.kt:*</ID>
+    <ID>MaxLineLength:Motion.kt:/** Follows the system animator scale live: toggling "Remove animations" updates the screen without recomposition by hand. */</ID>
+    <ID>MaxLineLength:Motion.kt:/** Reduced motion is on when the system animator scale is exactly 0 ("Remove animations"). Pure, so it is unit tested. */</ID>
+    <ID>MaxLineLength:Motion.kt:/** True while the system animator scale is 0. Reads the theme's shared observer; outside the theme it observes on its own. */</ID>
+    <ID>MaxLineLength:Motion.kt:resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)</ID>
+    <ID>MaxLineLength:NetworkLocation.kt:NetworkLocationClassifier.Companion$/** Host part of a base URL (`https://termix.example.com:8443/x` -&gt; `termix.example.com`); blank in, blank out. */</ID>
+    <ID>MaxLineLength:NvGateway.kt:DefaultNvGateway$"Host did not accept the paired certificate over HTTPS (${http.lastHttpsFailure ?: "no detail"}). "</ID>
+    <ID>MaxLineLength:NvHttp.kt:FreshContextSocketFactory$override</ID>
+    <ID>MaxLineLength:NvHttpTest.kt:NvHttpTest$"&lt;VirtualDisplayCapable&gt;true&lt;/VirtualDisplayCapable&gt;&lt;VirtualDisplayDriverReady&gt;true&lt;/VirtualDisplayDriverReady&gt;"</ID>
+    <ID>MaxLineLength:NvHttpTest.kt:NvHttpTest$"http://192.0.2.20:47989/pair?uniqueid=0123456789ABCDEF&amp;uuid=UUID-1&amp;devicename=helix&amp;updateState=1&amp;phrase=getservercert"</ID>
+    <ID>MaxLineLength:NvHttpTest.kt:NvHttpTest$val</ID>
+    <ID>MaxLineLength:NvHttpTest.kt:NvHttpTest$val evil = """&lt;?xml version="1.0"?&gt;&lt;!DOCTYPE root [&lt;!ENTITY x SYSTEM "file:///etc/passwd"&gt;]&gt;&lt;root status_code="200"&gt;&amp;x;&lt;/root&gt;"""</ID>
+    <ID>MaxLineLength:NvHttpTest.kt:NvHttpTest$val params = NvLaunchParams(appId = 881448767, width = 1920, height = 1200, fps = 60, riKey = key, riKeyId = -12345)</ID>
+    <ID>MaxLineLength:NvHttpTest.kt:NvHttpTest$val xml = """&lt;?xml version="1.0" encoding="utf-8"?&gt;&lt;root status_code="200"&gt;&lt;sessionUrl0&gt;rtspenc://192.0.2.20:48010&lt;/sessionUrl0&gt;&lt;gamesession&gt;1&lt;/gamesession&gt;&lt;/root&gt;"""</ID>
+    <ID>MaxLineLength:OutpostReauthInterceptorTest.kt:OutpostReauthInterceptorTest$sharedClient.newCall(Request.Builder().url(server.url(path)).build()).execute().use { it.code to it.body!!.string() }</ID>
+    <ID>MaxLineLength:OutpostReauthInterceptorTest.kt:OutpostReauthInterceptorTest.&lt;no name provided&gt;$!refreshed.get() -&gt; MockResponse().setResponseCode(302).setHeader("Location", "/outpost.goauthentik.io/start?rd=x")</ID>
+    <ID>MaxLineLength:OutpostReauthInterceptorTest.kt:OutpostReauthInterceptorTest.&lt;no name provided&gt;$request.path!!.startsWith("/outpost.goauthentik.io/") -&gt; MockResponse().setBody("&lt;html&gt;Authentik&lt;/html&gt;")</ID>
+    <ID>MaxLineLength:PairingManager.kt:PairingManager$"phrase=getservercert&amp;salt=${NvCrypto.bytesToHex(salt)}&amp;clientcert=${NvCrypto.bytesToHex(identity.certificatePem)}"</ID>
+    <ID>MaxLineLength:PairingManager.kt:PairingManager$if (NvHttp.xmlString(certDoc, "paired") != "1") throw PairingProtocolException("Host rejected the pairing request")</ID>
+    <ID>MaxLineLength:PairingManager.kt:PairingManager$requirePaired(t.pair("clientpairingsecret=${NvCrypto.bytesToHex(clientPairingSecret)}", false), "client pairing secret")</ID>
+    <ID>MaxLineLength:PairingManager.kt:PairingManager$t.pair("serverchallengeresp=${NvCrypto.bytesToHex(NvCrypto.aesEcbEncrypt(challengeRespHash, aesKey))}", false)</ID>
+    <ID>MaxLineLength:PairingManager.kt:PairingManager$val challengeRespHash = hash.hash(NvCrypto.concat(serverChallenge, identity.certificate.signature, clientSecret))</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest$assertTrue((result as PairResult.Paired).serverCert.encoded.contentEquals(host.serverIdentity.certificate.encoded))</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest$listOf("getservercert", "clientchallenge", "serverchallengeresp", "clientpairingsecret", "pairchallenge(https)")</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest.FakeHost$clientChallengeHash</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest.FakeHost$private fun xml</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest.FakeHost$val challenge = NvCrypto.aesEcbDecrypt(NvCrypto.hexToBytes(q.getValue("clientchallenge")), aesKey).copyOf(16)</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest.FakeHost$val verb = q.keys.first { it in setOf("phrase", "clientchallenge", "serverchallengeresp", "clientpairingsecret") }</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest.FakeHost$xml("&lt;paired&gt;1&lt;/paired&gt;&lt;pairingsecret&gt;${NvCrypto.bytesToHex(NvCrypto.concat(serverSecret, sig))}&lt;/pairingsecret&gt;")</ID>
+    <ID>MaxLineLength:PairingManagerTest.kt:PairingManagerTest.FakeHost$xml("&lt;paired&gt;1&lt;/paired&gt;&lt;plaincert&gt;${NvCrypto.bytesToHex(serverIdentity.certificatePem)}&lt;/plaincert&gt;")</ID>
+    <ID>MaxLineLength:PanelNavState.kt:fun</ID>
+    <ID>MaxLineLength:PanelsHost.kt:dashboardUiState.errorMessage?.let { ErrorBanner(message = it, onDismiss = { dashboardViewModel.clearError() }) }</ID>
+    <ID>MaxLineLength:PanelsUi.kt:"${host.displayAddress}:${host.port} - ${host.os ?: host.distro ?: "Linux"} - ${status.name.lowercase()}"</ID>
+    <ID>MaxLineLength:PanelsUi.kt:Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))</ID>
+    <ID>MaxLineLength:PanelsUi.kt:HostInfoCard(host = host, dashboardUiState = dashboardUiState, hostUpByKey = monitoringUiState.snapshot.hostUpByKey)</ID>
+    <ID>MaxLineLength:PanelsUi.kt:Icon(Icons.Default.Close, contentDescription = "Dismiss error", tint = RoseError, modifier = Modifier.size(16.dp))</ID>
+    <ID>MaxLineLength:PanelsUi.kt:Icon(Icons.Default.Close, contentDescription = "Dismiss snippet output", modifier = Modifier.size(14.dp))</ID>
+    <ID>MaxLineLength:PanelsUi.kt:Icon(Icons.Default.FlashOn, contentDescription = "Wake ${host.displayName}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))</ID>
+    <ID>MaxLineLength:PanelsUi.kt:Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(16.dp))</ID>
+    <ID>MaxLineLength:PanelsUi.kt:IconButton</ID>
+    <ID>MaxLineLength:PanelsUi.kt:LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:PanelsUi.kt:Text(host.displayName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = CyanPrimary)</ID>
+    <ID>MaxLineLength:PanelsUi.kt:Text(profile.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:PanelsUi.kt:contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 8.dp, top = 4.dp, bottom = 4.dp)</ID>
+    <ID>MaxLineLength:PanelsUi.kt:leadingIcon = { Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor)) }</ID>
+    <ID>MaxLineLength:PanelsUi.kt:leadingIcon = { Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) }</ID>
+    <ID>MaxLineLength:PanelsUi.kt:style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)</ID>
+    <ID>MaxLineLength:PanelsUi.kt:text = "CPU ${proc.cpuPercent?.toInt() ?: 0}% / RAM ${proc.memoryPercent?.toInt() ?: 0}%"</ID>
+    <ID>MaxLineLength:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$override suspend</ID>
+    <ID>MaxLineLength:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val entries = listOf(SftpEntry(name = "test.txt", path = "$path/test.txt", isDirectory = false, sizeBytes = 1024))</ID>
+    <ID>MaxLineLength:Phase2ViewModelsTest.kt:Phase2ViewModelsTest$terminalViewModel = TerminalViewModel(transport, workspaceRepo, TerminalBufferRegistry(CoroutineScope(testDispatcher)))</ID>
+    <ID>MaxLineLength:PhoneLayout.kt:/** Dock labels are hidden below this width; while streaming (HUD joins the row) below [DOCK_STREAMING_COMPACT_BELOW_DP]. */</ID>
+    <ID>MaxLineLength:PhoneLayout.kt:if (phone &amp;&amp; streaming &amp;&amp; widthDp &lt; TIGHT_HEADER_WIDTH_DP) StreamControlsPlacement.OWN_ROW else StreamControlsPlacement.INLINE</ID>
+    <ID>MaxLineLength:PhoneLayoutTest.kt:PhoneLayoutTest$assertEquals(StreamControlsPlacement.INLINE, streamControlsPlacement(widthDp = 360, streaming = false, phone = true))</ID>
+    <ID>MaxLineLength:PhoneLayoutTest.kt:PhoneLayoutTest$assertEquals(StreamControlsPlacement.INLINE, streamControlsPlacement(widthDp = 360, streaming = true, phone = false))</ID>
+    <ID>MaxLineLength:PhoneLayoutTest.kt:PhoneLayoutTest$assertEquals(StreamControlsPlacement.INLINE, streamControlsPlacement(widthDp = 480, streaming = true, phone = true))</ID>
+    <ID>MaxLineLength:PhoneLayoutTest.kt:PhoneLayoutTest$assertEquals(StreamControlsPlacement.OWN_ROW, streamControlsPlacement(widthDp = 360, streaming = true, phone = true))</ID>
+    <ID>MaxLineLength:PhoneLayoutTest.kt:PhoneLayoutTest$assertEquals(StreamControlsPlacement.OWN_ROW, streamControlsPlacement(widthDp = 479, streaming = true, phone = true))</ID>
+    <ID>MaxLineLength:PixelTrackpadDeck.kt:TrackpadGestureMachine$*</ID>
+    <ID>MaxLineLength:PixelTrackpadDeck.kt:val dx = action.dxPx.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()</ID>
+    <ID>MaxLineLength:PixelTrackpadDeck.kt:val dy = action.dyPx.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()</ID>
+    <ID>MaxLineLength:PixelTrackpadDeck.kt:val unitsY = (action.dyPx * 4f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()</ID>
+    <ID>MaxLineLength:PrometheusApiClient.kt:PrometheusApiClient$if</ID>
+    <ID>MaxLineLength:PrometheusApiClient.kt:PrometheusApiClient$val key = HostKeyMatcher.knownCanonicalHostOrNull(s.metric["instance"]) ?: HostKeyMatcher.canonicalKey(s.metric["instance"]) ?: "gpu"</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"docker-host","mountpoint":"/","fstype":"ext4","device":"/dev/nvme0n1p2"},"value":[1763938800,"1000000000000"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"docker-host","mountpoint":"/","fstype":"ext4","device":"/dev/nvme0n1p2"},"value":[1763938800,"300000000000"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"docker-host","mountpoint":"/","fstype":"rootfs","device":"rootfs"},"value":[1763938800,"0"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"docker-host","mountpoint":"/"},"value":[1763938800,"1000000000000"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"docker-host","mountpoint":"/"},"value":[1763938800,"400000000000"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"0"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"0.42"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"1"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"135.5"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"25769803776"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"4294967296"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"58"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"monitor_id":"10","monitor_name":"Plex Media","monitor_type":"http","monitor_hostname":"192.0.2.10","monitor_url":"https://plex.example.com"},"value":[1763938800,"0"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"monitor_id":"11","monitor_name":"Media Group","monitor_type":"group","monitor_hostname":""},"value":[1763938800,"0"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"monitor_id":"12","monitor_name":"Sunshine Host","monitor_type":"port","monitor_hostname":"192.0.2.20"},"value":[1763938800,"2"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"monitor_id":"20","monitor_name":"HTTP Check","monitor_type":"http","monitor_url":"https://a.example.com"},"value":[1763938800,"0"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$"""{"metric":{"monitor_id":"20","monitor_name":"HTTP Check","monitor_type":"http","monitor_url":"https://b.example.com"},"value":[1763938800,"0"]}"""</ID>
+    <ID>MaxLineLength:PrometheusApiClientTest.kt:PrometheusApiClientTest.&lt;no name provided&gt;$// Secondary exporter down (`0`) before `node` (`1`), and secondary exporter (`0`) after `node` (`1`)</ID>
+    <ID>MaxLineLength:SettingsLogic.kt:local == LocalPlayerState.NeedsNotificationAccess -&gt; CardState("Needs notification access…", CardAction.ALLOW_ACCESS)</ID>
+    <ID>MaxLineLength:SettingsLogicTest.kt:SettingsLogicTest$assertEquals(CardState("Connected · signed in", CardAction.SIGN_OUT), spotifyCard(SpotifyAuthState.SignedIn, unavailable))</ID>
+    <ID>MaxLineLength:SettingsLogicTest.kt:SettingsLogicTest$assertEquals(CardState("Needs notification access…", CardAction.ALLOW_ACCESS), spotifyCard(SpotifyAuthState.SignedOut, needs))</ID>
+    <ID>MaxLineLength:SettingsLogicTest.kt:SettingsLogicTest$assertEquals(CardState("Not signed in", CardAction.SIGN_IN), spotifyCard(SpotifyAuthState.SignedOut, unavailable))</ID>
+    <ID>MaxLineLength:SettingsOtherPages.kt:BodyText("Set HELIX_SPOTIFY_CLIENT_ID at build time, or enter your Spotify app's public client id here (no secret needed).")</ID>
+    <ID>MaxLineLength:SettingsOtherPages.kt:SaveButton(onClick = { viewModel.setClientIdOverride(input) }, enabled = input.trim() != state.clientIdOverride.orEmpty())</ID>
+    <ID>MaxLineLength:SettingsOtherPages.kt:Text("Build-time site values", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:SettingsOtherPages.kt:Text("Session diagnostics", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:SettingsOtherPages.kt:Text("Spotify client id", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:SettingsOtherPages.kt:TextButton(onClick = { onAdvancedOpenChange(!advancedOpen) }) { Text(if (advancedOpen) "Hide" else "Show", fontSize = 14.sp) }</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:/** One media source: icon tile, name, a plain status line and one clear action. [extra] holds source-specific fields. */</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:Row</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:Text(selected.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:internal</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(if (compact) 16.dp else 24.dp)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:modifier = Modifier.size(52.dp).clip(RoundedCornerShape(CornerLarge)).background(CyanPrimary.copy(alpha = 0.16f))</ID>
+    <ID>MaxLineLength:SftpApiClientTest.kt:SftpApiClientTest$.</ID>
+    <ID>MaxLineLength:SponsorBlockClientTest.kt:SponsorBlockClientTest$"""[{"videoID":"dQw4w9WgXcQ","segments":[{"segment":[5.0,15.0],"category":"sponsor","actionType":"skip"}]}]"""</ID>
+    <ID>MaxLineLength:SpotifyAuthServiceTest.kt:SpotifyAuthServiceTest$server.enqueue(MockResponse().setBody(tokenJson("partial-access", scope = "playlist-read-private user-library-read")))</ID>
+    <ID>MaxLineLength:SpotifyAutoPauseTest.kt:SpotifyAutoPauseTest$likedBody = """{"items":[{"track":{"id":"t1","name":"Genesis","uri":"spotify:track:t1","artists":[{"name":"Justice"}]}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyAutoPauseTest.kt:SpotifyAutoPauseTest$nowPlayingBody = """{"is_playing":true,"progress_ms":10000,"currently_playing_type":"track","item":{"id":"t1","type":"track","name":"Genesis","uri":"spotify:track:t1","duration_ms":200000,"artists":[{"name":"Justice"}]}}"""</ID>
+    <ID>MaxLineLength:SpotifyCallbackTrampolineTest.kt:SpotifyCallbackTrampolineTest$SpotifyCallbackTrampoline.handle("com.onyxlens.helix://spotify-callback?code=c&amp;state=s", { received += it }) { flags = it }</ID>
+    <ID>MaxLineLength:SpotifyPanel.kt:// MusicSlot already renders title/artist above when LocalPlayerState.Active; show header only for Web fallback.</ID>
+    <ID>MaxLineLength:SpotifyPanel.kt:text = "Set HELIX_SPOTIFY_CLIENT_ID at build time, or enter your Spotify app's public client id (no secret needed)."</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:*</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$SpotifyNowPlaying(track = track, isPlaying = false, progressMs = 0L, durationMs = track.durationMs)</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$_uiState.update { it.copy(searchResults = SpotifySearchResults(), hasSearched = false, isSearching = false) }</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$fun playCollection</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$if (it.openCollection?.contextUri != album.uri) it else it.copy(openCollection = null, message = describe(e))</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$if (it.openCollection?.contextUri != playlist.uri) it else it.copy(openCollection = null, message = describe(e))</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$is SpotifyApiException.Unauthorized, is SpotifyApiException.NotSignedIn -&gt; "Spotify session expired. Sign in again."</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$it.copy(openCollection = OpenCollection(title = album.name, contextUri = album.uri, tracks = tracks))</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$it.copy(openCollection = OpenCollection(title = playlist.name, contextUri = playlist.uri, isLoading = true))</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$it.copy(openCollection = OpenCollection(title = playlist.name, contextUri = playlist.uri, tracks = tracks))</ID>
+    <ID>MaxLineLength:SpotifyViewModel.kt:SpotifyViewModel$s.copy(searchQuery = query, searchResults = SpotifySearchResults(), hasSearched = false, isSearching = false)</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$"""{"currently_playing":null,"queue":[{"id":"t3","type":"track","name":"Voyager","uri":"spotify:track:t3","artists":[{"name":"Daft Punk"}]}]}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$"""{"is_playing":false,"progress_ms":12000,"currently_playing_type":"track","item":{"id":"t1","type":"track","name":"Genesis","uri":"spotify:track:t1","duration_ms":200000,"artists":[{"name":"Justice"}]}}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$"""{"items":[{"item":{"id":"t2","type":"track","name":"Veridis Quo","uri":"spotify:track:t2","artists":[{"name":"Daft Punk"}]}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$"""{"tracks":{"items":[{"id":"t3","type":"track","name":"Voyager","uri":"spotify:track:t3","artists":[{"name":"Daft Punk"}]}]},"albums":{"items":[]},"playlists":{"items":[]}}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$.</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$// Local active session takes precedence for position/playing, while inheriting track URI from matching web item.</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$MockResponse().setBody("""{"items":[{"item":{"id":"t2","type":"track","name":"Fast","uri":"spotify:track:t2","artists":[{"name":"B"}]}}]}""")</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$albumsBody = """{"items":[{"album":{"id":"a1","name":"Cross","uri":"spotify:album:a1","total_tracks":12,"artists":[{"name":"Justice"}]}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$await(vm) { "spotify:track:t3" !in it.likedTrackUris &amp;&amp; it.likedSongs.none { s -&gt; s.uri == "spotify:track:t3" } }</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$likedBody = """{"items":[{"track":{"id":"t1","name":"Genesis","uri":"spotify:track:t1","artists":[{"name":"Justice"}]}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$nowPlayingBody = """{"is_playing":true,"progress_ms":10000,"currently_playing_type":"track","item":{"id":"t1","type":"track","name":"Genesis","uri":"spotify:track:t1","duration_ms":200000,"artists":[{"name":"Justice"}]}}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$playlistsBody = """{"items":[{"id":"p1","name":"One","uri":"spotify:playlist:p1","items":{"total":1}},{"id":"p2","name":"Two","uri":"spotify:playlist:p2","items":{"total":1}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$queueBody = """{"currently_playing":null,"queue":[{"id":"t1","type":"track","name":"Genesis","uri":"spotify:track:t1","artists":[{"name":"Justice"}]}]}"""</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource()), env.config)</ID>
+    <ID>MaxLineLength:SpotifyViewModelTest.kt:SpotifyViewModelTest$val webTrack = SpotifyTrack("t9", "Solar Sailer", "Daft Punk", "spotify:track:t9", album = "TRON", durationMs = 162_000L)</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$"""{"is_playing":true,"progress_ms":1000,"currently_playing_type":"episode","item":{"id":"ep1","type":"episode","name":"Podcast"}}"""</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$"""{"is_playing":true,"progress_ms":42000,"currently_playing_type":"track","item":{"id":"t1","type":"track","name":"Midnight City","uri":"spotify:track:t1","duration_ms":243000,"album":{"name":"Hurry Up"},"artists":[{"name":"M83"}]}}"""</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$"""{"items":[{"album":{"id":"a1","name":"Discovery","uri":"spotify:album:a1","total_tracks":14,"artists":[{"name":"Daft Punk"}]}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$"""{"items":[{"id":"at1","name":"One More Time","uri":"spotify:track:at1","duration_ms":320000,"artists":[{"name":"Daft Punk"}]}]}"""</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$"""{"items":[{"id":"p1","name":"Synthwave","uri":"spotify:playlist:p1","owner":{"display_name":"Alex"},"items":{"total":12}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$"""{"items":[{"item":{"id":"t1","type":"track","name":"Nightcall","uri":"spotify:track:t1","duration_ms":258000,"album":{"name":"OutRun"},"artists":[{"name":"Kavinsky"}]}},{"track":{"id":"t2","type":"track","name":"Pacific","uri":"spotify:track:t2","artists":[{"name":"808 State"}]}},{"item":{"id":"ep1","type":"episode","name":"Ignored"}},{"item":{"id":"loc","is_local":true,"name":"Local"}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$"""{"items":[{"track":{"id":"lt1","name":"Starlight","uri":"spotify:track:lt1","artists":[{"name":"Muse"},{"name":"Guest"}]}}]}"""</ID>
+    <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$assertEquals("""{"context_uri":"spotify:playlist:p1","offset":{"uri":"spotify:track:t2"}}""", playCtx.body.readUtf8())</ID>
+    <ID>MaxLineLength:StreamContracts.kt:MoonlightStreamClient$/** Lists the host's apps / virtual displays for the pre-stream picker. Throws [java.io.IOException] when unreachable. */</ID>
+    <ID>MaxLineLength:StreamControls.kt:color = if (status.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:StreamControlsTest.kt:StreamControlsTest$assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)).any)</ID>
+    <ID>MaxLineLength:StreamControlsTest.kt:StreamControlsTest$assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connecting, StreamTransportMode.DIRECT_UDP)).any)</ID>
+    <ID>MaxLineLength:StreamHeroCopy.kt:"unknownhost" in lower || "unable to resolve" in lower || "no address associated" in lower -&gt; "Cannot find $name"</ID>
+    <ID>MaxLineLength:StreamHeroCopy.kt:primaryLabel = if (needsPairing || status == StreamConnectionStatus.NotPaired) "Pair and start" else "Start stream"</ID>
+    <ID>MaxLineLength:StreamHeroCopyTest.kt:StreamHeroCopyTest$assertEquals("Negotiating codec...", copy(StreamConnectionStatus.Connecting, stage = "Negotiating codec...").title)</ID>
+    <ID>MaxLineLength:StreamHeroCopyTest.kt:StreamHeroCopyTest$assertEquals("desk did not respond", copy(StreamConnectionStatus.Error, error = "SocketTimeoutException: timeout").title)</ID>
+    <ID>MaxLineLength:StreamHeroCopyTest.kt:StreamHeroCopyTest$assertEquals("desk refused the connection", copy(StreamConnectionStatus.Error, error = "Connection refused").title)</ID>
+    <ID>MaxLineLength:StreamInput.kt:ModifierKeyTracker$val mods = (KeyboardTranslator.modifiersFromMetaState(metaState).toInt() or activeModifierMask().toInt()).toByte()</ID>
+    <ID>MaxLineLength:StreamInput.kt:PinchTouchTracker$onInput(StreamInputEvent.HighResHScroll(unitsX.coerceIn(-Short.MAX_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()))</ID>
+    <ID>MaxLineLength:StreamInput.kt:PinchTouchTracker$onInput(StreamInputEvent.HighResScroll(unitsY.coerceIn(-Short.MAX_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()))</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$StreamInputEvent.Key(0x8009.toShort(), StreamInputEvent.Key.ACTION_DOWN, KeyboardTranslator.MODIFIER_ALT)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$StreamInputEvent.Key(0x805B.toShort(), StreamInputEvent.Key.ACTION_UP, (KeyboardTranslator.MODIFIER_CTRL.toInt() or KeyboardTranslator.MODIFIER_SHIFT.toInt()).toByte())</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$StreamInputEvent.Key(0x80A0.toShort(), StreamInputEvent.Key.ACTION_UP, KeyboardTranslator.MODIFIER_CTRL)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$StreamInputEvent.Key(0x80A4.toShort(), StreamInputEvent.Key.ACTION_DOWN, KeyboardTranslator.MODIFIER_ALT)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$assertTrue(tracker.handleKeyEvent(KeyEvent.KEYCODE_BACK, false, 0, 0, InputDevice.SOURCE_MOUSE_RELATIVE, events::add))</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$tracker.handleKeyEvent(113, isDown = true, metaState = 0, flags = 0, source = InputDevice.SOURCE_KEYBOARD, onInput = events::add)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$tracker.handleKeyEvent(117, isDown = true, metaState = 0, flags = 0, source = InputDevice.SOURCE_KEYBOARD, onInput = events::add)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$tracker.handleKeyEvent(59, isDown = true, metaState = 0, flags = 0, source = InputDevice.SOURCE_KEYBOARD, onInput = events::add)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$val cancelTracker = PinchTouchTracker(startX = 100f, startY = 100f, startMs = 2000L, tapSlop = 24f, viewportHeight = 1200)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$val tracker = PinchTouchTracker(startX = 400f, startY = 400f, startMs = 1000L, tapSlop = 24f, viewportHeight = 1600)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$val tracker = PinchTouchTracker(startX = 500f, startY = 500f, startMs = 1000L, tapSlop = 24f, viewportHeight = 1200)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$val tracker = PinchTouchTracker(startX = 500f, startY = 500f, startMs = 1000L, tapSlop = 24f, viewportHeight = 1600)</ID>
+    <ID>MaxLineLength:StreamInputLayerTest.kt:StreamInputLayerTest$val tracker = PinchTouchTracker(startX = 500f, startY = 500f, startMs = startMs, tapSlop = 24f, viewportHeight = 1200)</ID>
+    <ID>MaxLineLength:StreamInputMouseTest.kt:StreamInputMouseTest$assertEquals(MouseButtonDiff.SECONDARY, MouseButtonDiff.mask(primary = false, secondary = true, tertiary = false))</ID>
+    <ID>MaxLineLength:StreamInputMouseTest.kt:StreamInputMouseTest$assertEquals(MouseButtonDiff.SECONDARY, MouseButtonDiff.next(MouseButtonDiff.PRIMARY, MouseButtonDiff.SECONDARY, stillPressed = true))</ID>
+    <ID>MaxLineLength:StreamLaunchCard.kt:HelixButton(label = "Cancel", onClick = viewModel::cancelPairing, variant = HelixButtonVariant.Secondary)</ID>
+    <ID>MaxLineLength:StreamLaunchCard.kt:Text("Host returned no apps", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:StreamLaunchCard.kt:Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:StreamLaunchCard.kt:if</ID>
+    <ID>MaxLineLength:StreamModels.kt:StreamConfig.Companion$/** moonlight-web stream WebSocket URL for a Moonlight base URL (`https://host` -&gt; `wss://host/...`); blank in, blank out. */</ID>
+    <ID>MaxLineLength:StreamScreen.kt:*</ID>
+    <ID>MaxLineLength:StreamSettingsSheet.kt:val display = uiState.appPicker.catalog?.virtualDisplay?.takeIf { it.capable &amp;&amp; uiState.appPicker.status == AppListStatus.Loaded }</ID>
+    <ID>MaxLineLength:StreamSettingsSheetTest.kt:StreamSettingsSheetTest$assertEquals("WS 443: available (proxy)", wsProbeCaption(WebSocketCapabilityStatus.Available(hostName = "proxy")))</ID>
+    <ID>MaxLineLength:StreamViewModel.kt:StreamUiState$/** True while the Forget pairing confirm dialog is open; the destructive call only runs from [StreamViewModel.confirmForgetPairing]. */</ID>
+    <ID>MaxLineLength:StreamViewModel.kt:StreamViewModel$keyboardRequested = current.keyboardRequested &amp;&amp; state.status == StreamConnectionStatus.Connected</ID>
+    <ID>MaxLineLength:StreamViewModelTest.kt:FakeMoonlightStreamClient$_state.value = StreamConnectionState(status = StreamConnectionStatus.Connected, activeTransport = config.transportMode)</ID>
+    <ID>MaxLineLength:TabbedContent.kt:Icon(tab.kind.icon(), null, Modifier.size(14.dp), tint = if (selected) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:TabbedContent.kt:IconButton</ID>
+    <ID>MaxLineLength:TabbedContent.kt:Row</ID>
+    <ID>MaxLineLength:TabbedContent.kt:Text(edit.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:TabbedContent.kt:Text(host.displayName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = CyanPrimary)</ID>
+    <ID>MaxLineLength:TabbedContent.kt:Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))</ID>
+    <ID>MaxLineLength:TabbedContent.kt:color = if (isCurrent) CyanPrimary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant</ID>
+    <ID>MaxLineLength:TabbedContent.kt:color = if (selected) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.surfaceVariant</ID>
+    <ID>MaxLineLength:TabbedContent.kt:style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)</ID>
+    <ID>MaxLineLength:TabsStateTest.kt:TabsStateTest$private val logs = contentTab(TabKind.LOGS, hostId = 1, hostName = "core", containerId = "abc", containerName = "web")</ID>
+    <ID>MaxLineLength:TerminalScreen.kt:style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp)</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$SpecialTerminalKey.CTRL_C -&gt; transport.sendInput(activeId, Vt100KeyEncoder.encodeSpecial(Vt100SpecialKey.CTRL_C))</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$SpecialTerminalKey.DOWN -&gt; transport.sendInput(activeId, Vt100KeyEncoder.encodeArrow(Vt100ArrowKey.DOWN))</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$SpecialTerminalKey.ENTER -&gt; transport.sendInput(activeId, Vt100KeyEncoder.encodeSpecial(Vt100SpecialKey.ENTER))</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$SpecialTerminalKey.ESC -&gt; transport.sendInput(activeId, Vt100KeyEncoder.encodeSpecial(Vt100SpecialKey.ESC))</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$SpecialTerminalKey.LEFT -&gt; transport.sendInput(activeId, Vt100KeyEncoder.encodeArrow(Vt100ArrowKey.LEFT))</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$SpecialTerminalKey.RIGHT -&gt; transport.sendInput(activeId, Vt100KeyEncoder.encodeArrow(Vt100ArrowKey.RIGHT))</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$SpecialTerminalKey.TAB -&gt; transport.sendInput(activeId, Vt100KeyEncoder.encodeSpecial(Vt100SpecialKey.TAB))</ID>
+    <ID>MaxLineLength:TerminalViewModel.kt:TerminalViewModel$current.copy(tabs = updatedTabs, errorMessage = "Session DEK expired. Re-authentication required.")</ID>
+    <ID>MaxLineLength:TermixApiClientTest.kt:TermixApiClientTest$.</ID>
+    <ID>MaxLineLength:TermixAuthInterceptorTest.kt:TermixAuthInterceptorTest$client().newCall(Request.Builder().url(server.url("/x")).method(m, "{}".toRequestBody()).build()).execute().close()</ID>
+    <ID>MaxLineLength:TermixTransportReconnectTest.kt:TermixTransportReconnectTest$assertEquals("termix.jwt.ticket-${index + 2}", factory.sockets.last().request.header("Sec-WebSocket-Protocol"))</ID>
+    <ID>MaxLineLength:TreeLogicTest.kt:TreeLogicTest$target = TerminalTarget.DockerConsole(hostId = 1, hostName = "core", containerId = "c1", containerName = "web")</ID>
+    <ID>MaxLineLength:TreeModelTest.kt:TreeModelTest$private val stacks = mapOf(1L to listOf(DockerStack(name = "media", serviceCount = 2, runningCount = 2, containers = listOf(web))))</ID>
+    <ID>MaxLineLength:TreeMonitoringIntegrationTest.kt:TreeMonitoringIntegrationTest$val terminalVm = TerminalViewModel(transport, workspaceRepo, TerminalBufferRegistry(CoroutineScope(testDispatcher)))</ID>
+    <ID>MaxLineLength:TreeViewModel.kt:TreeViewModel$it.copy(logsByTab = it.logsByTab + (tabId to (it.logsByTab[tabId] ?: LogsState()).copy(isLoading = true, error = null)))</ID>
+    <ID>MaxLineLength:UrxrCursorControllerTest.kt:UrxrCursorControllerTest$assertTrue(streamEvents.any { it == StreamInputEvent.MouseButton(StreamInputEvent.MouseButton.BUTTON_LEFT, false) })</ID>
+    <ID>MaxLineLength:UrxrCursorControllerTest.kt:UrxrCursorControllerTest$assertTrue(streamEvents.any { it == StreamInputEvent.MouseButton(StreamInputEvent.MouseButton.BUTTON_LEFT, true) })</ID>
+    <ID>MaxLineLength:UrxrCursorControllerTest.kt:UrxrCursorControllerTest$assertTrue(streamEvents.any { it == StreamInputEvent.MouseButton(StreamInputEvent.MouseButton.BUTTON_RIGHT, false) })</ID>
+    <ID>MaxLineLength:UrxrCursorControllerTest.kt:UrxrCursorControllerTest$assertTrue(streamEvents.any { it == StreamInputEvent.MouseButton(StreamInputEvent.MouseButton.BUTTON_RIGHT, true) })</ID>
+    <ID>MaxLineLength:UrxrPresentationManager.kt:UrxrPresentationManager.Companion$message = if (allEndpointsPresent) "URXR USB bulk interface matched" else "Missing required URXR endpoints"</ID>
+    <ID>MaxLineLength:Vt100ScreenBufferTest.kt:Vt100ScreenBufferTest$// Bold (1), Underline (4), Red FG (31 -&gt; index 1), Blue BG (44 -&gt; index 4), then Bright Green FG (92 -&gt; index 10), then reset (0)</ID>
+    <ID>MaxLineLength:Vt100XtermUpgradeTest.kt:Vt100XtermUpgradeTest$buffer.write("~ VIM BUFFER LINE 1\r\n~ VIM BUFFER LINE 2\r\n~ VIM BUFFER LINE 3\r\n~ VIM BUFFER LINE 4\r\n~ VIM BUFFER LINE 5\r\n~ VIM BUFFER LINE 6")</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Column</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Icon(Icons.Default.Check, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(14.dp))</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Icon(Icons.Default.FlashOn, contentDescription = "Wake ${host.displayName}", tint = AmberAccent, modifier = Modifier.size(18.dp))</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Icon(Icons.Default.Refresh, contentDescription = "Refresh homelab", modifier = Modifier.size(20.dp))</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Surface</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Text(stack.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:Text(summary.label, color = color, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:if (standalone.isEmpty()) emptyList() else listOf(DockerStack(name = STANDALONE, containers = standalone))</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:item(key = "wol") { WolStatusBanner(status = wol, onDismiss = { dashboardViewModel.clearWolStatus() }) }</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:item.detail?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:items</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:selectedHost?.let { onOpenDockerConsole(it.id, it.displayName, container.id, container.name) }</ID>
+    <ID>MaxLineLength:WorkspaceOverview.kt:val color = if (summary.allUp) EmeraldAccent else if (summary.total == 0) MaterialTheme.colorScheme.onSurfaceVariant else AmberAccent</ID>
+    <ID>MaxLineLength:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$val compose = withDockerSession(hostId) { session -&gt; dockerApi.getStackCompose(session.sessionId, stackName) }</ID>
+    <ID>MaxLineLength:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$val logs = withDockerSession(hostId) { session -&gt; dockerApi.getContainerLogs(session.sessionId, containerId, tail) }</ID>
+    <ID>MaxLineLength:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$val result = withDockerSession(hostId) { session -&gt; dockerApi.containerAction(session.sessionId, containerId, action) }</ID>
+    <ID>MaxLineLength:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$val result = withDockerSession(hostId) { session -&gt; dockerApi.stackAction(session.sessionId, stackName, action) }</ID>
+    <ID>MaxLineLength:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$val stackNamesLongestFirst = rawStacks.map { it.name }.filter { it.isNotBlank() }.sortedByDescending { it.length }</ID>
+    <ID>MaxLineLength:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$val updated = withDockerSession(hostId) { session -&gt; dockerApi.updateStackCompose(session.sessionId, stackName, content) }</ID>
+    <ID>MaxLineLength:WorkspaceTreeRepositoryTest.kt:WorkspaceTreeRepositoryTest$target = TerminalTarget.DockerConsole(hostId = 2, hostName = "desktop", containerId = "c123", containerName = "traefik")</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up", modifier = Modifier.size(18.dp))</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Icon(Icons.Default.Layers, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp))</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Icon(Icons.Default.PlayArrow, contentDescription = "Start", tint = EmeraldAccent, modifier = Modifier.size(18.dp))</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Icon(Icons.Default.Stop, contentDescription = "Stop", tint = RoseError, modifier = Modifier.size(18.dp))</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Icon(Icons.Default.Terminal, contentDescription = "Console", tint = CyanPrimary, modifier = Modifier.size(18.dp))</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:IconButton</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Row</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Text("Standalone Containers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Text(container.image, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Text(dialog.content, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Text(dialog.entry.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:Text(stack.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:color = if (errorMessage.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:imageVector = if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:WorkspaceTreeScreen.kt:text = { Text("The container will stop running. Its services become unavailable until it is started again.") }</ID>
+    <ID>MaxLineLength:WorkspaceViewModel.kt:WorkspaceViewModel$_uiState.update { it.copy(isLoading = false, errorMessage = userFacingErrorMessage(refresh.exceptionOrNull()) ?: it.errorMessage) }</ID>
+    <ID>MaxLineLength:YouTubeWebViewPolicy.kt:return "window.__helixSbVideoId='$validId';window.__helixSbEnabled=$enabled;window.__helixSbSegments=[${pairs.joinToString(",")}];"</ID>
+    <ID>MaxLineLength:YouTubeWebViewPolicyTest.kt:YouTubeWebViewPolicyTest$"Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"</ID>
+    <ID>MaxLineLength:YouTubeWebViewPolicyTest.kt:YouTubeWebViewPolicyTest$val wvUa = "Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36"</ID>
+    <ID>NestedBlockDepth:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>NestedBlockDepth:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeObject: T</ID>
+    <ID>NestedBlockDepth:GrafanaAlertsClient.kt:GrafanaAlertsClient$private fun parseGrafanaRules: List&lt;MonitoringAlert&gt;</ID>
+    <ID>NestedBlockDepth:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$internal fun parseHostsNdjson: List&lt;UndetailedHost&gt;</ID>
+    <ID>NestedBlockDepth:SftpApiClient.kt:SftpApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>NestedBlockDepth:SftpApiClient.kt:SftpApiClient$private fun &lt;T&gt; decodeObject: T</ID>
+    <ID>NestedBlockDepth:TermixApiClient.kt:TermixApiClient$fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>NestedBlockDepth:TermixApiClient.kt:TermixApiClient$fun &lt;T&gt; decodeObject: T</ID>
+    <ID>NewLineAtEndOfFile:NvHttp.kt:com.onyxlens.helix.stream.nv.NvHttp.kt</ID>
+    <ID>ReturnCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$override suspend fun refreshSessionIfNeeded: Result&lt;AuthTokens&gt;</ID>
+    <ID>ReturnCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeAuthentikFlow: FollowResult</ID>
+    <ID>ReturnCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun followThroughAuthentik: FollowResult</ID>
+    <ID>ReturnCount:BiometricLockManager.kt:BiometricLockManager$fun onActivityStarted</ID>
+    <ID>ReturnCount:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>ReturnCount:DiunLogAlertSource.kt:DiunLogAlertSource$suspend fun fetchDiunAlerts: List&lt;MonitoringAlert&gt;</ID>
+    <ID>ReturnCount:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>ReturnCount:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeObject: T</ID>
+    <ID>ReturnCount:DualPathMoonlightClient.kt:DualPathMoonlightClient$private fun handleAuthExpired</ID>
+    <ID>ReturnCount:GrafanaAlertsClient.kt:GrafanaAlertsClient$private fun parseGrafanaRules: List&lt;MonitoringAlert&gt;</ID>
+    <ID>ReturnCount:HomelabRepositoryImpl.kt:HomelabRepositoryImpl$private fun resolveHostStatus: HostStatus</ID>
+    <ID>ReturnCount:HostModels.kt:HomelabDefaults$fun profileFor: HomelabHostProfile?</ID>
+    <ID>ReturnCount:HostStatusResolver.kt:fun resolveHostStatus: HostStatus</ID>
+    <ID>ReturnCount:LiveMetricsParser.kt:internal fun parseLiveHostMetrics: LiveHostMetrics</ID>
+    <ID>ReturnCount:LiveMetricsParser.kt:private fun unwrap: JsonObject?</ID>
+    <ID>ReturnCount:LocalSpotifyPlayer.kt:LocalSpotifyPlayer$fun pauseIfPlaying: Boolean</ID>
+    <ID>ReturnCount:LocalSpotifyPlayer.kt:LocalSpotifyPlayer$private fun compute: LocalPlayerState</ID>
+    <ID>ReturnCount:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$@Synchronized override fun configure</ID>
+    <ID>ReturnCount:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$override fun submitAccessUnit</ID>
+    <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$fun canonicalKey: String?</ID>
+    <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$fun inferTargetHostFromKuma: String</ID>
+    <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$fun knownCanonicalHostOrNull: String?</ID>
+    <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$private fun matchHyphenatedOrTokenAlias: String?</ID>
+    <ID>ReturnCount:MonitoringViewModel.kt:MonitoringViewModel.Companion$fun resolveAlertTargetHost: TermixHost?</ID>
+    <ID>ReturnCount:MoonlightNativeBridge.kt:MoonlightNativeBridge$open fun getStats: StreamTelemetry?</ID>
+    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun executeProbeGet: ProbeHttpResult</ID>
+    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun handleTextMessage</ID>
+    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun parseApps: List&lt;Pair&lt;Int, String&gt;&gt;</ID>
+    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun runCapabilityProbe: WebSocketProbeResult</ID>
+    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.&lt;no name provided&gt;$override fun onMessage</ID>
+    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.Companion$internal fun isAuthExpiredResponse: Boolean</ID>
+    <ID>ReturnCount:MoonlightWsProtocol.kt:MoonlightWsProtocol$fun parseControlPacket: ControlPacket?</ID>
+    <ID>ReturnCount:NetworkLocation.kt:NetworkLocationClassifier.Companion$fun isLanAddress: Boolean</ID>
+    <ID>ReturnCount:OpusAudioSink.kt:OpusAudioSink$@Synchronized override fun submitOpusPacket</ID>
+    <ID>ReturnCount:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$internal fun isOutpostBounce: Boolean</ID>
+    <ID>ReturnCount:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$override fun intercept: Response</ID>
+    <ID>ReturnCount:PairingManager.kt:PairingManager$private suspend fun doPair: PairResult</ID>
+    <ID>ReturnCount:PanelNavState.kt:PanelNavState.Companion$fun fromSaveable: PanelNavState?</ID>
+    <ID>ReturnCount:PixelTrackpadDeck.kt:TrackpadGestureMachine$fun onAllReleased</ID>
+    <ID>ReturnCount:PixelTrackpadDeck.kt:TrackpadGestureMachine$fun onPointerEvent</ID>
+    <ID>ReturnCount:PixelTrackpadDeck.kt:fun classifyTrackpadEdgeZone: TrackpadEdgeZone</ID>
+    <ID>ReturnCount:PrometheusApiClient.kt:PrometheusApiClient$private fun parseAlertsResponse: List&lt;MonitoringAlert&gt;</ID>
+    <ID>ReturnCount:PrometheusApiClient.kt:PrometheusApiClient$private fun parseVectorResponse: List&lt;PrometheusVectorSample&gt;</ID>
+    <ID>ReturnCount:PrometheusApiClient.kt:PrometheusApiClient.Companion$internal fun isHtmlOrSsoRedirect: Boolean</ID>
+    <ID>ReturnCount:SftpApiClient.kt:SftpApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>ReturnCount:SftpApiClient.kt:SftpApiClient$private fun &lt;T&gt; decodeObject: T</ID>
+    <ID>ReturnCount:SponsorBlockClient.kt:SponsorBlockClient$suspend fun fetchSegments: Result&lt;List&lt;SkipSegment&gt;&gt;</ID>
+    <ID>ReturnCount:SponsorBlockClient.kt:fun extractYouTubeVideoId: String?</ID>
+    <ID>ReturnCount:SponsorBlockClient.kt:fun filterSkipSegments: List&lt;SkipSegment&gt;</ID>
+    <ID>ReturnCount:SponsorBlockClient.kt:fun findNextSkipTarget: Double?</ID>
+    <ID>ReturnCount:SpotifyAuthService.kt:SpotifyAuthService$private fun parseCallback: Map&lt;String, String&gt;?</ID>
+    <ID>ReturnCount:SpotifyAuthService.kt:SpotifyAuthService$private suspend fun refreshLocked: String?</ID>
+    <ID>ReturnCount:SpotifyAuthService.kt:SpotifyAuthService$suspend fun handleCallback: SpotifyCallbackResult</ID>
+    <ID>ReturnCount:SpotifyClientConfig.kt:SpotifyClientConfig$suspend fun setOverride: Boolean</ID>
+    <ID>ReturnCount:SpotifyViewModel.kt:fun resolveNowPlaying: SpotifyDisplayNowPlaying?</ID>
+    <ID>ReturnCount:SpotifyWebApi.kt:SpotifyWebApi$private fun parsePlaylist: SpotifyPlaylist?</ID>
+    <ID>ReturnCount:SpotifyWebApi.kt:SpotifyWebApi$private fun parseTrack: SpotifyTrack?</ID>
+    <ID>ReturnCount:SpotifyWebApi.kt:SpotifyWebApi$suspend fun areTracksSaved: Result&lt;Map&lt;String, Boolean&gt;&gt;</ID>
+    <ID>ReturnCount:StreamInput.kt:ModifierKeyTracker$fun handleKeyEvent: Boolean</ID>
+    <ID>ReturnCount:TerminalScreen.kt:fun resolveTerminalColor: Color</ID>
+    <ID>ReturnCount:TerminalScreen.kt:internal fun mapHardwareKeyEventToVt100: String?</ID>
+    <ID>ReturnCount:TermixApiClient.kt:TermixApiClient$fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>ReturnCount:TermixApiClient.kt:TermixApiClient$fun &lt;T&gt; decodeObject: T</ID>
+    <ID>ReturnCount:TermixBaseUrl.kt:internal fun absoluteTermixBaseUrlOrNull: String?</ID>
+    <ID>ReturnCount:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$fun claimEnd: Boolean</ID>
+    <ID>ReturnCount:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$private suspend fun openSocket: OpenResult</ID>
+    <ID>ReturnCount:TrackpadDeckSession.kt:fun shouldShowTrackpadDeck: Boolean</ID>
+    <ID>ReturnCount:TreeController.kt:TreeController$fun perform: Boolean</ID>
+    <ID>ReturnCount:TreeModel.kt:BannerTracker$fun observe: BannerEvent&lt;T&gt;?</ID>
+    <ID>ReturnCount:UnifiedClipboardBridge.kt:AndroidClipboardAdapter$override fun getText: String?</ID>
+    <ID>ReturnCount:UrxrExternalCockpit.kt:fun urxrCockpitLayout: UrxrCockpitLayout</ID>
+    <ID>ReturnCount:UrxrExternalCockpit.kt:private fun mapShiftedChar: Char</ID>
+    <ID>ReturnCount:UrxrPresentationManager.kt:UrxrPresentationManager$fun probeUrxrUsb: UrxrProbeResult</ID>
+    <ID>ReturnCount:Vt100ScreenBuffer.kt:Vt100KeyEncoder$fun encodeModifiedInput: String</ID>
+    <ID>ReturnCount:WolModels.kt:WolDevice$fun matches: Boolean</ID>
+    <ID>ReturnCount:WorkspaceDisplayBackend.kt:DisplayBackendDetector$fun detect: WorkspaceDisplayBackend</ID>
+    <ID>ReturnCount:WorkspaceTreeRepositoryImpl.kt:internal fun TermixApiException.isStaleSessionError: Boolean</ID>
+    <ID>ReturnCount:YouTubeWebViewPolicy.kt:YouTubeVideoLoadTracker$fun onUrlChanged: VideoUrlTransition</ID>
+    <ID>ReturnCount:YouTubeWebViewPolicy.kt:fun isAllowedYouTubeUrl: Boolean</ID>
+    <ID>StringShouldBeRawString:AuthentikPasskeyAuthManagerTest.kt:AuthentikPasskeyAuthManagerTest$"\"challenge\":\"abc\""</ID>
+    <ID>StringShouldBeRawString:ClientIdentity.kt:ClientIdentity.Companion$"-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----\n"</ID>
+    <ID>StringShouldBeRawString:SponsorBlockClient.kt:SponsorBlockClient.Companion$"[\"sponsor\",\"selfpromo\",\"interaction\",\"intro\",\"outro\"]"</ID>
+    <ID>StringShouldBeRawString:TermixTransportReconnectTest.kt:TermixTransportReconnectTest$"\"type\":\"input\""</ID>
+    <ID>StringShouldBeRawString:Vt100ScreenBufferTest.kt:Vt100ScreenBufferTest$"line1\r\nline2\r\nline3\r\nline4\r\nline5"</ID>
+    <ID>StringShouldBeRawString:Vt100ScreenBufferTest.kt:Vt100ScreenBufferTest$"row0\r\nrow1\r\nrow2\r\nrow3"</ID>
+    <ID>StringShouldBeRawString:Vt100XtermUpgradeTest.kt:Vt100XtermUpgradeTest$"ABCDEF\r\nLINE1\r\nLINE2\r\nLINE3"</ID>
+    <ID>StringShouldBeRawString:Vt100XtermUpgradeTest.kt:Vt100XtermUpgradeTest$"HEADER\r\nROW1\r\nROW2\r\nROW3\r\nFOOTER"</ID>
+    <ID>StringShouldBeRawString:Vt100XtermUpgradeTest.kt:Vt100XtermUpgradeTest$"TOP\r\nA\r\nB\r\nC\r\nBOT"</ID>
+    <ID>StringShouldBeRawString:Vt100XtermUpgradeTest.kt:Vt100XtermUpgradeTest$"~ VIM BUFFER LINE 1\r\n~ VIM BUFFER LINE 2\r\n~ VIM BUFFER LINE 3\r\n~ VIM BUFFER LINE 4\r\n~ VIM BUFFER LINE 5\r\n~ VIM BUFFER LINE 6"</ID>
+    <ID>StringShouldBeRawString:YouTubeWebViewPolicy.kt:"Version/\\d+(?:\\.\\d+)*\\s*"</ID>
+    <ID>SwallowedException:CredentialManagerPasskeyRequester.kt:CredentialManagerPasskeyRequester$e: GetCredentialCancellationException</ID>
+    <ID>SwallowedException:PairingManager.kt:PairingManager$e: Exception</ID>
+    <ID>SwallowedException:PairingManager.kt:PairingManager$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$e: Exception</ID>
+    <ID>SwallowedException:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$e: Throwable</ID>
+    <ID>ThrowsCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeAuthentikFlow: FollowResult</ID>
+    <ID>ThrowsCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeCallback</ID>
+    <ID>ThrowsCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun fetchDataStatus: DataStatus</ID>
+    <ID>ThrowsCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun runPasskeyFlow</ID>
+    <ID>ThrowsCount:DiunLogAlertSource.kt:DiunLogAlertSource$suspend fun fetchDiunAlerts: List&lt;MonitoringAlert&gt;</ID>
+    <ID>ThrowsCount:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>ThrowsCount:DockerApiClient.kt:DockerApiClient$private inline fun &lt;R&gt; handleResponse: R</ID>
+    <ID>ThrowsCount:NvGateway.kt:DefaultNvGateway$override suspend fun launch: NvLaunch</ID>
+    <ID>ThrowsCount:PairingManager.kt:PairingManager$private suspend fun doPair: PairResult</ID>
+    <ID>ThrowsCount:SftpApiClient.kt:SftpApiClient$override suspend fun downloadFile: ByteArray</ID>
+    <ID>ThrowsCount:SftpApiClient.kt:SftpApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>ThrowsCount:SftpApiClient.kt:SftpApiClient$private inline fun &lt;R&gt; handleResponse: R</ID>
+    <ID>ThrowsCount:TermixApiClient.kt:TermixApiClient$fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
+    <ID>ThrowsCount:TermixApiClient.kt:TermixApiClient$private inline fun &lt;R&gt; handleResponse: R</ID>
+    <ID>TooGenericExceptionCaught:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CredentialManagerPasskeyRequester.kt:CredentialManagerPasskeyRequester$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DiunLogAlertSource.kt:DiunLogAlertSource$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DiunLogAlertSource.kt:DiunLogAlertSource$firstErr: Exception</ID>
+    <ID>TooGenericExceptionCaught:DockerApiClient.kt:DockerApiClient$directEx: Exception</ID>
+    <ID>TooGenericExceptionCaught:DockerApiClient.kt:DockerApiClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DualPathMoonlightClient.kt:DualPathMoonlightClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GrafanaAlertsClient.kt:GrafanaAlertsClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HomelabRepositoryImpl.kt:HomelabRepositoryImpl$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder.&lt;no name provided&gt;$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:MonitoringRepositoryImpl.kt:MonitoringRepositoryImpl$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NvHttp.kt:NvHttp.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:OpusAudioSink.kt:OpusAudioSink$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:PairingManager.kt:PairingManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PrometheusApiClient.kt:PrometheusApiClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PrometheusApiClient.kt:PrometheusApiClient$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SftpApiClient.kt:SftpApiClient$directEx: Exception</ID>
+    <ID>TooGenericExceptionCaught:SftpApiClient.kt:SftpApiClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:StreamViewModel.kt:StreamViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TermixApiClient.kt:TermixApiClient$directEx: Exception</ID>
+    <ID>TooGenericExceptionCaught:TermixApiClient.kt:TermixApiClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UnifiedClipboardBridge.kt:UnifiedClipboardBridge$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$t: Throwable</ID>
+    <ID>TooManyFunctions:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager : AuthManagerTokenProvider</ID>
+    <ID>TooManyFunctions:CockpitDock.kt:com.onyxlens.helix.ui.cockpit.CockpitDock.kt</ID>
+    <ID>TooManyFunctions:CockpitLogic.kt:com.onyxlens.helix.ui.cockpit.CockpitLogic.kt</ID>
+    <ID>TooManyFunctions:DashboardViewModel.kt:DashboardViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:DockerApiClient.kt:DockerApiClient : DockerApi</ID>
+    <ID>TooManyFunctions:DualPathMoonlightClient.kt:DualPathMoonlightClient : MoonlightStreamClient</ID>
+    <ID>TooManyFunctions:EncryptedCookieJar.kt:EncryptedCookieJar : CookieJar</ID>
+    <ID>TooManyFunctions:HelixTreeApp.kt:com.onyxlens.helix.ui.tree.HelixTreeApp.kt</ID>
+    <ID>TooManyFunctions:HomelabRepositoryImpl.kt:HomelabRepositoryImpl : HomelabRepository</ID>
+    <ID>TooManyFunctions:MainActivity.kt:MainActivity : FragmentActivity</ID>
+    <ID>TooManyFunctions:MoonlightNativeBridge.kt:MoonlightNativeBridge</ID>
+    <ID>TooManyFunctions:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport</ID>
+    <ID>TooManyFunctions:NvHttp.kt:NvHttp : PairingTransportNvHostApi</ID>
+    <ID>TooManyFunctions:PanelsUi.kt:com.onyxlens.helix.ui.panels.PanelsUi.kt</ID>
+    <ID>TooManyFunctions:Phase2Contracts.kt:WorkspaceTreeRepository</ID>
+    <ID>TooManyFunctions:SftpApiClient.kt:SftpApiClient : SftpApi</ID>
+    <ID>TooManyFunctions:SpotifyAuthService.kt:SpotifyAuthService : SpotifyTokenSource</ID>
+    <ID>TooManyFunctions:SpotifyPanel.kt:com.onyxlens.helix.ui.spotify.SpotifyPanel.kt</ID>
+    <ID>TooManyFunctions:SpotifyViewModel.kt:SpotifyViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:SpotifyWebApi.kt:SpotifyWebApi</ID>
+    <ID>TooManyFunctions:StreamViewModel.kt:StreamViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:TabbedContent.kt:com.onyxlens.helix.ui.tree.TabbedContent.kt</ID>
+    <ID>TooManyFunctions:TerminalViewModel.kt:TerminalViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:TermixApiClient.kt:TermixApiClient : TermixApi</ID>
+    <ID>TooManyFunctions:TermixContracts.kt:TermixApi</ID>
+    <ID>TooManyFunctions:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport : TerminalTransport</ID>
+    <ID>TooManyFunctions:TreeModel.kt:com.onyxlens.helix.ui.tree.TreeModel.kt</ID>
+    <ID>TooManyFunctions:TreeViewModel.kt:TreeViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:UrxrCursorController.kt:UrxrCursorController</ID>
+    <ID>TooManyFunctions:UrxrExternalCockpit.kt:com.onyxlens.helix.ui.spatial.UrxrExternalCockpit.kt</ID>
+    <ID>TooManyFunctions:Vt100ScreenBuffer.kt:Vt100ScreenBuffer</ID>
+    <ID>TooManyFunctions:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl : WorkspaceTreeRepository</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeAuthManager$val _sessionState = MutableStateFlow(AuthSessionState())</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _healthSummary = MutableStateFlow&lt;HealthSummary?&gt;(null)</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _hosts = MutableStateFlow&lt;List&lt;TermixHost&gt;&gt;(emptyList())</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _isLoading = MutableStateFlow(false)</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _lastError = MutableStateFlow&lt;TermixApiException?&gt;(null)</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _liveMetricsByHost = MutableStateFlow&lt;Map&lt;Long, LiveHostMetrics&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _metricsSummary = MutableStateFlow&lt;MetricsSummary?&gt;(null)</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _snippets = MutableStateFlow&lt;List&lt;TermixSnippet&gt;&gt;(emptyList())</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeHomelabRepository$val _wolDevices = MutableStateFlow&lt;List&lt;WolDevice&gt;&gt;(emptyList())</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeMonitoringRepository$val _isLoading = MutableStateFlow(false)</ID>
+    <ID>VariableNaming:DashboardViewModelTest.kt:FakeMonitoringRepository$val _snapshot = MutableStateFlow(MonitoringSnapshot())</ID>
+    <ID>VariableNaming:MonitoringViewModelTest.kt:TestMonitoringRepository$val _isLoading = MutableStateFlow(false)</ID>
+    <ID>VariableNaming:MonitoringViewModelTest.kt:TestMonitoringRepository$val _snapshot = MutableStateFlow(MonitoringSnapshot())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeTerminalTransport$val _events = MutableSharedFlow&lt;TerminalEvent&gt;()</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _activeTerminalTabId = MutableStateFlow&lt;String?&gt;(null)</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _containerLogs = MutableStateFlow&lt;Map&lt;String, DockerLogsResult&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _containersByHost = MutableStateFlow&lt;Map&lt;Long, List&lt;DockerContainer&gt;&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _dockerSessionsByHost = MutableStateFlow&lt;Map&lt;Long, DockerSshSession&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _isLoading = MutableStateFlow(false)</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _lastError = MutableStateFlow&lt;TermixApiException?&gt;(null)</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _openFileContent = MutableStateFlow&lt;SftpFileContent?&gt;(null)</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _sftpCurrentPathByHost = MutableStateFlow&lt;Map&lt;Long, String&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _sftpEntriesByHost = MutableStateFlow&lt;Map&lt;Long, List&lt;SftpEntry&gt;&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _sftpSessionsByHost = MutableStateFlow&lt;Map&lt;Long, SftpSession&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _stacksByHost = MutableStateFlow&lt;Map&lt;Long, List&lt;DockerStack&gt;&gt;&gt;(emptyMap())</ID>
+    <ID>VariableNaming:Phase2ViewModelsTest.kt:FakeWorkspaceTreeRepository$val _terminalTabs = MutableStateFlow&lt;List&lt;TerminalTabState&gt;&gt;(emptyList())</ID>
+    <ID>VariableNaming:StreamViewModelTest.kt:FakeClipboardBridge$val _state = MutableStateFlow(ClipboardSyncState())</ID>
+    <ID>VariableNaming:StreamViewModelTest.kt:FakeMoonlightStreamClient$val _state = MutableStateFlow(StreamConnectionState())</ID>
+    <ID>VariableNaming:StreamViewModelTest.kt:FakeMoonlightStreamClient$val _telemetry = MutableStateFlow(StreamTelemetry())</ID>
+  </CurrentIssues>
+</SmellBaseline>
