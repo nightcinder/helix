@@ -78,6 +78,11 @@ class PublicDataTests(unittest.TestCase):
             "cd /" + "root",
             'homePath = "/' + 'root"',
             "cat </" + "root",
+            "&lt;/" + "root/secret",
+            "&lt;/" + "root",
+            "/" + "root&gt;",
+            "&lt;" + "/" + "root/.ssh",
+            "&lt;/" + "root/x&gt;",
         )
         for sample in cases:
             with self.subTest(sample=sample):
@@ -98,6 +103,8 @@ class PublicDataTests(unittest.TestCase):
         self.assertEqual(kinds("root/root"), [])
         self.assertEqual(kinds("/rootfs/etc"), [])
         self.assertEqual(kinds('<root status_code="200"></root>'), [])
+        self.assertEqual(kinds("&lt;/" + "root&gt;"), [])
+        self.assertEqual(kinds("<ID>x$&lt;/" + "root&gt;</ID>"), [])
 
     def test_credentials_fail(self):
         self.assertIn("credential-like token", kinds("token ghp_" + "a" * 30))

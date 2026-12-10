@@ -147,12 +147,11 @@ def scan_text(text, path=None):
             if m.group(1).lower() not in ALLOWED_USERS:
                 yield lineno, "personal home path", m.group(0)
         for m in ROOT_HOME.finditer(line):
-            # Skip XML/HTML closing tags like </root>.
-            if (
-                m.group(0) == "/" + "root"
-                and m.start() > 0
-                and line[m.start() - 1] == "<"
-                and line[m.end():m.end() + 1] == ">"
+            # Skip XML/HTML closing tags like </root>, also XML-escaped (&lt;/root&gt;)
+            # as detekt baselines and other XML that quotes XML write them.
+            if m.group(0) == "/" + "root" and (
+                (line.endswith("<", 0, m.start()) and line.startswith(">", m.end()))
+                or (line.endswith("&lt;", 0, m.start()) and line.startswith("&gt;", m.end()))
             ):
                 continue
             yield lineno, "personal home path", m.group(0)
