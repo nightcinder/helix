@@ -57,6 +57,33 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Static analysis with detekt (no type resolution, so it needs no Flutter AARs or NDK and runs in a minute or two).
+  # Existing findings sit in config/detekt/baseline-<module>.xml, so only new findings fail the job.
+  # Not a required check: the branch ruleset lists only "Build, Unit Tests & Lint".
+  detekt:
+    name: detekt
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # zizmor: ignore[cache-poisoning] -- the cache is off on tag refs; the workflow has no tag trigger now.
+          cache-disabled: ${{ runner.environment != 'github-hosted' || startsWith(github.ref, 'refs/tags/') }}
+
+      - name: Run detekt
+        run: ./gradlew --no-daemon --parallel detekt
+
   android-build-and-test:
     name: Build, Unit Tests & Lint
     needs: changes

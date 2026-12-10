@@ -1,0 +1,68 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:AssSubtitleAtlasPipeline.kt:SubtitleFramePhaseEstimator$ptsDeltaUs &lt;= 0 || ptsDeltaUs &gt; MAX_DELTA_US || releaseDeltaNs &lt;= 0 || releaseDeltaNs &gt; MAX_DELTA_NS</ID>
+    <ID>CyclomaticComplexMethod:AssSubtitleAtlasPipeline.kt:AtlasGlThread$private fun drawAndSwap</ID>
+    <ID>CyclomaticComplexMethod:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$private fun drainAndRender</ID>
+    <ID>CyclomaticComplexMethod:SpecRenderEngine.kt:SpecRenderEngine$fun service: Outcome</ID>
+    <ID>EmptyFunctionBlock:AssNoOpSubtitleParser.kt:AssNoOpSubtitleParser${ }</ID>
+    <ID>LongMethod:AssSubtitleAtlasPipeline.kt:AtlasGlThread$private fun drawAndSwap</ID>
+    <ID>LongMethod:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$private fun drainAndRender</ID>
+    <ID>MagicNumber:AssHandler.kt:AssHandler$3</ID>
+    <ID>MagicNumber:AssHandler.kt:AssHandler.Companion$0.2f</ID>
+    <ID>MagicNumber:AssRender.kt:AssRender$1_000_000</ID>
+    <ID>MagicNumber:AssRender.kt:AssRender$7</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:1_000</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AssAtlasPipeline$0xffffffffL</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AssAtlasPipeline$32</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AssAtlasPipeline$4096</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasGlThread$1000</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasGlThread$1_000_000</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasGlThread$4</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$1000</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$1_000_000</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasRenderer$16</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasRenderer$4</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasRenderer$6</ID>
+    <ID>MagicNumber:AssSubtitleAtlasPipeline.kt:AtlasRenderer$8</ID>
+    <ID>MagicNumber:AssTrackOutput.kt:AssTrackOutput$10000</ID>
+    <ID>MagicNumber:AssTrackOutput.kt:AssTrackOutput$3</ID>
+    <ID>MagicNumber:AssTrackOutput.kt:AssTrackOutput$4</ID>
+    <ID>MagicNumber:AssTrackOutput.kt:AssTrackOutput$60</ID>
+    <ID>MagicNumber:SpecRenderEngine.kt:SpecRenderEngine$1000</ID>
+    <ID>MagicNumber:SpecRenderEngine.kt:SpecRenderEngine$1_000L</ID>
+    <ID>MaxLineLength:AssHandler.kt:AssHandler$margins?.let { m -&gt; render.setMargins(scaledForRender(m[0]), scaledForRender(m[1]), scaledForRender(m[2]), scaledForRender(m[3])) }</ID>
+    <ID>MaxLineLength:AssHandler.kt:AssHandler$surfaceSize.isValid -&gt; render.setFrameSize(scaledForRender(surfaceSize.width), scaledForRender(surfaceSize.height))</ID>
+    <ID>MaxLineLength:AssRender.kt:AssRender$fun setCacheLimit</ID>
+    <ID>MaxLineLength:AssRender.kt:AssRender$nativeAssRenderFrameAtlas(nativeRender, t.nativeAssTrack, time, atlasBuf, atlasMaxW, atlasMaxH, vertexBuf, header)</ID>
+    <ID>MaxLineLength:AssSubtitleAtlasPipeline.kt:AtlasGlThread$"phaseLeadMs=${snapshot.phaseLeadUs / 1000} sleepMs=$scheduledSleepMs headroomMs=$headroomMs leadMs=$leadMs "</ID>
+    <ID>MaxLineLength:AssSubtitleAtlasPipeline.kt:AtlasGlThread$"req=${snapshot.requestSeq} seq=${snapshot.contentSeq} superseded=$supersededBeforeSwapCount stale=$staleBeforeSwapCount "</ID>
+    <ID>MaxLineLength:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$"releaseLeadMs=${request.releaseLeadNs / 1_000_000} seq=${payload.contentSeq} waitMs=$waitMs budgetMs=$budgetMs "</ID>
+    <ID>MaxLineLength:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$"render req=${request.sequence} src=${sourcePts / 1000}ms pts=${pts / 1000}ms phaseLeadMs=${request.phaseLeadUs / 1000} "</ID>
+    <ID>MaxLineLength:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$"specHit=${outcome.specHit} changed=${payload.frame.changed} output=${payload.frame.hasOutput} quads=${payload.frame.quadCount} "</ID>
+    <ID>MaxLineLength:AssSubtitleAtlasPipeline.kt:SubtitleFramePhaseEstimator$private fun saturatedAdd: Long</ID>
+    <ID>MaxLineLength:AssSubtitleParserFactory.kt:AssSubtitleParserFactory$override fun getCueReplacementBehavior: Int</ID>
+    <ID>MaxLineLength:AssTrack.kt:AssTrack$fun readBuffer</ID>
+    <ID>MaxLineLength:AssTrack.kt:AssTrack$fun readChunk</ID>
+    <ID>MaxLineLength:AssTrack.kt:AssTrack.Companion$external</ID>
+    <ID>ReturnCount:AssMatroskaExtractor.kt:AssMatroskaExtractor$override fun binaryElement</ID>
+    <ID>ReturnCount:AssRender.kt:AssRender$fun renderFrameAtlas: AssAtlasFrame?</ID>
+    <ID>ReturnCount:AssSubtitleAtlasPipeline.kt:AtlasGlThread$private fun drainPresentTimestamps</ID>
+    <ID>ReturnCount:AssSubtitleAtlasPipeline.kt:AtlasGlThread$private fun drawAndSwap</ID>
+    <ID>ReturnCount:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$private fun drainAndRender</ID>
+    <ID>ReturnCount:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$private fun maybePrefetch</ID>
+    <ID>ReturnCount:AssSubtitleAtlasPipeline.kt:AtlasLibassThread$private fun timedRender: AssAtlasFrame?</ID>
+    <ID>ReturnCount:AssSubtitleAtlasPipeline.kt:SubtitleFramePhaseEstimator$@Synchronized fun adjust: PhaseAdjustedFrame</ID>
+    <ID>ReturnCount:AssTrackOutput.kt:AssTrackOutput$private fun findTokenIndex: Int</ID>
+    <ID>ReturnCount:SpecRenderEngine.kt:SpecRenderEngine$fun prefetch: SpecWrite?</ID>
+    <ID>ReturnCount:SpecRenderEngine.kt:SpecRenderEngine$fun service: Outcome</ID>
+    <ID>ReturnCount:SpecRenderEngine.kt:SpecRenderEngine$fun speculateAfter: SpecWrite?</ID>
+    <ID>ReturnCount:SpecRenderEngine.kt:SpecRenderEngine$private fun renderTargetSlot: Int?</ID>
+    <ID>SwallowedException:AssSubtitleAtlasPipeline.kt:AtlasGlThread$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AssSubtitleAtlasPipeline.kt:AtlasGlThread$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AssSubtitleAtlasPipeline.kt:AtlasGlThread$t: Throwable</ID>
+    <ID>TooManyFunctions:AssHandler.kt:AssHandler : Listener</ID>
+    <ID>TooManyFunctions:AssSubtitleAtlasPipeline.kt:AtlasGlThread : HandlerThread</ID>
+  </CurrentIssues>
+</SmellBaseline>

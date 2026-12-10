@@ -1,0 +1,631 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:CuelessSeekExtractorWrapper.kt:CuelessSeekExtractorWrapper$scanData[i] == CLUSTER_ID[0] &amp;&amp; scanData[i + 1] == CLUSTER_ID[1] &amp;&amp; scanData[i + 2] == CLUSTER_ID[2] &amp;&amp; scanData[i + 3] == CLUSTER_ID[3]</ID>
+    <ID>ComplexCondition:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$!atEnd &amp;&amp; i + 2 &lt; len &amp;&amp; buf[i].toInt() == 0 &amp;&amp; buf[i + 1].toInt() == 0</ID>
+    <ID>ComplexCondition:ExoPlayerCore.kt:ExoPlayerCore$current != null &amp;&amp; current.width == dimensions.width &amp;&amp; current.height == dimensions.height &amp;&amp; current.gravity == Gravity.CENTER</ID>
+    <ID>ComplexCondition:ExoPlayerCore.kt:ExoPlayerCore$select &amp;&amp; player != null &amp;&amp; mediaUri != null &amp;&amp; !currentMediaIsLive</ID>
+    <ID>ComplexCondition:ExoPlayerPlugin.kt:ExoPlayerPlugin$!usingMpvFallback || generation != sessionGeneration || activity !== currentActivity || mpvCore !== core || !core.isInitialized</ID>
+    <ID>ComplexCondition:ExoPlayerPlugin.kt:ExoPlayerPlugin$(playerCore != null || mpvCore != null) &amp;&amp; token != null &amp;&amp; owner != null &amp;&amp; token != owner</ID>
+    <ID>ComplexCondition:ExoPlayerPlugin.kt:ExoPlayerPlugin$generation != sessionGeneration || activity !== act || !usingMpvFallback || mpvCore !== core</ID>
+    <ID>ComplexCondition:ExoPlayerPlugin.kt:ExoPlayerPlugin$generation != sessionGeneration || activity !== act || !usingMpvFallback || mpvCore !== replacementCore</ID>
+    <ID>ComplexCondition:ExoPlayerPlugin.kt:ExoPlayerPlugin$generation == sessionGeneration &amp;&amp; activity === act &amp;&amp; usingMpvFallback &amp;&amp; mpvCore === core</ID>
+    <ID>ComplexCondition:MpvPlayerCore.kt:MpvPlayerCore$!isInitialized || disposing || args.isEmpty() || !scope.isActive</ID>
+    <ID>ComplexCondition:MpvPlayerCore.kt:MpvPlayerCore$!videoLost &amp;&amp; activeGpuVoTarget != null &amp;&amp; appliedGpuVoTarget != null &amp;&amp; attachedOsdSurface == null</ID>
+    <ID>ComplexCondition:MpvPlayerCore.kt:MpvPlayerCore$fps == publishedDisplayFpsOverride || !scope.isActive || (player == null &amp;&amp; propertyWriterOverride == null)</ID>
+    <ID>ComplexCondition:MpvPlayerCore.kt:MpvPlayerCore$isCurrent &amp;&amp; completion.isSuccess &amp;&amp; !interruptedBeforeWrite &amp;&amp; paused != null</ID>
+    <ID>ComplexCondition:MpvPlayerCore.kt:MpvPlayerCore$p != null &amp;&amp; target == null &amp;&amp; !attachedToPlaceholder &amp;&amp; osdSurfaceView != null &amp;&amp; osd == null</ID>
+    <ID>ComplexCondition:MpvPlayerCore.kt:MpvPlayerCore$pendingVideoRectUpdate.get() !== update || !isCurrentVideoOutputEpoch(update.epoch) || player !== p || activeGpuVoTarget != null</ID>
+    <ID>ComplexCondition:MpvPlayerPlugin.kt:MpvPlayerPlugin$!isCurrentInitAttempt(attempt) || (!audioOnly &amp;&amp; activity !== coreContext) || (audioOnly &amp;&amp; applicationContext !== coreContext)</ID>
+    <ID>ComplexCondition:MpvPlayerPlugin.kt:MpvPlayerPlugin$playerCore != null &amp;&amp; token != null &amp;&amp; owner != null &amp;&amp; token != owner</ID>
+    <ID>ComplexCondition:PlezyActivity.kt:PlezyActivity$!activityStarted || !flutterSurfaceReconnectPending || textureView !== flutterTextureView || !textureView.isAttachedToWindow || !textureView.isAvailable</ID>
+    <ID>ComplexCondition:PlezyActivity.kt:PlezyActivity$isPipSupportedDevice() &amp;&amp; Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O &amp;&amp; Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.S &amp;&amp; autoPipReady &amp;&amp; isPipPermissionGranted()</ID>
+    <ID>ComplexCondition:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$size &gt;= 12 &amp;&amp; bytes[0] == 0x52.toByte() &amp;&amp; bytes[1] == 0x49.toByte() &amp;&amp; bytes[2] == 0x46.toByte() &amp;&amp; bytes[3] == 0x46.toByte() &amp;&amp; bytes[8] == 0x57.toByte() &amp;&amp; bytes[9] == 0x45.toByte() &amp;&amp; bytes[10] == 0x42.toByte() &amp;&amp; bytes[11] == 0x50.toByte()</ID>
+    <ID>ComplexCondition:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$size &gt;= 3 &amp;&amp; bytes[0] == 0xff.toByte() &amp;&amp; bytes[1] == 0xd8.toByte() &amp;&amp; bytes[2] == 0xff.toByte()</ID>
+    <ID>ComplexCondition:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$size &gt;= 6 &amp;&amp; bytes[0] == 0x47.toByte() &amp;&amp; bytes[1] == 0x49.toByte() &amp;&amp; bytes[2] == 0x46.toByte() &amp;&amp; bytes[3] == 0x38.toByte() &amp;&amp; (bytes[4] == 0x37.toByte() || bytes[4] == 0x39.toByte()) &amp;&amp; bytes[5] == 0x61.toByte()</ID>
+    <ID>ComplexCondition:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$size &gt;= 8 &amp;&amp; bytes[0] == 0x89.toByte() &amp;&amp; bytes[1] == 0x50.toByte() &amp;&amp; bytes[2] == 0x4e.toByte() &amp;&amp; bytes[3] == 0x47.toByte() &amp;&amp; bytes[4] == 0x0d.toByte() &amp;&amp; bytes[5] == 0x0a.toByte() &amp;&amp; bytes[6] == 0x1a.toByte() &amp;&amp; bytes[7] == 0x0a.toByte()</ID>
+    <ID>ComplexCondition:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$staged == canonicalDestination || staged.parentFile != directory || !staged.name.startsWith(".${canonicalDestination.name}.") || !staged.name.endsWith(".tmp") || !staged.isFile</ID>
+    <ID>ComplexCondition:WatchNextProvider.kt:SystemShelfLifecycle$token != lease.token || ownerId.isBlank() || generation &lt;= 0 || generation &lt; currentGeneration || generation == currentGeneration &amp;&amp; currentOwner.isNotEmpty() &amp;&amp; currentOwner != ownerId</ID>
+    <ID>ComplexCondition:WatchNextProvider.kt:WatchNextProvider$idIndex &lt; 0 || posterIndex &lt; 0 || providerIdIndex &lt; 0 &amp;&amp; providerDataIndex &lt; 0 &amp;&amp; intentIndex &lt; 0</ID>
+    <ID>ComplexCondition:WatchNextProvider.kt:WatchNextProvider$publication.ownerId != ownerId || publication.generation != generation || publication.items.size != items.size || items.indices.any { !sameMetadata(publication.items[it], items[it]) }</ID>
+    <ID>ComplexCondition:WatchNextProvider.kt:WatchNextProvider$rows != null &amp;&amp; rows.size == preparedItems.size &amp;&amp; rows.indices.all { index -&gt; rows[index].contentId == preparedItems[index].metadata.contentId &amp;&amp; rows[index].posterUri == preparedItems[index].localPosterUri }</ID>
+    <ID>ComplexCondition:ZlibMatroskaExtractor.kt:ZlibMatroskaExtractor$(id == ID_SIMPLE_BLOCK || id == ID_BLOCK) &amp;&amp; zlibTextTrackNumbers.isNotEmpty() &amp;&amp; contentSize in MIN_BLOCK_BYTES..MAX_TEXT_BLOCK_BYTES &amp;&amp; peekBlockTrackNumber(input) in zlibTextTrackNumbers</ID>
+    <ID>CyclomaticComplexMethod:AndroidExitDiagnostics.kt:AndroidExitReportMapper$fun mapReason: String</ID>
+    <ID>CyclomaticComplexMethod:AndroidExitDiagnostics.kt:AndroidRuntimeDiagnostics$fun codecContextForMime: String?</ID>
+    <ID>CyclomaticComplexMethod:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$private fun processAnnexBNals</ID>
+    <ID>CyclomaticComplexMethod:DtsHdIecPacker.kt:DtsHdIecPacker$override fun accessUnitLength: Int</ID>
+    <ID>CyclomaticComplexMethod:DtsHdIecPacker.kt:DtsHdIecPacker$override fun packAccessUnit: ByteBuffer?</ID>
+    <ID>CyclomaticComplexMethod:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$fun sanitize: Int</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$fun getStats: Map&lt;String, Any?&gt;</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$fun initialize: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$fun open</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$fun setSubtitleStyle</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$override fun onTracksChanged</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun buildDvPlaybackInfo: DvPlaybackInfo?</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun handlePlaybackStateChanged</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun handlePlayerError</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun restorePendingTrackSelection: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun scoreTrackRestoreMatch: Int</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun startDecoderHangCheck</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun updateAssMargins</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$@Suppress("UNCHECKED_CAST") private fun handleOpen</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$override fun onFormatUnsupported: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$override fun onMethodCall</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$private fun dispatchMpvOpen</ID>
+    <ID>CyclomaticComplexMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$private fun handleInitialize</ID>
+    <ID>CyclomaticComplexMethod:IecCarrierSink.kt:IecCarrierSink$override fun handleBuffer: Boolean</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerCore.kt:MpvPlayerCore$fun initialize</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerCore.kt:MpvPlayerCore$fun setProperty</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerCore.kt:MpvPlayerCore$private fun applyGpuVoTarget</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerCore.kt:MpvPlayerCore$private fun applyVideoRectLayout</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerCore.kt:MpvPlayerCore$private fun handoffDestroyedSurface</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerCore.kt:MpvPlayerCore$private fun onMpvPropertyChange</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerCore.kt:MpvPlayerCore$private fun refreshVideoOutput</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt:MpvPlayerPlugin$override fun onMethodCall</ID>
+    <ID>CyclomaticComplexMethod:MpvPlayerPlugin.kt:MpvPlayerPlugin$private fun handleInitialize</ID>
+    <ID>CyclomaticComplexMethod:MpvPropertyFailure.kt:private fun mpvErrorName: String</ID>
+    <ID>CyclomaticComplexMethod:PgsCompositionParser.kt:PgsCompositionParser$private fun decodeBitmap: Bitmap</ID>
+    <ID>CyclomaticComplexMethod:PlezyActivity.kt:PlezyActivity$override fun configureFlutterEngine</ID>
+    <ID>CyclomaticComplexMethod:PlezyEmbedding.kt:PlezyEmbedding$@JvmStatic fun configureEngine</ID>
+    <ID>CyclomaticComplexMethod:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$fun prepare: Prepared?</ID>
+    <ID>CyclomaticComplexMethod:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$private fun hasCompleteContainer: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$private fun imageFormat: ImageFormat?</ID>
+    <ID>CyclomaticComplexMethod:TrueHdMatPacker.kt:TrueHdMatPacker$override fun packAccessUnit: ByteBuffer?</ID>
+    <ID>CyclomaticComplexMethod:WatchNextProvider.kt:WatchNextProvider$internal fun syncWatchNextPrograms: Boolean</ID>
+    <ID>CyclomaticComplexMethod:WatchNextProvider.kt:WatchNextProvider$private fun queryCommittedRows: List&lt;CommittedRow&gt;?</ID>
+    <ID>CyclomaticComplexMethod:WatchNextProvider.kt:WatchNextProvider$private fun tryUpdateProgress: Boolean?</ID>
+    <ID>EmptyFunctionBlock:DeepLinkPlugin.kt:DeepLinkPlugin.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:LatmTrackOutput.kt:LatmTrackOutput.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:MpvPlayerPlugin.kt:MpvPlayerPlugin.&lt;no name provided&gt;${}</ID>
+    <ID>LargeClass:ExoPlayerCore.kt:ExoPlayerCore : ListenerSurfacePlayerCore</ID>
+    <ID>LargeClass:ExoPlayerPlugin.kt:ExoPlayerPlugin : FlutterPluginMethodCallHandlerStreamHandlerActivityAwareExoPlayerDelegate</ID>
+    <ID>LargeClass:MpvPlayerCore.kt:MpvPlayerCore : CallbackSurfacePlayerCore</ID>
+    <ID>LargeClass:PlezyActivity.kt:PlezyActivity : FlutterActivity</ID>
+    <ID>LongMethod:AudioNormalizationEffect.kt:AudioNormalizationEffect$@RequiresApi(28) private fun tryDynamicsProcessing: Boolean</ID>
+    <ID>LongMethod:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$private fun processAnnexBNals</ID>
+    <ID>LongMethod:DtsHdIecPacker.kt:DtsHdIecPacker$override fun packAccessUnit: ByteBuffer?</ID>
+    <ID>LongMethod:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$fun sanitize: Int</ID>
+    <ID>LongMethod:ExoPlayerCore.kt:ExoPlayerCore$fun dispose</ID>
+    <ID>LongMethod:ExoPlayerCore.kt:ExoPlayerCore$fun getStats: Map&lt;String, Any?&gt;</ID>
+    <ID>LongMethod:ExoPlayerCore.kt:ExoPlayerCore$fun initialize: Boolean</ID>
+    <ID>LongMethod:ExoPlayerCore.kt:ExoPlayerCore$fun open</ID>
+    <ID>LongMethod:ExoPlayerCore.kt:ExoPlayerCore$fun setSubtitleStyle</ID>
+    <ID>LongMethod:ExoPlayerCore.kt:ExoPlayerCore$private fun emitTrackList</ID>
+    <ID>LongMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$@Suppress("UNCHECKED_CAST") private fun handleOpen</ID>
+    <ID>LongMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$override fun onFormatUnsupported: Boolean</ID>
+    <ID>LongMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$private fun dispatchMpvOpen</ID>
+    <ID>LongMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$private fun handleInitialize</ID>
+    <ID>LongMethod:ExoPlayerPlugin.kt:ExoPlayerPlugin$private fun replaceMpvCoreForOpen</ID>
+    <ID>LongMethod:FrameRateManager.kt:FrameRateManager$@RequiresApi(Build.VERSION_CODES.M) private fun setDisplayMode</ID>
+    <ID>LongMethod:MpvPlayerCore.kt:MpvPlayerCore$fun dispose</ID>
+    <ID>LongMethod:MpvPlayerCore.kt:MpvPlayerCore$fun initialize</ID>
+    <ID>LongMethod:MpvPlayerCore.kt:MpvPlayerCore$fun setProperty</ID>
+    <ID>LongMethod:MpvPlayerCore.kt:MpvPlayerCore$private fun handoffDestroyedSurface</ID>
+    <ID>LongMethod:MpvPlayerCore.kt:MpvPlayerCore$private fun refreshVideoOutput</ID>
+    <ID>LongMethod:MpvPlayerPlugin.kt:MpvPlayerPlugin$private fun handleInitialize</ID>
+    <ID>LongMethod:PlezyActivity.kt:PlezyActivity$override fun configureFlutterEngine</ID>
+    <ID>LongMethod:PlezyEmbedding.kt:PlezyEmbedding$@JvmStatic fun configureEngine</ID>
+    <ID>LongMethod:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$fun prepare: Prepared?</ID>
+    <ID>LongMethod:TrueHdMatPacker.kt:TrueHdMatPacker$override fun packAccessUnit: ByteBuffer?</ID>
+    <ID>LongMethod:WatchNextProvider.kt:WatchNextProvider$internal fun syncWatchNextPrograms: Boolean</ID>
+    <ID>LongMethod:WatchNextProvider.kt:WatchNextProvider$private fun queryCommittedRows: List&lt;CommittedRow&gt;?</ID>
+    <ID>LoopWithTooManyJumpStatements:CuelessSeekExtractorWrapper.kt:CuelessSeekExtractorWrapper$while</ID>
+    <ID>LoopWithTooManyJumpStatements:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$for</ID>
+    <ID>LoopWithTooManyJumpStatements:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$while</ID>
+    <ID>LoopWithTooManyJumpStatements:MpvPlayerCore.kt:MpvPlayerCore$while</ID>
+    <ID>LoopWithTooManyJumpStatements:MpvPlayerCore.kt:MpvPlayerCore.Companion$for</ID>
+    <ID>LoopWithTooManyJumpStatements:PgsCompositionParser.kt:PgsCompositionParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:PgsCompositionParser.kt:PgsCompositionParser$while</ID>
+    <ID>LoopWithTooManyJumpStatements:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$while</ID>
+    <ID>LoopWithTooManyJumpStatements:UserCertificateChannel.kt:UserCertificateChannel.Companion$for</ID>
+    <ID>MagicNumber:AndroidExitDiagnostics.kt:AndroidExitReportMapper$0xff</ID>
+    <ID>MagicNumber:AndroidExitDiagnostics.kt:AndroidExitReportMapper$16</ID>
+    <ID>MagicNumber:AndroidExitDiagnostics.kt:AndroidRuntimeDiagnostics$32</ID>
+    <ID>MagicNumber:AndroidExitDiagnostics.kt:AndroidRuntimeDiagnostics$768_000</ID>
+    <ID>MagicNumber:AssLatencyCalibrator.kt:AssLatencyCalibrator$0.5</ID>
+    <ID>MagicNumber:AssLatencyCalibrator.kt:AssLatencyCalibrator$1_000_000_000.0</ID>
+    <ID>MagicNumber:AssLatencyCalibrator.kt:AssLatencyCalibrator$34</ID>
+    <ID>MagicNumber:AudioNormalizationEffect.kt:AudioNormalizationEffect$28</ID>
+    <ID>MagicNumber:CuelessSeekExtractorWrapper.kt:CuelessSeekExtractorWrapper$3</ID>
+    <ID>MagicNumber:CuelessSeekExtractorWrapper.kt:CuelessSeekExtractorWrapper$4</ID>
+    <ID>MagicNumber:CuelessSeekExtractorWrapper.kt:CuelessSeekExtractorWrapper.SeekInterceptingOutput$1_000_000</ID>
+    <ID>MagicNumber:DoviBridge.kt:DoviBridge$16</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$0x05</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$0xFF</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$16</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$1_000L</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$24</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$3</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$4</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$5</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$500</ID>
+    <ID>MagicNumber:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$8</ID>
+    <ID>MagicNumber:DownmixMatrices.kt:DownmixMatrices$20f</ID>
+    <ID>MagicNumber:DownmixMatrices.kt:DownmixMatrices$3f</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker$0x17</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker$0xFF</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker$4</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker$6</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker$8</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$0x3FFF</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$0x7F</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$0xFF</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$10</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$1024L</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$16</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$16384L</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$20</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$2048L</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$24</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$3</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$4</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$4096L</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$5</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$512L</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$8</ID>
+    <ID>MagicNumber:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$8192L</ID>
+    <ID>MagicNumber:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$0x003C</ID>
+    <ID>MagicNumber:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$0xB5</ID>
+    <ID>MagicNumber:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$0xFF</ID>
+    <ID>MagicNumber:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$3</ID>
+    <ID>MagicNumber:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$4</ID>
+    <ID>MagicNumber:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$6</ID>
+    <ID>MagicNumber:EglHdrCaps.kt:EglHdrCaps$10</ID>
+    <ID>MagicNumber:EglHdrCaps.kt:EglHdrCaps$16</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$0.001f</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$0.01f</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$0.5</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$100</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$1000</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$1000.0</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$1000L</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$1024</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$10_000</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$12</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$15</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$15_000</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$16</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$1_000_000</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$2</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$20</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$3</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$30</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$34</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$4</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$40</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$4001</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$4005</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$48_000</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$5</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$6</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$66</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$7</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore$8</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore.&lt;no name provided&gt;$1000.0</ID>
+    <ID>MagicNumber:ExoPlayerCore.kt:ExoPlayerCore.&lt;no name provided&gt;$250</ID>
+    <ID>MagicNumber:ExoPlayerPlugin.kt:ExoPlayerPlugin$100f</ID>
+    <ID>MagicNumber:FlutterOverlayHelper.kt:FlutterOverlayHelper$36</ID>
+    <ID>MagicNumber:IecCarrierSink.kt:IecCarrierSink$192_000</ID>
+    <ID>MagicNumber:IecCarrierSink.kt:IecCarrierSink$48_000</ID>
+    <ID>MagicNumber:IecCarrierSink.kt:IecCarrierSink$96_000</ID>
+    <ID>MagicNumber:LoadControlPolicy.kt:LoadControlPolicy$8.0</ID>
+    <ID>MagicNumber:LoadControlPolicy.kt:LoadControlPolicy.BufferTier.EXTRA_LARGE$240_000</ID>
+    <ID>MagicNumber:LoadControlPolicy.kt:LoadControlPolicy.BufferTier.EXTRA_LARGE$80_000</ID>
+    <ID>MagicNumber:LoadControlPolicy.kt:LoadControlPolicy.BufferTier.LARGE$120_000</ID>
+    <ID>MagicNumber:LoadControlPolicy.kt:LoadControlPolicy.BufferTier.LARGE$50_000</ID>
+    <ID>MagicNumber:MatroskaLatmSupport.kt:0xFF</ID>
+    <ID>MagicNumber:MatroskaLatmSupport.kt:8</ID>
+    <ID>MagicNumber:MpvPlayerCore.kt:MpvPlayerCore$1024</ID>
+    <ID>MagicNumber:MpvPlayerCore.kt:MpvPlayerCore$1_000_000.0</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:10</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:11</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:12</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:13</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:14</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:15</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:16</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:17</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:18</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:19</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:2</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:20</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:3</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:4</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:5</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:6</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:7</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:8</ID>
+    <ID>MagicNumber:MpvPropertyFailure.kt:9</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0.1873f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0.34414f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0.4682f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0.71414f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0x40</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0x80</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0xC0</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$0xFF</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$1.402f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$1.5747f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$1.772f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$1.8556f</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$11</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$16</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$24</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$255</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$3</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$4</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$5</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$7</ID>
+    <ID>MagicNumber:PgsCompositionParser.kt:PgsCompositionParser$8</ID>
+    <ID>MagicNumber:PlayerSurfaceHost.kt:PlayerSurfaceHost$2</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$0.5</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$100</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$16</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$1e6</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$2.39f</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$239</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$255</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$255.0</ID>
+    <ID>MagicNumber:PlezyActivity.kt:PlezyActivity$9</ID>
+    <ID>MagicNumber:PlezyEmbedding.kt:PlezyEmbedding$0.5</ID>
+    <ID>MagicNumber:PlezyRenderersFactory.kt:DvSanitizingVideoRenderer$3</ID>
+    <ID>MagicNumber:PlezyRenderersFactory.kt:DvSanitizingVideoRenderer$500</ID>
+    <ID>MagicNumber:PlezyRenderersFactory.kt:PositionFixAudioSink$200_000L</ID>
+    <ID>MagicNumber:PresentedFrameRate.kt:PresentedFrameRate$1.7</ID>
+    <ID>MagicNumber:PresentedFrameRate.kt:PresentedFrameRate$2.3</ID>
+    <ID>MagicNumber:SubtitleCueLayout.kt:SubtitleCueLayout$100</ID>
+    <ID>MagicNumber:SubtitleViewLayout.kt:SubtitleViewLayout$0.999f</ID>
+    <ID>MagicNumber:SubtitleViewLayout.kt:SubtitleViewLayout$1.001f</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$0x3b</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$0x49454e44</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$0xd9</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$0xff</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$10</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$11</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$12</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$16_777_216L</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$200</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$299</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$3</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$4</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$4096</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$5</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$6</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$7</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$8</ID>
+    <ID>MagicNumber:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$9</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker$0xFF</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker$3</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker$4</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker$40</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker$6</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker$8</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$0x6F</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$0x72</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$0xF8</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$0xFF</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$4</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$5</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$6</ID>
+    <ID>MagicNumber:TrueHdMatPacker.kt:TrueHdMatPacker.Companion$8</ID>
+    <ID>MagicNumber:ZlibMatroskaExtractor.kt:0x06</ID>
+    <ID>MagicNumber:ZlibMatroskaExtractor.kt:ZlibMatroskaExtractor$0xFF</ID>
+    <ID>MagicNumber:ZlibMatroskaExtractor.kt:ZlibMatroskaExtractor$3</ID>
+    <ID>MagicNumber:ZlibMatroskaExtractor.kt:ZlibMatroskaExtractor$8</ID>
+    <ID>MaxLineLength:AppIconChannel.kt:AppIconSwitcher$private</ID>
+    <ID>MaxLineLength:AudioNormalizationEffect.kt:AudioNormalizationEffect$log("info", "audio-normalization", "LoudnessEnhancer attached (session=$sessionId, gain=${LOUDNESS_ENHANCER_GAIN_MB}mB)")</ID>
+    <ID>MaxLineLength:AudioOutputPolicy.kt:Log.i(TAG, "HDMI sink advertises no DTS (${hdmiSinkEncodings.joinToString { it.contentToString() }}); DTS will not be bitstreamed")</ID>
+    <ID>MaxLineLength:AudioOutputPolicy.kt:internal</ID>
+    <ID>MaxLineLength:AudioOutputPolicy.kt:internal fun shouldBlockDirectOutputForPassthrough: Boolean</ID>
+    <ID>MaxLineLength:AudioOutputPolicy.kt:private</ID>
+    <ID>MaxLineLength:AudioOutputPolicy.kt:private fun canSizeIecBuffer: Boolean</ID>
+    <ID>MaxLineLength:AudioOutputPolicy.kt:private fun movieAudioAttributes: android.media.AudioAttributes</ID>
+    <ID>MaxLineLength:AudioOutputPolicy.kt:val undescribed = { encodings: IntArray -&gt; encodings.none { !isPcmEncoding(it) &amp;&amp; it != AudioFormat.ENCODING_IEC61937 } }</ID>
+    <ID>MaxLineLength:CarRestrictionsMonitor.kt:CarRestrictionsMonitor$uxManager.registerListener { restrictions: CarUxRestrictions -&gt; adoptVerdict(restrictions.isRequiresDistractionOptimization) }</ID>
+    <ID>MaxLineLength:DemuxerBudget.kt:DemuxerBudget$fun</ID>
+    <ID>MaxLineLength:DemuxerBudget.kt:DemuxerBudget.Companion$fun</ID>
+    <ID>MaxLineLength:DeviceQuirks.kt:DeviceQuirks$fun</ID>
+    <ID>MaxLineLength:DeviceQuirks.kt:DeviceQuirks$internal</ID>
+    <ID>MaxLineLength:DisplayModeSelector.kt:DisplayModeSelector$private</ID>
+    <ID>MaxLineLength:DoviBridge.kt:DoviBridge$Log.i(TAG, "Display Dolby Vision support: false (HDR capabilities require API 24, device API=${Build.VERSION.SDK_INT})")</ID>
+    <ID>MaxLineLength:DoviBridge.kt:DoviBridge$advertisedP7 -&gt; "active display supports Dolby Vision and decoder advertises exact Profile 7; trying native DV first"</ID>
+    <ID>MaxLineLength:DoviBridge.kt:DoviBridge$advertisedP8 &amp;&amp; bridgeReady -&gt; "active display supports Dolby Vision and decoder advertises Profile 8; converting to Profile 8.1"</ID>
+    <ID>MaxLineLength:DoviBridge.kt:DoviBridge$fun</ID>
+    <ID>MaxLineLength:DoviBridge.kt:DoviBridge$if (Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.N) return "HDR capabilities unavailable (API=${Build.VERSION.SDK_INT})"</ID>
+    <ID>MaxLineLength:DoviBridge.kt:DoviBridge$parts += "supportedModes=${display.supportedModes.joinToString(prefix = "[", postfix = "]") { describeDisplayMode(it) }}"</ID>
+    <ID>MaxLineLength:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$DvConversionMode.HEVC_STRIP -&gt; logInfo("HEVC_STRIP: Kodi-compatible strip (drop RPU type 62 and EL type 63 only)")</ID>
+    <ID>MaxLineLength:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$nalStart</ID>
+    <ID>MaxLineLength:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$private</ID>
+    <ID>MaxLineLength:DtsHdIecPacker.kt:DtsHdIecPacker.Companion$private</ID>
+    <ID>MaxLineLength:EglHdrCaps.kt:EglHdrCaps$if</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"(buffered=${player.bufferedPosition}ms, audio=${selectedAudioFormat()?.let { formatAudioSummary(it) } ?: "unknown"}, "</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"(consecutive=$videoDecoderRecoveryConsecutiveAttempts/${VideoDecoderRecoveryPolicy.MAX_CONSECUTIVE_ATTEMPTS}, "</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"(reason=$reason, decision=${decision.decisionSource}, format=${formatAudioSummary(trueHdProbeFormat(format))}, "</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"Skipping DV conversion retry for $reason: current video is not DV Profile 7 (${describeVideoFormat(currentVideoFormat)})"</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"coalesced=${assView.coalescedRequestCount} stale=${assView.staleGenerationCount}/${assView.staleBeforeSwapCount} "</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"libassMs=${assView.lastLibassMs}/${assView.maxLibassMs} libassHist=${assView.libassMsHistogram.joinToString(",")} "</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"phaseLeadMs=${assView.phaseLeadMs} swapLeadMs=${assView.swapLeadMs} frameOffMs=${videoLatencyUs / 1000} sleepMs=${assView.lastScheduledSleepMs} "</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$"total=$videoDecoderRecoveryTotalAttempts/${VideoDecoderRecoveryPolicy.MAX_ATTEMPTS_PER_MEDIA}) at ${savedPosition}ms; "</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$Log.d(TAG, " Child $i: ${child?.javaClass?.simpleName}, w=${child?.width}, h=${child?.height}, visibility=${child?.visibility}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$Log.d(TAG, "Bitmap SubtitleView post-layout: width=${bitmapSubtitleView?.width}, height=${bitmapSubtitleView?.height}, childCount=${bitmapSubtitleView?.childCount}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$Log.d(TAG, "Subtitle track $groupIndex: formatId=${format.id}, codec=${format.codecs}, lang=${format.language}, selected=$isSelected, external=$isExternal")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$Log.d(TAG, "Text SubtitleView post-layout: width=${subtitleView?.width}, height=${subtitleView?.height}, childCount=${subtitleView?.childCount}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$Log.d(TAG, "ass latency seed=$seed (stored=${if (stored == Int.MIN_VALUE) "none" else stored}, proxy=$proxyDefault)")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$Log.d(TAG, "setSubtitleStyle: fontSize=$fontSize, textColor=$textColor, borderSize=$borderSize, bgOpacity=$bgOpacity, position=$subtitlePosition, bold=$bold, italic=$italic, anchorToScreen=$anchorToScreen, assScale=$scale")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("error", "player", "Error code=${error.errorCode}: ${error.message}, cause=${causeChain.ifEmpty { "none" }}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("info", "decoder", "Using app decoder for $mimeType; the stream will decode and platform DTS decoders render silence on license-gated devices")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("info", "resume-stall", "Recovery confirmed: video frames advancing again (frames $stalledFrames→$frames)")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("info", "track-restore", "Restoring audio after media reload: ${pending.audio.describe()} -&gt; ${audioMatch.format.describeTrackFormat()} score=${audioMatch.score}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("info", "track-restore", "Restoring subtitle after media reload: ${pending.subtitle.describe()} -&gt; ${subtitleMatch.format.describeTrackFormat()} score=${subtitleMatch.score}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("info", "tunneling", "Audio codec ${format.codecs} ($mimeType): tunneling ${if (newDisabled) "DISABLED (no hw decoder)" else "enabled"}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("info", "tunneling", "Toggling tunneling=$shouldTunnel (reason=$reason, user=$tunnelingUserEnabled, speed=$speed, audioCodecDisabled=$tunnelingDisabledForAudioCodec, videoCodecDisabled=$tunnelingDisabledForVideoCodec, decodedPcmDisabled=$tunnelingDisabledForDecodedPcm, audioRecoveryDisabled=$tunnelingDisabledForAudioRecovery, assSubtitlesDisabled=$tunnelingDisabledForAssSubtitles, audioDelay=$audioDelayActive, audioNormalization=$audioNormalizationEnabled)")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("info", "tunneling", "Video codec ${format.codecs} ($mimeType): tunneling ${if (newDisabled) "DISABLED (no tunneling support)" else "enabled"}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("warn", "fallback", "Decoder hang: $decoderName queued $inputQueued buffers, 0 output after ${DECODER_HANG_TIMEOUT_MS}ms")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("warn", "resume-stall", "Recovery cap reached ($resumeStallRecoveryCount) — watchdog disabled for this session")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("warn", "state", "Position lost (at ${currentPos}ms, expected ${pendingStartPositionMs}ms) — restoring")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$emitLog("warn", "track-restore", "Could not restore subtitle after media reload: ${pending.subtitle.describe()}")</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$get() = tunnelingDisabledForAudioCodec || tunnelingDisabledForVideoCodec || tunnelingDisabledForDecodedPcm || tunnelingDisabledForAudioRecovery</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$if (enabled) "Stereo downmix enabled (centerBoost=${boost}dB, normalize=$normalize)" else "Stereo downmix disabled"</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$if (identity.sampleMimeType != null &amp;&amp; candidateMime != null &amp;&amp; identity.sampleMimeType == candidateMime) score += 12</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$private</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$private fun activeDoviTrackOutput: DoviConvertingTrackOutput?</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$private fun hasSelectedTextTrack: Boolean</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$private fun isEac3MimeType: Boolean</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$private fun isEncodedAudioMimeType: Boolean</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$private fun normalizedLanguage: String?</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$reason = "${PlaybackException.getErrorCodeName(error.errorCode)}: ${error.message ?: causeChain.ifEmpty { "unknown" }}"</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$shouldBlockDirectAudioOutput = { format -&gt; this@ExoPlayerCore.shouldBlockDirectAudioOutput(format, "sink support") }</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore$val</ID>
+    <ID>MaxLineLength:ExoPlayerCore.kt:ExoPlayerCore.&lt;no name provided&gt;$emitLog("warn", "audio", "Decoded $passthroughSrcMime PCM initialized with tunneling=true; forcing tunneling off")</ID>
+    <ID>MaxLineLength:ExoPlayerPlugin.kt:ExoPlayerPlugin$playerCore?.setSubtitleStyle(fontSize, textColor, borderSize, borderColor, bgColor, bgOpacity, subtitlePosition, bold, italic, anchorToScreen)</ID>
+    <ID>MaxLineLength:ExternalPlayerChannel.kt:ExternalPlayerChannel$putExtra(API_SUBS_ENABLE, subtitles.filter { it.enabled }.map&lt;Subtitle, Parcelable&gt; { it.source.uri }.toTypedArray())</ID>
+    <ID>MaxLineLength:FrameRateManager.kt:FrameRateManager$PlayerDebugLog.d(TAG) { "setVideoFrameRate: no usable target (fps=$fps, video=${videoWidth}x$videoHeight), skipping" }</ID>
+    <ID>MaxLineLength:FrameRateManager.kt:FrameRateManager$private</ID>
+    <ID>MaxLineLength:FrameRateManager.kt:FrameRateManager$val watchdog = Runnable { firePendingCompletion("watchdog", switched = currentMatchesRequest(fps, targetModeId, startModeId)) }</ID>
+    <ID>MaxLineLength:IecCarrierSink.kt:IecCarrierSink$override</ID>
+    <ID>MaxLineLength:IecCarrierSink.kt:IecCarrierSink$private</ID>
+    <ID>MaxLineLength:LatmTrackOutput.kt:LatmTrackOutput.&lt;no name provided&gt;$override fun sampleData</ID>
+    <ID>MaxLineLength:LatmTrackOutput.kt:LatmTrackOutput.&lt;no name provided&gt;$override fun sampleData: Int</ID>
+    <ID>MaxLineLength:LatmTrackOutput.kt:LatmTrackOutput.&lt;no name provided&gt;$override fun sampleMetadata</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$"displayDv=$displayDvSupported dolby_vision=${if (options.dolbyVision) 1 else 0} dv_p7_mode=${options.p7Mode} "</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$Log.w(TAG, "Surface handoff ($reason) unacknowledged after ${SURFACE_HANDOFF_TIMEOUT_MS}ms; retirement stays queued")</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$PlayerDebugLog.d(TAG) { "Decode routing: codec=$codec profile=$codecProfile hardwareHigh10=$hardwareHigh10 hardwareAv1=$hardwareAv1" }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$PlayerDebugLog.d(TAG) { "Pending video track: vid=$vid pending-vid=$pendingVid -&gt; ${id ?: "none"} of ${tracks.size}" }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$PlayerDebugLog.d(TAG) { "Skipping MPV video output refresh with invalid surface ($reason, epoch=$refreshEpoch)" }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$PlayerDebugLog.d(TAG) { "Skipping stale MPV video output refresh after attach ($reason, epoch=$refreshEpoch)" }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$PlayerDebugLog.d(TAG) { "Skipping stale MPV video output refresh after surface size ($reason, epoch=$refreshEpoch)" }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$emitLog("info", "video-route", "HDR-to-SDR conversion: $mode (displayHDR=$displayHdrSupported sdk=${Build.VERSION.SDK_INT})")</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$if (appliedGpuVoTarget == null) attachSurfaces(p, video, osd) else rebuildVideoOutput(p) { attachSurfaces(p, video, osd) }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$private</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$private fun hasAttachedRealSurface: Boolean</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$private fun isCurrentVideoOutputEpoch: Boolean</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$val</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$val options = GpuVoPolicy.dvDecoderOptions(mode, routing.displaySupportsDv, profile, nativeP5Decoder = p5Decoder != null)</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore$val restore = synchronized(cheapRenderRestore) { LinkedHashMap(cheapRenderRestore).also { cheapRenderRestore.clear() } }</ID>
+    <ID>MaxLineLength:MpvPlayerCore.kt:MpvPlayerCore.Companion$internal</ID>
+    <ID>MaxLineLength:MpvPlayerPlugin.kt:MpvPlayerPlugin$private</ID>
+    <ID>MaxLineLength:MpvPropertyFailure.kt:internal</ID>
+    <ID>MaxLineLength:MpvPropertyFailure.kt:private fun mpvErrorCode: Int?</ID>
+    <ID>MaxLineLength:ObservingLoadControl.kt:ObservingLoadControl$override fun retainBackBufferFromKeyframe: Boolean</ID>
+    <ID>MaxLineLength:ObservingLoadControl.kt:ObservingLoadControl$override fun shouldContinueLoading: Boolean</ID>
+    <ID>MaxLineLength:PgsCompositionParser.kt:PgsSubtitleParserFactory$override fun create: SubtitleParser</ID>
+    <ID>MaxLineLength:PlayerSurfaceHost.kt:PlayerSurfaceHost$fun</ID>
+    <ID>MaxLineLength:PlayerSurfaceHost.kt:PlayerSurfaceHost$val size = OsdPlanePolicy.fixedSizeFor(right - left, bottom - top, renderScale) ?: return@addOnLayoutChangeListener</ID>
+    <ID>MaxLineLength:PlezyActivity.kt:PlezyActivity$"scan=${event.scanCode} repeat=${event.repeatCount} source=0x${Integer.toHexString(event.source)}[${sourceNames(event.source)}] "</ID>
+    <ID>MaxLineLength:PlezyActivity.kt:PlezyActivity$MethodChannel(engine.dartExecutor.binaryMessenger, PIP_CHANNEL).invokeMethod("onPipChanged", isInPictureInPictureMode)</ID>
+    <ID>MaxLineLength:PlezyActivity.kt:PlezyActivity$MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_ADJUSTMENT_CHANNEL)</ID>
+    <ID>MaxLineLength:PlezyActivity.kt:PlezyActivity$private</ID>
+    <ID>MaxLineLength:PlezyActivity.kt:PlezyActivity$private fun inputMethodManager: InputMethodManager</ID>
+    <ID>MaxLineLength:PlezyActivity.kt:PlezyActivity$private fun isPipSupportedDevice: Boolean</ID>
+    <ID>MaxLineLength:PlezyActivity.kt:PlezyActivity.TextEditorProxyView$override fun onCreateInputConnection: InputConnection?</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:PlezyRenderersFactory$fun identityChannelMixingMatrix: ChannelMixingMatrix</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:PlezyRenderersFactory$private</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:PositionFixAudioSink.&lt;no name provided&gt;$override fun onAudioTrackInitialized</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:PositionFixAudioSink.&lt;no name provided&gt;$override fun onAudioTrackReleased</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:PositionFixAudioSink.&lt;no name provided&gt;$override fun onPositionAdvancing</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:PositionFixAudioSink.&lt;no name provided&gt;$override fun onSkipSilenceEnabledChanged</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:PositionFixAudioSink.&lt;no name provided&gt;$override fun onUnderrun</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:RawPositionAudioOutput$"First write: wrote=${written}B, handled=$handled, pts=${presentationTimeUs}us, writes=$writeCount, total=${writtenBytes}B"</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:RawPositionAudioOutput$override fun setOffloadDelayPadding</ID>
+    <ID>MaxLineLength:PlezyRenderersFactory.kt:RawPositionAudioOutput$override fun setPlaybackParameters</ID>
+    <ID>MaxLineLength:PresentedFrameRate.kt:PresentedFrameRate$fun</ID>
+    <ID>MaxLineLength:SubtitleCueLayout.kt:SubtitleCueLayout$fun layout: List&lt;Cue&gt;</ID>
+    <ID>MaxLineLength:SurfaceFrameRateVote.kt:SurfaceFrameRateVote.Companion$val compatibility = if (frameRate == 0f) Surface.FRAME_RATE_COMPATIBILITY_DEFAULT else Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE</ID>
+    <ID>MaxLineLength:TrueHdMatPacker.kt:TrueHdMatPacker$override fun accessUnitLength: Int</ID>
+    <ID>MaxLineLength:WatchNextProvider.kt:WatchNextProvider$builder.setLastPlaybackPositionMillis(metadata.lastPlaybackPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())</ID>
+    <ID>MaxLineLength:WatchNextProvider.kt:WatchNextProvider$internal fun claimOwnership: SystemShelfLifecycle.Ownership?</ID>
+    <ID>MaxLineLength:WatchNextProvider.kt:WatchNextProvider$private</ID>
+    <ID>MaxLineLength:WatchNextProvider.kt:WatchNextProvider$private fun storedUris: Set&lt;Uri&gt;</ID>
+    <ID>MaxLineLength:ZlibInflatingTrackOutput.kt:ZlibInflatingTrackOutput$private fun malformed: ParserException</ID>
+    <ID>MaxLineLength:ZlibMatroskaExtractor.kt:ZlibMatroskaExtractor$private fun bufferedInput: ExtractorInput</ID>
+    <ID>NestedBlockDepth:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$fun sanitize: Int</ID>
+    <ID>NestedBlockDepth:ExternalPlayerChannel.kt:ExternalPlayerChannel$internal fun buildIntent: Intent</ID>
+    <ID>NestedBlockDepth:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$fun prepare: Prepared?</ID>
+    <ID>NestedBlockDepth:ZlibInflatingTrackOutput.kt:ZlibInflatingTrackOutput$override fun transformSample: Int</ID>
+    <ID>ReturnCount:AndroidExitDiagnostics.kt:PreviousExitReportStore$@Synchronized fun takeIfNew: Map&lt;String, Any&gt;?</ID>
+    <ID>ReturnCount:AppIconChannel.kt:AppIconSwitcher$fun set: Boolean</ID>
+    <ID>ReturnCount:AppIconChannel.kt:AppIconSwitcher$private fun iconId: String?</ID>
+    <ID>ReturnCount:AssLatencyCalibrator.kt:AssLatencyCalibrator$private fun tryComputeOffset: Int?</ID>
+    <ID>ReturnCount:AssistiveTechnologyMonitor.kt:AssistiveTechnologyMonitor$private fun consumesSemantics: Boolean</ID>
+    <ID>ReturnCount:AudioNormalizationEffect.kt:AudioNormalizationEffect$fun attach</ID>
+    <ID>ReturnCount:AudioOutputCachePolicy.kt:AudioOutputCachePolicy$fun mayCache: Boolean</ID>
+    <ID>ReturnCount:AudioOutputPolicy.kt:internal fun movieSinkEncodings: List&lt;IntArray&gt;</ID>
+    <ID>ReturnCount:BackgroundWorkDiagnostics.kt:BackgroundWorkDiagnostics$private fun readDownloadChannelBlocked: Boolean?</ID>
+    <ID>ReturnCount:BufferedTransformingTrackOutput.kt:BufferedTransformingTrackOutput$override fun sampleMetadata</ID>
+    <ID>ReturnCount:CarRestrictionsMonitor.kt:CarRestrictionsMonitor$fun start: Boolean</ID>
+    <ID>ReturnCount:CarRestrictionsMonitor.kt:CarRestrictionsMonitor$private fun reconnectLegacyIfNeeded</ID>
+    <ID>ReturnCount:CuelessSeekExtractorWrapper.kt:CuelessSeekExtractorWrapper.TrackCueSeekMap$override fun getSeekPoints: SeekMap.SeekPoints</ID>
+    <ID>ReturnCount:DeepLinkPlugin.kt:DeepLinkPlugin.Companion$fun linkFrom: String?</ID>
+    <ID>ReturnCount:DisplayModeSelector.kt:DisplayModeSelector$fun cadence: Cadence?</ID>
+    <ID>ReturnCount:DisplayModeSelector.kt:DisplayModeSelector$fun matchRefreshRate: RefreshRateMatch?</ID>
+    <ID>ReturnCount:DisplayModeSelector.kt:DisplayModeSelector$private fun cadenceMatch: Selection?</ID>
+    <ID>ReturnCount:DisplayModeSelector.kt:DisplayModeSelector$private fun resolutionMatch: Selection?</ID>
+    <ID>ReturnCount:DoviBridge.kt:DoviBridge$fun describeDisplayHdrCapabilities: String</ID>
+    <ID>ReturnCount:DoviBridge.kt:DoviBridge$fun displaySupportsDolbyVision: Boolean</ID>
+    <ID>ReturnCount:DoviBridge.kt:DoviBridge$fun displaySupportsHdr: Boolean</ID>
+    <ID>ReturnCount:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$private fun findNextStartCodeOffset: Int?</ID>
+    <ID>ReturnCount:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$private fun findStartCodeEnd: Int?</ID>
+    <ID>ReturnCount:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$private fun processSampleData: Boolean</ID>
+    <ID>ReturnCount:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$private fun stripInitializationAnnexB: ByteArray?</ID>
+    <ID>ReturnCount:DtsHdIecPacker.kt:DtsHdIecPacker$override fun accessUnitLength: Int</ID>
+    <ID>ReturnCount:DtsHdIecPacker.kt:DtsHdIecPacker$override fun packAccessUnit: ByteBuffer?</ID>
+    <ID>ReturnCount:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$fun sanitize: Int</ID>
+    <ID>ReturnCount:DvBitstreamSanitizer.kt:DvBitstreamSanitizer$private fun isHdr10PlusSeiNalUnit: Boolean</ID>
+    <ID>ReturnCount:EglHdrCaps.kt:EglHdrCaps$private fun probe: String?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$fun initialize: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$fun setAudioDownmix</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$override fun onTracksChanged</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun armResumeStallWatchdog</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun buildPlaybackMediaSource: MediaSource?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun captureMappedTrackIdentity: TrackRestoreIdentity?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun captureTrackRestore: PendingTrackRestore?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun checkResumeStall</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun evaluateVideoCodecForTunneling</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun findDv7VideoFormat: Format?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun getTunnelingStatus: String</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun getVideoDecoderInfo: String?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun handleEndOfStreamStall: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun handlePlayerError</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun hasHardwareAudioDecoder: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun logDolbyVisionPlaybackPathIfNeeded</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun logNativeDvFirstFrameIfNeeded</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun recoverAudioOutputInPlace: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun reloadCurrentMediaForDvMode: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun requestFallbackForUnsupportedTracks</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun restorePendingTrackSelection: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun retryVideoDecoderInPlace: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun retryWithDvConversion: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun selectedAudioFormat: Format?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun selectedTrackIndex: Int?</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun shouldBlockDirectAudioOutput: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun shouldForceAppAudioDecoder: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun updateAssMargins</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun updateCurrentTunnelingState: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun updateSubtitleViewSize</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore$private fun verifyResumeStallRecovery</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore.&lt;no name provided&gt;$override fun run</ID>
+    <ID>ReturnCount:ExoPlayerCore.kt:ExoPlayerCore.Companion$private fun getCronetEngine: CronetEngine?</ID>
+    <ID>ReturnCount:ExoPlayerPlugin.kt:ExoPlayerPlugin$@Suppress("UNCHECKED_CAST") private fun handleOpen</ID>
+    <ID>ReturnCount:ExoPlayerPlugin.kt:ExoPlayerPlugin$override fun onFormatUnsupported: Boolean</ID>
+    <ID>ReturnCount:ExoPlayerPlugin.kt:ExoPlayerPlugin$private fun forwardMpvProperty</ID>
+    <ID>ReturnCount:ExoPlayerPlugin.kt:ExoPlayerPlugin$private fun handleSetDvConversionMode</ID>
+    <ID>ReturnCount:ExternalPlayerChannel.kt:ExternalPlayerChannel$@Suppress("UNCHECKED_CAST") private fun onMethodCall</ID>
+    <ID>ReturnCount:ExternalPlayerChannel.kt:ExternalPlayerChannel$private fun firstNumberExtra: Long?</ID>
+    <ID>ReturnCount:ExternalPlayerChannel.kt:ExternalPlayerChannel$private fun resolveSource: Source</ID>
+    <ID>ReturnCount:ExternalPlayerChannel.kt:ExternalPlayerChannel$private fun resolveSubtitle: Subtitle?</ID>
+    <ID>ReturnCount:FlutterOverlayHelper.kt:FlutterOverlayHelper$private fun findRenderSurface: View?</ID>
+    <ID>ReturnCount:FlutterRendererPolicy.kt:FlutterRendererPolicy$fun select: FlutterRenderer</ID>
+    <ID>ReturnCount:FrameRateManager.kt:FrameRateManager$@RequiresApi(Build.VERSION_CODES.M) private fun setDisplayMode</ID>
+    <ID>ReturnCount:FrameRateManager.kt:FrameRateManager$fun describeDisplay: String</ID>
+    <ID>ReturnCount:FrameRateManager.kt:FrameRateManager$private fun currentMatchesRequest: Boolean</ID>
+    <ID>ReturnCount:IecCarrierSink.kt:IecCarrierSink$override fun handleBuffer: Boolean</ID>
+    <ID>ReturnCount:IecCarrierSink.kt:IecCarrierSink$private fun shouldUseCarrier: Boolean</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$fun onTrimMemory</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$fun setProperty</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$private fun applySurfaceSize</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$private fun currentDisplayFpsOverride: String?</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$private fun handoffDestroyedSurface</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$private fun refreshVideoOutput</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$private fun requestAutoResume</ID>
+    <ID>ReturnCount:MpvPlayerCore.kt:MpvPlayerCore$private suspend fun applySurfaceSizeInternal</ID>
+    <ID>ReturnCount:MpvPlayerPlugin.kt:MpvPlayerPlugin$private fun handleInitialize</ID>
+    <ID>ReturnCount:OsdPlanePolicy.kt:OsdPlanePolicy$fun fixedSizeFor: Size?</ID>
+    <ID>ReturnCount:PgsCompositionParser.kt:PgsCompositionParser$private fun parseObject</ID>
+    <ID>ReturnCount:PlezyActivity.kt:PlezyActivity$@Suppress("DEPRECATION") private fun reassertHiddenSystemBars</ID>
+    <ID>ReturnCount:PlezyActivity.kt:PlezyActivity$private fun consumeLeakedImeNavigationKey: Boolean</ID>
+    <ID>ReturnCount:PlezyRenderersFactory.kt:PositionFixAudioSink$override fun getCurrentPositionUs: Long</ID>
+    <ID>ReturnCount:PresentedFrameRate.kt:PresentedFrameRate$fun presentsFields: Boolean</ID>
+    <ID>ReturnCount:SubtitleCueLayout.kt:SubtitleCueLayout$private fun stackUnpositioned: List&lt;Cue&gt;</ID>
+    <ID>ReturnCount:SubtitleViewLayout.kt:SubtitleViewLayout$fun bitmapDimensions: SubtitleViewDimensions?</ID>
+    <ID>ReturnCount:SubtitleViewLayout.kt:SubtitleViewLayout$fun bitmapPlaneAspect: Float?</ID>
+    <ID>ReturnCount:SubtitleViewLayout.kt:SubtitleViewLayout$fun textDimensions: SubtitleViewDimensions?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$fun fileIdentity: FileIdentity?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$fun prepare: Prepared?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$fun publish: Publication?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$private fun confinedCacheFile: File?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$private fun confinedCandidate: File?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$private fun confinedStagingFile: File?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$private fun imageFormat: ImageFormat?</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore$private fun isSupportedImage: Boolean</ID>
+    <ID>ReturnCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore.Budget$fun charge: Boolean</ID>
+    <ID>ReturnCount:TrueHdMatPacker.kt:TrueHdMatPacker$override fun packAccessUnit: ByteBuffer?</ID>
+    <ID>ReturnCount:WatchNextPlugin.kt:WatchNextPlugin$private fun handleClear</ID>
+    <ID>ReturnCount:WatchNextPlugin.kt:WatchNextPlugin$private fun handleRemove</ID>
+    <ID>ReturnCount:WatchNextPlugin.kt:WatchNextPlugin$private fun handleSync</ID>
+    <ID>ReturnCount:WatchNextPlugin.kt:WatchNextPlugin$private fun ownerArguments: Pair&lt;String, Long&gt;?</ID>
+    <ID>ReturnCount:WatchNextPlugin.kt:WatchNextPlugin$private fun parseWatchNextItem: WatchNextProvider.WatchNextItem?</ID>
+    <ID>ReturnCount:WatchNextProvider.kt:WatchNextProvider$internal fun syncWatchNextPrograms: Boolean</ID>
+    <ID>ReturnCount:WatchNextProvider.kt:WatchNextProvider$private fun contentIdFromIntent: String?</ID>
+    <ID>ReturnCount:WatchNextProvider.kt:WatchNextProvider$private fun queryCommittedRows: List&lt;CommittedRow&gt;?</ID>
+    <ID>ReturnCount:WatchNextProvider.kt:WatchNextProvider$private fun removeItemOwned: Boolean</ID>
+    <ID>ReturnCount:ZlibInflatingTrackOutput.kt:ZlibInflatingTrackOutput$override fun transformSample: Int</ID>
+    <ID>ReturnCount:ZlibMatroskaExtractor.kt:ZlibMatroskaExtractor$private fun peekBlockTrackNumber: Int?</ID>
+    <ID>ReturnCount:ZlibMatroskaExtractor.kt:internal fun rewriteZlibTextBlock: ByteArray?</ID>
+    <ID>StringShouldBeRawString:MpvPlayerCore.kt:MpvPlayerCore.Companion$"\"fw-bytes\"\\s*:\\s*(\\d+)"</ID>
+    <ID>SwallowedException:AudioOutputPolicy.kt:error: Exception</ID>
+    <ID>SwallowedException:ExoPlayerCore.kt:ExoPlayerCore$e: Exception</ID>
+    <ID>SwallowedException:MpvPlayerCore.kt:MpvPlayerCore$e: CancellationException</ID>
+    <ID>SwallowedException:MpvPlayerCore.kt:MpvPlayerCore$e: Exception</ID>
+    <ID>SwallowedException:MpvPlayerCore.kt:MpvPlayerCore$error: CancellationException</ID>
+    <ID>SwallowedException:MpvPlayerCore.kt:MpvPlayerCore.&lt;no name provided&gt;$e: CancellationException</ID>
+    <ID>SwallowedException:PlezyActivity.kt:PlezyActivity$e: IllegalStateException</ID>
+    <ID>SwallowedException:PlezyActivity.kt:PlezyActivity$e: Settings.SettingNotFoundException</ID>
+    <ID>ThrowsCount:SystemShelfArtworkProvider.kt:SystemShelfArtworkProvider$override fun openFile: ParcelFileDescriptor</ID>
+    <ID>ThrowsCount:ZlibInflatingTrackOutput.kt:ZlibInflatingTrackOutput$override fun transformSample: Int</ID>
+    <ID>TooGenericExceptionCaught:AppIconChannel.kt:AppIconChannel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AppIconChannel.kt:AppIconSelection$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AssLatencyCalibrator.kt:AssLatencyCalibrator$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AudioNormalizationEffect.kt:AudioNormalizationEffect$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AudioOutputPolicy.kt:error: Exception</ID>
+    <ID>TooGenericExceptionCaught:CarRestrictionsMonitor.kt:CarRestrictionsMonitor$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:DoviBridge.kt:DoviBridge$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExoPlayerCore.kt:ExoPlayerCore$cleanupError: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExoPlayerCore.kt:ExoPlayerCore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExoPlayerCore.kt:ExoPlayerCore.Companion$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ExoPlayerPlugin.kt:ExoPlayerPlugin$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExoPlayerPlugin.kt:ExoPlayerPlugin$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExoPlayerPlugin.kt:ExoPlayerPlugin$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ExternalPlayerChannel.kt:ExternalPlayerChannel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:LatmTrackOutput.kt:LatmTrackOutput$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MpvContentUriResolver.kt:MpvContentUriResolver$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:MpvContentUriResolver.kt:ResolvedMpvUri$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:MpvOperationQueue.kt:MpvOperationQueue.Operation$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:MpvPlayerCore.kt:MpvPlayerCore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MpvPlayerCore.kt:MpvPlayerCore$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:MpvPlayerCore.kt:MpvPlayerCore$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:MpvPlayerCore.kt:MpvPlayerCore$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:MpvPlayerCore.kt:MpvPlayerCore.&lt;no name provided&gt;$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MpvPlayerPlugin.kt:MpvPlayerPlugin$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NativeModuleCache.kt:NativeModuleCache$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:PlezyActivity.kt:PlezyActivity$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SystemShelfUpdateReceiver.kt:SystemShelfUpdateReceiver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UserCertificateChannel.kt:UserCertificateChannel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UserCertificateChannel.kt:UserCertificateChannel.Companion$e: Exception</ID>
+    <ID>TooManyFunctions:AudioOutputPolicy.kt:com.edde746.plezy.exoplayer.AudioOutputPolicy.kt</ID>
+    <ID>TooManyFunctions:DoviBridge.kt:DoviBridge</ID>
+    <ID>TooManyFunctions:DoviConvertingTrackOutput.kt:DoviConvertingTrackOutput : BufferedTransformingTrackOutput</ID>
+    <ID>TooManyFunctions:ExoPlayerCore.kt:ExoPlayerCore : ListenerSurfacePlayerCore</ID>
+    <ID>TooManyFunctions:ExoPlayerCore.kt:ExoPlayerCore$&lt;no name provided&gt; : AnalyticsListener</ID>
+    <ID>TooManyFunctions:ExoPlayerPlugin.kt:ExoPlayerPlugin : FlutterPluginMethodCallHandlerStreamHandlerActivityAwareExoPlayerDelegate</ID>
+    <ID>TooManyFunctions:FrameRateManager.kt:FrameRateManager</ID>
+    <ID>TooManyFunctions:IecCarrierSink.kt:IecCarrierSink : AudioSink</ID>
+    <ID>TooManyFunctions:MpvPlayerCore.kt:MpvPlayerCore : CallbackSurfacePlayerCore</ID>
+    <ID>TooManyFunctions:MpvPlayerPlugin.kt:MpvPlayerPlugin : FlutterPluginMethodCallHandlerStreamHandlerActivityAwarePlayerDelegate</ID>
+    <ID>TooManyFunctions:PlezyActivity.kt:PlezyActivity : FlutterActivity</ID>
+    <ID>TooManyFunctions:PlezyRenderersFactory.kt:RawPositionAudioOutput : AudioOutput</ID>
+    <ID>TooManyFunctions:SystemShelfArtworkProvider.kt:SystemShelfArtworkStore</ID>
+    <ID>TooManyFunctions:WatchNextProvider.kt:WatchNextProvider</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val APP_EXIT_CHANNEL = "com.plezy/app_exit"</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val ASSISTIVE_TECHNOLOGY_CHANNEL = "com.plezy/assistive_technology"</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val CAR_RESTRICTIONS_CHANNEL = "com.plezy/car_restrictions"</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val DEVICE_ADJUSTMENT_CHANNEL = "com.plezy/device_adjustment"</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val DEVICE_CHANNEL = "com.plezy/device"</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val PIP_CHANNEL = "com.plezy/pip"</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val TEXT_INPUT_CHANNEL = "com.plezy/text_input"</ID>
+    <ID>VariableNaming:PlezyActivity.kt:PlezyActivity$private val THEME_CHANNEL = "com.plezy/theme"</ID>
+    <ID>WildcardImport:MpvPlayerCore.kt:import com.edde746.mpv.*</ID>
+    <ID>WildcardImport:MpvPlayerCore.kt:import kotlinx.coroutines.*</ID>
+  </CurrentIssues>
+</SmellBaseline>
