@@ -1,0 +1,163 @@
+name: mobsf
+
+# Static analysis of a published release APK with MobSF, plus a diff of its native libraries against the
+# previous release. Same job as `release-mobsf` in wmr-companion, split out of ci.yml because the release
+# pipeline here is parked: this runs on any published release, however its APK was built and attached.
+#
+# It never runs on pull requests or pushes. Only a maintainer can publish a release or dispatch a workflow,
+# so the self-hosted runner never executes code from a pull request.
+#
+# The scanned APK must be the one attached to the public release. That build has every HELIX_* deployment
+# value blank. A build made with deployment values set carries real hostnames, so it must never be attached
+# to a release or uploaded to a workflow run: the reports below are public on a public repository.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to scan, for example v0.2.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobsf-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  mobsf:
+    name: MobSF & Native Library Inventory
+    # Report-only: the release is already published when this runs, so a finding informs but never blocks.
+    # MobSF is a separate Portainer stack (mobsf-apk-scanner) on the runner's host, joined to the runner's docker
+    # network, so the job reaches it by name: no published port, no firewall rule.
+    if: ${{ !contains(github.event.release.tag_name || inputs.tag, '-dryrun') }}
+    runs-on: [self-hosted, liesa, android]
+    timeout-minutes: 30
+    permissions:
+      # Attaching native-libs.json to the release makes it the next baseline.
+      contents: write
+    env:
+      VERSION: ${{ github.event.release.tag_name || inputs.tag }}
+      MOBSF_URL: http://mobsf:8000
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The previous tag is found by walking history; a depth-1 checkout has none.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preflight the self-hosted runner
+        run: |
+          set -euo pipefail
+          missing=()
+          for tool in curl python3 gh; do
+            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::missing on the self-hosted runner: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Download the published APK
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mobsf"
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "helix-${VERSION#v}.apk" --dir "$RUNNER_TEMP/mobsf" --clobber
+          ls -l "$RUNNER_TEMP/mobsf"
+
+      # The baseline is the previous release's own inventory, not a file in the repository: it has to describe
+      # what shipped, and it cannot go stale.
+      - name: Fetch the previous release's inventory
+        id: baseline
+        run: |
+          set -euo pipefail
+          previous="$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-dryrun' "${VERSION}^" 2>/dev/null || true)"
+          echo "tag=$previous" >> "$GITHUB_OUTPUT"
+          if [ -z "$previous" ]; then
+            echo "no previous version tag reachable; this release establishes the baseline"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/mobsf/baseline"
+          # Check the asset list first: `gh release download` fails the same way for a missing asset and for an
+          # API outage, and treating an outage as "no baseline" would silently re-baseline and hide a diff.
+          assets="$RUNNER_TEMP/mobsf/baseline-assets.txt"
+          err="$RUNNER_TEMP/mobsf/baseline.err"
+          if gh release view "$previous" --repo "$GITHUB_REPOSITORY" \
+              --json assets --jq '.assets[].name' > "$assets" 2> "$err"; then
+            :
+          elif grep -qi 'release not found' "$err"; then
+            echo "::warning::$previous has no published release; this release establishes the baseline"
+            exit 0
+          else
+            cat "$err"
+            echo "::error::could not read the assets of $previous"
+            exit 1
+          fi
+          if ! grep -qx 'native-libs.json' "$assets"; then
+            echo "::warning::$previous carries no native-libs.json; this release establishes the baseline"
+            exit 0
+          fi
+          gh release download "$previous" --repo "$GITHUB_REPOSITORY" \
+            --pattern native-libs.json --dir "$RUNNER_TEMP/mobsf/baseline" --clobber
+          mv "$RUNNER_TEMP/mobsf/baseline/native-libs.json" "$RUNNER_TEMP/mobsf/baseline.json"
+          echo "baseline from $previous"
+
+      - name: Inventory and scan
+        # The key goes in the environment, not argv: this runner is persistent and shared, and the process list
+        # is readable by every local user.
+        env:
+          MOBSF_API_KEY: ${{ secrets.MOBSF_API_KEY }}
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+        run: |
+          set -euo pipefail
+          args=(
+            --apk "$RUNNER_TEMP/mobsf/helix-${VERSION#v}.apk"
+            --out-dir "$RUNNER_TEMP/mobsf"
+            --tag "$VERSION"
+            --url "$MOBSF_URL"
+          )
+          if [ -f "$RUNNER_TEMP/mobsf/baseline.json" ]; then
+            args+=(
+              --baseline "$RUNNER_TEMP/mobsf/baseline.json"
+              --baseline-tag "$BASELINE_TAG"
+            )
+          fi
+          if [ -n "$MOBSF_API_KEY" ]; then
+            python3 tool/mobsf_scan.py "${args[@]}"
+          else
+            # The inventory needs no service. Losing it because the scanner is not configured yet would leave
+            # the next release with no baseline.
+            echo "::warning::MOBSF_API_KEY is not set; recorded the inventory without a scan."
+            python3 tool/mobsf_scan.py "${args[@]}" --skip-scan
+          fi
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobsf-${{ env.VERSION }}
+          path: |
+            ${{ runner.temp }}/mobsf/native-libs.json
+            ${{ runner.temp }}/mobsf/native-libs-diff.md
+            ${{ runner.temp }}/mobsf/mobsf-report.json
+            ${{ runner.temp }}/mobsf/mobsf-report.pdf
+          if-no-files-found: warn
+          retention-days: 90
+
+      # The inventory is written before the scan, so it is a valid baseline even when the scan itself failed: a
+      # MobSF outage must not cost the next release its diff.
+      - name: Attach the inventory to the release
+        if: always()
+        run: |
+          set -euo pipefail
+          inventory="$RUNNER_TEMP/mobsf/native-libs.json"
+          if [ ! -f "$inventory" ]; then
+            echo "no inventory was produced; nothing to attach"
+            exit 0
+          fi
+          gh release upload "$VERSION" "$inventory" --repo "$GITHUB_REPOSITORY" --clobber
