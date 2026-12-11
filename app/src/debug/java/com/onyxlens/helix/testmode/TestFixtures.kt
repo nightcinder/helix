@@ -101,10 +101,10 @@ object TestFixtures {
 
     /** A tiny fake file system, keyed by directory path. */
     private val files: Map<String, List<SftpEntry>> = mapOf(
-        "/" to listOf(dir("/etc"), dir("/home"), dir("/srv")),
+        "/" to listOf(dir("/etc"), dir("/opt"), dir("/srv")),
         "/etc" to listOf(file("/etc/hostname", 5), file("/etc/motd", 42)),
-        "/home" to listOf(dir("/home/admin")),
-        "/home/admin" to listOf(file("/home/admin/notes.txt", 64)),
+        "/opt" to listOf(dir("/opt/app")),
+        "/opt/app" to listOf(file("/opt/app/notes.txt", 64)),
         "/srv" to emptyList(),
     )
 

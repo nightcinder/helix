@@ -143,7 +143,7 @@ class FakeDockerApi : DockerApi {
 /** SFTP gateway over the fake file system in [TestFixtures]. Writes are accepted and dropped. */
 class FakeSftpApi : SftpApi {
     override suspend fun connect(hostId: Long): SftpSession =
-        SftpSession(sessionId = "test-sftp-$hostId", hostId = hostId, homePath = "/home/admin")
+        SftpSession(sessionId = "test-sftp-$hostId", hostId = hostId, homePath = "/opt/app")
 
     override suspend fun listFiles(sessionId: String, path: String): List<SftpEntry> = TestFixtures.listDirectory(path)
 

@@ -115,7 +115,7 @@ class TestModeTest {
         assertTrue(repo.refreshDockerTree(1).isSuccess)
         assertEquals(listOf("media", "monitoring"), repo.stacksByHost.value.getValue(1).map { it.name })
         assertEquals(4, repo.containersByHost.value.getValue(1).size)
-        assertEquals(listOf("etc", "home", "srv"), repo.browseSftpDirectory(1, "/").getOrThrow().map { it.name })
+        assertEquals(listOf("etc", "opt", "srv"), repo.browseSftpDirectory(1, "/").getOrThrow().map { it.name })
     }
 
     @Test
