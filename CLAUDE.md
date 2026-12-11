@@ -30,16 +30,23 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 - No app lock, no session recording, no agent console.
 - Media panels and Spotify are core features. Plex and Jellyfin playback comes from the embedded Plezy client (media-plezy). Media lives inside the Helix APK, not as a second app.
 - YouTube playback must not show ads for a Premium user, and must not use a scraping route (NewPipeExtractor style).
-- Helix is a personal app. Do not add enterprise-style security checks.
 - Host status is shared between Tree and Panels (PR #21). Do not fork it per layout.
 - The package name is moving to `com.onyxlens.helix` (branch `helix-package-onyxlens`). No release is published yet, so renaming is safe. Do not rename on any other branch.
 - URXR hand tracking is done by the glasses, not by a companion app. Input goes where the cursor is, with no mode switch on the trackpad.
+
+## Security
+Helix is a public app that other people may install, so it gets the same security checks as any shipped app. Checks that cost nothing to run stay on.
+- Pull requests run CodeQL, semgrep, osv-scanner (the dependencies that ship in the APK), betterleaks and gitleaks (secrets), zizmor (workflow files), detekt, Android lint and `public-check`. Keep them green. Do not disable one, loosen its rules, or add a finding to a baseline or ignore file to get past it; fix the finding, or say in the PR why it is a false positive.
+- A new dependency, permission, exported component, WebView, or change to cleartext or network security config needs a line in the PR description saying why it is needed and what it exposes.
+- MobSF scans a published release APK (`.github/workflows/mobsf.yml`) and diffs its native libraries against the previous release. It never runs on pull requests: it is slow and only meaningful on a built release.
+- The public release build has every `HELIX_*` deployment value blank. A build made with deployment values set carries real hostnames and addresses: never attach it to a release, a pull request, an issue or a workflow run, and never scan it with a public workflow, because the reports are public.
+- Vulnerabilities are reported privately (`SECURITY.md`), not in public issues. Do not describe an unfixed vulnerability in a PR title, commit message or comment.
 
 ## Conventions
 - Small PRs, one concern each, squash merges. Merges, release tags and branch deletes need the maintainer's explicit yes.
 - Never commit hostnames, IP addresses or credentials. Use `example.com` and `192.0.2.0/24` in code, tests and docs.
 - Never commit secrets, keystores or `local.properties`. Release signing reads `HELIX_RELEASE_*` from the environment. Deployment defaults come from `HELIX_*` variables (`docs/configuration.md`).
-- Do not run MobSF on every PR. It is parked with the release pipeline and runs only when someone starts it by hand. Follow `wmr-companion` for CI conventions.
+- Do not run MobSF on pull requests; see Security. Follow `wmr-companion` for CI conventions.
 - Keep Kotlin idiomatic (`kotlin.code.style=official`). Keep the `release` R8 keep rules working: `tool/check_release_apk.py` is the check.
 - Commit messages end with the Co-Authored-By and Claude-Session lines given by the session.
 - Local `.gitleaksignore` entries are false positives only. Do not add a real finding to it.
