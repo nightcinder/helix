@@ -1,0 +1,55 @@
+package com.onyxlens.helix.testmode
+
+import android.app.Application
+import com.onyxlens.helix.api.HomelabRepositoryImpl
+import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
+import com.onyxlens.helix.core.api.DockerApi
+import com.onyxlens.helix.core.api.HomelabRepository
+import com.onyxlens.helix.core.api.SftpApi
+import com.onyxlens.helix.core.api.TermixApi
+import com.onyxlens.helix.core.api.WorkspaceTreeRepository
+import com.onyxlens.helix.core.auth.AuthManager
+import com.onyxlens.helix.core.auth.TokenProvider
+import com.onyxlens.helix.core.monitoring.MonitoringRepository
+import com.onyxlens.helix.core.spatial.AndroidDisplayEnvironmentProbe
+import com.onyxlens.helix.core.spatial.DisplayBackendDetector
+import com.onyxlens.helix.core.terminal.TerminalTransport
+import com.onyxlens.helix.di.AppContainer
+import com.onyxlens.helix.spatial.UrxrPresentationManager
+
+/**
+ * [AppContainer] for test mode: the real repositories run on top of fake Termix, Docker, SFTP and terminal
+ * gateways, auth is a pre-signed-in fake, and monitoring is a fixed snapshot. Everything else (layout, Spotify
+ * state, stream client) comes from [base] and makes no call until the user starts it.
+ */
+class TestAppContainer(
+    private val base: AppContainer,
+    private val application: Application,
+    displayName: String?,
+) : AppContainer by base {
+
+    private val fakeAuth by lazy { FakeAuthManager() }
+
+    override val authManager: AuthManager get() = fakeAuth
+    override val tokenProvider: TokenProvider get() = fakeAuth
+
+    override val termixApi: TermixApi by lazy { FakeTermixApi() }
+    override val dockerApi: DockerApi by lazy { FakeDockerApi() }
+    override val sftpApi: SftpApi by lazy { FakeSftpApi() }
+
+    override val homelabRepository: HomelabRepository by lazy { HomelabRepositoryImpl(api = termixApi) }
+    override val workspaceTreeRepository: WorkspaceTreeRepository by lazy {
+        WorkspaceTreeRepositoryImpl(dockerApi = dockerApi, sftpApi = sftpApi)
+    }
+    override val terminalTransport: TerminalTransport by lazy { FakeTerminalTransport() }
+    override val monitoringRepository: MonitoringRepository by lazy { FakeMonitoringRepository() }
+
+    override val displayBackendDetector: DisplayBackendDetector by lazy {
+        val real = AndroidDisplayEnvironmentProbe(application)
+        DisplayBackendDetector(if (displayName != null) NamedDisplayProbe(real, displayName) else real)
+    }
+
+    override val urxrPresentationManager: UrxrPresentationManager by lazy {
+        UrxrPresentationManager(context = application, backendDetector = displayBackendDetector)
+    }
+}

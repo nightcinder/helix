@@ -90,7 +90,7 @@ class MainActivity : FragmentActivity() {
 
         val helixApp = application as HelixApp
         appContainer = helixApp.getOrCreateContainer { app ->
-            AppContainer.create(app)
+            AppContainer.create(app, intent)
         }
 
         // Attach Activity to ActivityProvider for CredentialManager Passkey assertions
