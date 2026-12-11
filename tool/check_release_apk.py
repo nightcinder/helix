@@ -18,6 +18,13 @@ REQUIRED_DEX_DESCRIPTORS = (
     b"Lcom/onyxlens/helix/core/model/StreamTelemetry;",
 )
 
+# The debug-only test mode (app/src/debug) must not reach a release build.
+FORBIDDEN_DEX_DESCRIPTORS = (
+    b"Lcom/onyxlens/helix/testmode/TestAppContainer;",
+    b"Lcom/onyxlens/helix/testmode/FakeAuthManager;",
+    b"Lcom/onyxlens/helix/testmode/NamedDisplayProbe;",
+)
+
 FORBIDDEN_BYTES = (
     b"viture",
     b"UrxrOrViture",
@@ -44,6 +51,10 @@ def check_apk(apk_path: Path) -> list[str]:
         for desc in REQUIRED_DEX_DESCRIPTORS:
             if desc not in dex_blob:
                 errors.append(f"Missing R8-retained DEX descriptor: {desc.decode('utf-8')}")
+
+        for desc in FORBIDDEN_DEX_DESCRIPTORS:
+            if desc in dex_blob:
+                errors.append(f"Debug-only test mode class found in release DEX: {desc.decode('utf-8')}")
 
         dex_lower = dex_blob.lower()
         for forbidden in FORBIDDEN_BYTES:

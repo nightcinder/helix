@@ -3,7 +3,7 @@
 Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, URXR; on URXR the phone is only a trackpad). It is also a plain Android app, not XR-only. Kotlin, Jetpack Compose, Gradle, with a native Moonlight core built through CMake. Read `README.md`, `docs/configuration.md`, `docs/upstream-contracts.md` and `docs/server-setup.md` before touching auth, streaming or server contracts.
 
 ## Layout
-- `app/` is the application. Code is under `app/src/main/java/com/onyxlens/helix/` (`auth`, `api`, `core/model`, `monitoring`, `media`, `spotify`, `stream` and `stream/nv`, `ui/*`). Native code is in `app/src/main/cpp`. Unit tests are in `app/src/test/java/com/onyxlens/helix/`.
+- `app/` is the application. Code is under `app/src/main/java/com/onyxlens/helix/` (`auth`, `api`, `core/model`, `monitoring`, `media`, `spotify`, `stream` and `stream/nv`, `ui/*`). Native code is in `app/src/main/cpp`. Unit tests are in `app/src/test/java/com/onyxlens/helix/`. The debug-only test mode is in `app/src/debug` (its tests in `app/src/testDebug`, an inert stand-in in `app/src/release`).
 - `xr_extensions_stubs/` holds XR API stubs. `server/authentik-patch/` is the Authentik patch the passkey sign-in needs. `tool/` holds `check_release_apk.py`, `mobsf_scan.py`.
 - Two layouts exist and both stay: Panels (default, the main cockpit) and Tree.
 - `nightcinder/helix` is the only repo and it is public: development, CI, issues and pull requests all live here. Everything committed or written in a PR, issue, comment or workflow log is public, so keep hostnames, IP addresses, credentials and personal details out of all of it.
@@ -11,6 +11,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 ## Commands (run from the repo root)
 - Done gate, identical to the CI job "Build, Unit Tests & Lint": `./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`
 - One test class: `./gradlew --no-daemon testDebugUnitTest --tests 'com.onyxlens.helix.<package>.<Class>'`
+- Emulator test mode (debug only, signed in with fake data): `adb shell am start -n com.onyxlens.helix/.MainActivity --ez helix.test.mode true`; see `docs/testing.md`
 - Release build (R8; not run in CI while the release pipeline is parked, so run it locally): `./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
 - Requirements: JDK 17 or newer (CI uses 21), Android SDK, NDK `28.2.13676358`, CMake `3.22.1`. `ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the SDK.
 - Builds are heavy (cold gate on the build host with JDK 17: about 7 minutes). On the build host, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% ./gradlew --no-daemon ...`

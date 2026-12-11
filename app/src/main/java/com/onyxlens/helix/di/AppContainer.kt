@@ -1,6 +1,7 @@
 package com.onyxlens.helix.di
 
 import android.app.Application
+import android.content.Intent
 import com.onyxlens.helix.api.DockerApiClient
 import com.onyxlens.helix.api.HomelabRepositoryImpl
 import com.onyxlens.helix.api.SftpApiClient
@@ -61,6 +62,7 @@ import com.onyxlens.helix.stream.MoonlightWebSocketTransport
 import com.onyxlens.helix.stream.nv.DefaultNvGateway
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.terminal.TermixWebSocketTerminalTransport
+import com.onyxlens.helix.testmode.TestMode
 import com.onyxlens.helix.ui.layout.CockpitLayoutManager
 import com.onyxlens.helix.ui.layout.DataStoreCockpitLayoutStore
 import kotlinx.coroutines.CoroutineScope
@@ -118,8 +120,12 @@ interface AppContainer {
     val sponsorBlockClient: SponsorBlockClient
 
     companion object {
-        fun create(application: Application): AppContainer {
-            return DefaultAppContainer(application)
+        /**
+         * [launchIntent] is the intent of the first activity. Only debug builds read it, to start the signed-in
+         * test mode (`TestMode`); release builds ignore it.
+         */
+        fun create(application: Application, launchIntent: Intent? = null): AppContainer {
+            return TestMode.wrap(DefaultAppContainer(application), application, launchIntent)
         }
     }
 
