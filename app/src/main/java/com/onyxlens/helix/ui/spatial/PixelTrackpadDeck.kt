@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,11 +34,13 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
@@ -45,6 +49,9 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.theme.CockpitOutlineSubtle
+import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonSize
+import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -410,6 +417,7 @@ fun PixelTrackpadDeck(
     val topEndClearHeightPx = with(density) { TopEndClearHeight.toPx() }
 
     val currentController = rememberUpdatedState(cursorController)
+    val screenshot = LocalUrxrScreenshot.current
     val currentStreamVm = rememberUpdatedState(streamViewModel)
     val currentSpatialVm = rememberUpdatedState(spatialViewModel)
 
@@ -487,8 +495,12 @@ fun PixelTrackpadDeck(
                     KeyEventType.KeyUp -> volumeTracker.onKeyUp(event.key.nativeKeyCode)
                     else -> false
                 }
-            }
-            .pointerInput(edgeBandPx, topEndClearWidthPx, topEndClearHeightPx) {
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Buttons are siblings of the gesture target, so a button tap never moves or clicks the glasses cursor.
+        Box(
+            Modifier.matchParentSize().pointerInput(edgeBandPx, topEndClearWidthPx, topEndClearHeightPx) {
                 eyesFreePadGestures(
                     edgeBandPx = edgeBandPx,
                     topEndClearWidthPx = topEndClearWidthPx,
@@ -510,8 +522,7 @@ fun PixelTrackpadDeck(
                     onAction = dispatchAction,
                 )
             },
-        contentAlignment = Alignment.Center,
-    ) {
+        )
         // Subtle 1dp edge-band guide lines only (non-interactive, decorative tone per DESIGN.md).
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = 1.dp.toPx()
@@ -554,6 +565,18 @@ fun PixelTrackpadDeck(
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+            )
+        }
+
+        if (screenshot?.isAvailable == true) {
+            HelixButton(
+                label = stringResource(R.string.urxr_capture_action),
+                onClick = screenshot::capture,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                variant = HelixButtonVariant.Secondary,
+                size = HelixButtonSize.Large,
+                icon = Icons.Default.PhotoCamera,
+                pending = screenshot.inProgress,
             )
         }
     }

@@ -39,8 +39,10 @@ import com.onyxlens.helix.ui.dashboard.DashboardScreen
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import kotlinx.coroutines.launch
 import com.onyxlens.helix.ui.spatial.LocalUrxrCursorController
+import com.onyxlens.helix.ui.spatial.LocalUrxrScreenshot
 import com.onyxlens.helix.ui.spatial.UrxrCursorController
 import com.onyxlens.helix.ui.spatial.UrxrPresentationHostEffect
+import com.onyxlens.helix.ui.spatial.UrxrScreenshotController
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
@@ -213,12 +215,14 @@ class MainActivity : FragmentActivity() {
                         },
                     ).also { urxrCursorController = it }
                 }
+                val screenshotController = remember { UrxrScreenshotController(applicationContext, lifecycleScope) }
 
                 CompositionLocalProvider(
                     LocalCockpitLayoutManager provides appContainer.cockpitLayoutManager,
                     LocalSpotifyViewModel provides spotifyViewModel,
                     LocalEmbeddedMediaHost provides mediaChooserHost,
                     LocalUrxrCursorController provides cursorController,
+                    LocalUrxrScreenshot provides screenshotController,
                 ) {
                     // Outside BiometricLockHost on purpose, and `enabled` deliberately ignores auth: the glasses
                     // window and its ViewTree owners stay attached through lock and sign-in changes, which is the

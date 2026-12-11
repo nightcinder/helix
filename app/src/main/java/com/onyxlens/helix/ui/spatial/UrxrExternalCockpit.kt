@@ -1108,10 +1108,11 @@ fun UrxrPresentationHostEffect(
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val screenshot = LocalUrxrScreenshot.current
     val latestMediaHost by rememberUpdatedState(mediaChooserHost)
     val latestCursor by rememberUpdatedState(cursorController)
 
-    DisposableEffect(context, lifecycle, enabled) {
+    DisposableEffect(context, lifecycle, enabled, screenshot) {
         if (!enabled) {
             spatialViewModel.setUrxrPresentationActive(false)
             return@DisposableEffect onDispose {}
@@ -1119,18 +1120,21 @@ fun UrxrPresentationHostEffect(
 
         val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
         var activePresentation: UrxrCockpitPresentation? = null
-        var activeDisplayId: Int? = null
+
+        fun setActivePresentation(presentation: UrxrCockpitPresentation?) {
+            activePresentation = presentation
+            screenshot?.presentation = presentation
+            spatialViewModel.setUrxrPresentationActive(presentation != null)
+        }
 
         fun syncPresentation() {
             val display = presentationManager.getExternalPresentationDisplay()
             if (display == null) {
                 activePresentation?.let { runCatching { it.dismiss() } }
-                activePresentation = null
-                activeDisplayId = null
-                spatialViewModel.setUrxrPresentationActive(false)
+                setActivePresentation(null)
                 return
             }
-            if (activeDisplayId == display.displayId && activePresentation?.isShowing == true) {
+            if (activePresentation?.display?.displayId == display.displayId && activePresentation?.isShowing == true) {
                 return
             }
             activePresentation?.let { runCatching { it.dismiss() } }
@@ -1153,15 +1157,14 @@ fun UrxrPresentationHostEffect(
                 spotifyViewModel = spotifyViewModel,
                 preferredDisplayModeId = modeId,
             )
+            presentation.setOnDismissListener {
+                if (activePresentation === presentation) setActivePresentation(null)
+            }
             runCatching {
                 presentation.show()
-                activePresentation = presentation
-                activeDisplayId = display.displayId
-                spatialViewModel.setUrxrPresentationActive(true)
+                setActivePresentation(presentation)
             }.onFailure {
-                activePresentation = null
-                activeDisplayId = null
-                spatialViewModel.setUrxrPresentationActive(false)
+                setActivePresentation(null)
             }
         }
 
@@ -1183,9 +1186,7 @@ fun UrxrPresentationHostEffect(
             lifecycle.removeObserver(resumeObserver)
             displayManager?.unregisterDisplayListener(listener)
             activePresentation?.let { runCatching { it.dismiss() } }
-            activePresentation = null
-            activeDisplayId = null
-            spatialViewModel.setUrxrPresentationActive(false)
+            setActivePresentation(null)
         }
     }
 }
