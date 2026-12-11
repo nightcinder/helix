@@ -15,6 +15,26 @@ Two layouts are available: Panels (the default) and Tree.
 
 Status: early and personal. Helix is built for one homelab and shared as-is. Expect rough edges.
 
+## Capture the glasses display
+
+While the URXR glasses display is active, tap **Capture** on the phone trackpad.
+Helix saves one PNG to `Pictures/Helix/`. Helix supports Android 11 and later, so saving needs no storage permission.
+
+Protected video can appear black. If a video layer is black or cannot be copied, Helix saves the rest of the screenshot and names the blank layer.
+
+For a capture from Android Debug Bridge (ADB), find the glasses display ID:
+
+```sh
+adb shell dumpsys SurfaceFlinger --display-id
+```
+
+Replace `<displayId>` with the glasses ID to save a PNG on the phone:
+
+```sh
+adb shell screencap -d <displayId> /sdcard/glasses.png
+adb pull /sdcard/glasses.png
+```
+
 ## Requirements
 
 Helix signs in with an Authentik passkey. It then uses the OIDC login of Termix through Authentik. Helix does not work without Authentik today.

@@ -21,6 +21,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.edde746.plezy.shared.PlezyEmbedding
+import com.onyxlens.helix.R
 import io.flutter.embedding.android.ExclusiveAppComponent
 import io.flutter.embedding.android.FlutterTextureView
 import io.flutter.embedding.android.FlutterView
@@ -166,6 +167,7 @@ internal class PlezyViewHolder(private val activity: Activity, private val lifec
     }
 
     val root: FrameLayout = FrameLayout(activity).apply {
+        setTag(R.id.urxr_capture_surface_name, R.string.urxr_capture_plezy_layer)
         addView(flutterView)
         setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
             // Plezy adds its video container (FlutterView stays last) while a video is on screen.

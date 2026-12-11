@@ -9,4 +9,18 @@
     <string name="media_change_source">Change source</string>
     <string name="urxr_locked_on_phone">Unlock Helix on the phone</string>
     <string name="urxr_signed_out">Signed out on the phone. Sign in to Helix to use the glasses.</string>
+    <item type="id" name="urxr_capture_surface_name" />
+    <string name="urxr_capture_action">Capture</string>
+    <string name="urxr_capture_no_display">The glasses display is unavailable.</string>
+    <string name="urxr_capture_secure_window">The glasses window is protected.</string>
+    <string name="urxr_capture_window_not_ready">The glasses frame is not ready. Try again.</string>
+    <string name="urxr_capture_window_timeout">The glasses capture timed out. Try again.</string>
+    <string name="urxr_capture_window_failed">Could not copy the glasses window.</string>
+    <string name="urxr_capture_save_failed">Could not save the screenshot to Pictures/Helix.</string>
+    <string name="urxr_capture_saved">Screenshot saved to Pictures/Helix.</string>
+    <string name="urxr_capture_partial">Screenshot saved. Blank layers (%1$s).</string>
+    <string name="urxr_capture_video_layer">Video</string>
+    <string name="urxr_capture_moonlight_layer">Moonlight</string>
+    <string name="urxr_capture_plezy_layer">Plezy</string>
+    <string name="urxr_capture_numbered_layer">%1$s %2$d</string>
 </resources>

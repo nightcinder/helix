@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.state.StreamUiState
@@ -142,6 +143,7 @@ fun StreamScreen(
             if (needsSurface) AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).apply {
+                        setTag(R.id.urxr_capture_surface_name, R.string.urxr_capture_moonlight_layer)
                         holder.addCallback(object : SurfaceHolder.Callback {
                             override fun surfaceCreated(holder: SurfaceHolder) {
                                 viewModel.attachSurface(holder.surface)
