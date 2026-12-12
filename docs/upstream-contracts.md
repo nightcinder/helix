@@ -65,7 +65,7 @@ Stage components handled (the `component` field of the executor response):
 Cookies and headers:
 - `authentik_session`: the long-lived sign-in.
 - `authentik_csrf`: set by the flow page and echoed in `X-authentik-CSRF` on every executor `POST`.
-- `authentik_proxy_*`: per-host forward-auth cookies for Termix and moonlight-web, started at `/outpost.goauthentik.io/start`.
+- `authentik_proxy_*`: per-host forward-auth cookies for Termix (and moonlight-web, if exposed publicly), started at `/outpost.goauthentik.io/start`.
 
 When an outpost cookie expires, `auth/OutpostReauthInterceptor.kt` sees the redirect to Authentik and renews the outpost cookies with the existing `authentik_session`, then retries the request. That is prompt-free only while the proxy providers use an implicit-consent authorization flow.
 
@@ -76,14 +76,14 @@ The server also needs the WebAuthn origin patch for native Android passkeys; see
 - A renamed stage component, or a new stage in the flow, stops sign-in with `Unrecognised Authentik flow page` or `Unsupported stage '<name>'`.
 - A change to the CSRF cookie or header makes executor `POST`s fail with `403`.
 - A change to the `authentik_session` cookie name means sign-in never reports success.
-- A change to the outpost start path or cookie prefix breaks Termix and moonlight-web with `OutpostFailure`.
+- A change to the outpost start path or cookie prefix breaks Termix (and moonlight-web, if exposed) with `OutpostFailure`.
 - Upgrading Authentik without the origin patch brings back the "Unexpected client data origin" sign-in loop.
 
 ### Check after an upgrade
 
 1. Rebuild the patched image (`server/authentik-patch`) and confirm the build log says `helix patch: applied`.
 2. Sign in with the passkey.
-3. Confirm Termix, moonlight-web and (if used) Prometheus and Grafana load.
+3. Confirm Termix and (if used) Prometheus, Grafana and a publicly exposed moonlight-web load.
 4. Delete the `authentik_proxy_*` cookies (or wait them out) and confirm Helix recovers without a passkey prompt.
 
 ## 3. Sunshine / Vibepollo (GameStream)
@@ -128,7 +128,11 @@ TLS rules (the reasons are in the comments in `NvHttp.kt`):
 4. Copy text both ways and confirm it arrives.
 5. Restart the host and confirm Helix still sees the pairing.
 
-## 4. moonlight-web (WebSocket fallback)
+## 4. moonlight-web (optional WebSocket fallback)
+
+Optional. The reference deployment does not expose moonlight-web, so it opens moonlight-web through Termix or
+on the LAN and Helix streams directly. The fallback below runs only if you expose moonlight-web publicly behind
+Authentik forward auth.
 
 ### What Helix relies on
 
@@ -152,7 +156,7 @@ Stream: `wss://<moonlight-web>/api/host/stream/web_socket` (`StreamConfig.WS_STR
 ### Check after an upgrade
 
 1. Update the version in the code comments if the server version changed.
-2. Off the LAN (no VPN), open a stream and confirm the probe reaches `Available`, video plays and input works.
+2. Off the LAN (no VPN) with a publicly exposed moonlight-web, open a stream and confirm the probe reaches `Available`, video plays and input works.
 3. Let the Authentik cookies expire and confirm the stream reconnects.
 
 ## 5. Android XR libraries

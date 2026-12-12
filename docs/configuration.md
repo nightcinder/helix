@@ -18,7 +18,7 @@ variable `vars.HELIX_SPOTIFY_CLIENT_ID`.
 | --- | --- | --- |
 | `HELIX_AUTHENTIK_URL` | `https://auth.example.com` | Passkey sign-in and `assetlinks.json` host. |
 | `HELIX_TERMIX_URL` | `https://termix.example.com` | Termix API and terminals. Its host is also resolved to tell LAN from WAN (see below). |
-| `HELIX_MOONLIGHT_URL` | `https://moonlight.example.com` | moonlight-web; the WebSocket stream fallback is derived from it. |
+| `HELIX_MOONLIGHT_URL` | `https://moonlight.example.com` | moonlight-web; optional, only if you expose it publicly. The WebSocket stream URL is derived from it. |
 | `HELIX_PROMETHEUS_URL` | `https://prometheus.example.com` | Host metrics and Uptime Kuma alerts. |
 | `HELIX_GRAFANA_URL` | `https://grafana.example.com` | Grafana alerts. |
 | `HELIX_JELLYFIN_URL` | `https://jellyfin.example.com` | Default Jellyfin server. |
