@@ -168,8 +168,22 @@ private fun statsLabel(state: SpikeUi): String {
     return buildList {
         if (stats.fps > 0) add(String.format(Locale.ROOT, "%.1f fps", stats.fps))
         if (stats.rttMs > 0) add("RTT ${stats.rttMs} ms")
-        add("Drops ${stats.droppedFrames}")
         stats.decoderTimeMs?.let { add(String.format(Locale.ROOT, "Decode %.1f ms", it)) }
         state.cpuPercent?.let { add("CPU $it%") }
-    }.joinToString("  ·  ")
+    }.joinToString("  ·  ") + "\n" + videoStatsLabel(state, stats.droppedFrames, stats.activeCodec.wireName)
+}
+
+private fun videoStatsLabel(state: SpikeUi, drops: Long, codec: String): String {
+    val video = state.videoStats
+    val hardware = when (state.decoderHardware) {
+        true -> "yes"
+        false -> "no"
+        null -> "unknown"
+    }
+    val decoder = "$codec · ${video?.decoderName ?: "Decoder unavailable"} · HW $hardware"
+    val counts = if (video == null) "Drops $drops" else {
+        "Drops ${video.droppedFrames} (output ${video.outputDrops}) · Rendered ${video.renderedFrames}\n" +
+            "Network missing ${video.networkMissingFrames}"
+    }
+    return "$decoder\n$counts"
 }

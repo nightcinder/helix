@@ -54,6 +54,9 @@ struct VideoState {
     std::atomic<int64_t> dropped{0};
     std::atomic<int64_t> bytes{0};
 #ifdef HELIX_TSNET_SPIKE
+    std::vector<std::string> decoderCandidates;
+    std::string decoderName;
+    std::atomic<int64_t> outputDropped{0};
     std::mutex decoderTimingMutex;
     std::unordered_map<int64_t, std::chrono::steady_clock::time_point> decoderInputs;
     double decoderTotalMs = 0;
@@ -99,7 +102,11 @@ void outputLoop(AMediaCodec* codec, std::atomic<bool>* stop, std::atomic<bool>* 
                     recordDecoderOutput(next.presentationTimeUs);
 #endif
                     AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(idx), false);
+#ifdef HELIX_TSNET_SPIKE
+                    g.outputDropped.fetch_add(1, std::memory_order_relaxed);
+#else
                     g.dropped.fetch_add(1, std::memory_order_relaxed);
+#endif
                     idx = nidx;
                     info = next;
                 } else {
@@ -131,6 +138,7 @@ void destroyDecoderLocked() {
     AMediaCodec_delete(codec);
     g.codec = nullptr;
 #ifdef HELIX_TSNET_SPIKE
+    g.decoderName.clear();
     {
         std::lock_guard<std::mutex> lock(g.decoderTimingMutex);
         g.decoderInputs.clear();
@@ -140,18 +148,33 @@ void destroyDecoderLocked() {
     g.waitingForIdr = true;
 }
 
+AMediaCodec* startDecoder(const char* name, const char* mime, AMediaFormat* format, ANativeWindow* window) {
+    const char* label = name != nullptr ? name : mime;
+    AMediaCodec* codec = name != nullptr ? AMediaCodec_createCodecByName(name) : AMediaCodec_createDecoderByType(mime);
+    if (codec == nullptr) {
+        LOGW("Could not create video decoder %s", label);
+        return nullptr;
+    }
+    media_status_t status = AMediaCodec_configure(codec, format, window, nullptr, 0);
+    if (status == AMEDIA_OK) {
+        status = AMediaCodec_start(codec);
+        if (status == AMEDIA_OK) return codec;
+        LOGW("Could not start video decoder %s (%d)", label, status);
+    } else {
+        LOGW("Could not configure video decoder %s (%d)", label, status);
+    }
+    AMediaCodec_delete(codec);
+    return nullptr;
+}
+
 // Caller holds g.mutex.
 bool createDecoderLocked() {
     if (g.window == nullptr || !g.configured) return false;
     const char* mime = mimeFor(g.format);
     if (mime == nullptr) return false;
 
-    AMediaCodec* codec = AMediaCodec_createDecoderByType(mime);
-    if (codec == nullptr) {
-        LOGE("No decoder for %s", mime);
-        return false;
-    }
     AMediaFormat* fmt = AMediaFormat_new();
+    if (fmt == nullptr) return false;
     AMediaFormat_setString(fmt, AMEDIAFORMAT_KEY_MIME, mime);
     AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_WIDTH, g.width);
     AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_HEIGHT, g.height);
@@ -159,19 +182,28 @@ bool createDecoderLocked() {
     AMediaFormat_setInt32(fmt, "priority", 0);  // realtime
     AMediaFormat_setInt32(fmt, "operating-rate", g.fps > 0 ? g.fps : 60);
 
-    media_status_t st = AMediaCodec_configure(codec, fmt, g.window, nullptr, 0);
+    AMediaCodec* codec = nullptr;
+#ifdef HELIX_TSNET_SPIKE
+    if (!g.decoderCandidates.empty()) {
+        for (const auto& candidate : g.decoderCandidates) {
+            codec = startDecoder(candidate.c_str(), mime, fmt, g.window);
+            if (codec != nullptr) break;
+        }
+    } else
+#endif
+    {
+        codec = startDecoder(nullptr, mime, fmt, g.window);
+    }
     AMediaFormat_delete(fmt);
-    if (st != AMEDIA_OK) {
-        LOGE("AMediaCodec_configure failed (%d) for %s %dx%d", st, mime, g.width, g.height);
-        AMediaCodec_delete(codec);
-        return false;
+    if (codec == nullptr) return false;
+#ifdef HELIX_TSNET_SPIKE
+    char* name = nullptr;
+    if (AMediaCodec_getName(codec, &name) == AMEDIA_OK && name != nullptr) {
+        g.decoderName = name;
+        AMediaCodec_releaseName(codec, name);
+        LOGI("Active video decoder: %s", g.decoderName.c_str());
     }
-    st = AMediaCodec_start(codec);
-    if (st != AMEDIA_OK) {
-        LOGE("AMediaCodec_start failed (%d)", st);
-        AMediaCodec_delete(codec);
-        return false;
-    }
+#endif
     g.codec = codec;
     g.waitingForIdr = true;
     g.outputStop.store(false, std::memory_order_release);
@@ -241,6 +273,8 @@ int videoSetup(int videoFormat, int width, int height, int fps) {
     g.dropped = 0;
     g.bytes = 0;
 #ifdef HELIX_TSNET_SPIKE
+    g.outputDropped = 0;
+    helixResetNetworkMissingFrames();
     {
         std::lock_guard<std::mutex> timingLock(g.decoderTimingMutex);
         g.decoderTotalMs = 0;
@@ -251,6 +285,9 @@ int videoSetup(int videoFormat, int width, int height, int fps) {
         LOGE("Unsupported negotiated video format 0x%x", videoFormat);
         return -1;
     }
+#ifdef HELIX_TSNET_SPIKE
+    g.decoderCandidates = spikeDecoderCandidates(mimeFor(videoFormat));
+#endif
     LOGI("Video setup: format=0x%x %dx%d @%d", videoFormat, width, height, fps);
     if (g.window != nullptr) createDecoderLocked();
     return 0;
@@ -350,18 +387,21 @@ int videoSubmit(PDECODE_UNIT du) {
 }
 
 VideoStats videoStats() {
+    std::lock_guard<std::mutex> lock(g.mutex);
     VideoStats s;
     s.framesSubmitted = g.submitted.load(std::memory_order_relaxed);
     s.framesRendered = g.rendered.load(std::memory_order_relaxed);
     s.framesDropped = g.dropped.load(std::memory_order_relaxed);
     s.bytes = g.bytes.load(std::memory_order_relaxed);
-    // width/height/format are plain ints written under the mutex; a stale read is harmless for telemetry.
     s.width = g.width;
     s.height = g.height;
     s.format = g.format;
 #ifdef HELIX_TSNET_SPIKE
+    s.framesOutputDropped = g.outputDropped.load(std::memory_order_relaxed);
+    s.framesDropped += s.framesOutputDropped;
+    s.decoderName = g.decoderName;
     {
-        std::lock_guard<std::mutex> lock(g.decoderTimingMutex);
+        std::lock_guard<std::mutex> timingLock(g.decoderTimingMutex);
         s.decoderTimeMs = g.decoderSamples > 0 ? g.decoderTotalMs / g.decoderSamples : -1.0;
     }
 #endif

@@ -3,6 +3,7 @@ package com.onyxlens.helix.tsnetspike
 import android.net.Uri
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import android.view.Surface
 import com.onyxlens.helix.auth.InMemoryCryptoStore
 import com.onyxlens.helix.core.model.StreamConfig
@@ -30,7 +31,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 internal class TsnetSpikeStream(private val ui: MutableStateFlow<SpikeUi>) {
-    private val bridge = MoonlightNativeBridge()
+    private val video = SpikeVideoDiagnostics()
+    private val bridge = MoonlightNativeBridge().apply { videoDecoderCandidates = video::decoderCandidates }
     private val gateway = DefaultNvGateway(NvIdentityStore(InMemoryCryptoStore()))
     private val config = StreamConfig(
         hostIp = LOOPBACK,
@@ -56,7 +58,10 @@ internal class TsnetSpikeStream(private val ui: MutableStateFlow<SpikeUi>) {
                 events.cancel()
                 routes.reset()
                 ui.update {
-                    it.copy(active = false, stage = "", pin = null, stats = null, cpuPercent = null, ready = false)
+                    it.copy(
+                        active = false, stage = "", pin = null, stats = null,
+                        videoStats = null, decoderHardware = null, cpuPercent = null, ready = false,
+                    )
                 }
             }
         }
@@ -144,13 +149,25 @@ internal class TsnetSpikeStream(private val ui: MutableStateFlow<SpikeUi>) {
         var clock = SystemClock.elapsedRealtime()
         while (isActive) {
             delay(POLL_INTERVAL_MS)
-            val stats = bridge.getStats()
             val nowCpu = Process.getElapsedCpuTime()
             val nowClock = SystemClock.elapsedRealtime()
             val percent = (ONE_CORE_PERCENT * (nowCpu - cpu) / (nowClock - clock).coerceAtLeast(1)).toInt()
-            ui.update { it.copy(stats = stats, cpuPercent = percent) }
+            publishStats(percent)
             cpu = nowCpu
             clock = nowClock
+        }
+    }
+
+    private fun publishStats(cpuPercent: Int) {
+        val stats = bridge.getStats()
+        val videoStats = stats?.let { video.readNative() }
+        val name = videoStats?.decoderName
+        val hardware = name?.let(video::decoderHardware)
+        if (name != null && name != ui.value.videoStats?.decoderName && hardware != true) {
+            Log.w(TAG, "Decoder fallback: $name (hardware ${hardware ?: "unknown"})")
+        }
+        ui.update {
+            it.copy(stats = stats, videoStats = videoStats, decoderHardware = hardware, cpuPercent = cpuPercent)
         }
     }
 
@@ -158,6 +175,7 @@ internal class TsnetSpikeStream(private val ui: MutableStateFlow<SpikeUi>) {
         const val MAX_PORT = 65535
         const val ONE_CORE_PERCENT = 100
         const val POLL_INTERVAL_MS = 1000L
+        const val TAG = "HelixTsnetSpike"
     }
 }
 

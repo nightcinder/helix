@@ -17,6 +17,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "Limelight.h"
 #include "helix_common.h"
@@ -210,6 +211,53 @@ std::string toStd(JNIEnv* env, jstring s) {
 
 }  // namespace
 
+#ifdef HELIX_TSNET_SPIKE
+std::vector<std::string> helix::spikeDecoderCandidates(const char* mime) {
+    std::lock_guard<std::mutex> lock(S.bridgeMutex);
+    if (S.bridge == nullptr) return {};
+    JNIEnv* env = getEnv();
+    if (env == nullptr) return {};
+
+    jclass cls = env->GetObjectClass(S.bridge);
+    jmethodID method = env->GetMethodID(cls, "onNativeVideoDecoderCandidates", "(Ljava/lang/String;)[Ljava/lang/String;");
+    env->DeleteLocalRef(cls);
+    if (method == nullptr) {
+        env->ExceptionClear();
+        LOGW("Decoder preference callback is unavailable");
+        return {};
+    }
+    jstring type = env->NewStringUTF(mime);
+    if (type == nullptr) {
+        env->ExceptionClear();
+        return {};
+    }
+    auto names = static_cast<jobjectArray>(env->CallObjectMethod(S.bridge, method, type));
+    env->DeleteLocalRef(type);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        LOGW("Could not query video decoder preferences for %s", mime);
+        return {};
+    }
+    if (names == nullptr) return {};
+
+    std::vector<std::string> out;
+    const jsize size = env->GetArrayLength(names);
+    for (jsize i = 0; i < size; ++i) {
+        auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
+        auto value = toStd(env, name);
+        env->DeleteLocalRef(name);
+        if (!value.empty()) out.push_back(std::move(value));
+    }
+    env->DeleteLocalRef(names);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        LOGW("Could not read video decoder preferences for %s", mime);
+        return {};
+    }
+    return out;
+}
+#endif
+
 extern "C" {
 
 #ifdef HELIX_TSNET_SPIKE
@@ -218,6 +266,21 @@ int __real_notifyAudioPortNegotiationComplete();
 int __wrap_notifyAudioPortNegotiationComplete() {
     emitEvent(EV_NEGOTIATED_UDP_PORT, AudioPortNumber, 0, "audio");
     return __real_notifyAudioPortNegotiationComplete();
+}
+
+JNIEXPORT jobject JNICALL
+Java_com_onyxlens_helix_tsnetspike_SpikeVideoDiagnostics_readNative(JNIEnv* env, jobject) {
+    if (!S.active.load(std::memory_order_acquire)) return nullptr;
+    const auto stats = helix::videoStats();
+    jclass cls = env->FindClass("com/onyxlens/helix/tsnetspike/SpikeVideoStats");
+    if (cls == nullptr) return nullptr;
+    jmethodID constructor = env->GetMethodID(cls, "<init>", "(Ljava/lang/String;JJJJ)V");
+    if (constructor == nullptr) return nullptr;
+    jstring name = stats.decoderName.empty() ? nullptr : env->NewStringUTF(stats.decoderName.c_str());
+    if (env->ExceptionCheck()) return nullptr;
+    return env->NewObject(cls, constructor, name, static_cast<jlong>(stats.framesRendered),
+                          static_cast<jlong>(stats.framesDropped),
+                          static_cast<jlong>(stats.framesOutputDropped), static_cast<jlong>(helixNetworkMissingFrames()));
 }
 #endif
 

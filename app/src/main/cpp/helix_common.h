@@ -2,6 +2,13 @@
 
 #include <android/log.h>
 #include <stdint.h>
+#ifdef HELIX_TSNET_SPIKE
+#include <string>
+#include <vector>
+
+extern "C" void helixResetNetworkMissingFrames();
+extern "C" uint64_t helixNetworkMissingFrames();
+#endif
 
 #define HELIX_TAG "HelixMoonlightJni"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, HELIX_TAG, __VA_ARGS__)
@@ -35,9 +42,14 @@ struct VideoStats {
     int format;
 #ifdef HELIX_TSNET_SPIKE
     double decoderTimeMs;
+    int64_t framesOutputDropped;
+    std::string decoderName;
 #endif
 };
 VideoStats videoStats();
+#ifdef HELIX_TSNET_SPIKE
+std::vector<std::string> spikeDecoderCandidates(const char* mime);
+#endif
 
 // ---- audio (helix_audio.cpp): Opus via AMediaCodec, output via AAudio ----
 

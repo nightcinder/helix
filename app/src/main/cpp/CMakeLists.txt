@@ -60,8 +60,11 @@ target_compile_features(helix_moonlight PRIVATE cxx_std_17)
 
 if(HELIX_TSNET_SPIKE)
     target_compile_definitions(helix_moonlight PRIVATE HELIX_TSNET_SPIKE)
+    target_sources(helix_moonlight PRIVATE helix_spike_network.c)
     # Bind the audio relay before Moonlight starts sending pings during RTSP.
     target_link_options(helix_moonlight PRIVATE "-Wl,--wrap=notifyAudioPortNegotiationComplete")
+    # Count frame gaps at the RTP/FEC boundary, before the depacketizer or decoder sees them.
+    target_link_options(helix_moonlight PRIVATE "-Wl,--wrap=queueRtpPacket")
 endif()
 
 if(DEFINED moonlight-common-c_SOURCE_DIR)
