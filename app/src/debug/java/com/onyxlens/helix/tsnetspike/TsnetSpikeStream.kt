@@ -13,6 +13,7 @@ import com.onyxlens.helix.stream.NativeStartParams
 import com.onyxlens.helix.stream.NativeStreamEvent
 import com.onyxlens.helix.stream.nv.DefaultNvGateway
 import com.onyxlens.helix.stream.nv.NvCrypto
+import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
@@ -30,13 +31,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-internal class TsnetSpikeStream(private val ui: MutableStateFlow<SpikeUi>) {
+internal class TsnetSpikeStream(
+    private val ui: MutableStateFlow<SpikeUi>,
+    private val gateway: NvGateway = DefaultNvGateway(NvIdentityStore(InMemoryCryptoStore())),
+) {
     private val video = SpikeVideoDiagnostics()
     private val bridge = MoonlightNativeBridge().apply { videoDecoderCandidates = video::decoderCandidates }
-    private val gateway = DefaultNvGateway(NvIdentityStore(InMemoryCryptoStore()))
     private val config = StreamConfig(
         hostIp = LOOPBACK,
-        appTitle = "Remote Monitor",
         resolution = StreamResolution.HD_1080P,
     )
 
@@ -69,10 +71,15 @@ internal class TsnetSpikeStream(private val ui: MutableStateFlow<SpikeUi>) {
 
     private suspend fun prepare(routes: SpikeForwards): NativeStartParams = withContext(Dispatchers.IO) {
         if (!MoonlightNativeBridge.isLibraryLoaded) throw IOException("The native stream library is unavailable.")
+        nativeParams(routes, requestLaunch(routes::bindPairingPorts))
+    }
+
+    internal suspend fun requestLaunch(bindPairingPorts: () -> Unit): NvLaunch {
+        // Teardown closes all forwards even when the tailnet node stays Running.
+        bindPairingPorts()
         if (gateway.checkPairing(LOOPBACK) == PairingCheck.NotPaired) pair()
         ui.update { it.copy(stage = "Launching stream", pin = null) }
-        val launch = gateway.launch(LOOPBACK, config, bridge.launchQueryParameters())
-        nativeParams(routes, launch)
+        return gateway.launch(LOOPBACK, config, bridge.launchQueryParameters())
     }
 
     private suspend fun pair() {

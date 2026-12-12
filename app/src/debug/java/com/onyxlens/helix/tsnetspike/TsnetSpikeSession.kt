@@ -73,7 +73,7 @@ internal class TsnetSpikeSession(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 api.start(app.filesDir.resolve("tsnet-spike").path, "helix-android-spike")
             }
-            monitorNode(api, routes)
+            monitorNode(api)
         } catch (failure: IOException) {
             ui.update {
                 it.copy(nodeState = "Stopped", ready = false, error = failure.message ?: "tsnet setup failed.")
@@ -87,11 +87,10 @@ internal class TsnetSpikeSession(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun monitorNode(binding: TsnetBinding, routes: SpikeForwards) {
+    private suspend fun monitorNode(binding: TsnetBinding) {
         while (true) {
             val (nodeState, url) = withContext(Dispatchers.IO) {
                 val status = binding.state()
-                if (status == "Running") routes.bindPairingPorts()
                 status to if (status == "NeedsLogin") binding.loginUrl() else ""
             }
             if (nodeState != "Running") stream?.cancel()
