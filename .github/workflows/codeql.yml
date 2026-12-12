@@ -38,7 +38,7 @@ jobs:
       matrix:
         include:
           # Kotlin needs a real compile for CodeQL to see it. `compileDebugKotlin` builds the
-          # app's Kotlin and Java without the CMake/NDK native build (the Moonlight core is
+          # app's Kotlin and Java without the app's CMake build (the Moonlight core is
           # third-party C fetched at build time, so c-cpp is deliberately not analysed).
           - language: java-kotlin
             build-mode: manual
@@ -53,6 +53,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - if: matrix.build-mode == 'manual'
+        uses: ./.github/actions/build-tsnet
       - if: matrix.build-mode == 'manual'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       # compileDebugKotlin resolves flutter_debug from media-plezy/build/host/outputs/repo, which only

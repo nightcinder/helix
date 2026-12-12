@@ -50,7 +50,7 @@ Helix signs in with an Authentik passkey. It then uses the OIDC login of Termix 
 
 ## Build
 
-You need JDK 17 or newer, the Android SDK, NDK `28.2.13676358`, CMake `3.22.1` and Flutter 3.47.7. Flutter 3.47.7 is the version that CI uses.
+You need JDK 17 or newer, the Android SDK, NDK `28.2.13676358`, CMake `3.22.1`, Flutter 3.47.7 and the Go version in `tsnet/go.mod`. Flutter 3.47.7 is the version that CI uses.
 
 Helix embeds Plezy, a Flutter media client. Gradle loads the Plezy AAR files from `media-plezy/build/host/outputs/repo`, and only `flutter build aar` creates them. Build them before the APK.
 
@@ -66,7 +66,9 @@ cd ..
 
 Flutter rewrites the tracked `.android` build files when it finds them stale. The checkout restores the Helix changes before the build.
 
-2. Build the debug APK:
+2. Run `tools/build-tsnet-aar.sh` from the repository root. The script installs the pinned Go binding tools and builds the tsnet AAR for both debug and release.
+
+3. Build the debug APK:
 
 ```sh
 ./gradlew assembleDebug
