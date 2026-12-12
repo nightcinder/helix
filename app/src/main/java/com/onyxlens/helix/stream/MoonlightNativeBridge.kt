@@ -37,6 +37,7 @@ class NativeStartParams(
     val supportedVideoFormats: Int,
     val riKey: ByteArray,
     val riKeyId: Int,
+    val smallRemotePackets: Boolean = false,
 )
 
 /**
@@ -47,6 +48,7 @@ open class MoonlightNativeBridge {
 
     companion object {
         const val LIBRARY_NAME = "helix_moonlight"
+        private const val EV_NEGOTIATED_UDP_PORT = 8
 
         // Mirrors VIDEO_FORMAT_* in Limelight.h.
         const val VIDEO_FORMAT_H264 = 0x0001
@@ -91,9 +93,17 @@ open class MoonlightNativeBridge {
     @Volatile
     var listener: ((NativeStreamEvent) -> Unit)? = null
 
+    // Called synchronously in spike builds before native sockets need the UDP relay.
+    @Volatile
+    internal var negotiatedUdpPortListener: ((String, Int) -> Unit)? = null
+
     /** Called from native threads by `emitEvent()` in helix_moonlight_jni.cpp. Signature is fixed by JNI. */
     @Suppress("unused")
     fun onNativeEvent(type: Int, a: Int, b: Int, text: String?) {
+        if (type == EV_NEGOTIATED_UDP_PORT) {
+            negotiatedUdpPortListener?.invoke(text.orEmpty(), a)
+            return
+        }
         val event = when (type) {
             1 -> NativeStreamEvent.StageStarting(a, text.orEmpty())
             2 -> NativeStreamEvent.StageComplete(a, text.orEmpty())
@@ -129,7 +139,7 @@ open class MoonlightNativeBridge {
                 params.serverCodecModeSupport,
                 params.width, params.height, params.fps, params.bitrateKbps,
                 params.supportedVideoFormats,
-                params.riKey, params.riKeyId,
+                params.riKey, params.riKeyId, params.smallRemotePackets,
                 surface,
             )
         } catch (_: UnsatisfiedLinkError) {
@@ -204,6 +214,7 @@ open class MoonlightNativeBridge {
             activeCodec = codecForVideoFormat(v[6].toInt()) ?: StreamCodec.HEVC,
             width = v[4].toInt(),
             height = v[5].toInt(),
+            decoderTimeMs = v.getOrNull(7)?.takeIf { it >= 0 },
         )
     }
 
@@ -224,6 +235,7 @@ open class MoonlightNativeBridge {
         supportedVideoFormats: Int,
         riKey: ByteArray,
         riKeyId: Int,
+        smallRemotePackets: Boolean,
         surface: Surface?,
     ): Boolean
 

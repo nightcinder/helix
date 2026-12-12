@@ -33,6 +33,9 @@ struct VideoStats {
     int width;
     int height;
     int format;
+#ifdef HELIX_TSNET_SPIKE
+    double decoderTimeMs;
+#endif
 };
 VideoStats videoStats();
 

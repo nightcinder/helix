@@ -10,6 +10,9 @@ plugins {
 fun siteValue(name: String): String =
     (System.getenv(name)?.takeIf { it.isNotBlank() } ?: findProperty(name)?.toString()).orEmpty().trim()
 
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 val SITE_VARIABLES = listOf(
     "HELIX_AUTHENTIK_URL",
     "HELIX_TERMIX_URL",
@@ -18,6 +21,7 @@ val SITE_VARIABLES = listOf(
     "HELIX_GRAFANA_URL",
     "HELIX_JELLYFIN_URL",
     "HELIX_STREAM_HOST",
+    "HELIX_TAILNET_STREAM_HOST",
     "HELIX_STREAM_HOST_NAME",
     "HELIX_WOL_HOST",
     "HELIX_WOL_MAC",
@@ -25,12 +29,17 @@ val SITE_VARIABLES = listOf(
     "HELIX_HOST_ALIASES",
 )
 
+val hasTsnetAar = file("libs/helixtsnet.aar").isFile
+
 // GameStream pairing/serverinfo is plain HTTP on 47989, so the stream host needs a cleartext exception.
 // With HELIX_STREAM_HOST set, only that address gets it; without it the host is entered at runtime and can be
 // any LAN address, so cleartext is allowed app-wide (all Helix's own server traffic is https/wss regardless).
 abstract class GenerateNetworkSecurityConfig : DefaultTask() {
     @get:Input
     abstract val streamHost: Property<String>
+
+    @get:Input
+    abstract val allowLoopback: Property<Boolean>
 
     @get:OutputDirectory
     abstract val outDir: DirectoryProperty
@@ -41,10 +50,15 @@ abstract class GenerateNetworkSecurityConfig : DefaultTask() {
         val xml = outDir.get().file("xml/network_security_config.xml").asFile
         xml.parentFile.mkdirs()
         val body = if (host.isNotEmpty()) {
+            val loopback = if (allowLoopback.get() && host != "127.0.0.1") {
+                "\n        <domain includeSubdomains=\"false\">127.0.0.1</domain>"
+            } else {
+                ""
+            }
             """
             |    <base-config cleartextTrafficPermitted="false" />
             |    <domain-config cleartextTrafficPermitted="true">
-            |        <domain includeSubdomains="false">$host</domain>
+            |        <domain includeSubdomains="false">$host</domain>$loopback
             |    </domain-config>
             """.trimMargin()
         } else {
@@ -60,13 +74,23 @@ abstract class GenerateNetworkSecurityConfig : DefaultTask() {
 
 val generateNetworkSecurityConfig = tasks.register<GenerateNetworkSecurityConfig>("generateNetworkSecurityConfig") {
     streamHost.set(siteValue("HELIX_STREAM_HOST"))
+    allowLoopback.set(false)
     outDir.set(layout.buildDirectory.dir("generated/helixSite/res"))
 }
 
 androidComponents {
     onVariants { variant ->
+        val config = if (variant.buildType == "debug" && hasTsnetAar) {
+            tasks.register<GenerateNetworkSecurityConfig>("generateTsnetDebugNetworkSecurityConfig") {
+                streamHost.set(siteValue("HELIX_STREAM_HOST"))
+                allowLoopback.set(true)
+                outDir.set(layout.buildDirectory.dir("generated/helixTsnetSite/res"))
+            }
+        } else {
+            generateNetworkSecurityConfig
+        }
         variant.sources.res?.addGeneratedSourceDirectory(
-            generateNetworkSecurityConfig,
+            config,
             GenerateNetworkSecurityConfig::outDir,
         )
     }
@@ -93,7 +117,9 @@ android {
         // Per-deployment defaults (see docs/configuration.md). All are optional and blank by default:
         // the server URLs can also be entered on the sign-in screen at runtime.
         for (name in SITE_VARIABLES) {
-            buildConfigField("String", name, "\"${siteValue(name).replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+            if (name != "HELIX_TAILNET_STREAM_HOST") {
+                buildConfigField("String", name, buildConfigString(siteValue(name)))
+            }
         }
 
         ndk {
@@ -139,6 +165,9 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            val tailnetHost = if (hasTsnetAar) siteValue("HELIX_TAILNET_STREAM_HOST") else ""
+            buildConfigField("String", "HELIX_TAILNET_STREAM_HOST", buildConfigString(tailnetHost))
+            if (hasTsnetAar) externalNativeBuild.cmake.arguments += "-DHELIX_TSNET_SPIKE=ON"
         }
         release {
             isMinifyEnabled = true
@@ -195,6 +224,7 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     debugImplementation(libs.androidx.ui.tooling)
+    if (hasTsnetAar) debugImplementation(files("libs/helixtsnet.aar"))
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.material3.adaptive.navigation.suite)

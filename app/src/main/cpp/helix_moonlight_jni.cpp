@@ -21,6 +21,10 @@
 #include "Limelight.h"
 #include "helix_common.h"
 
+#ifdef HELIX_TSNET_SPIKE
+extern "C" uint16_t AudioPortNumber, VideoPortNumber, ControlPortNumber;
+#endif
+
 namespace {
 
 // Event types delivered to MoonlightNativeBridge.onNativeEvent(type, a, b, text).
@@ -31,6 +35,9 @@ constexpr jint EV_STARTED = 4;          // connectionStarted callback fired
 constexpr jint EV_TERMINATED = 5;       // a = error code (0 = host ended gracefully)
 constexpr jint EV_START_RESULT = 6;     // a = LiStartConnection return value
 constexpr jint EV_STATUS = 7;           // a = CONN_STATUS_*
+#ifdef HELIX_TSNET_SPIKE
+constexpr jint EV_NEGOTIATED_UDP_PORT = 8; // a = port, text = stream name
+#endif
 
 JavaVM* g_vm = nullptr;
 jmethodID g_onEvent = nullptr;
@@ -118,6 +125,14 @@ void cbStageStarting(int stage) {
 }
 
 void cbStageComplete(int stage) {
+#ifdef HELIX_TSNET_SPIKE
+    if (stage == STAGE_RTSP_HANDSHAKE) {
+        emitEvent(EV_NEGOTIATED_UDP_PORT, VideoPortNumber, 0, "video");
+        if (ControlPortNumber != 0) {
+            emitEvent(EV_NEGOTIATED_UDP_PORT, ControlPortNumber, 0, "control");
+        }
+    }
+#endif
     const char* name = LiGetStageName(stage);
     LOGI("stage complete: %s (%d)", name ? name : "?", stage);
     emitEvent(EV_STAGE_COMPLETE, stage, 0, name);
@@ -197,6 +212,15 @@ std::string toStd(JNIEnv* env, jstring s) {
 
 extern "C" {
 
+#ifdef HELIX_TSNET_SPIKE
+int __real_notifyAudioPortNegotiationComplete();
+
+int __wrap_notifyAudioPortNegotiationComplete() {
+    emitEvent(EV_NEGOTIATED_UDP_PORT, AudioPortNumber, 0, "audio");
+    return __real_notifyAudioPortNegotiationComplete();
+}
+#endif
+
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     g_vm = vm;
     return JNI_VERSION_1_6;
@@ -219,7 +243,7 @@ Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeStart(
         jint serverCodecModeSupport,
         jint width, jint height, jint fps, jint bitrateKbps,
         jint supportedVideoFormats,
-        jbyteArray riKey, jint riKeyId,
+        jbyteArray riKey, jint riKeyId, jboolean smallRemotePackets,
         jobject surface) {
     std::lock_guard<std::mutex> lock(S.lifecycleMutex);
     stopSessionLocked();
@@ -269,7 +293,7 @@ Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeStart(
 
     const int w = width, h = height, f = fps, br = bitrateKbps, vf = supportedVideoFormats;
 
-    S.startThread = std::thread([w, h, f, br, vf, key, iv]() {
+    S.startThread = std::thread([w, h, f, br, vf, key, iv, smallRemotePackets]() {
         SERVER_INFORMATION serverInfo;
         LiInitializeServerInformation(&serverInfo);
         serverInfo.address = S.host.c_str();
@@ -284,8 +308,8 @@ Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeStart(
         cfg.height = h;
         cfg.fps = f;
         cfg.bitrate = br;
-        cfg.packetSize = 1392;
-        cfg.streamingRemotely = STREAM_CFG_AUTO;
+        cfg.packetSize = smallRemotePackets ? 1024 : 1392;
+        cfg.streamingRemotely = smallRemotePackets ? STREAM_CFG_REMOTE : STREAM_CFG_AUTO;
         cfg.audioConfiguration = AUDIO_CONFIGURATION_STEREO;
         cfg.supportedVideoFormats = vf;
         cfg.clientRefreshRateX100 = f * 100;
@@ -422,11 +446,16 @@ Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeGetStats(JNIEnv* env,
         kbps = S.lastBitrateKbps;
     }
 
-    jdouble values[7] = {fps, kbps, static_cast<double>(rtt), static_cast<double>(vs.framesDropped),
-                         static_cast<double>(vs.width), static_cast<double>(vs.height),
-                         static_cast<double>(vs.format)};
-    jdoubleArray out = env->NewDoubleArray(7);
-    if (out != nullptr) env->SetDoubleArrayRegion(out, 0, 7, values);
+    jdouble values[] = {fps, kbps, static_cast<double>(rtt), static_cast<double>(vs.framesDropped),
+                        static_cast<double>(vs.width), static_cast<double>(vs.height),
+                        static_cast<double>(vs.format),
+#ifdef HELIX_TSNET_SPIKE
+                        vs.decoderTimeMs,
+#endif
+    };
+    constexpr jsize count = sizeof(values) / sizeof(values[0]);
+    jdoubleArray out = env->NewDoubleArray(count);
+    if (out != nullptr) env->SetDoubleArrayRegion(out, 0, count, values);
     return out;
 }
 

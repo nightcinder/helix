@@ -1,0 +1,222 @@
+package helixtsnet
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"sync"
+	"testing"
+	"time"
+)
+
+type loopbackDialer struct {
+	onPacket func(*net.UDPConn) net.PacketConn
+}
+
+func (loopbackDialer) dial(ctx context.Context, addr string) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, "tcp4", addr)
+}
+
+func (d loopbackDialer) openPacket(_ context.Context, addr string) (net.PacketConn, net.Addr, error) {
+	target, err := net.ResolveUDPAddr("udp4", addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		return nil, nil, err
+	}
+	if d.onPacket != nil {
+		return d.onPacket(conn), target, nil
+	}
+	return conn, target, nil
+}
+
+func tcpEcho(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		listener.Close()
+		<-done
+	})
+	go func() {
+		defer close(done)
+		conn, err := listener.Accept()
+		if err == nil {
+			defer conn.Close()
+			// Respond after EOF to check that TCP half-closes survive the relay.
+			body, err := io.ReadAll(conn)
+			if err == nil {
+				conn.Write(body)
+			}
+		}
+	}()
+	return listener.Addr().String()
+}
+
+func udpEcho(t testing.TB) string {
+	t.Helper()
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		conn.Close()
+		<-done
+	})
+	go func() {
+		defer close(done)
+		buf := make([]byte, maxDatagram)
+		for {
+			n, addr, err := conn.ReadFromUDPAddrPort(buf)
+			if err != nil {
+				return
+			}
+			conn.WriteToUDPAddrPort(buf[:n], addr)
+		}
+	}()
+	return conn.LocalAddr().String()
+}
+
+func relayAddress(t testing.TB, dialer relayDialer, proto, remote string, idle time.Duration) string {
+	t.Helper()
+	f, port, err := startForwarder(dialer, proto, "127.0.0.1:0", remote, idle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.close)
+	return fmt.Sprintf("127.0.0.1:%d", port)
+}
+
+func TestTCPForward(t *testing.T) {
+	addr := relayAddress(t, loopbackDialer{}, "tcp", tcpEcho(t), time.Second)
+	conn, err := net.DialTimeout("tcp4", addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(time.Second))
+	payload := []byte("TCP round trip")
+	if _, err := conn.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.(*net.TCPConn).CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := io.ReadAll(conn)
+	if err != nil || !bytes.Equal(reply, payload) {
+		t.Fatalf("echo = %q, %v", reply, err)
+	}
+}
+
+func udpClient(t testing.TB, addr string) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("udp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return conn
+}
+
+func udpRoundTrip(conn net.Conn, payload, reply []byte) error {
+	if _, err := conn.Write(payload); err != nil {
+		return err
+	}
+	n, err := conn.Read(reply)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(reply[:n], payload) {
+		return fmt.Errorf("got %x, want %x", reply[:n], payload)
+	}
+	return nil
+}
+
+func TestUDPForwardKeepsClientFlowsSeparate(t *testing.T) {
+	flowPorts := make(chan int, 64)
+	dialer := loopbackDialer{onPacket: func(c *net.UDPConn) net.PacketConn {
+		flowPorts <- c.LocalAddr().(*net.UDPAddr).Port
+		return c
+	}}
+	addr := relayAddress(t, dialer, "udp", udpEcho(t), time.Second)
+	a, b := udpClient(t, addr), udpClient(t, addr)
+	errs := make(chan error, 2)
+	var wg sync.WaitGroup
+	for i, client := range []net.Conn{a, b} {
+		wg.Go(func() {
+			client.SetDeadline(time.Now().Add(time.Second))
+			for j := range 32 {
+				if err := udpRoundTrip(client, []byte{byte(i), byte(j)}, make([]byte, 16)); err != nil {
+					errs <- err
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	if len(flowPorts) != 2 {
+		t.Fatalf("opened %d tailnet sockets, want 2", len(flowPorts))
+	}
+	if <-flowPorts == <-flowPorts {
+		t.Fatal("client flows share a tailnet source port")
+	}
+}
+
+type trackedPacket struct {
+	net.PacketConn
+	done chan struct{}
+	once sync.Once
+}
+
+func (p *trackedPacket) Close() error {
+	err := p.PacketConn.Close()
+	p.once.Do(func() { close(p.done) })
+	return err
+}
+
+func TestUDPForwardEvictsIdleFlow(t *testing.T) {
+	opened := make(chan *trackedPacket, 2)
+	dialer := loopbackDialer{onPacket: func(c *net.UDPConn) net.PacketConn {
+		p := &trackedPacket{PacketConn: c, done: make(chan struct{})}
+		opened <- p
+		return p
+	}}
+	addr := relayAddress(t, dialer, "udp", udpEcho(t), 30*time.Millisecond)
+	client := udpClient(t, addr)
+	client.SetDeadline(time.Now().Add(2 * time.Second))
+	send := func() {
+		t.Helper()
+		if err := udpRoundTrip(client, []byte("hello"), make([]byte, 16)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send()
+	first := <-opened
+	select {
+	case <-first.done:
+	case <-time.After(time.Second):
+		t.Fatal("idle flow did not close")
+	}
+	send()
+	select {
+	case next := <-opened:
+		if next == first {
+			t.Fatal("idle flow was reused")
+		}
+	default:
+		t.Fatal("no new flow opened")
+	}
+}
