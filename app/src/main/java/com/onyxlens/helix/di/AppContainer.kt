@@ -294,17 +294,22 @@ class DefaultAppContainer(
         MoonlightNativeBridge()
     }
 
+    private val streamIdentities by lazy { NvIdentityStore(cryptoStore) }
+
     private val streamRoutes by lazy {
-        val identities = NvIdentityStore(cryptoStore)
         StreamRoutes(
-            directGateway = DefaultNvGateway(identities),
-            tailnetGateway = DefaultNvGateway(identities, connectHost = LOOPBACK),
+            directGateway = DefaultNvGateway(streamIdentities),
+            tailnetGateway = DefaultNvGateway(streamIdentities, connectHost = LOOPBACK),
             tailnet = tailnet,
         )
     }
 
     override val moonlightStreamClient: MoonlightStreamClient by lazy {
-        DualPathMoonlightClient(nativeBridge = moonlightNativeBridge, routes = streamRoutes)
+        DualPathMoonlightClient(
+            nativeBridge = moonlightNativeBridge,
+            routes = streamRoutes,
+            identityStore = streamIdentities,
+        )
     }
 
     override val clipboardBridge: ClipboardBridge by lazy {

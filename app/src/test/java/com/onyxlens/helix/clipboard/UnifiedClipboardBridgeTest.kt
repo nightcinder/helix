@@ -163,7 +163,7 @@ class UnifiedClipboardBridgeTest {
         override suspend fun pair(host: String, pin: String): PairResult = PairResult.PinWrong
         override suspend fun launch(host: String, config: StreamConfig, launchQueryParams: String): NvLaunch =
             error("unused")
-        override suspend fun forgetPairing(host: String) {}
+        override suspend fun unpair(host: String) = error("unused")
         override suspend fun getClipboard(host: String): String = remoteText
         override suspend fun setClipboard(host: String, text: String) {
             remoteText = text

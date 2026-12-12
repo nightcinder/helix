@@ -46,8 +46,8 @@ interface NvGateway {
     suspend fun discoverApps(host: String): AppDiscovery =
         AppDiscovery.Unavailable("App discovery not supported")
 
-    /** Forgets the stored pairing for [host] (local only). */
-    suspend fun forgetPairing(host: String)
+    /** Asks [host] to remove this client from its pairing list. */
+    suspend fun unpair(host: String)
 
     /** Reads plain-text clipboard from the paired host over GameStream mTLS (`47984/actions/clipboard`). */
     suspend fun getClipboard(host: String): String =
@@ -199,10 +199,7 @@ class DefaultNvGateway(
         val CONCURRENT_APP_TITLES = setOf("Remote Monitor", "Remote Input")
     }
 
-    override suspend fun forgetPairing(host: String) {
-        newHttp(host).unpair()
-        identityStore.clearPairing(host)
-    }
+    override suspend fun unpair(host: String) = newHttp(host).unpair()
 
     override suspend fun getClipboard(host: String): String {
         val http = newHttp(host)

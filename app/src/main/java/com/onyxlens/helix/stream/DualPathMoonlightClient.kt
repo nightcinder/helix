@@ -14,6 +14,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.stream.nv.NvCrypto
 import com.onyxlens.helix.stream.nv.NvGateway
+import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
@@ -45,6 +46,7 @@ import java.net.Socket
 internal class DualPathMoonlightClient(
     private val nativeBridge: MoonlightNativeBridge,
     private val routes: StreamRoutes,
+    private val identityStore: NvIdentityStore,
     // All blocking JNI calls (start/stop) run on this single-thread dispatcher so they never block the main thread.
     private val nativeDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val clientScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -288,6 +290,7 @@ internal class DualPathMoonlightClient(
                     _state.update {
                         it.copy(
                             status = StreamConnectionStatus.Disconnected,
+                            activeTransport = StreamTransportMode.AUTO,
                             errorMessage = "The host ended the stream",
                             connectedEpochMs = null,
                             stage = null,
@@ -339,16 +342,16 @@ internal class DualPathMoonlightClient(
     }
 
     override suspend fun forgetPairing() = operations.withLock {
-        val mode = _state.value.activeTransport.takeUnless { it == StreamTransportMode.AUTO }
-            ?: routes.resolve(currentConfig)
+        val config = currentConfig
         disconnectLocked()
+        identityStore.clearPairing(config.hostIp)
+        _state.update { it.copy(status = StreamConnectionStatus.NotPaired) }
+
         try {
-            routes.gateway(mode).forgetPairing(currentConfig.hostIp)
-        } catch (e: IOException) {
-            failStream(e.message ?: "Could not forget pairing")
-            return@withLock
+            routes.gateway(routes.resolve(config)).unpair(config.hostIp)
+        } catch (_: IOException) {
+            // The local pin is already gone if route setup or the host request fails.
         }
-        _state.update { it.copy(status = StreamConnectionStatus.NotPaired, errorMessage = null) }
     }
 
     private fun startStatsPolling(sessionId: Int) {
@@ -377,6 +380,7 @@ internal class DualPathMoonlightClient(
         _state.update {
             it.copy(
                 status = StreamConnectionStatus.Disconnected,
+                activeTransport = StreamTransportMode.AUTO,
                 errorMessage = null,
                 pairingPin = null,
                 stage = null,
