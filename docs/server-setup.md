@@ -4,7 +4,7 @@ Helix signs in like this:
 
 1. **Passkey** against an Authentik flow (native Android Credential Manager, no browser).
 2. **Proxy outposts:** with the Authentik session, Helix collects the `authentik_proxy_*` cookies for the
-   Termix and moonlight-web hosts (and, best effort, Prometheus and Grafana).
+   Termix host (and, best effort, Prometheus and Grafana; moonlight-web too if you expose it publicly).
 3. **Termix OIDC:** Helix starts Termix's OIDC login (`/users/auth/oidc/start`), Authentik completes it,
    and Termix returns its session token to `termix-mobile://oidc-callback`.
 4. **Termix data unlock** is checked before the terminal and file views open.
@@ -77,8 +77,9 @@ Each key you install with (debug, release) needs its own entry in both places.
 
 ### Proxy providers and sessions
 
-- Put **Termix** and **moonlight-web** behind Authentik **proxy providers** (forward auth with an outpost).
-  Helix starts each outpost login at `/outpost.goauthentik.io/start`.
+- Put **Termix** behind an Authentik **proxy provider** (forward auth with an outpost). Helix starts the
+  outpost login at `/outpost.goauthentik.io/start`.
+- **moonlight-web** is not public in this setup. Add a proxy provider for it only if you choose to expose it.
 - Prometheus and Grafana are optional. If used, put Prometheus behind a proxy provider and give Grafana a
   generic OAuth (OIDC) login through Authentik.
 - Set the authorization flows of these providers to **implicit consent**, so Helix never stops on a consent
@@ -100,7 +101,9 @@ Hosts, Wake-on-LAN devices and Docker access all come from Termix, so add your h
   host's web UI (`https://localhost:47990`).
 - On the LAN or a VPN, Helix streams directly (GameStream on 47984-48010). Pairing and server info use
   plain HTTP on 47989; see `HELIX_STREAM_HOST` in [configuration.md](configuration.md).
-- Away from home without a VPN, Helix can fall back to **moonlight-web** over a WebSocket on port 443.
+- Off the LAN, use a VPN. The app also has an optional **moonlight-web** WebSocket fallback on port 443, but it
+  works only if you expose moonlight-web publicly behind forward auth. The reference setup does not: it opens
+  moonlight-web through Termix's Moonlight tab or on the LAN.
 
 ## Monitoring (optional)
 
