@@ -167,6 +167,7 @@ data class StreamTelemetry(
     val width: Int = 0,
     val height: Int = 0,
     val audioState: WebSocketAudioState = WebSocketAudioState.Inactive,
+    val decoderTimeMs: Double? = null,
 ) {
     val hasData: Boolean
         get() = fps > 0.0 || bitrateKbps > 0 || rttMs > 0

@@ -31,3 +31,7 @@ __pycache__/
 
 # Throwaway lockfiles written by the osv-scanner job (security.yml)
 *gradle.lockfile
+
+# Optional local debug binding
+/app/libs/helixtsnet.aar
+/app/libs/helixtsnet-sources.jar

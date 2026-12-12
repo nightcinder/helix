@@ -11,6 +11,9 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#ifdef HELIX_TSNET_SPIKE
+#include <unordered_map>
+#endif
 
 #include "Limelight.h"
 
@@ -50,9 +53,27 @@ struct VideoState {
     std::atomic<int64_t> rendered{0};
     std::atomic<int64_t> dropped{0};
     std::atomic<int64_t> bytes{0};
+#ifdef HELIX_TSNET_SPIKE
+    std::mutex decoderTimingMutex;
+    std::unordered_map<int64_t, std::chrono::steady_clock::time_point> decoderInputs;
+    double decoderTotalMs = 0;
+    int64_t decoderSamples = 0;
+#endif
 };
 
 VideoState g;
+
+#ifdef HELIX_TSNET_SPIKE
+void recordDecoderOutput(int64_t ptsUs) {
+    const auto now = std::chrono::steady_clock::now();
+    std::lock_guard<std::mutex> lock(g.decoderTimingMutex);
+    const auto input = g.decoderInputs.find(ptsUs);
+    if (input == g.decoderInputs.end()) return;
+    g.decoderTotalMs += std::chrono::duration<double, std::milli>(now - input->second).count();
+    ++g.decoderSamples;
+    g.decoderInputs.erase(input);
+}
+#endif
 
 const char* mimeFor(int format) {
     if (format & VIDEO_FORMAT_MASK_H264) return "video/avc";
@@ -66,11 +87,17 @@ void outputLoop(AMediaCodec* codec, std::atomic<bool>* stop, std::atomic<bool>* 
         AMediaCodecBufferInfo info;
         ssize_t idx = AMediaCodec_dequeueOutputBuffer(codec, &info, 10000);
         if (idx >= 0) {
+#ifdef HELIX_TSNET_SPIKE
+            recordDecoderOutput(info.presentationTimeUs);
+#endif
             // Low latency: if newer frames are already waiting, skip the older ones.
             for (;;) {
                 AMediaCodecBufferInfo next;
                 ssize_t nidx = AMediaCodec_dequeueOutputBuffer(codec, &next, 0);
                 if (nidx >= 0) {
+#ifdef HELIX_TSNET_SPIKE
+                    recordDecoderOutput(next.presentationTimeUs);
+#endif
                     AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(idx), false);
                     g.dropped.fetch_add(1, std::memory_order_relaxed);
                     idx = nidx;
@@ -103,6 +130,12 @@ void destroyDecoderLocked() {
     if (g.outputThread.joinable()) g.outputThread.join();
     AMediaCodec_delete(codec);
     g.codec = nullptr;
+#ifdef HELIX_TSNET_SPIKE
+    {
+        std::lock_guard<std::mutex> lock(g.decoderTimingMutex);
+        g.decoderInputs.clear();
+    }
+#endif
     g.codecFailed.store(false, std::memory_order_release);
     g.waitingForIdr = true;
 }
@@ -159,7 +192,23 @@ bool queueInput(AMediaCodec* codec, const uint8_t* data, size_t size, int64_t pt
                 return false;
             }
             std::memcpy(buf, data, size);
-            return AMediaCodec_queueInputBuffer(codec, static_cast<size_t>(idx), 0, size, ptsUs, flags) == AMEDIA_OK;
+#ifdef HELIX_TSNET_SPIKE
+            if (!(flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
+                std::lock_guard<std::mutex> lock(g.decoderTimingMutex);
+                // Bound tracking when a decoder discards inputs before producing an output.
+                if (g.decoderInputs.size() >= 128) g.decoderInputs.clear();
+                g.decoderInputs[ptsUs] = std::chrono::steady_clock::now();
+            }
+#endif
+            const bool queued =
+                AMediaCodec_queueInputBuffer(codec, static_cast<size_t>(idx), 0, size, ptsUs, flags) == AMEDIA_OK;
+#ifdef HELIX_TSNET_SPIKE
+            if (!queued && !(flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
+                std::lock_guard<std::mutex> lock(g.decoderTimingMutex);
+                g.decoderInputs.erase(ptsUs);
+            }
+#endif
+            return queued;
         }
         if (idx != AMEDIACODEC_INFO_TRY_AGAIN_LATER) return false;
     }
@@ -191,6 +240,13 @@ int videoSetup(int videoFormat, int width, int height, int fps) {
     g.rendered = 0;
     g.dropped = 0;
     g.bytes = 0;
+#ifdef HELIX_TSNET_SPIKE
+    {
+        std::lock_guard<std::mutex> timingLock(g.decoderTimingMutex);
+        g.decoderTotalMs = 0;
+        g.decoderSamples = 0;
+    }
+#endif
     if (mimeFor(videoFormat) == nullptr) {
         LOGE("Unsupported negotiated video format 0x%x", videoFormat);
         return -1;
@@ -303,6 +359,12 @@ VideoStats videoStats() {
     s.width = g.width;
     s.height = g.height;
     s.format = g.format;
+#ifdef HELIX_TSNET_SPIKE
+    {
+        std::lock_guard<std::mutex> lock(g.decoderTimingMutex);
+        s.decoderTimeMs = g.decoderSamples > 0 ? g.decoderTotalMs / g.decoderSamples : -1.0;
+    }
+#endif
     return s;
 }
 
