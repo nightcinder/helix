@@ -2,12 +2,29 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export PATH="$HOME/.local/go/bin:$HOME/go/bin:$PATH"
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+if ! command -v go >/dev/null; then
+    export PATH="$PATH:$HOME/.local/go/bin"
+fi
+export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
 
-mkdir -p "$repo_root/app/libs"
-# gomobile needs to run inside the module. The application has no root Go module.
 cd "$repo_root/tsnet"
+# Use the x/mobile version pinned in go.mod for both binding tools.
+mobile_version="$(go list -m -f '{{.Version}}' golang.org/x/mobile)"
+gobin="$(go env GOBIN)"
+if [[ -z "$gobin" ]]; then
+    gopath="$(go env GOPATH)"
+    gobin="${gopath%%:*}/bin"
+fi
+export GOBIN="$gobin"
+export PATH="$GOBIN:$PATH"
+go install "golang.org/x/mobile/cmd/gomobile@$mobile_version" "golang.org/x/mobile/cmd/gobind@$mobile_version"
+
+libs="$repo_root/app/libs"
+mkdir -p "$libs"
+output="$(mktemp -d "$libs/.helixtsnet.XXXXXX")"
+trap 'rm -rf "$output"' EXIT
 gomobile bind -target=android/arm64,android/amd64 -androidapi 30 \
-    -o "$repo_root/app/libs/helixtsnet.aar" .
+    -o "$output/helixtsnet.aar" .
+mv -f "$output/helixtsnet-sources.jar" "$libs/"
+mv -f "$output/helixtsnet.aar" "$libs/"

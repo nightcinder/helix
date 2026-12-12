@@ -29,7 +29,10 @@ val SITE_VARIABLES = listOf(
     "HELIX_HOST_ALIASES",
 )
 
-val hasTsnetAar = file("libs/helixtsnet.aar").isFile
+val tsnetAar = file("libs/helixtsnet.aar")
+if (!tsnetAar.isFile) {
+    throw GradleException("Missing app/libs/helixtsnet.aar. Run tools/build-tsnet-aar.sh from the repository root.")
+}
 
 // GameStream pairing/serverinfo is plain HTTP on 47989, so the stream host needs a cleartext exception.
 // With HELIX_STREAM_HOST set, only that address gets it; without it the host is entered at runtime and can be
@@ -80,7 +83,7 @@ val generateNetworkSecurityConfig = tasks.register<GenerateNetworkSecurityConfig
 
 androidComponents {
     onVariants { variant ->
-        val config = if (variant.buildType == "debug" && hasTsnetAar) {
+        val config = if (variant.buildType == "debug") {
             tasks.register<GenerateNetworkSecurityConfig>("generateTsnetDebugNetworkSecurityConfig") {
                 streamHost.set(siteValue("HELIX_STREAM_HOST"))
                 allowLoopback.set(true)
@@ -165,9 +168,9 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            val tailnetHost = if (hasTsnetAar) siteValue("HELIX_TAILNET_STREAM_HOST") else ""
+            val tailnetHost = siteValue("HELIX_TAILNET_STREAM_HOST")
             buildConfigField("String", "HELIX_TAILNET_STREAM_HOST", buildConfigString(tailnetHost))
-            if (hasTsnetAar) externalNativeBuild.cmake.arguments += "-DHELIX_TSNET_SPIKE=ON"
+            externalNativeBuild.cmake.arguments += "-DHELIX_TSNET_SPIKE=ON"
         }
         release {
             isMinifyEnabled = true
@@ -224,7 +227,7 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     debugImplementation(libs.androidx.ui.tooling)
-    if (hasTsnetAar) debugImplementation(files("libs/helixtsnet.aar"))
+    implementation(files(tsnetAar))
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.material3.adaptive.navigation.suite)

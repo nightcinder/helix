@@ -57,7 +57,7 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Static analysis with detekt (no type resolution, so it needs no Flutter AARs or NDK and runs in a minute or two).
+  # Detekt needs the tsnet AAR at Gradle configuration time, but no Flutter AARs or app native build.
   # Existing findings sit in config/detekt/baseline-<module>.xml, so only new findings fail the job.
   # Not a required check: the branch ruleset lists only "Build, Unit Tests & Lint".
   detekt:
@@ -75,6 +75,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - uses: ./.github/actions/build-tsnet
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
@@ -166,6 +168,8 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - uses: ./.github/actions/build-tsnet
+
       # The Flutter module AARs only change when media-plezy changes, and building them costs ~11 minutes,
       # so they are cached like the NDK above. The key hashes every tracked media-plezy file except the
       # Gradle-built native modules (the module build never reads media-plezy/native), the lockfile for them
@@ -223,9 +227,6 @@ jobs:
           cache-disabled: ${{ runner.environment != 'github-hosted' || startsWith(github.ref, 'refs/tags/') }}
 
       - name: Run unit tests, lint and the debug build
-        env:
-          # Public PKCE client id (not a secret); blank => app shows "Spotify not configured".
-          HELIX_SPOTIFY_CLIENT_ID: ${{ vars.HELIX_SPOTIFY_CLIENT_ID }}
         run: |
           set -euo pipefail
           while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
@@ -249,16 +250,3 @@ jobs:
           path: app/build/reports/lint-results-debug.html
           if-no-files-found: warn
           retention-days: 3
-
-      # The debug APK is about 196 MB. Keep it only for pushes to main so PR runs do not fill the
-      # repo's Actions artifact quota.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push'
-        continue-on-error: true
-        with:
-          name: debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: warn
-          # 196 MB per main push against a shared artifact allowance of 500 MB (Free) or 1 GB (Pro):
-          # one day keeps at most a couple of APKs, three days can exceed the allowance on its own.
-          retention-days: 1

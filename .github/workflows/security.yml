@@ -179,6 +179,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: ./.github/actions/build-tsnet
       # The resolve below takes seconds; saving the Gradle cache added over 3 minutes of post-job time.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
