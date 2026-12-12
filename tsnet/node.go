@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -29,6 +30,23 @@ func Start(stateDir string, hostname string) error {
 	defer active.Unlock()
 	if active.server != nil {
 		return nil
+	}
+	if stateDir != "" {
+		if err := os.MkdirAll(stateDir, 0o700); err != nil {
+			return err
+		}
+		// The backend's socket-stat logger resolves its directory separately from Server.Dir.
+		previous, wasSet := os.LookupEnv("TS_LOGS_DIR")
+		if err := os.Setenv("TS_LOGS_DIR", stateDir); err != nil {
+			return err
+		}
+		defer func() {
+			if wasSet {
+				os.Setenv("TS_LOGS_DIR", previous)
+			} else {
+				os.Unsetenv("TS_LOGS_DIR")
+			}
+		}()
 	}
 	quiet := func(string, ...any) {}
 	srv := &tsnet.Server{Dir: stateDir, Hostname: hostname, Ephemeral: false, Logf: quiet, UserLogf: quiet}
