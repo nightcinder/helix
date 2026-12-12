@@ -97,6 +97,13 @@ open class MoonlightNativeBridge {
     @Volatile
     internal var negotiatedUdpPortListener: ((String, Int) -> Unit)? = null
 
+    @Volatile
+    internal var videoDecoderCandidates: ((String) -> Array<String>)? = null
+
+    /** Returns the spike's preferred decoder names for the codec negotiated by Moonlight. */
+    @Suppress("unused") // Called by JNI in spike builds.
+    fun onNativeVideoDecoderCandidates(mime: String): Array<String>? = videoDecoderCandidates?.invoke(mime)
+
     /** Called from native threads by `emitEvent()` in helix_moonlight_jni.cpp. Signature is fixed by JNI. */
     @Suppress("unused")
     fun onNativeEvent(type: Int, a: Int, b: Int, text: String?) {

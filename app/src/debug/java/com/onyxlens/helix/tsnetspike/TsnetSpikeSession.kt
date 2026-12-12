@@ -31,6 +31,8 @@ internal data class SpikeUi(
     val surfaceReady: Boolean = false,
     val ports: Map<String, Int> = emptyMap(),
     val stats: StreamTelemetry? = null,
+    val videoStats: SpikeVideoStats? = null,
+    val decoderHardware: Boolean? = null,
     val cpuPercent: Int? = null,
 )
 
