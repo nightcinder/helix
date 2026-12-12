@@ -20,7 +20,6 @@ import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.core.model.WebSocketCapabilityStatus
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import kotlinx.coroutines.CancellationException
@@ -53,7 +52,6 @@ data class StreamUiState(
     val selectedHost: TermixHost? = null,
     val isSurfaceAttached: Boolean = false,
     val appPicker: AppPickerState = AppPickerState(),
-    val wsCapabilityStatus: WebSocketCapabilityStatus = WebSocketCapabilityStatus.Unknown,
     val errorMessage: String? = null,
     /** True while the Forget pairing confirm dialog is open; the destructive call only runs from [StreamViewModel.confirmForgetPairing]. */
     val confirmingForgetPairing: Boolean = false,
@@ -68,8 +66,6 @@ data class StreamUiState(
 class StreamViewModel(
     private val streamClient: MoonlightStreamClient,
     private val clipboardBridge: ClipboardBridge,
-    /** Current Moonlight base URL (sign-in screen setting); the WebSocket fallback URL is derived from it. */
-    private val moonlightBaseUrlProvider: () -> String = { SiteConfig.MOONLIGHT_URL },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(StreamUiState())
@@ -79,15 +75,6 @@ class StreamViewModel(
         observeStreamState()
         observeTelemetry()
         observeClipboardState()
-        observeCapabilityStatus()
-    }
-
-    private fun observeCapabilityStatus() {
-        viewModelScope.launch {
-            streamClient.capabilityStatus.collect { cap ->
-                _uiState.update { it.copy(wsCapabilityStatus = cap) }
-            }
-        }
     }
 
     private fun observeStreamState() {
@@ -192,8 +179,7 @@ class StreamViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(errorMessage = null) }
             val config = _uiState.value.config
-            val wsUrl = StreamConfig.wsUrlFor(moonlightBaseUrlProvider()).ifBlank { config.wsUrl }
-            streamClient.connect(config.copy(wsUrl = wsUrl))
+            streamClient.connect(config)
         }
     }
 
@@ -314,11 +300,10 @@ class StreamViewModel(
         fun provideFactory(
             streamClient: MoonlightStreamClient,
             clipboardBridge: ClipboardBridge,
-            moonlightBaseUrlProvider: () -> String = { SiteConfig.MOONLIGHT_URL },
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return StreamViewModel(streamClient, clipboardBridge, moonlightBaseUrlProvider) as T
+                return StreamViewModel(streamClient, clipboardBridge) as T
             }
         }
     }

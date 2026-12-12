@@ -16,7 +16,6 @@ fun buildConfigString(value: String): String =
 val SITE_VARIABLES = listOf(
     "HELIX_AUTHENTIK_URL",
     "HELIX_TERMIX_URL",
-    "HELIX_MOONLIGHT_URL",
     "HELIX_PROMETHEUS_URL",
     "HELIX_GRAFANA_URL",
     "HELIX_JELLYFIN_URL",
@@ -77,23 +76,14 @@ abstract class GenerateNetworkSecurityConfig : DefaultTask() {
 
 val generateNetworkSecurityConfig = tasks.register<GenerateNetworkSecurityConfig>("generateNetworkSecurityConfig") {
     streamHost.set(siteValue("HELIX_STREAM_HOST"))
-    allowLoopback.set(false)
+    allowLoopback.set(siteValue("HELIX_TAILNET_STREAM_HOST").isNotBlank())
     outDir.set(layout.buildDirectory.dir("generated/helixSite/res"))
 }
 
 androidComponents {
     onVariants { variant ->
-        val config = if (variant.buildType == "debug") {
-            tasks.register<GenerateNetworkSecurityConfig>("generateTsnetDebugNetworkSecurityConfig") {
-                streamHost.set(siteValue("HELIX_STREAM_HOST"))
-                allowLoopback.set(true)
-                outDir.set(layout.buildDirectory.dir("generated/helixTsnetSite/res"))
-            }
-        } else {
-            generateNetworkSecurityConfig
-        }
         variant.sources.res?.addGeneratedSourceDirectory(
-            config,
+            generateNetworkSecurityConfig,
             GenerateNetworkSecurityConfig::outDir,
         )
     }
@@ -120,9 +110,7 @@ android {
         // Per-deployment defaults (see docs/configuration.md). All are optional and blank by default:
         // the server URLs can also be entered on the sign-in screen at runtime.
         for (name in SITE_VARIABLES) {
-            if (name != "HELIX_TAILNET_STREAM_HOST") {
-                buildConfigField("String", name, buildConfigString(siteValue(name)))
-            }
+            buildConfigField("String", name, buildConfigString(siteValue(name)))
         }
 
         ndk {
@@ -168,9 +156,7 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            val tailnetHost = siteValue("HELIX_TAILNET_STREAM_HOST")
-            buildConfigField("String", "HELIX_TAILNET_STREAM_HOST", buildConfigString(tailnetHost))
-            externalNativeBuild.cmake.arguments += "-DHELIX_TSNET_SPIKE=ON"
+            externalNativeBuild.cmake.arguments += "-DHELIX_STREAM_DIAGNOSTICS=ON"
         }
         release {
             isMinifyEnabled = true

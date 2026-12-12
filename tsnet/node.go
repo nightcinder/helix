@@ -21,7 +21,7 @@ var active struct {
 	sync.Mutex
 	server   *tsnet.Server
 	client   *local.Client
-	forwards []*forwarder
+	forwards map[relayKey]*forwarder
 }
 
 // Start starts a persistent node. It initiates browser login if needed.
@@ -97,6 +97,11 @@ func nodeStatus() *ipnstate.Status {
 	return status
 }
 
+type relayKey struct {
+	protocol string
+	port     int
+}
+
 // Forward binds an IPv4 loopback socket. Port 0 requests a free port.
 func Forward(proto string, localPort int, remoteHost string, remotePort int) (int, error) {
 	if localPort < 0 || localPort > 65535 || remotePort < 1 || remotePort > 65535 || remoteHost == "" {
@@ -112,9 +117,23 @@ func Forward(proto string, localPort int, remoteHost string, remotePort int) (in
 	remote := net.JoinHostPort(remoteHost, strconv.Itoa(remotePort))
 	f, port, err := startForwarder(d, proto, listen, remote, 30*time.Second)
 	if err == nil {
-		active.forwards = append(active.forwards, f)
+		if active.forwards == nil {
+			active.forwards = make(map[relayKey]*forwarder)
+		}
+		active.forwards[relayKey{proto, port}] = f
 	}
 	return port, err
+}
+
+// StopForward closes one listener without interrupting pairing or other services.
+func StopForward(protocol string, port int) {
+	active.Lock()
+	defer active.Unlock()
+	key := relayKey{protocol, port}
+	if relay := active.forwards[key]; relay != nil {
+		relay.close()
+		delete(active.forwards, key)
+	}
 }
 
 // StopForwards releases all loopback listeners and any flows using them.

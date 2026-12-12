@@ -50,6 +50,7 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
+import com.onyxlens.helix.ui.tailnet.TailnetLoginPrompt
 import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -121,7 +122,6 @@ class MainActivity : FragmentActivity() {
         val streamFactory = StreamViewModel.provideFactory(
             streamClient = appContainer.moonlightStreamClient,
             clipboardBridge = appContainer.clipboardBridge,
-            moonlightBaseUrlProvider = { appContainer.authManager.sessionState.value.config.moonlightBaseUrl },
         )
         streamViewModel = ViewModelProvider(this, streamFactory)[StreamViewModel::class.java]
 
@@ -173,6 +173,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             HelixTheme {
+                TailnetLoginPrompt(appContainer.tailnetStatus)
                 val dashboardUiState = dashboardViewModel.uiState.collectAsStateWithLifecycle().value
                 val monitoringUiState = monitoringViewModel.uiState.collectAsStateWithLifecycle().value
                 val terminalUiState = terminalViewModel.uiState.collectAsStateWithLifecycle().value

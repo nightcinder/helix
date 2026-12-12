@@ -49,6 +49,9 @@ open class MoonlightNativeBridge {
     companion object {
         const val LIBRARY_NAME = "helix_moonlight"
         private const val EV_NEGOTIATED_UDP_PORT = 8
+        private const val STATS_OUTPUT_DROPS = 8
+        private const val STATS_RENDERED_FRAMES = 9
+        private const val STATS_NETWORK_MISSING = 10
 
         // Mirrors VIDEO_FORMAT_* in Limelight.h.
         const val VIDEO_FORMAT_H264 = 0x0001
@@ -93,23 +96,21 @@ open class MoonlightNativeBridge {
     @Volatile
     var listener: ((NativeStreamEvent) -> Unit)? = null
 
-    // Called synchronously in spike builds before native sockets need the UDP relay.
+    // Called synchronously before native sockets need the UDP relay.
     @Volatile
-    internal var negotiatedUdpPortListener: ((String, Int) -> Unit)? = null
+    internal var negotiatedUdpPortListener: ((String, Int) -> Boolean)? = null
 
-    @Volatile
-    internal var videoDecoderCandidates: ((String) -> Array<String>)? = null
+    private val decoderCatalog = VideoDecoderCatalog()
 
-    /** Returns the spike's preferred decoder names for the codec negotiated by Moonlight. */
-    @Suppress("unused") // Called by JNI in spike builds.
-    fun onNativeVideoDecoderCandidates(mime: String): Array<String>? = videoDecoderCandidates?.invoke(mime)
+    /** Called by JNI using the MIME negotiated for this session. */
+    @Suppress("unused")
+    fun onNativeVideoDecoderCandidates(mime: String): Array<String> = decoderCatalog.candidates(mime)
 
     /** Called from native threads by `emitEvent()` in helix_moonlight_jni.cpp. Signature is fixed by JNI. */
     @Suppress("unused")
-    fun onNativeEvent(type: Int, a: Int, b: Int, text: String?) {
+    fun onNativeEvent(type: Int, a: Int, b: Int, text: String?): Boolean {
         if (type == EV_NEGOTIATED_UDP_PORT) {
-            negotiatedUdpPortListener?.invoke(text.orEmpty(), a)
-            return
+            return negotiatedUdpPortListener?.invoke(text.orEmpty(), a) ?: true
         }
         val event = when (type) {
             1 -> NativeStreamEvent.StageStarting(a, text.orEmpty())
@@ -119,9 +120,10 @@ open class MoonlightNativeBridge {
             5 -> NativeStreamEvent.ConnectionTerminated(a)
             6 -> NativeStreamEvent.StartResult(a)
             7 -> NativeStreamEvent.ConnectionStatus(poor = a != 0)
-            else -> return
+            else -> null
         }
-        listener?.invoke(event)
+        if (event != null) listener?.invoke(event)
+        return true
     }
 
     /** Query parameters moonlight-common-c wants appended to /launch and /resume. */
@@ -222,6 +224,9 @@ open class MoonlightNativeBridge {
             width = v[4].toInt(),
             height = v[5].toInt(),
             decoderTimeMs = v.getOrNull(7)?.takeIf { it >= 0 },
+            outputDrops = v.getOrNull(STATS_OUTPUT_DROPS)?.toLong(),
+            renderedFrames = v.getOrNull(STATS_RENDERED_FRAMES)?.toLong(),
+            networkMissingFrames = v.getOrNull(STATS_NETWORK_MISSING)?.toLong(),
         )
     }
 

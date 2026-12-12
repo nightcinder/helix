@@ -92,7 +92,6 @@ internal fun StreamLaunchCard(
         app = uiState.config.appTitle,
         stage = state.stage,
         error = state.errorMessage,
-        reauthenticating = state.isReauthenticating,
         needsPairing = picker.status == AppListStatus.Unpaired,
     )
     val isError = status == StreamConnectionStatus.Error
@@ -140,8 +139,6 @@ internal fun StreamLaunchCard(
             }
             status == StreamConnectionStatus.Reconnecting ->
                 ProgressLine(copy.title, onCancel = viewModel::disconnect)
-            status == StreamConnectionStatus.DataExpired && state.isReauthenticating ->
-                ProgressLine(copy.title, onCancel = null)
             status == StreamConnectionStatus.Pairing -> Column(
                 modifier = Modifier.padding(cardPadding),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -168,9 +165,8 @@ internal fun StreamLaunchCard(
                     )
                     OpenInArtemis(viewModel)
                 } else {
-                    val canPick = status != StreamConnectionStatus.DataExpired
-                    if (canPick) hostPicker?.invoke()
-                    if (canPick && uiState.hostName != null) AppSection(viewModel, uiState)
+                    hostPicker?.invoke()
+                    if (uiState.hostName != null) AppSection(viewModel, uiState)
                     LaunchActions(viewModel, uiState, copy, onOpenSettings)
                 }
             }

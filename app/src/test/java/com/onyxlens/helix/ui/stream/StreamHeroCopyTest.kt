@@ -14,9 +14,8 @@ class StreamHeroCopyTest {
         app: String? = "Desktop",
         stage: String? = null,
         error: String? = null,
-        reauthenticating: Boolean = false,
         needsPairing: Boolean = false,
-    ) = streamHeroCopy(status, host, app, stage, error, reauthenticating, needsPairing)
+    ) = streamHeroCopy(status, host, app, stage, error, needsPairing)
 
     @Test
     fun disconnected_withoutHost_asksForAHost() {
@@ -60,16 +59,6 @@ class StreamHeroCopyTest {
     fun connecting_showsTheStageOrFallsBack() {
         assertEquals("Negotiating codec...", copy(StreamConnectionStatus.Connecting, stage = "Negotiating codec...").title)
         assertEquals("Connecting to desk", copy(StreamConnectionStatus.Connecting, stage = null).title)
-    }
-
-    @Test
-    fun dataExpired_signsInAgainOrShowsProgress() {
-        val expired = copy(StreamConnectionStatus.DataExpired)
-        assertEquals("Sign in again to stream", expired.title)
-        assertEquals("Retry", expired.primaryLabel)
-        val busy = copy(StreamConnectionStatus.DataExpired, reauthenticating = true)
-        assertEquals("Signing in...", busy.title)
-        assertNull(busy.primaryLabel)
     }
 
     @Test

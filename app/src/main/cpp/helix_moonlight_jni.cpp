@@ -22,9 +22,7 @@
 #include "Limelight.h"
 #include "helix_common.h"
 
-#ifdef HELIX_TSNET_SPIKE
 extern "C" uint16_t AudioPortNumber, VideoPortNumber, ControlPortNumber;
-#endif
 
 namespace {
 
@@ -36,9 +34,7 @@ constexpr jint EV_STARTED = 4;          // connectionStarted callback fired
 constexpr jint EV_TERMINATED = 5;       // a = error code (0 = host ended gracefully)
 constexpr jint EV_START_RESULT = 6;     // a = LiStartConnection return value
 constexpr jint EV_STATUS = 7;           // a = CONN_STATUS_*
-#ifdef HELIX_TSNET_SPIKE
 constexpr jint EV_NEGOTIATED_UDP_PORT = 8; // a = port, text = stream name
-#endif
 
 JavaVM* g_vm = nullptr;
 jmethodID g_onEvent = nullptr;
@@ -85,18 +81,20 @@ JNIEnv* getEnv() {
     return nullptr;
 }
 
-void emitEvent(jint type, jint a, jint b, const char* text) {
+bool emitEvent(jint type, jint a, jint b, const char* text) {
     std::lock_guard<std::mutex> lock(S.bridgeMutex);
-    if (S.bridge == nullptr || g_onEvent == nullptr) return;
+    if (S.bridge == nullptr || g_onEvent == nullptr) return false;
     JNIEnv* env = getEnv();
-    if (env == nullptr) return;
+    if (env == nullptr) return false;
     jstring jtext = text != nullptr ? env->NewStringUTF(text) : nullptr;
-    env->CallVoidMethod(S.bridge, g_onEvent, type, a, b, jtext);
+    bool accepted = env->CallBooleanMethod(S.bridge, g_onEvent, type, a, b, jtext);
     if (env->ExceptionCheck()) {
         env->ExceptionDescribe();
         env->ExceptionClear();
+        accepted = false;
     }
     if (jtext != nullptr) env->DeleteLocalRef(jtext);
+    return accepted;
 }
 
 // --- decoder / audio callbacks (thin wrappers around helix_video.cpp / helix_audio.cpp) ---
@@ -126,14 +124,12 @@ void cbStageStarting(int stage) {
 }
 
 void cbStageComplete(int stage) {
-#ifdef HELIX_TSNET_SPIKE
     if (stage == STAGE_RTSP_HANDSHAKE) {
         emitEvent(EV_NEGOTIATED_UDP_PORT, VideoPortNumber, 0, "video");
         if (ControlPortNumber != 0) {
             emitEvent(EV_NEGOTIATED_UDP_PORT, ControlPortNumber, 0, "control");
         }
     }
-#endif
     const char* name = LiGetStageName(stage);
     LOGI("stage complete: %s (%d)", name ? name : "?", stage);
     emitEvent(EV_STAGE_COMPLETE, stage, 0, name);
@@ -211,8 +207,7 @@ std::string toStd(JNIEnv* env, jstring s) {
 
 }  // namespace
 
-#ifdef HELIX_TSNET_SPIKE
-std::vector<std::string> helix::spikeDecoderCandidates(const char* mime) {
+std::vector<std::string> helix::preferredDecoderCandidates(const char* mime) {
     std::lock_guard<std::mutex> lock(S.bridgeMutex);
     if (S.bridge == nullptr) return {};
     JNIEnv* env = getEnv();
@@ -256,33 +251,15 @@ std::vector<std::string> helix::spikeDecoderCandidates(const char* mime) {
     }
     return out;
 }
-#endif
 
 extern "C" {
 
-#ifdef HELIX_TSNET_SPIKE
 int __real_notifyAudioPortNegotiationComplete();
 
 int __wrap_notifyAudioPortNegotiationComplete() {
-    emitEvent(EV_NEGOTIATED_UDP_PORT, AudioPortNumber, 0, "audio");
+    if (!emitEvent(EV_NEGOTIATED_UDP_PORT, AudioPortNumber, 0, "audio")) return -1;
     return __real_notifyAudioPortNegotiationComplete();
 }
-
-JNIEXPORT jobject JNICALL
-Java_com_onyxlens_helix_tsnetspike_SpikeVideoDiagnostics_readNative(JNIEnv* env, jobject) {
-    if (!S.active.load(std::memory_order_acquire)) return nullptr;
-    const auto stats = helix::videoStats();
-    jclass cls = env->FindClass("com/onyxlens/helix/tsnetspike/SpikeVideoStats");
-    if (cls == nullptr) return nullptr;
-    jmethodID constructor = env->GetMethodID(cls, "<init>", "(Ljava/lang/String;JJJJ)V");
-    if (constructor == nullptr) return nullptr;
-    jstring name = stats.decoderName.empty() ? nullptr : env->NewStringUTF(stats.decoderName.c_str());
-    if (env->ExceptionCheck()) return nullptr;
-    return env->NewObject(cls, constructor, name, static_cast<jlong>(stats.framesRendered),
-                          static_cast<jlong>(stats.framesDropped),
-                          static_cast<jlong>(stats.framesOutputDropped), static_cast<jlong>(helixNetworkMissingFrames()));
-}
-#endif
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     g_vm = vm;
@@ -313,7 +290,7 @@ Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeStart(
 
     if (g_onEvent == nullptr) {
         jclass cls = env->GetObjectClass(thiz);
-        g_onEvent = env->GetMethodID(cls, "onNativeEvent", "(IIILjava/lang/String;)V");
+        g_onEvent = env->GetMethodID(cls, "onNativeEvent", "(IIILjava/lang/String;)Z");
         env->DeleteLocalRef(cls);
         if (g_onEvent == nullptr) {
             env->ExceptionClear();
@@ -512,8 +489,9 @@ Java_com_onyxlens_helix_stream_MoonlightNativeBridge_nativeGetStats(JNIEnv* env,
     jdouble values[] = {fps, kbps, static_cast<double>(rtt), static_cast<double>(vs.framesDropped),
                         static_cast<double>(vs.width), static_cast<double>(vs.height),
                         static_cast<double>(vs.format),
-#ifdef HELIX_TSNET_SPIKE
-                        vs.decoderTimeMs,
+#ifdef HELIX_STREAM_DIAGNOSTICS
+                        vs.decoderTimeMs, static_cast<double>(vs.framesOutputDropped),
+                        static_cast<double>(vs.framesRendered), static_cast<double>(helixNetworkMissingFrames()),
 #endif
     };
     constexpr jsize count = sizeof(values) / sizeof(values[0]);

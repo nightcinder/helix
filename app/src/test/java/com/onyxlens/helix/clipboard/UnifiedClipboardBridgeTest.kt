@@ -5,7 +5,9 @@ import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.TerminalSessionConfig
 import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.core.terminal.TerminalTransport
+import com.onyxlens.helix.stream.StreamRoutes
 import com.onyxlens.helix.stream.nv.NvGateway
+import com.onyxlens.helix.tailnet.TailnetAccess
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
@@ -20,13 +22,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -34,8 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 class UnifiedClipboardBridgeTest {
 
-    private lateinit var server: MockWebServer
-    private lateinit var okHttpClient: OkHttpClient
+    private val directGateway = FakeClipboardGateway()
     private lateinit var memoryAdapter: InMemoryClipboardAdapter
     private lateinit var fakeTerminalTransport: FakeTerminalTransport
     private lateinit var bridge: UnifiedClipboardBridge
@@ -43,10 +39,7 @@ class UnifiedClipboardBridgeTest {
 
     @Before
     fun setUp() {
-        server = MockWebServer()
-        server.start()
 
-        okHttpClient = OkHttpClient()
         memoryAdapter = InMemoryClipboardAdapter()
         fakeTerminalTransport = FakeTerminalTransport()
 
@@ -54,73 +47,33 @@ class UnifiedClipboardBridgeTest {
             clipboardAdapter = memoryAdapter,
             terminalTransport = fakeTerminalTransport,
             activeTabProvider = { activeTabId },
-            client = okHttpClient,
-            remoteBaseUrlProvider = { server.url("/").toString() },
+            routes = StreamRoutes(directGateway, directProbe = { _, _ -> true }),
+            streamConfigProvider = { StreamConfig(hostIp = "192.0.2.20") },
             mainDispatcher = Dispatchers.Unconfined,
         )
     }
 
-    @After
-    fun tearDown() {
-        server.shutdown()
-    }
-
     @Test
     fun pullFromRemote_updatesLocalAdapterAndState() = runBlocking {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "application/json")
-                .setBody("""{"text":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5..."}""")
-        )
+        directGateway.remoteText = "from the PC"
 
         val result = bridge.pullFromRemote()
         assertTrue(result.isSuccess)
-        assertEquals("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5...", result.getOrThrow())
-        assertEquals("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5...", memoryAdapter.getText())
+        assertEquals("from the PC", result.getOrThrow())
+        assertEquals("from the PC", memoryAdapter.getText())
 
         val state = bridge.state.value
-        assertEquals("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5...", state.lastSyncedText)
+        assertEquals("from the PC", state.lastSyncedText)
         assertEquals(ClipboardSource.HOST_REMOTE, state.lastSource)
         assertFalse(state.isSyncing)
     }
 
     @Test
-    fun pushToRemote_sendsPostWithXElectronApp() = runBlocking {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "application/json")
-                .setBody("""{"success":true}""")
-        )
-
-        val result = bridge.pushToRemote("echo 'deploying'")
-        assertTrue(result.isSuccess)
-
-        val recorded = server.takeRequest(3, java.util.concurrent.TimeUnit.SECONDS)!!
-        assertEquals("POST", recorded.method)
-        assertEquals("/api/clipboard", recorded.path)
-        assertEquals("true", recorded.getHeader("X-Electron-App"))
-        assertTrue(recorded.body.readUtf8().contains("echo 'deploying'"))
-
-        assertEquals("echo 'deploying'", bridge.state.value.lastSyncedText)
-        assertEquals(ClipboardSource.ANDROID, bridge.state.value.lastSource)
-    }
-
-    @Test
     fun pushToRemote_preventsEchoLoopsForIdenticalContent() = runBlocking {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody("""{"success":true}""")
-        )
-
-        bridge.pushToRemote("test content")
-        assertEquals(1, server.requestCount)
-
-        // Second push of identical content is suppressed by hash check
-        bridge.pushToRemote("test content")
-        assertEquals(1, server.requestCount)
+        assertTrue(bridge.pushToRemote("test content").isSuccess)
+        assertTrue(bridge.pushToRemote("test content").isSuccess)
+        assertEquals(listOf("192.0.2.20" to "test content"), directGateway.setCalls)
+        assertEquals(ClipboardSource.ANDROID, bridge.state.value.lastSource)
     }
 
     @Test
@@ -142,39 +95,35 @@ class UnifiedClipboardBridgeTest {
 
     @Test
     fun onLocalClipboardChanged_autoSyncsWhenEnabled() = runBlocking {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody("""{"success":true}""")
-        )
-
         bridge.setAutoSync(true)
         val res = bridge.onLocalClipboardChanged("new snippet", ClipboardSource.ANDROID)
         assertTrue(res.isSuccess)
 
-        val req = server.takeRequest(3, java.util.concurrent.TimeUnit.SECONDS)!!
-        assertTrue(req.body.readUtf8().contains("new snippet"))
-
         // When source is HOST_REMOTE, it does not re-push to remote (avoiding infinite remote loop)
         bridge.onLocalClipboardChanged("remote snippet", ClipboardSource.HOST_REMOTE)
-        assertEquals(1, server.requestCount)
+        assertEquals(listOf("192.0.2.20" to "new snippet"), directGateway.setCalls)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun vibepolloGateway_pullDoesNotEcho_pushLocalReadsLiveClip_andAutoSyncPushes() = runBlocking {
+    fun offLanClipboardPullAndPushUseTailnetGatewayWithoutEcho() = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         try {
             val fakeGateway = FakeClipboardGateway(remoteText = "from-win-clipboard")
             val testScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
             val liveAdapter = InMemoryClipboardAdapter()
+            var prepared = 0
+            val tailnet = object : TailnetAccess {
+                override suspend fun prepareStream() { prepared++ }
+                override fun openStreamForward(protocol: String, port: Int) = error("Unexpected media relay")
+                override fun closeStreamForward(protocol: String, port: Int) = error("Unexpected media relay")
+            }
             val nvBridge = UnifiedClipboardBridge(
                 clipboardAdapter = liveAdapter,
                 terminalTransport = fakeTerminalTransport,
                 activeTabProvider = { activeTabId },
-                client = okHttpClient,
-                nvGateway = fakeGateway,
-                streamHostIpProvider = { "192.0.2.20" },
+                routes = StreamRoutes(directGateway, fakeGateway, tailnet, directProbe = { _, _ -> false }),
+                streamConfigProvider = { StreamConfig(hostIp = "192.0.2.20") },
                 canAutoPushProvider = { true },
                 bridgeScope = testScope,
                 mainDispatcher = Dispatchers.Unconfined,
@@ -200,6 +149,8 @@ class UnifiedClipboardBridgeTest {
             assertTrue(pushed.isSuccess)
             assertEquals(2, fakeGateway.setCalls.size)
             assertEquals("192.0.2.20" to "manual-push-text", fakeGateway.setCalls.last())
+            assertEquals(3, prepared)
+            assertTrue(directGateway.setCalls.isEmpty())
             testScope.cancel()
         } finally {
             Dispatchers.resetMain()

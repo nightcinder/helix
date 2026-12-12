@@ -91,7 +91,7 @@ class CockpitSwitchTest {
         val activeStream = StreamUiState(
             streamState = StreamConnectionState(
                 status = StreamConnectionStatus.Connected,
-                activeTransport = StreamTransportMode.WEBSOCKET_443,
+                activeTransport = StreamTransportMode.TAILNET,
             ),
         )
         assertEquals(

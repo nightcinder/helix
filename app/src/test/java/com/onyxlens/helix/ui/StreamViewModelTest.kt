@@ -150,22 +150,6 @@ class StreamViewModelTest {
     }
 
     @Test
-    fun connect_derivesWebSocketUrlFromRuntimeMoonlightUrl() = runTest {
-        val vm = StreamViewModel(streamClient, clipboardBridge, moonlightBaseUrlProvider = { "https://m.example.com/" })
-        vm.connect()
-        advanceUntilIdle()
-        assertEquals("wss://m.example.com/api/host/stream/web_socket", streamClient.lastConnectedConfig?.wsUrl)
-    }
-
-    @Test
-    fun connect_blankRuntimeMoonlightUrlKeepsConfiguredWsUrl() = runTest {
-        val vm = StreamViewModel(streamClient, clipboardBridge, moonlightBaseUrlProvider = { "" })
-        vm.connect()
-        advanceUntilIdle()
-        assertEquals(vm.uiState.value.config.wsUrl, streamClient.lastConnectedConfig?.wsUrl)
-    }
-
-    @Test
     fun selectHost_updatesConfigHostIp() = runTest {
         val host = TermixHost(id = 12L, name = "desktop", ip = "192.0.2.20")
         viewModel.selectHost(host)
@@ -192,11 +176,11 @@ class StreamViewModelTest {
 
     @Test
     fun setTransportModeAndCodec_updatesConfigAndClient() = runTest {
-        viewModel.setTransportMode(StreamTransportMode.WEBSOCKET_443)
+        viewModel.setTransportMode(StreamTransportMode.TAILNET)
         viewModel.setCodec(StreamCodec.AV1)
         advanceUntilIdle()
 
-        assertEquals(StreamTransportMode.WEBSOCKET_443, viewModel.uiState.value.config.transportMode)
+        assertEquals(StreamTransportMode.TAILNET, viewModel.uiState.value.config.transportMode)
         assertEquals(StreamCodec.AV1, viewModel.uiState.value.config.codec)
         assertEquals(StreamCodec.AV1, streamClient.updatedConfig?.codec)
     }

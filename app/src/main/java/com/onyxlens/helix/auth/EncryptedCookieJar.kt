@@ -33,7 +33,7 @@ internal data class StoredCookie(
 
 /**
  * CookieJar persisted through [CryptoStore]. Cookies are identified by (name, domain, path) so the separate
- * `authentik_proxy_*` cookies of `termix.*` and `moonlight.*` (host-only) stay isolated.
+ * `authentik_proxy_*` cookies of different hosts stay isolated.
  *
  * The store is loaded once on a background thread; the synchronous [CookieJar] API only waits for that load
  * (on OkHttp threads). Writes are debounced and performed asynchronously.

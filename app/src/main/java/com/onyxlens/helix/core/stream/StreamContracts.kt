@@ -6,75 +6,23 @@ import android.view.Surface
 import com.onyxlens.helix.core.model.AppDiscovery
 import com.onyxlens.helix.core.model.ClipboardSource
 import com.onyxlens.helix.core.model.ClipboardSyncState
-import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
-import com.onyxlens.helix.core.model.WebSocketAudioState
-import com.onyxlens.helix.core.model.WebSocketCapabilityStatus
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-
-/**
- * Hardware / software video decoder frame sink that consumes compressed video access units
- * (HEVC, AV1, H.264) and renders directly to an Android [Surface].
- */
-interface VideoFrameSink {
-    fun configure(
-        width: Int,
-        height: Int,
-        codec: StreamCodec,
-        surface: Surface?,
-    )
-
-    fun submitAccessUnit(
-        data: ByteArray,
-        offset: Int,
-        length: Int,
-        ptsUs: Long,
-        flags: Int = 0,
-    )
-
-    fun release()
-
-    /** Non-null when the decoder could not be created or failed; null while healthy. */
-    val lastError: String?
-        get() = null
-
-    /** Registers a callback invoked (from any thread) when the decoder fails asynchronously. */
-    fun setErrorListener(listener: ((String) -> Unit)?) {}
-
-    /** Registers a callback invoked when a video frame is dropped so the transport can request an IDR. */
-    fun setFrameDropListener(listener: (() -> Unit)?) {}
-}
-
-/**
- * Audio sink consuming raw Opus packets from moonlight-web channel `0x02`.
- */
-interface WebSocketAudioSink {
-    val audioState: StateFlow<WebSocketAudioState>
-
-    fun configure(sampleRate: Int = 48_000, channels: Int = 2)
-
-    fun submitOpusPacket(data: ByteArray, offset: Int, length: Int)
-
-    fun release()
-}
 
 /**
  * High-level Moonlight / Sunshine streaming client contract for Helix.
  *
  * Supports dual-path operation:
  * - Direct UDP streaming via native bridge (`DIRECT_UDP` on LAN / VPN, `<host>:47989`)
- * - Encrypted WebSocket tunnel fallback (`WEBSOCKET_443` over port 443 via `wss://<moonlight-web>/...`)
+ * - Embedded Tailscale (`TAILNET`, using the same native engine)
  * - Intent builder to launch external native Moonlight / Artemis APKs.
  */
 interface MoonlightStreamClient {
     val state: StateFlow<StreamConnectionState>
     val telemetry: StateFlow<StreamTelemetry>
-    val capabilityStatus: StateFlow<WebSocketCapabilityStatus>
-        get() = MutableStateFlow(WebSocketCapabilityStatus.Unknown)
 
     suspend fun connect(config: StreamConfig = StreamConfig())
 

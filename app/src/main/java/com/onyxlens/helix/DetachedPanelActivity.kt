@@ -39,6 +39,7 @@ import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.tailnet.TailnetLoginPrompt
 import com.onyxlens.helix.ui.theme.HelixTheme
 import com.onyxlens.helix.ui.tree.DetachedTreeWorkspace
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
@@ -125,7 +126,6 @@ class DetachedPanelActivity : FragmentActivity() {
             StreamViewModel.provideFactory(
                 streamClient = appContainer.moonlightStreamClient,
                 clipboardBridge = appContainer.clipboardBridge,
-                moonlightBaseUrlProvider = { appContainer.authManager.sessionState.value.config.moonlightBaseUrl },
             ),
         )[StreamViewModel::class.java]
 
@@ -138,6 +138,7 @@ class DetachedPanelActivity : FragmentActivity() {
 
         setContent {
             HelixTheme {
+                TailnetLoginPrompt(appContainer.tailnetStatus)
                 val dashboardUiState = dashboardViewModel.uiState.collectAsStateWithLifecycle().value
                 val terminalUiState = terminalViewModel.uiState.collectAsStateWithLifecycle().value
                 val workspaceUiState = workspaceViewModel.uiState.collectAsStateWithLifecycle().value

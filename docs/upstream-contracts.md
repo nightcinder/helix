@@ -132,7 +132,8 @@ TLS rules (the reasons are in the comments in `NvHttp.kt`):
 
 ### What Helix relies on
 
-Files: `stream/MoonlightWebSocketTransport.kt`, `stream/MoonlightWsProtocol.kt`; built against `moonlight-web-stream` v3.0.2.
+The app now uses the embedded Tailscale route in [the off-LAN runbook](aura-test-runbook.md#g-off-lan-via-embedded-tailscale).
+The former browser proxy contract below is historical.
 
 Capability probe, in order:
 1. `GET /api/user`

@@ -28,7 +28,6 @@ class CockpitLogicTest {
         assertEquals("desktop · 60 fps · 8 ms", streamChipLabel("desktop", 8, StreamConnectionStatus.Connected, fps = 60.0))
         assertEquals("desktop · connecting", streamChipLabel("desktop", 0, StreamConnectionStatus.Connecting))
         assertEquals("No host · idle", streamChipLabel(null, 0, StreamConnectionStatus.Disconnected))
-        assertEquals("desktop · sign-in expired", streamChipLabel("desktop", 0, StreamConnectionStatus.DataExpired))
     }
 
     @Test
@@ -40,7 +39,6 @@ class CockpitLogicTest {
         assertEquals(StatusIcon.HOLLOW, statusIconFor(StreamConnectionStatus.Disconnected))
         assertEquals(StatusIcon.HOLLOW, statusIconFor(StreamConnectionStatus.NotPaired))
         assertEquals(StatusIcon.TRIANGLE, statusIconFor(StreamConnectionStatus.Error))
-        assertEquals(StatusIcon.TRIANGLE, statusIconFor(StreamConnectionStatus.DataExpired))
     }
 
     @Test

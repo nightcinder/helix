@@ -53,18 +53,7 @@ private fun SaveButton(onClick: () -> Unit, enabled: Boolean) {
 }
 
 @Composable
-internal fun StreamPage(sessionState: AuthSessionState, onUpdateConfig: (AuthentikConfig) -> Unit) {
-    val config = sessionState.config
-    var moonlight by remember(config.moonlightBaseUrl) { mutableStateOf(config.moonlightBaseUrl) }
-    SettingsCard {
-        CardTitle("Moonlight")
-        BodyText("The address of your Moonlight / Sunshine web service.")
-        UrlField("Moonlight URL", moonlight, { moonlight = it })
-        SaveButton(
-            onClick = { onUpdateConfig(config.copy(moonlightBaseUrl = moonlight.trim())) },
-            enabled = moonlight.trim() != config.moonlightBaseUrl,
-        )
-    }
+internal fun StreamPage() {
     val envLayoutManager = LocalCockpitLayoutManager.current
     val layoutMode = envLayoutManager?.mode?.collectAsStateWithLifecycle()?.value ?: CockpitLayoutMode.PANELS
     CockpitLayoutCard(selectedMode = layoutMode, onSelectMode = { envLayoutManager?.setMode(it) })
@@ -170,7 +159,6 @@ internal fun AboutPage(
             Text("Session diagnostics", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             HostStatusRow(hostStatus = sessionState.authentikStatus)
             HostStatusRow(hostStatus = sessionState.termixStatus)
-            HostStatusRow(hostStatus = sessionState.moonlightStatus)
             DekStatusRow(
                 isUnlocked = sessionState.isDekUnlocked,
                 dataStatusDetail = sessionState.dataStatus?.code ?: sessionState.dataStatus?.status,
@@ -186,7 +174,6 @@ internal fun AboutPage(
             val values = listOf(
                 "Authentik" to SiteConfig.AUTHENTIK_URL,
                 "Termix" to SiteConfig.TERMIX_URL,
-                "Moonlight" to SiteConfig.MOONLIGHT_URL,
                 "Prometheus" to SiteConfig.PROMETHEUS_URL,
                 "Grafana" to SiteConfig.GRAFANA_URL,
                 "Jellyfin" to SiteConfig.JELLYFIN_URL,

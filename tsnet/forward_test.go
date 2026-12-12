@@ -220,3 +220,39 @@ func TestUDPForwardEvictsIdleFlow(t *testing.T) {
 		t.Fatal("no new flow opened")
 	}
 }
+
+// Media teardown must leave the pairing and clipboard listeners open.
+func TestStopForwardLeavesOtherListenersOpen(t *testing.T) {
+	remote := tcpEcho(t)
+	first, mediaPort, err := startForwarder(loopbackDialer{}, "tcp", "127.0.0.1:0", remote, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, pairingPort, err := startForwarder(loopbackDialer{}, "tcp", "127.0.0.1:0", remote, time.Second)
+	if err != nil {
+		first.close()
+		t.Fatal(err)
+	}
+	active.Lock()
+	active.forwards = map[relayKey]*forwarder{
+		{protocol: "tcp", port: mediaPort}:   first,
+		{protocol: "tcp", port: pairingPort}: second,
+	}
+	active.Unlock()
+	t.Cleanup(StopForwards)
+
+	StopForward("udp", mediaPort)
+	StopForward("tcp", mediaPort)
+	StopForward("tcp", mediaPort)
+	rebound, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", mediaPort))
+	if err != nil {
+		t.Fatalf("media listener still active: %v", err)
+	}
+	rebound.Close()
+
+	pairing, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", pairingPort), time.Second)
+	if err != nil {
+		t.Fatalf("pairing listener was stopped along with media: %v", err)
+	}
+	pairing.Close()
+}

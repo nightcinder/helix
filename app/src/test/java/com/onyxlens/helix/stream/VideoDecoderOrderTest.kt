@@ -1,9 +1,9 @@
-package com.onyxlens.helix.tsnetspike
+package com.onyxlens.helix.stream
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class SpikeDecoderOrderTest {
+class VideoDecoderOrderTest {
     @Test
     fun prefersHardwareDecoderForNegotiatedMime() {
         val matched = orderedVideoDecoders(
@@ -30,8 +30,8 @@ class SpikeDecoderOrderTest {
     }
 
     private companion object {
-        val softwareHevc = SpikeDecoder("c2.android.hevc.decoder", "video/hevc", hardware = false, softwareOnly = true)
-        val hardwareAvc = SpikeDecoder("c2.vendor.avc.decoder", "video/avc", hardware = true, softwareOnly = false)
-        val hardwareHevc = SpikeDecoder("c2.vendor.hevc.decoder", "video/hevc", hardware = true, softwareOnly = false)
+        val softwareHevc = VideoDecoder("c2.android.hevc.decoder", "video/hevc", hardware = false, softwareOnly = true)
+        val hardwareAvc = VideoDecoder("c2.vendor.avc.decoder", "video/avc", hardware = true, softwareOnly = false)
+        val hardwareHevc = VideoDecoder("c2.vendor.hevc.decoder", "video/hevc", hardware = true, softwareOnly = false)
     }
 }

@@ -8,7 +8,6 @@
     <ID>ComplexCondition:DashboardScreen.kt:spatialViewModel == null || spatialUiState == null || streamViewModel == null || streamUiState == null || terminalViewModel == null || terminalUiState == null || workspaceViewModel == null || workspaceUiState == null</ID>
     <ID>ComplexCondition:DashboardViewModel.kt:DashboardViewModel$prom.gpuUtilizationPercent != null || prom.gpuTemperatureCelsius != null || prom.gpuMemoryUsedBytes != null || prom.gpuMemoryTotalBytes != null || prom.gpuPowerWatts != null</ID>
     <ID>ComplexCondition:DiunLogAlertSource.kt:DiunLogAlertSource.Companion$line.length &gt;= 8 &amp;&amp; (line[0] == '\u0001' || line[0] == '\u0002') &amp;&amp; line[1] == '\u0000' &amp;&amp; line[2] == '\u0000' &amp;&amp; line[3] == '\u0000'</ID>
-    <ID>ComplexCondition:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$isConfigured.get() &amp;&amp; failure == null &amp;&amp; width == currentWidth &amp;&amp; height == currentHeight &amp;&amp; codec == currentCodec</ID>
     <ID>ComplexCondition:PixelTrackpadDeck.kt:TrackpadGestureMachine$edgeZone != TrackpadEdgeZone.NONE || sawTwoFingers || movedOneFinger || cheatSheetShown</ID>
     <ID>ComplexCondition:PixelTrackpadDeck.kt:padWidthPx &lt;= 0f || padHeightPx &lt;= 0f || viewportWidthPx &lt;= 0f || viewportHeightPx &lt;= 0f</ID>
     <ID>ComplexCondition:PrometheusApiClient.kt:PrometheusApiClient$t is MonitoringSourceException &amp;&amp; (t.httpStatus == 401 || t.httpStatus == 403 || t.message.contains("SSO", ignoreCase = true))</ID>
@@ -35,11 +34,8 @@
     <ID>CyclomaticComplexMethod:KeyboardTranslator.kt:KeyboardTranslator$fun vkForChar: Pair&lt;Int, Boolean&gt;?</ID>
     <ID>CyclomaticComplexMethod:KeyboardTranslator.kt:KeyboardTranslator$private fun vkFor: Int</ID>
     <ID>CyclomaticComplexMethod:LiveMetricsParser.kt:internal fun parseLiveHostMetrics: LiveHostMetrics</ID>
-    <ID>CyclomaticComplexMethod:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$@Synchronized override fun configure</ID>
     <ID>CyclomaticComplexMethod:MediaSlot.kt:@Composable fun MusicSlot</ID>
     <ID>CyclomaticComplexMethod:MonitoringRepositoryImpl.kt:MonitoringRepositoryImpl$override suspend fun refresh: Result&lt;MonitoringSnapshot&gt;</ID>
-    <ID>CyclomaticComplexMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun handleTextMessage</ID>
-    <ID>CyclomaticComplexMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun runCapabilityProbe: WebSocketProbeResult</ID>
     <ID>CyclomaticComplexMethod:PanelsHost.kt:@Composable fun HelixPanelsHost</ID>
     <ID>CyclomaticComplexMethod:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
     <ID>CyclomaticComplexMethod:PixelTrackpadDeck.kt:@Composable fun PixelTrackpadDeck</ID>
@@ -76,10 +72,6 @@
     <ID>CyclomaticComplexMethod:WorkspaceTreeRepositoryImpl.kt:WorkspaceTreeRepositoryImpl$private fun mergeStacksAndContainers: List&lt;DockerStack&gt;</ID>
     <ID>EmptyFunctionBlock:DashboardViewModelTest.kt:FakeAuthManager${}</ID>
     <ID>EmptyFunctionBlock:DirectStreamClientTest.kt:DirectStreamClientTest.NoopSink${}</ID>
-    <ID>EmptyFunctionBlock:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.FakeVideoFrameSink${}</ID>
-    <ID>EmptyFunctionBlock:FakeWebSocketClient.kt:FakeWebSocket${}</ID>
-    <ID>EmptyFunctionBlock:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest.FakeVideoFrameSink${}</ID>
     <ID>EmptyFunctionBlock:StreamScreen.kt:&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:TermixTransportReconnectTest.kt:TermixTransportReconnectTest.FakeSocket${}</ID>
     <ID>EmptyFunctionBlock:UnifiedClipboardBridgeTest.kt:UnifiedClipboardBridgeTest.FakeClipboardGateway${}</ID>
@@ -285,14 +277,9 @@
     <ID>LongMethod:HelixTreeApp.kt:@Composable private fun FullSpaceLayout</ID>
     <ID>LongMethod:HelixTreeApp.kt:@Composable private fun HelixTopBar</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
-    <ID>LongMethod:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$@Synchronized override fun configure</ID>
     <ID>LongMethod:MediaSlot.kt:@Composable fun MusicSlot</ID>
     <ID>LongMethod:MonitoringRepositoryImpl.kt:MonitoringRepositoryImpl$override suspend fun refresh: Result&lt;MonitoringSnapshot&gt;</ID>
     <ID>LongMethod:MonitoringViewModelTest.kt:MonitoringViewModelTest$@Test fun sourceFiltering_andSeverityTimestampSorting_ordersCorrectly</ID>
-    <ID>LongMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$fun connect</ID>
-    <ID>LongMethod:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun runCapabilityProbe: WebSocketProbeResult</ID>
-    <ID>LongMethod:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest$@Test fun protocol_exactByteAssertions_requestIdr_serverTermination_andAllInputVariants</ID>
-    <ID>LongMethod:MoonlightWsProtocol.kt:MoonlightWsProtocol$fun encodeInputPacket: ByteArray</ID>
     <ID>LongMethod:PanelsHost.kt:@Composable fun HelixPanelsHost</ID>
     <ID>LongMethod:PanelsUi.kt:@Composable fun HostPicker</ID>
     <ID>LongMethod:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
@@ -342,7 +329,6 @@
     <ID>LoopWithTooManyJumpStatements:DiunLogAlertSource.kt:DiunLogAlertSource.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:DualPathMoonlightClient.kt:DualPathMoonlightClient$while</ID>
     <ID>LoopWithTooManyJumpStatements:GrafanaAlertsClient.kt:GrafanaAlertsClient$for</ID>
-    <ID>LoopWithTooManyJumpStatements:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$for</ID>
     <ID>LoopWithTooManyJumpStatements:PixelTrackpadDeck.kt:while</ID>
     <ID>LoopWithTooManyJumpStatements:PrometheusApiClient.kt:PrometheusApiClient$for</ID>
     <ID>LoopWithTooManyJumpStatements:SponsorBlockClient.kt:for</ID>
@@ -481,16 +467,6 @@
     <ID>MagicNumber:MonitoringRepositoryImpl.kt:HostKeyMatcher$6</ID>
     <ID>MagicNumber:MoonlightNativeBridge.kt:MoonlightNativeBridge$6</ID>
     <ID>MagicNumber:MoonlightNativeBridge.kt:MoonlightNativeBridge$7</ID>
-    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$403</ID>
-    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.&lt;no name provided&gt;$16</ID>
-    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.Companion$200</ID>
-    <ID>MagicNumber:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.Companion$401</ID>
-    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$0x03</ID>
-    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$10</ID>
-    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$14</ID>
-    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$5</ID>
-    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$6</ID>
-    <ID>MagicNumber:MoonlightWsProtocol.kt:MoonlightWsProtocol$8</ID>
     <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$10</ID>
     <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$16</ID>
     <ID>MagicNumber:NetworkLocation.kt:NetworkLocationClassifier.Companion$168</ID>
@@ -508,9 +484,6 @@
     <ID>MagicNumber:NvHttp.kt:NvHttp.Companion$200</ID>
     <ID>MagicNumber:NvHttp.kt:NvHttp.Companion$3</ID>
     <ID>MagicNumber:NvIdentityStore.kt:NvIdentityStore$8</ID>
-    <ID>MagicNumber:OpusAudioSink.kt:OpusAudioSink$1000L</ID>
-    <ID>MagicNumber:OpusAudioSink.kt:OpusAudioSink$19</ID>
-    <ID>MagicNumber:OpusAudioSink.kt:OpusAudioSink$8</ID>
     <ID>MagicNumber:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$300</ID>
     <ID>MagicNumber:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$399</ID>
     <ID>MagicNumber:PairingManager.kt:PairingManager$16</ID>
@@ -658,9 +631,7 @@
     <ID>MaxLineLength:AndroidXrCockpitScreen.kt:Surface</ID>
     <ID>MaxLineLength:AndroidXrCockpitScreen.kt:colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = OnCyanPrimary)</ID>
     <ID>MaxLineLength:AndroidXrCockpitScreen.kt:shape = RoundedCornerShape(if (isActivelyStreaming &amp;&amp; mode != MediaSlotMode.WATCHING) 0.dp else PanelCorner)</ID>
-    <ID>MaxLineLength:AppContainer.kt:DefaultAppContainer$setOf(cfg.termixBaseUrl, cfg.moonlightBaseUrl).map { it.toHostOrSelf() }.filter { it.isNotBlank() }.toSet()</ID>
     <ID>MaxLineLength:AuthScreen.kt:colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black)</ID>
-    <ID>MaxLineLength:AuthScreen.kt:text = "Authentik: ${sessionState.config.authentikBaseUrl}\nTermix: ${sessionState.config.termixBaseUrl}\nMoonlight: ${sessionState.config.moonlightBaseUrl}"</ID>
     <ID>MaxLineLength:AuthScreen.kt:text = if (sessionState.isAuthenticated) "Authenticated Session" else "Hardware Passkey Required"</ID>
     <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$*</ID>
     <ID>MaxLineLength:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$?:</ID>
@@ -709,16 +680,6 @@
     <ID>MaxLineLength:DualPathMoonlightClient.kt:DualPathMoonlightClient$_state.update { if (it.status == StreamConnectionStatus.DataExpired) it.copy(isReauthenticating = true) else it }</ID>
     <ID>MaxLineLength:DualPathMoonlightClient.kt:DualPathMoonlightClient$is StreamInputEvent.Key -&gt; nativeBridge.sendKeyboard(event.keyCode, event.keyAction, event.modifiers)</ID>
     <ID>MaxLineLength:DualPathMoonlightClient.kt:DualPathMoonlightClient$while</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest$assertEquals(h.wsConfig.wsUrl, h.http.sockets[1].request().url.toString().replace("https://", "wss://").trimEnd('/'))</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest$assertTrue(client.capabilityStatus.value is com.onyxlens.helix.core.model.WebSocketCapabilityStatus.Available)</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest$while</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$override</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path == "/api/host/stream/web_socket"</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path == "/api/hosts" -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"hosts":[{"host_id":7,"name":"desktop","paired":"Paired"}]}""")</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/apps") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""[{"id":1,"title":"Desktop"}]""")</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/host?") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"host_id":7,"name":"desktop","address":"192.0.2.20","paired":"Paired"}""")</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/role") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"allow_transport_websockets":true}""")</ID>
-    <ID>MaxLineLength:DualPathMoonlightClientTest.kt:DualPathMoonlightClientTest.&lt;no name provided&gt;$path.startsWith("/api/user") -&gt; okhttp3.mockwebserver.MockResponse().setBody("""{"id":1,"role_id":2}""")</ID>
     <ID>MaxLineLength:EncryptedCookieJar.kt:EncryptedCookieJar$cookies.addAll(0, loaded.map { if (!it.persistent &amp;&amp; it.savedAt == 0L) it.copy(savedAt = now) else it })</ID>
     <ID>MaxLineLength:EncryptedCookieJarTest.kt:EncryptedCookieJarTest$val jar = EncryptedCookieJar(InMemoryCryptoStore(), sessionCookieMaxAgeMs = 1_000L) { System.currentTimeMillis() + offset }</ID>
     <ID>MaxLineLength:FormFactor.kt:fun helixFormFactor: HelixFormFactor</ID>
@@ -754,7 +715,6 @@
     <ID>MaxLineLength:MediaChooserHost.kt:ChooserTile(stringResource(R.string.media_source_spotify), onClick = { onPick(MediaChoice.SPOTIFY) }, modifier = Modifier.weight(1f))</ID>
     <ID>MaxLineLength:MediaChooserHost.kt:Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:MediaChooserHost.kt:label = stringResource(if (youtubeAvailable) R.string.media_source_youtube else R.string.media_source_youtube_soon)</ID>
-    <ID>MaxLineLength:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$setInteger(MediaFormat.KEY_COLOR_FORMAT, android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)</ID>
     <ID>MaxLineLength:MediaSlot.kt:IconButton</ID>
     <ID>MaxLineLength:MediaSlot.kt:Text("Nothing playing", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)</ID>
     <ID>MaxLineLength:MediaSlot.kt:Text(if (spotify.auth == SpotifyAuthState.Authorizing) "Waiting for browser..." else "Connect Spotify")</ID>
@@ -768,11 +728,6 @@
     <ID>MaxLineLength:MonitoringRepositoryImplTest.kt:MonitoringRepositoryImplTest.StubDiunDockerApi$override suspend fun updateStackCompose</ID>
     <ID>MaxLineLength:MonitoringViewModelTest.kt:MonitoringViewModelTest$// Expected order: CRITICAL (kuma-crit) -&gt; WARNING newer (graf-warn-newer) -&gt; WARNING older (graf-warn-older) -&gt; INFO (diun-1)</ID>
     <ID>MaxLineLength:MoonlightNativeBridge.kt:DecoderSupport$infos.any { info -&gt; !info.isEncoder &amp;&amp; info.supportedTypes.any { it.equals(codec.mimeType, ignoreCase = true) } }</ID>
-    <ID>MaxLineLength:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$return WebSocketProbeResult.Unavailable("Bitrate ${config.bitrateKbps} kbps exceeds role limit ($maxBitrate kbps)")</ID>
-    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest$// MousePosition: input_len=14, magic=0x00000005, x=300 (01 2C), y=200 (00 C8), 0, refW=1920 (07 80), refH=1200 (04 B0)</ID>
-    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest$fun</ID>
-    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest.&lt;no name provided&gt;$"""{"host_id":7,"name":"desktop","address":"$hostAddress","local_ip":"$localIp","paired":"$paired"}"""</ID>
-    <ID>MaxLineLength:MoonlightWebSocketTransportTest.kt:MoonlightWebSocketTransportTest.&lt;no name provided&gt;$"""{"host_id":7,"name":"desktop","address":"192.0.2.20","local_ip":"192.0.2.20","paired":"Paired"}"""</ID>
     <ID>MaxLineLength:Motion.kt:*</ID>
     <ID>MaxLineLength:Motion.kt:/** Follows the system animator scale live: toggling "Remove animations" updates the screen without recomposition by hand. */</ID>
     <ID>MaxLineLength:Motion.kt:/** Reduced motion is on when the system animator scale is exactly 0 ("Remove animations"). Pure, so it is unit tested. */</ID>
@@ -944,10 +899,8 @@
     <ID>MaxLineLength:StreamLaunchCard.kt:Text("Host returned no apps", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:StreamLaunchCard.kt:Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:StreamLaunchCard.kt:if</ID>
-    <ID>MaxLineLength:StreamModels.kt:StreamConfig.Companion$/** moonlight-web stream WebSocket URL for a Moonlight base URL (`https://host` -&gt; `wss://host/...`); blank in, blank out. */</ID>
     <ID>MaxLineLength:StreamScreen.kt:*</ID>
     <ID>MaxLineLength:StreamSettingsSheet.kt:val display = uiState.appPicker.catalog?.virtualDisplay?.takeIf { it.capable &amp;&amp; uiState.appPicker.status == AppListStatus.Loaded }</ID>
-    <ID>MaxLineLength:StreamSettingsSheetTest.kt:StreamSettingsSheetTest$assertEquals("WS 443: available (proxy)", wsProbeCaption(WebSocketCapabilityStatus.Available(hostName = "proxy")))</ID>
     <ID>MaxLineLength:StreamViewModel.kt:StreamUiState$/** True while the Forget pairing confirm dialog is open; the destructive call only runs from [StreamViewModel.confirmForgetPairing]. */</ID>
     <ID>MaxLineLength:StreamViewModel.kt:StreamViewModel$keyboardRequested = current.keyboardRequested &amp;&amp; state.status == StreamConnectionStatus.Connected</ID>
     <ID>MaxLineLength:StreamViewModelTest.kt:FakeMoonlightStreamClient$_state.value = StreamConnectionState(status = StreamConnectionStatus.Connected, activeTransport = config.transportMode)</ID>
@@ -1028,7 +981,6 @@
     <ID>NestedBlockDepth:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
     <ID>NestedBlockDepth:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeObject: T</ID>
     <ID>NestedBlockDepth:GrafanaAlertsClient.kt:GrafanaAlertsClient$private fun parseGrafanaRules: List&lt;MonitoringAlert&gt;</ID>
-    <ID>NestedBlockDepth:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$internal fun parseHostsNdjson: List&lt;UndetailedHost&gt;</ID>
     <ID>NestedBlockDepth:SftpApiClient.kt:SftpApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
     <ID>NestedBlockDepth:SftpApiClient.kt:SftpApiClient$private fun &lt;T&gt; decodeObject: T</ID>
     <ID>NestedBlockDepth:TermixApiClient.kt:TermixApiClient$fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
@@ -1051,23 +1003,13 @@
     <ID>ReturnCount:LiveMetricsParser.kt:private fun unwrap: JsonObject?</ID>
     <ID>ReturnCount:LocalSpotifyPlayer.kt:LocalSpotifyPlayer$fun pauseIfPlaying: Boolean</ID>
     <ID>ReturnCount:LocalSpotifyPlayer.kt:LocalSpotifyPlayer$private fun compute: LocalPlayerState</ID>
-    <ID>ReturnCount:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$@Synchronized override fun configure</ID>
-    <ID>ReturnCount:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$override fun submitAccessUnit</ID>
     <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$fun canonicalKey: String?</ID>
     <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$fun inferTargetHostFromKuma: String</ID>
     <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$fun knownCanonicalHostOrNull: String?</ID>
     <ID>ReturnCount:MonitoringRepositoryImpl.kt:HostKeyMatcher$private fun matchHyphenatedOrTokenAlias: String?</ID>
     <ID>ReturnCount:MonitoringViewModel.kt:MonitoringViewModel.Companion$fun resolveAlertTargetHost: TermixHost?</ID>
     <ID>ReturnCount:MoonlightNativeBridge.kt:MoonlightNativeBridge$open fun getStats: StreamTelemetry?</ID>
-    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun executeProbeGet: ProbeHttpResult</ID>
-    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun handleTextMessage</ID>
-    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun parseApps: List&lt;Pair&lt;Int, String&gt;&gt;</ID>
-    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$private fun runCapabilityProbe: WebSocketProbeResult</ID>
-    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.&lt;no name provided&gt;$override fun onMessage</ID>
-    <ID>ReturnCount:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport.Companion$internal fun isAuthExpiredResponse: Boolean</ID>
-    <ID>ReturnCount:MoonlightWsProtocol.kt:MoonlightWsProtocol$fun parseControlPacket: ControlPacket?</ID>
     <ID>ReturnCount:NetworkLocation.kt:NetworkLocationClassifier.Companion$fun isLanAddress: Boolean</ID>
-    <ID>ReturnCount:OpusAudioSink.kt:OpusAudioSink$@Synchronized override fun submitOpusPacket</ID>
     <ID>ReturnCount:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$internal fun isOutpostBounce: Boolean</ID>
     <ID>ReturnCount:OutpostReauthInterceptor.kt:OutpostReauthInterceptor$override fun intercept: Response</ID>
     <ID>ReturnCount:PairingManager.kt:PairingManager$private suspend fun doPair: PairResult</ID>
@@ -1152,12 +1094,8 @@
     <ID>TooGenericExceptionCaught:DualPathMoonlightClient.kt:DualPathMoonlightClient$e: Exception</ID>
     <ID>TooGenericExceptionCaught:GrafanaAlertsClient.kt:GrafanaAlertsClient$e: Exception</ID>
     <ID>TooGenericExceptionCaught:HomelabRepositoryImpl.kt:HomelabRepositoryImpl$t: Throwable</ID>
-    <ID>TooGenericExceptionCaught:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder$t: Throwable</ID>
-    <ID>TooGenericExceptionCaught:MediaCodecVideoDecoder.kt:MediaCodecVideoDecoder.&lt;no name provided&gt;$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:MonitoringRepositoryImpl.kt:MonitoringRepositoryImpl$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport$e: Exception</ID>
     <ID>TooGenericExceptionCaught:NvHttp.kt:NvHttp.Companion$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:OpusAudioSink.kt:OpusAudioSink$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:PairingManager.kt:PairingManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PrometheusApiClient.kt:PrometheusApiClient$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PrometheusApiClient.kt:PrometheusApiClient$e: Throwable</ID>
@@ -1181,7 +1119,6 @@
     <ID>TooManyFunctions:HomelabRepositoryImpl.kt:HomelabRepositoryImpl : HomelabRepository</ID>
     <ID>TooManyFunctions:MainActivity.kt:MainActivity : FragmentActivity</ID>
     <ID>TooManyFunctions:MoonlightNativeBridge.kt:MoonlightNativeBridge</ID>
-    <ID>TooManyFunctions:MoonlightWebSocketTransport.kt:MoonlightWebSocketTransport</ID>
     <ID>TooManyFunctions:NvHttp.kt:NvHttp : PairingTransportNvHostApi</ID>
     <ID>TooManyFunctions:PanelsUi.kt:com.onyxlens.helix.ui.panels.PanelsUi.kt</ID>
     <ID>TooManyFunctions:Phase2Contracts.kt:WorkspaceTreeRepository</ID>

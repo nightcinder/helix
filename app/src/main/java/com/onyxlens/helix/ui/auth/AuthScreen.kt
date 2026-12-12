@@ -91,9 +91,6 @@ fun AuthScreen(
     var termixUrlInput by remember(sessionState.config.termixBaseUrl) {
         mutableStateOf(sessionState.config.termixBaseUrl)
     }
-    var moonlightUrlInput by remember(sessionState.config.moonlightBaseUrl) {
-        mutableStateOf(sessionState.config.moonlightBaseUrl)
-    }
     var prometheusUrlInput by remember(sessionState.config.prometheusBaseUrl) {
         mutableStateOf(sessionState.config.prometheusBaseUrl)
     }
@@ -274,8 +271,6 @@ fun AuthScreen(
                     // Termix Proxy Pill
                     HostStatusRow(hostStatus = sessionState.termixStatus)
 
-                    // Moonlight Proxy Pill
-                    HostStatusRow(hostStatus = sessionState.moonlightStatus)
 
                     // Termix DEK Unlock Status Pill
                     DekStatusRow(
@@ -318,7 +313,8 @@ fun AuthScreen(
 
                     if (!showConfigDialog) {
                         Text(
-                            text = "Authentik: ${sessionState.config.authentikBaseUrl}\nTermix: ${sessionState.config.termixBaseUrl}\nMoonlight: ${sessionState.config.moonlightBaseUrl}",
+                            text = "Authentik: ${sessionState.config.authentikBaseUrl}\n" +
+                                "Termix: ${sessionState.config.termixBaseUrl}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -334,13 +330,6 @@ fun AuthScreen(
                             value = termixUrlInput,
                             onValueChange = { termixUrlInput = it },
                             label = { Text("Termix URL") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = moonlightUrlInput,
-                            onValueChange = { moonlightUrlInput = it },
-                            label = { Text("Moonlight URL") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
@@ -364,7 +353,6 @@ fun AuthScreen(
                                     sessionState.config.copy(
                                         authentikBaseUrl = authentikUrlInput.trim(),
                                         termixBaseUrl = termixUrlInput.trim(),
-                                        moonlightBaseUrl = moonlightUrlInput.trim(),
                                         prometheusBaseUrl = prometheusUrlInput.trim(),
                                         grafanaBaseUrl = grafanaUrlInput.trim(),
                                     )
