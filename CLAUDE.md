@@ -15,7 +15,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 - Emulator test mode (debug only, signed in with fake data): `adb shell am start -n com.onyxlens.helix/.MainActivity --ez helix.test.mode true`; see `docs/testing.md`
 - Release build (R8; not run in CI while the release pipeline is parked, so run it locally): `./gradlew --no-daemon assembleRelease`, then `python3 tool/check_release_apk.py <apk>`
 - Requirements: JDK 17 or newer (CI uses 21), Android SDK, NDK `28.2.13676358`, CMake `3.22.1`. `ANDROID_HOME` and `ANDROID_SDK_ROOT` must point at the SDK.
-- Builds are heavy (cold gate on the build host with JDK 17: about 7 minutes). On the build host, cap them: `systemd-run --user --scope -p MemoryMax=10G -p CPUQuota=1200% ./gradlew --no-daemon ...`
+- Builds are heavy (a cold done gate takes several minutes). Run one Gradle build at a time.
 
 ## Definition of done
 1. The done gate passes. Paste its final result line (BUILD SUCCESSFUL or the failing task) in the PR or issue. Never write "should pass".
@@ -53,7 +53,6 @@ Helix is a public app that other people may install, so it gets the same securit
 - Local `.gitleaksignore` entries are false positives only. Do not add a real finding to it.
 
 ## Code intelligence
-- Kotlin bulk rewrites: `ast-grep run --lang kotlin -p '<pattern>' app/src/main` (checked working 2026-11-27), then `./gradlew --no-daemon lintDebug`. Review the diff first.
-- Symbol navigation: the JetBrains kotlin-lsp (alpha, about 1.5 GB JVM, experimental AGP support) is the only maintained Kotlin language server; Serena is not the Kotlin default. Start one server per session and stop it when done; never run it beside another language server or a Gradle build (a leftover code-intel run overloaded the build host on 2026-11-27).
-- Native C++ (`app/src/main/cpp`): clangd over `app/.cxx/Debug/<hash>/<abi>/compile_commands.json` (abis: arm64-v8a, x86_64) after `./gradlew :app:externalNativeBuildDebug`.
+- Bulk Kotlin rewrites: review the diff, then run the done gate above (it includes `lintDebug`).
+- Native C++ (`app/src/main/cpp`): after `./gradlew --no-daemon :app:externalNativeBuildDebug`, use clangd over `app/.cxx/Debug/<hash>/<abi>/compile_commands.json` (ABIs: arm64-v8a, x86_64).
 - The Plezy Flutter module (`media-plezy`) is upstream code: do not refactor it. Its pinned upstream commit is recorded in `media-plezy/HELIX-NOTICE.md`.
