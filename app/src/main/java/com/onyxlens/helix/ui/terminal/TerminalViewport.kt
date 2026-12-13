@@ -119,10 +119,11 @@ internal fun TerminalViewport(
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
     val activeSnapshot = uiState.activeSnapshot
+    val activeRenderedSnapshot = uiState.activeRenderedSnapshot
 
     LaunchedEffect(activeSnapshot) {
         if (activeSnapshot?.isAlternateScreen != true) {
-            scrollState.animateScrollTo(scrollState.maxValue)
+            scrollState.scrollTo(scrollState.maxValue)
         } else {
             scrollState.scrollTo(0)
         }
@@ -145,6 +146,7 @@ internal fun TerminalViewport(
         TerminalViewportBody(
             hasActiveTab = hasActiveTab,
             activeSnapshot = activeSnapshot,
+            preRenderedAnnotated = activeRenderedSnapshot,
             scrollState = scrollState,
             selectionState = selectionState,
             onTap = {
@@ -167,6 +169,7 @@ internal fun TerminalViewport(
 private fun TerminalViewportBody(
     hasActiveTab: Boolean,
     activeSnapshot: TerminalScreenSnapshot?,
+    preRenderedAnnotated: AnnotatedString?,
     scrollState: ScrollState,
     selectionState: SelectionState,
     onTap: () -> Unit,
@@ -201,7 +204,7 @@ private fun TerminalViewportBody(
                 )
             }
         } else {
-            val annotated = remember(activeSnapshot) {
+            val annotated = preRenderedAnnotated ?: remember(activeSnapshot) {
                 activeSnapshot?.let {
                     buildTerminalAnnotatedString(
                         snapshot = it,

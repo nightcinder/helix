@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.model.TerminalSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Arrays
 
 data class TerminalCell(
     val char: Char = ' ',
@@ -15,6 +16,7 @@ data class TerminalCell(
     val dim: Boolean = false,
     val italic: Boolean = false,
     val strikethrough: Boolean = false,
+    val surrogateLow: Char = '\u0000',
 ) {
     companion object {
         const val DEFAULT_FG: Int = -1
@@ -44,6 +46,9 @@ data class TerminalLine(
         get() = buildString(cells.size) {
             for (cell in cells) {
                 append(cell.char)
+                if (cell.surrogateLow != '\u0000') {
+                    append(cell.surrogateLow)
+                }
             }
         }.trimEnd()
 }
@@ -238,8 +243,13 @@ class Vt100ScreenBuffer(
     private var mainSavedCursorRow: Int = 0
     private var mainSavedCursorCol: Int = 0
 
+    private val scrollbackCapacity = maxScrollbackLines.coerceAtLeast(0)
     private var grid: Array<Array<TerminalCell>> = createGrid(cols, rows)
-    private val scrollbackBuffer: ArrayDeque<TerminalLine> = ArrayDeque()
+    private val scrollbackRows: Array<Array<TerminalCell>?> = arrayOfNulls(scrollbackCapacity)
+    private val scrollbackLines: Array<TerminalLine?> = arrayOfNulls(scrollbackCapacity)
+    private var scrollbackHead: Int = 0
+    private var scrollbackCount: Int = 0
+    private var recycledRow: Array<TerminalCell>? = null
 
     // Parser state machine
     private enum class ParseState {
@@ -251,7 +261,11 @@ class Vt100ScreenBuffer(
     }
 
     private var parseState: ParseState = ParseState.GROUND
+    private var hasDefaultAttributes: Boolean = true
+    private var pendingHighSurrogate: Char = '\u0000'
+    private val utf8Decoder = IncrementalUtf8Decoder()
     private val csiBuffer = StringBuilder()
+    private val csiParams = IntArray(MAX_CSI_PARAMS)
     private val oscBuffer = StringBuilder()
 
     private val _snapshot = MutableStateFlow(buildSnapshot())
@@ -260,9 +274,7 @@ class Vt100ScreenBuffer(
     @Synchronized
     fun write(data: String) {
         if (data.isEmpty()) return
-        for (i in data.indices) {
-            processChar(data[i])
-        }
+        writeTextInternal(data)
         _snapshot.value = buildSnapshot()
     }
 
@@ -273,9 +285,33 @@ class Vt100ScreenBuffer(
     @Synchronized
     fun writeWithoutPublishing(data: String) {
         if (data.isEmpty()) return
-        for (i in data.indices) {
-            processChar(data[i])
-        }
+        writeTextInternal(data)
+    }
+
+    /**
+     * Incrementally decodes UTF-8 [bytes] (preserving incomplete multi-byte sequences across calls)
+     * and writes them to the terminal buffer, publishing an updated snapshot.
+     */
+    @Synchronized
+    fun writeBytes(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset) {
+        val decoded = utf8Decoder.decode(bytes, offset, length)
+        if (decoded.isEmpty()) return
+        writeTextInternal(decoded)
+        _snapshot.value = buildSnapshot()
+    }
+
+    /**
+     * Incrementally decodes UTF-8 [bytes] without rebuilding the published snapshot.
+     */
+    @Synchronized
+    fun writeWithoutPublishingBytes(
+        bytes: ByteArray,
+        offset: Int = 0,
+        length: Int = bytes.size - offset,
+    ) {
+        val decoded = utf8Decoder.decode(bytes, offset, length)
+        if (decoded.isEmpty()) return
+        writeTextInternal(decoded)
     }
 
     @Synchronized
@@ -353,7 +389,7 @@ class Vt100ScreenBuffer(
         cursorRow = 0
         cursorCol = 0
         if (clearScrollback) {
-            scrollbackBuffer.clear()
+            clearScrollbackRing()
         }
         _snapshot.value = buildSnapshot()
     }
@@ -364,7 +400,7 @@ class Vt100ScreenBuffer(
         mainGrid = null
         isAlternateScreen = false
         isBracketedPasteMode = false
-        scrollbackBuffer.clear()
+        clearScrollbackRing()
         cursorRow = 0
         cursorCol = 0
         savedCursorRow = 0
@@ -378,6 +414,9 @@ class Vt100ScreenBuffer(
         windowTitle = null
         resetAttributes()
         parseState = ParseState.GROUND
+        pendingHighSurrogate = '\u0000'
+        utf8Decoder.reset()
+        recycledRow = null
         csiBuffer.clear()
         oscBuffer.clear()
         _snapshot.value = buildSnapshot()
@@ -400,8 +439,32 @@ class Vt100ScreenBuffer(
         grid.map { row -> TerminalLine(row.toList()) }
 
     @Synchronized
-    fun getScrollbackLines(): List<TerminalLine> =
-        scrollbackBuffer.toList()
+    fun getScrollbackLines(): List<TerminalLine> = collectScrollbackLines()
+
+    private fun clearScrollbackRing() {
+        Arrays.fill(scrollbackRows, null)
+        Arrays.fill(scrollbackLines, null)
+        scrollbackHead = 0
+        scrollbackCount = 0
+    }
+
+    private fun collectScrollbackLines(): List<TerminalLine> {
+        if (scrollbackCount == 0 || scrollbackCapacity == 0) return emptyList()
+        val result = ArrayList<TerminalLine>(scrollbackCount)
+        for (i in 0 until scrollbackCount) {
+            val idx = (scrollbackHead + i) % scrollbackCapacity
+            val existing = scrollbackLines[idx]
+            if (existing != null) {
+                result.add(existing)
+            } else {
+                val row = scrollbackRows[idx] ?: continue
+                val built = TerminalLine(row.asList())
+                scrollbackLines[idx] = built
+                result.add(built)
+            }
+        }
+        return result
+    }
 
     @Synchronized
     fun getVisibleText(): String =
@@ -412,7 +475,7 @@ class Vt100ScreenBuffer(
         val all = if (isAlternateScreen) {
             getVisibleLines()
         } else {
-            scrollbackBuffer + getVisibleLines()
+            getScrollbackLines() + getVisibleLines()
         }
         return all.joinToString("\n") { it.text }.trimEnd('\n')
     }
@@ -425,10 +488,59 @@ class Vt100ScreenBuffer(
 
     // --- Internal VT100/xterm State Machine ---
 
+    private fun writeTextInternal(data: String) {
+        val len = data.length
+        var i = 0
+        while (i < len) {
+            if (parseState == ParseState.GROUND && pendingHighSurrogate == '\u0000' && hasDefaultAttributes) {
+                i = writeDefaultGroundRun(data, i, len)
+                if (i >= len) break
+            }
+            processChar(data[i])
+            i++
+        }
+    }
+
+    private fun writeDefaultGroundRun(data: String, startIndex: Int, len: Int): Int {
+        var i = startIndex
+        var activeRow = grid[cursorRow]
+        val rowCols = cols
+        while (i < len) {
+            val ch = data[i]
+            val code = ch.code
+            when {
+                code in PRINTABLE_ASCII_START..PRINTABLE_ASCII_END -> {
+                    if (cursorCol >= rowCols) {
+                        cursorCol = 0
+                        lineFeed()
+                        activeRow = grid[cursorRow]
+                    }
+                    activeRow[cursorCol] = DEFAULT_ASCII_CELLS[code - PRINTABLE_ASCII_START]
+                    cursorCol++
+                    i++
+                }
+                ch == '\r' -> {
+                    cursorCol = 0
+                    i++
+                }
+                ch == '\n' -> {
+                    lineFeed()
+                    activeRow = grid[cursorRow]
+                    i++
+                }
+                else -> return i
+            }
+        }
+        return i
+    }
+
     private fun processChar(ch: Char) {
         when (parseState) {
             ParseState.GROUND -> processGroundChar(ch)
-            ParseState.ESCAPE -> processEscapeChar(ch)
+            ParseState.ESCAPE -> {
+                flushPendingSurrogate()
+                processEscapeChar(ch)
+            }
             ParseState.CSI -> processCsiChar(ch)
             ParseState.OSC -> {
                 when (ch) {
@@ -457,6 +569,15 @@ class Vt100ScreenBuffer(
     }
 
     private fun processGroundChar(ch: Char) {
+        if (pendingHighSurrogate != '\u0000') {
+            val high = pendingHighSurrogate
+            pendingHighSurrogate = '\u0000'
+            if (ch.isLowSurrogate()) {
+                putGraphicChar(high, surrogateLow = ch)
+                return
+            }
+            putGraphicChar(UNICODE_REPLACEMENT_CHAR)
+        }
         when (ch) {
             '\u001B' -> {
                 parseState = ParseState.ESCAPE
@@ -480,10 +601,21 @@ class Vt100ScreenBuffer(
                 // BEL - ignore in ground state
             }
             else -> {
-                if (ch.code >= 0x20) {
+                if (ch.isHighSurrogate()) {
+                    pendingHighSurrogate = ch
+                } else if (ch.isLowSurrogate()) {
+                    putGraphicChar(UNICODE_REPLACEMENT_CHAR)
+                } else if (ch.code >= PRINTABLE_ASCII_START) {
                     putGraphicChar(ch)
                 }
             }
+        }
+    }
+
+    private fun flushPendingSurrogate() {
+        if (pendingHighSurrogate != '\u0000') {
+            pendingHighSurrogate = '\u0000'
+            putGraphicChar(UNICODE_REPLACEMENT_CHAR)
         }
     }
 
@@ -541,8 +673,7 @@ class Vt100ScreenBuffer(
 
     private fun processCsiChar(ch: Char) {
         if (ch.code in 0x40..0x7E) {
-            val rawParams = csiBuffer.toString()
-            handleCsiCommand(rawParams, ch)
+            handleCsiCommand(csiBuffer, ch)
             parseState = ParseState.GROUND
         } else {
             csiBuffer.append(ch)
@@ -562,22 +693,55 @@ class Vt100ScreenBuffer(
         }
     }
 
-    private fun handleCsiCommand(rawParams: String, finalChar: Char) {
-        val isPrivateMode = rawParams.startsWith("?")
-        val cleanParams = rawParams.trimStart('?', '>', '!')
-        val params = if (cleanParams.isEmpty()) {
-            emptyList()
-        } else {
-            cleanParams.split(';').map { it.trim().toIntOrNull() ?: 0 }
+    private fun isCsiPrefixChar(ch: Char): Boolean = ch == '?' || ch == '>' || ch == '!'
+
+    private fun parseCsiParams(raw: CharSequence): Pair<Boolean, Int> {
+        val len = raw.length
+        val isPrivateMode = len > 0 && raw[0] == '?'
+        var idx = 0
+        while (idx < len && isCsiPrefixChar(raw[idx])) {
+            idx++
         }
+        if (idx >= len) return isPrivateMode to 0
+
+        var count = 0
+        var value = 0
+        var hasDigits = false
+        while (idx < len) {
+            val ch = raw[idx]
+            when {
+                ch in '0'..'9' -> {
+                    value = value * DECIMAL_RADIX + (ch.code - '0'.code)
+                    hasDigits = true
+                }
+                ch == ';' -> {
+                    if (count < MAX_CSI_PARAMS) {
+                        csiParams[count++] = if (hasDigits) value else 0
+                    }
+                    value = 0
+                    hasDigits = false
+                }
+                // Ignore whitespace or intermediate parameter bytes safely
+            }
+            idx++
+        }
+        if (count < MAX_CSI_PARAMS) {
+            csiParams[count++] = if (hasDigits) value else 0
+        }
+        return isPrivateMode to count
+    }
+
+    private fun handleCsiCommand(rawParams: CharSequence, finalChar: Char) {
+        val (isPrivateMode, paramCount) = parseCsiParams(rawParams)
 
         fun param(index: Int, default: Int): Int {
-            val v = params.getOrNull(index) ?: return default
+            if (index >= paramCount) return default
+            val v = csiParams[index]
             return if (v == 0 && default != 0) default else v
         }
 
         if (isPrivateMode && (finalChar == 'h' || finalChar == 'l')) {
-            handleDecPrivateMode(params, setMode = (finalChar == 'h'))
+            handleDecPrivateMode(paramCount, setMode = (finalChar == 'h'))
             return
         }
 
@@ -623,11 +787,11 @@ class Vt100ScreenBuffer(
                 cursorCol = targetCol
             }
             'J' -> { // ED - Erase in Display
-                val mode = params.getOrNull(0) ?: 0
+                val mode = if (paramCount > 0) csiParams[0] else 0
                 eraseInDisplay(mode)
             }
             'K' -> { // EL - Erase in Line
-                val mode = params.getOrNull(0) ?: 0
+                val mode = if (paramCount > 0) csiParams[0] else 0
                 eraseInLine(mode)
             }
             'X' -> { // ECH - Erase Characters
@@ -659,7 +823,7 @@ class Vt100ScreenBuffer(
                 scrollRegionDown(scrollTop, scrollBottom, n)
             }
             'r' -> { // DECSTBM - Set Top and Bottom Margins (1-based)
-                if (params.isEmpty()) {
+                if (paramCount == 0) {
                     scrollTop = 0
                     scrollBottom = rows - 1
                 } else {
@@ -674,7 +838,12 @@ class Vt100ScreenBuffer(
                 cursorCol = 0
             }
             'm' -> { // SGR - Select Graphic Rendition
-                applySgr(if (params.isEmpty()) listOf(0) else params)
+                if (paramCount == 0) {
+                    csiParams[0] = 0
+                    applySgr(1)
+                } else {
+                    applySgr(paramCount)
+                }
             }
             's' -> {
                 savedCursorRow = cursorRow
@@ -687,9 +856,9 @@ class Vt100ScreenBuffer(
         }
     }
 
-    private fun handleDecPrivateMode(params: List<Int>, setMode: Boolean) {
-        for (mode in params) {
-            when (mode) {
+    private fun handleDecPrivateMode(paramCount: Int, setMode: Boolean) {
+        for (idx in 0 until paramCount) {
+            when (csiParams[idx]) {
                 47, 1047, 1049 -> {
                     if (setMode) {
                         enterAlternateScreen()
@@ -842,7 +1011,7 @@ class Vt100ScreenBuffer(
                     }
                 }
                 if (!isAlternateScreen) {
-                    scrollbackBuffer.clear()
+                    clearScrollbackRing()
                 }
             }
         }
@@ -871,10 +1040,10 @@ class Vt100ScreenBuffer(
         }
     }
 
-    private fun applySgr(params: List<Int>) {
+    private fun applySgr(paramCount: Int) {
         var i = 0
-        while (i < params.size) {
-            when (val code = params[i]) {
+        while (i < paramCount) {
+            when (val code = csiParams[i]) {
                 0 -> resetAttributes()
                 1 -> isBold = true
                 2 -> isDim = true
@@ -897,32 +1066,35 @@ class Vt100ScreenBuffer(
                 in 90..97 -> currentFgColor = (code - 90) + 8
                 in 100..107 -> currentBgColor = (code - 100) + 8
                 38 -> {
-                    if (i + 2 < params.size && params[i + 1] == 5) {
-                        currentFgColor = params[i + 2].coerceIn(0, 255)
+                    if (i + 2 < paramCount && csiParams[i + 1] == 5) {
+                        currentFgColor = csiParams[i + 2].coerceIn(0, 255)
                         i += 2
-                    } else if (i + 4 < params.size && params[i + 1] == 2) {
-                        val r = params[i + 2]
-                        val g = params[i + 3]
-                        val b = params[i + 4]
-                        currentFgColor = TerminalCell.encodeTrueColor(r, g, b)
+                    } else if (i + 4 < paramCount && csiParams[i + 1] == 2) {
+                        currentFgColor = TerminalCell.encodeTrueColor(
+                            csiParams[i + 2],
+                            csiParams[i + 3],
+                            csiParams[i + 4],
+                        )
                         i += 4
                     }
                 }
                 48 -> {
-                    if (i + 2 < params.size && params[i + 1] == 5) {
-                        currentBgColor = params[i + 2].coerceIn(0, 255)
+                    if (i + 2 < paramCount && csiParams[i + 1] == 5) {
+                        currentBgColor = csiParams[i + 2].coerceIn(0, 255)
                         i += 2
-                    } else if (i + 4 < params.size && params[i + 1] == 2) {
-                        val r = params[i + 2]
-                        val g = params[i + 3]
-                        val b = params[i + 4]
-                        currentBgColor = TerminalCell.encodeTrueColor(r, g, b)
+                    } else if (i + 4 < paramCount && csiParams[i + 1] == 2) {
+                        currentBgColor = TerminalCell.encodeTrueColor(
+                            csiParams[i + 2],
+                            csiParams[i + 3],
+                            csiParams[i + 4],
+                        )
                         i += 4
                     }
                 }
             }
             i++
         }
+        updateDefaultAttributesFlag()
     }
 
     private fun resetAttributes() {
@@ -934,24 +1106,46 @@ class Vt100ScreenBuffer(
         isUnderline = false
         isInverse = false
         isStrikethrough = false
+        hasDefaultAttributes = true
     }
 
-    private fun putGraphicChar(ch: Char) {
+    private fun updateDefaultAttributesFlag() {
+        hasDefaultAttributes = currentFgColor == TerminalCell.DEFAULT_FG &&
+            currentBgColor == TerminalCell.DEFAULT_BG &&
+            !isBold &&
+            !isDim &&
+            !isItalic &&
+            !isUnderline &&
+            !isInverse &&
+            !isStrikethrough
+    }
+
+    private fun putGraphicChar(ch: Char, surrogateLow: Char = '\u0000') {
         if (cursorCol >= cols) {
             cursorCol = 0
             lineFeed()
         }
-        grid[cursorRow][cursorCol] = TerminalCell(
-            char = ch,
-            fgColor = currentFgColor,
-            bgColor = currentBgColor,
-            bold = isBold,
-            underline = isUnderline,
-            inverse = isInverse,
-            dim = isDim,
-            italic = isItalic,
-            strikethrough = isStrikethrough,
-        )
+        val code = ch.code
+        grid[cursorRow][cursorCol] = if (
+            hasDefaultAttributes &&
+            surrogateLow == '\u0000' &&
+            code in PRINTABLE_ASCII_START..PRINTABLE_ASCII_END
+        ) {
+            DEFAULT_ASCII_CELLS[code - PRINTABLE_ASCII_START]
+        } else {
+            TerminalCell(
+                char = ch,
+                fgColor = currentFgColor,
+                bgColor = currentBgColor,
+                bold = isBold,
+                underline = isUnderline,
+                inverse = isInverse,
+                dim = isDim,
+                italic = isItalic,
+                strikethrough = isStrikethrough,
+                surrogateLow = surrogateLow,
+            )
+        }
         cursorCol++
     }
 
@@ -966,46 +1160,98 @@ class Vt100ScreenBuffer(
     private fun scrollRegionUp(top: Int, bottom: Int, lines: Int, pushToScrollback: Boolean) {
         val validTop = top.coerceIn(0, rows - 1)
         val validBottom = bottom.coerceIn(validTop, rows - 1)
-        repeat(lines.coerceAtLeast(1)) {
-            if (pushToScrollback && validTop == 0 && !isAlternateScreen) {
-                pushScrollback(grid[0])
+        val count = lines.coerceAtLeast(1)
+        val canPush = pushToScrollback && validTop == 0 && !isAlternateScreen
+        for (step in 0 until count) {
+            val evicted = grid[validTop]
+            if (canPush) {
+                pushScrollback(evicted)
             }
             for (r in (validTop + 1)..validBottom) {
                 grid[r - 1] = grid[r]
             }
-            grid[validBottom] = Array(cols) { TerminalCell.EMPTY }
+            grid[validBottom] = if (!canPush && evicted.size == cols) {
+                Arrays.fill(evicted, TerminalCell.EMPTY)
+                evicted
+            } else {
+                allocateBlankRow()
+            }
         }
     }
 
     private fun scrollRegionDown(top: Int, bottom: Int, lines: Int) {
         val validTop = top.coerceIn(0, rows - 1)
         val validBottom = bottom.coerceIn(validTop, rows - 1)
-        repeat(lines.coerceAtLeast(1)) {
+        val count = lines.coerceAtLeast(1)
+        for (step in 0 until count) {
+            val evicted = grid[validBottom]
             for (r in validBottom downTo (validTop + 1)) {
                 grid[r] = grid[r - 1]
             }
-            grid[validTop] = Array(cols) { TerminalCell.EMPTY }
+            grid[validTop] = if (evicted.size == cols) {
+                Arrays.fill(evicted, TerminalCell.EMPTY)
+                evicted
+            } else {
+                allocateBlankRow()
+            }
         }
     }
 
     private fun pushScrollback(rowCells: Array<TerminalCell>) {
-        if (isAlternateScreen || maxScrollbackLines <= 0) return
-        if (scrollbackBuffer.size >= maxScrollbackLines) {
-            scrollbackBuffer.removeFirst()
+        if (isAlternateScreen || scrollbackCapacity <= 0) {
+            if (recycledRow == null && rowCells.size == cols) {
+                recycledRow = rowCells
+            }
+            return
         }
-        scrollbackBuffer.addLast(TerminalLine(rowCells.toList()))
+        if (scrollbackCount < scrollbackCapacity) {
+            val tail = (scrollbackHead + scrollbackCount) % scrollbackCapacity
+            scrollbackRows[tail] = rowCells
+            scrollbackLines[tail] = null
+            scrollbackCount++
+        } else {
+            tryRecycleScrollbackSlot(scrollbackHead)
+            scrollbackRows[scrollbackHead] = rowCells
+            scrollbackLines[scrollbackHead] = null
+            scrollbackHead = (scrollbackHead + 1) % scrollbackCapacity
+        }
+    }
+
+    private fun tryRecycleScrollbackSlot(index: Int) {
+        if (scrollbackLines[index] != null || recycledRow != null) return
+        val evictedRow = scrollbackRows[index] ?: return
+        if (evictedRow.size == cols) {
+            recycledRow = evictedRow
+        }
+    }
+
+    private fun allocateBlankRow(): Array<TerminalCell> {
+        val reused = recycledRow
+        if (reused != null && reused.size == cols) {
+            recycledRow = null
+            Arrays.fill(reused, TerminalCell.EMPTY)
+            return reused
+        }
+        return Array(cols) { TerminalCell.EMPTY }
     }
 
     private fun currentBlankCell(): TerminalCell =
-        TerminalCell(
-            char = ' ',
-            fgColor = currentFgColor,
-            bgColor = currentBgColor,
-        )
+        if (hasDefaultAttributes) {
+            TerminalCell.EMPTY
+        } else {
+            TerminalCell(
+                char = ' ',
+                fgColor = currentFgColor,
+                bgColor = currentBgColor,
+            )
+        }
 
     private fun buildSnapshot(): TerminalScreenSnapshot {
-        val visible = grid.map { row -> TerminalLine(row.toList()) }
-        val scrollback = scrollbackBuffer.toList()
+        val visible = ArrayList<TerminalLine>(rows)
+        for (r in grid.indices) {
+            visible.add(TerminalLine(grid[r].toList()))
+        }
+        val scrollback = collectScrollbackLines()
         val text = visible.joinToString("\n") { it.text }.trimEnd('\n')
         return TerminalScreenSnapshot(
             cols = cols,
@@ -1026,5 +1272,13 @@ class Vt100ScreenBuffer(
 
     private companion object {
         const val DEC_MODE_BRACKETED_PASTE = 2004
+        const val DECIMAL_RADIX = 10
+        const val MAX_CSI_PARAMS = 16
+        const val PRINTABLE_ASCII_START = 0x20
+        const val PRINTABLE_ASCII_END = 0x7E
+        const val UNICODE_REPLACEMENT_CHAR = '\uFFFD'
+        val DEFAULT_ASCII_CELLS = Array(PRINTABLE_ASCII_END - PRINTABLE_ASCII_START + 1) { index ->
+            TerminalCell(char = (PRINTABLE_ASCII_START + index).toChar())
+        }
     }
 }

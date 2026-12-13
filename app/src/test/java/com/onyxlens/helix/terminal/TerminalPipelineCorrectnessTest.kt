@@ -1,0 +1,411 @@
+package com.onyxlens.helix.terminal
+
+import com.onyxlens.helix.core.api.TermixApi
+import com.onyxlens.helix.core.api.WsTicket
+import com.onyxlens.helix.core.model.TerminalConnectionState
+import com.onyxlens.helix.core.model.TerminalSessionConfig
+import com.onyxlens.helix.core.model.TerminalTarget
+import com.onyxlens.helix.core.terminal.TerminalEvent
+import com.onyxlens.helix.core.terminal.TerminalTransport
+import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
+import com.onyxlens.helix.ui.state.TerminalViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TerminalPipelineCorrectnessTest {
+
+    @Test
+    fun splitMidEscapeSequencesAcrossPackets_matchesSingleShotFeed() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val stream = "\u001B]2;helix-split-title\u001B\\" +
+                "\u001B[?2004h" +
+                "\u001B[38;2;12;34;56mCOLOR\u001B[0m" +
+                "\u001B[2;5HXY"
+
+            val reference = Vt100ScreenBuffer()
+            reference.write(stream)
+
+            val transport = BurstTransport()
+            val registry = TerminalBufferRegistry(
+                defaultScope = CoroutineScope(testDispatcher),
+                frameScheduler = TerminalFrameScheduler { delay(FRAME_MS) },
+            )
+            registry.attach(transport)
+
+            // Emit one Char per packet so every ESC, CSI, SGR, DEC mode, and OSC sequence is split.
+            for (ch in stream) {
+                transport.emitOutput("tab-1", ch.toString())
+            }
+            advanceUntilIdle()
+
+            val snap = registry.snapshots.value["tab-1"]!!
+            assertSnapshotsEqual(reference.snapshot.value, snap)
+            assertEquals("helix-split-title", snap.title)
+            assertTrue(snap.bracketedPasteMode)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun splitMidUtf8BytesAcrossPackets_decodesWithoutReplacementChars() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val text = "caf\u00E9 \u2500\u2514\u2500 \u4E2D\u6587 \uD83D\uDE80 \u001B[32mok\u001B[0m\r\n"
+            val allBytes = text.toByteArray(Charsets.UTF_8)
+
+            val reference = Vt100ScreenBuffer()
+            reference.write(text)
+
+            val registry = TerminalBufferRegistry(
+                defaultScope = CoroutineScope(testDispatcher),
+                frameScheduler = TerminalFrameScheduler { delay(FRAME_MS) },
+            )
+            // Feed 1 byte at a time so 2-byte, 3-byte, and 4-byte UTF-8 sequences are split across packets.
+            for (b in allBytes) {
+                registry.enqueueBytes("tab-utf8", byteArrayOf(b))
+            }
+            advanceUntilIdle()
+
+            val snap = registry.snapshots.value["tab-utf8"]!!
+            assertFalse(
+                "Split UTF-8 produced replacement character: ${snap.visibleText}",
+                snap.visibleText.contains('\uFFFD'),
+            )
+            assertSnapshotsEqual(reference.snapshot.value, snap)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun splitSurrogatePairAcrossStringPackets_keepsSingleCellAndMatchesReference() {
+        val reference = Vt100ScreenBuffer(initialCols = 20, initialRows = 3)
+        reference.write("A\uD83D\uDE80B")
+
+        val split = Vt100ScreenBuffer(initialCols = 20, initialRows = 3)
+        split.write("A\uD83D")
+        split.write("\uDE80B")
+
+        assertSnapshotsEqual(reference.snapshot.value, split.snapshot.value)
+        assertEquals("A\uD83D\uDE80B", split.getLineText(0))
+        assertEquals(3, split.cursorCol)
+    }
+
+    @Test
+    fun transportBinaryFramesSplitMidUtf8_andOffloadedOffReaderThread() = runBlocking {
+        var fakeSocket: FakeSocket? = null
+        val factory = WebSocket.Factory { request, listener ->
+            FakeSocket(request, listener).also { fakeSocket = it }
+        }
+        val api = Proxy.newProxyInstance(
+            TermixApi::class.java.classLoader,
+            arrayOf(TermixApi::class.java),
+        ) { _, method, _ ->
+            if (method.name == "createWsTicket") WsTicket(ticket = "t1")
+            else throw UnsupportedOperationException(method.name)
+        } as TermixApi
+
+        val parseThreads = CopyOnWriteArrayList<String>()
+        val transportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val countingDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                Dispatchers.Default.dispatch(context) {
+                    parseThreads.add(Thread.currentThread().name)
+                    block.run()
+                }
+            }
+        }
+        val transport = TermixWebSocketTerminalTransport(
+            client = factory,
+            termixApi = api,
+            baseUrlProvider = { "https://termix.test" },
+            scope = transportScope,
+            parseDispatcher = countingDispatcher,
+        )
+
+        val payload = "\u001B[1;36m├── \uD83D\uDE80\u001B[0m done\r\n"
+        val rawBytes = payload.toByteArray(Charsets.UTF_8)
+        val collected = StringBuilder()
+        val doneLatch = CountDownLatch(1)
+        val collectJob = launch(Dispatchers.Default) {
+            transport.events.collect { ev ->
+                if (ev is TerminalEvent.Output) {
+                    collected.append(ev.data)
+                    if (collected.toString().contains("done\r\n")) {
+                        doneLatch.countDown()
+                    }
+                }
+            }
+        }
+
+        transport.connect(
+            TerminalSessionConfig(
+                tabId = "tab-bin",
+                target = TerminalTarget.SshHost(hostId = 1, hostName = "core"),
+            ),
+        )
+        val ws = fakeSocket!!
+        val callerThread = Thread.currentThread().name
+        // Feed binary WebSocket frames split 1 byte at a time from caller thread.
+        for (b in rawBytes) {
+            ws.listener.onMessage(ws, byteArrayOf(b).toByteString())
+        }
+
+        assertTrue(doneLatch.await(3, TimeUnit.SECONDS))
+        assertEquals(payload, collected.toString())
+        assertTrue(parseThreads.isNotEmpty())
+        assertTrue(parseThreads.none { it == callerThread })
+
+        collectJob.cancel()
+        transport.disconnectAll()
+        transportScope.cancel()
+    }
+
+    @Test
+    fun burstOrderingAndLosslessness_finalStateMatchesSingleShotFeed() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val packets = ArrayList<String>(2_000)
+            val fullStream = StringBuilder()
+            for (i in 0 until 2_000) {
+                val packet = when (i % 4) {
+                    0 -> "\u001B[38;5;${(i % 200) + 16}mline-$i\u001B[0m\r\n"
+                    1 -> "plain-$i\r\n"
+                    2 -> "overwrite-$i\rreplaced-$i\u001B[K\r\n"
+                    else -> "\u001B[1mbold-$i\u001B[0m\r\n"
+                }
+                packets.add(packet)
+                fullStream.append(packet)
+            }
+
+            val reference = Vt100ScreenBuffer(initialCols = 80, initialRows = 24)
+            reference.write(fullStream.toString())
+
+            val transport = BurstTransport()
+            val registry = TerminalBufferRegistry(
+                defaultScope = CoroutineScope(testDispatcher),
+                frameScheduler = TerminalFrameScheduler { delay(FRAME_MS) },
+            )
+            registry.attach(transport)
+
+            for (pkt in packets) {
+                transport.emitOutput("tab-burst", pkt)
+            }
+            advanceUntilIdle()
+
+            val actual = registry.snapshots.value["tab-burst"]!!
+            assertSnapshotsEqual(reference.snapshot.value, actual)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun burstCoalescing_publishesAtMostOncePerFrame() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val frameGate = ManualFrameScheduler()
+            val transport = BurstTransport()
+            val registry = TerminalBufferRegistry(
+                defaultScope = CoroutineScope(testDispatcher),
+                frameScheduler = frameGate,
+            )
+            registry.attach(transport)
+
+            val publishedSnapshots = mutableListOf<TerminalScreenSnapshot>()
+            val collectorJob = launch {
+                registry.snapshots.collect { snaps ->
+                    snaps["tab-frame"]?.let { publishedSnapshots.add(it) }
+                }
+            }
+            runCurrent()
+
+            // Leading-edge publish for frame 0
+            transport.emitOutput("tab-frame", "init\r\n")
+            runCurrent()
+            assertEquals(1, publishedSnapshots.size)
+
+            // Emit 50 individual updates across separate coroutines within the same frame window.
+            for (i in 1..50) {
+                transport.emitOutput("tab-frame", "msg-$i\r\n")
+                runCurrent()
+            }
+            // Must NOT have published again before frame 1 tick.
+            assertEquals(1, publishedSnapshots.size)
+
+            // Advance to frame 1 -> emits exactly 1 coalesced snapshot containing all 50 messages.
+            frameGate.releaseNextFrame()
+            runCurrent()
+            assertEquals(2, publishedSnapshots.size)
+            assertTrue(publishedSnapshots.last().visibleText.contains("msg-50"))
+
+            // Another burst in frame 1 stays coalesced until frame 2 tick.
+            for (i in 51..100) {
+                transport.emitOutput("tab-frame", "msg-$i\r\n")
+                runCurrent()
+            }
+            assertEquals(2, publishedSnapshots.size)
+
+            frameGate.releaseNextFrame()
+            runCurrent()
+            assertEquals(3, publishedSnapshots.size)
+            assertTrue(publishedSnapshots.last().visibleText.contains("msg-100"))
+
+            collectorJob.cancel()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun isolatedKeystrokeEcho_isPublishedImmediatelyWithinZeroBatchDelay() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val frameGate = ManualFrameScheduler()
+            val transport = BurstTransport()
+            val repo = FakeWorkspaceTreeRepository()
+            val registry = TerminalBufferRegistry(
+                defaultScope = CoroutineScope(testDispatcher),
+                frameScheduler = frameGate,
+            )
+            val vm = TerminalViewModel(transport, repo, registry)
+            val tabId = vm.openHostSshTab(com.onyxlens.helix.core.model.TermixHost(id = 1L, name = "core"))
+            runCurrent()
+
+            // Emit an isolated keystroke echo while idle and BEFORE any frame tick occurs.
+            transport.emitOutput(tabId, "a")
+            runCurrent()
+
+            // Must already be visible in both registry snapshot and ViewModel UI state without waiting for frameGate.
+            assertEquals("a", registry.snapshots.value[tabId]?.visibleText)
+            assertEquals("a", vm.uiState.value.activeSnapshot?.visibleText)
+            assertEquals("a ", vm.uiState.value.activeRenderedSnapshot?.text)
+            assertNotEquals(0, frameGate.waitingCount.get())
+
+            // Release the cooldown frame tick so test completes cleanly.
+            frameGate.releaseAll()
+            advanceUntilIdle()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun assertSnapshotsEqual(expected: TerminalScreenSnapshot, actual: TerminalScreenSnapshot) {
+        assertEquals(expected.cols, actual.cols)
+        assertEquals(expected.rows, actual.rows)
+        assertEquals(expected.cursorRow, actual.cursorRow)
+        assertEquals(expected.cursorCol, actual.cursorCol)
+        assertEquals(expected.isAlternateScreen, actual.isAlternateScreen)
+        assertEquals(expected.title, actual.title)
+        assertEquals(expected.bracketedPasteMode, actual.bracketedPasteMode)
+        assertEquals(expected.visibleText, actual.visibleText)
+        assertEquals(expected.scrollback, actual.scrollback)
+        assertEquals(expected.lines, actual.lines)
+    }
+
+    private class ManualFrameScheduler : TerminalFrameScheduler {
+        private val waiters = ArrayDeque<CompletableDeferred<Unit>>()
+        val waitingCount = AtomicInteger(0)
+
+        override suspend fun awaitNextFrame() {
+            val deferred = CompletableDeferred<Unit>()
+            synchronized(waiters) {
+                waiters.addLast(deferred)
+                waitingCount.incrementAndGet()
+            }
+            deferred.await()
+        }
+
+        fun releaseNextFrame() {
+            val next = synchronized(waiters) { waiters.removeFirstOrNull() }
+            next?.complete(Unit)
+        }
+
+        fun releaseAll() {
+            while (true) {
+                val next = synchronized(waiters) { waiters.removeFirstOrNull() } ?: break
+                next.complete(Unit)
+            }
+        }
+    }
+
+    private class BurstTransport : TerminalTransport {
+        private val _events = MutableSharedFlow<TerminalEvent>(
+            replay = 0,
+            extraBufferCapacity = 4096,
+            onBufferOverflow = BufferOverflow.SUSPEND,
+        )
+        override val events: Flow<TerminalEvent> = _events.asSharedFlow()
+
+        suspend fun emitOutput(tabId: String, data: String) {
+            _events.emit(TerminalEvent.Output(tabId, data))
+        }
+
+        override suspend fun connect(config: TerminalSessionConfig) {
+            _events.emit(TerminalEvent.StateChanged(config.tabId, TerminalConnectionState.Connected))
+        }
+
+        override suspend fun sendInput(tabId: String, data: String) = Unit
+        override suspend fun resize(tabId: String, cols: Int, rows: Int) = Unit
+        override suspend fun attachTmux(tabId: String, session: String) = Unit
+        override suspend fun detachTmux(tabId: String) = Unit
+        override suspend fun disconnect(tabId: String) = Unit
+    }
+
+    private class FakeSocket(
+        private val request: Request,
+        val listener: WebSocketListener,
+    ) : WebSocket {
+        override fun request(): Request = request
+        override fun queueSize(): Long = 0L
+        override fun send(text: String): Boolean = true
+        override fun send(bytes: ByteString): Boolean = true
+        override fun close(code: Int, reason: String?): Boolean = true
+        override fun cancel() = Unit
+    }
+
+    private companion object {
+        const val FRAME_MS = 16L
+    }
+}

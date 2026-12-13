@@ -1,5 +1,6 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,17 +12,27 @@ import com.onyxlens.helix.core.model.TerminalTarget
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.core.terminal.TerminalTransport
+import com.onyxlens.helix.terminal.TerminalBufferRegistry
 import com.onyxlens.helix.terminal.TerminalScreenSnapshot
 import com.onyxlens.helix.terminal.Vt100ArrowKey
 import com.onyxlens.helix.terminal.Vt100KeyEncoder
-import com.onyxlens.helix.terminal.TerminalBufferRegistry
 import com.onyxlens.helix.terminal.Vt100SpecialKey
+import com.onyxlens.helix.ui.terminal.buildTerminalAnnotatedString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Collections
 import java.util.UUID
+import java.util.WeakHashMap
+
+data class RenderedTerminalSnapshot(
+    val snapshot: TerminalScreenSnapshot,
+    val annotated: AnnotatedString,
+)
 
 data class TerminalUiState(
     val tabs: List<TerminalTabState> = emptyList(),
@@ -30,6 +41,7 @@ data class TerminalUiState(
     // Kept for API compatibility; use TerminalBufferRegistry.fullText(tabId) when text is needed.
     val buffers: Map<String, String> = emptyMap(),
     val snapshots: Map<String, TerminalScreenSnapshot> = emptyMap(),
+    val renderedSnapshots: Map<String, RenderedTerminalSnapshot> = emptyMap(),
     val isCtrlActive: Boolean = false,
     val isAltActive: Boolean = false,
     val errorMessage: String? = null,
@@ -42,6 +54,11 @@ data class TerminalUiState(
 
     val activeSnapshot: TerminalScreenSnapshot?
         get() = activeTabId?.let { snapshots[it] }
+
+    val activeRenderedSnapshot: AnnotatedString?
+        get() = activeTabId?.let { id ->
+            renderedSnapshots[id]?.takeIf { it.snapshot === snapshots[id] }?.annotated
+        }
 }
 
 class TerminalViewModel(
@@ -70,10 +87,31 @@ class TerminalViewModel(
 
     private fun observeBufferSnapshots() {
         viewModelScope.launch {
-            bufferRegistry.snapshots.collect { snaps ->
-                _uiState.update { it.copy(snapshots = snaps) }
+            bufferRegistry.snapshots.collectLatest { snaps ->
+                val currentRendered = _uiState.value.renderedSnapshots
+                val nextRendered = withContext(bufferRegistry.backgroundContext) {
+                    buildRenderedSnapshotMap(snaps, currentRendered)
+                }
+                _uiState.update { it.copy(snapshots = snaps, renderedSnapshots = nextRendered) }
             }
         }
+    }
+
+    private fun buildRenderedSnapshotMap(
+        snaps: Map<String, TerminalScreenSnapshot>,
+        previous: Map<String, RenderedTerminalSnapshot>,
+    ): Map<String, RenderedTerminalSnapshot> {
+        if (snaps.isEmpty()) return emptyMap()
+        val result = HashMap<String, RenderedTerminalSnapshot>(snaps.size)
+        for ((tabId, snap) in snaps) {
+            val prev = previous[tabId]
+            if (prev != null && prev.snapshot === snap) {
+                result[tabId] = prev
+            } else {
+                result[tabId] = RenderedTerminalSnapshot(snap, getOrBuildAnnotated(snap))
+            }
+        }
+        return result
     }
 
     private fun observeTerminalEvents() {
@@ -216,11 +254,13 @@ class TerminalViewModel(
                 val nextActive = if (current.activeTabId == tabId) remaining.firstOrNull()?.id else current.activeTabId
                 val newBuffers = current.buffers - tabId
                 val newSnapshots = current.snapshots - tabId
+                val newRendered = current.renderedSnapshots - tabId
                 current.copy(
                     tabs = remaining,
                     activeTabId = nextActive,
                     buffers = newBuffers,
                     snapshots = newSnapshots,
+                    renderedSnapshots = newRendered,
                 )
             }
             workspaceRepo.closeTerminalTab(tabId)
@@ -289,6 +329,25 @@ class TerminalViewModel(
     }
 
     companion object {
+        private val renderedCacheLock = Any()
+        private val renderedCache: MutableMap<TerminalScreenSnapshot, AnnotatedString> =
+            Collections.synchronizedMap(WeakHashMap())
+
+        private fun getOrBuildAnnotated(snapshot: TerminalScreenSnapshot): AnnotatedString {
+            synchronized(renderedCacheLock) {
+                renderedCache[snapshot]?.let { return it }
+            }
+            val built = buildTerminalAnnotatedString(
+                snapshot = snapshot,
+                isAlternateScreen = snapshot.isAlternateScreen,
+                showCursor = true,
+            )
+            synchronized(renderedCacheLock) {
+                renderedCache[snapshot] = built
+            }
+            return built
+        }
+
         fun provideFactory(
             transport: TerminalTransport,
             workspaceRepo: WorkspaceTreeRepository,

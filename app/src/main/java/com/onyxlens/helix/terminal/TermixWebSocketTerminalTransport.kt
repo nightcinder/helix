@@ -12,6 +12,7 @@ import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -19,11 +20,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,8 +40,10 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.ContinuationInterceptor
 
 /**
  * Termix v26.11.2 WebSocket transport for SSH terminals (`/plugin-ws/ssh-terminal/terminal`)
@@ -59,6 +63,7 @@ class TermixWebSocketTerminalTransport(
     private val onDataExpiredReauth: (suspend () -> Boolean)? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val parseDispatcher: CoroutineDispatcher? = null,
 ) : TerminalTransport {
 
     constructor(
@@ -83,6 +88,7 @@ class TermixWebSocketTerminalTransport(
         const val WS_CLOSE_DATA_EXPIRED = AuthError.WS_CLOSE_DATA_EXPIRED
         const val MAX_RECONNECT_ATTEMPTS = 6
         const val REAUTH_MIN_INTERVAL_MS = 60_000L
+        private const val EVENT_BUFFER_CAPACITY = 1024
         private const val BACKOFF_BASE_MS = 1_000L
         private const val BACKOFF_MAX_MS = 30_000L
 
@@ -94,7 +100,25 @@ class TermixWebSocketTerminalTransport(
     private data class ActiveSocketSession(
         val config: TerminalSessionConfig,
         val webSocket: WebSocket,
+        val utf8Decoder: IncrementalUtf8Decoder = IncrementalUtf8Decoder(),
     )
+
+    private sealed interface IncomingFrame {
+        val session: ActiveSocketSession
+        val webSocket: WebSocket
+
+        data class Text(
+            override val session: ActiveSocketSession,
+            override val webSocket: WebSocket,
+            val text: String,
+        ) : IncomingFrame
+
+        data class Binary(
+            override val session: ActiveSocketSession,
+            override val webSocket: WebSocket,
+            val bytes: ByteArray,
+        ) : IncomingFrame
+    }
 
     private sealed interface OpenResult {
         object Opened : OpenResult
@@ -109,13 +133,50 @@ class TermixWebSocketTerminalTransport(
     private val lastSizes = ConcurrentHashMap<String, TerminalSize>()
     private val reauthLock = Any()
     private var reauthInFlight: Deferred<Boolean>? = null
+    private val incomingFrames = Channel<IncomingFrame>(Channel.UNLIMITED)
 
     private val _events = MutableSharedFlow<TerminalEvent>(
         replay = 0,
-        extraBufferCapacity = 256,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        extraBufferCapacity = EVENT_BUFFER_CAPACITY,
+        onBufferOverflow = BufferOverflow.SUSPEND,
     )
     override val events: Flow<TerminalEvent> = _events.asSharedFlow()
+
+    init {
+        val effectiveParseDispatcher = resolveParseDispatcher()
+        scope.launch(effectiveParseDispatcher) {
+            for (frame in incomingFrames) {
+                val tabId = frame.session.config.tabId
+                if (sessions[tabId]?.webSocket !== frame.webSocket) continue
+                when (frame) {
+                    is IncomingFrame.Text ->
+                        handleIncomingMessage(frame.session.config, frame.webSocket, frame.text)
+                    is IncomingFrame.Binary -> {
+                        val decoded = frame.session.utf8Decoder.decode(frame.bytes)
+                        if (decoded.isNotEmpty()) {
+                            handleIncomingMessage(frame.session.config, frame.webSocket, decoded)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolveParseDispatcher(): CoroutineDispatcher {
+        if (parseDispatcher != null) return parseDispatcher
+        val scopeDispatcher = scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher
+        return if (scopeDispatcher == null || scopeDispatcher === Dispatchers.IO) {
+            Dispatchers.Default
+        } else {
+            scopeDispatcher
+        }
+    }
+
+    private fun emitLifecycleEvent(event: TerminalEvent) {
+        if (!_events.tryEmit(event)) {
+            scope.launch { _events.emit(event) }
+        }
+    }
 
     override suspend fun connect(config: TerminalSessionConfig) {
         val tabId = config.tabId
@@ -126,7 +187,7 @@ class TermixWebSocketTerminalTransport(
         // Close any existing socket for this tabId first (it becomes stale and stays silent)
         sessions.remove(tabId)?.webSocket?.close(WS_CLOSE_NORMAL, "Reconnecting")
 
-        _events.tryEmit(
+        emitLifecycleEvent(
             TerminalEvent.StateChanged(
                 tabId = tabId,
                 state = TerminalConnectionState.Connecting,
@@ -137,14 +198,14 @@ class TermixWebSocketTerminalTransport(
             is OpenResult.Opened -> Unit
             is OpenResult.Expired -> handleDataExpired(config, result.code, result.reason)
             is OpenResult.Failed -> {
-                _events.tryEmit(
+                emitLifecycleEvent(
                     TerminalEvent.Error(
                         tabId = tabId,
                         message = result.message,
                         cause = result.cause,
                     )
                 )
-                _events.tryEmit(
+                emitLifecycleEvent(
                     TerminalEvent.StateChanged(
                         tabId = tabId,
                         state = TerminalConnectionState.Error,
@@ -201,8 +262,8 @@ class TermixWebSocketTerminalTransport(
         if (attempt > MAX_RECONNECT_ATTEMPTS) {
             reconnectAttempts.remove(tabId)
             val msg = "Reconnect failed after $MAX_RECONNECT_ATTEMPTS attempts"
-            _events.tryEmit(TerminalEvent.Error(tabId = tabId, message = msg))
-            _events.tryEmit(
+            emitLifecycleEvent(TerminalEvent.Error(tabId = tabId, message = msg))
+            emitLifecycleEvent(
                 TerminalEvent.StateChanged(
                     tabId = tabId,
                     state = TerminalConnectionState.Error,
@@ -211,7 +272,7 @@ class TermixWebSocketTerminalTransport(
             )
             return
         }
-        _events.tryEmit(
+        emitLifecycleEvent(
             TerminalEvent.StateChanged(
                 tabId = tabId,
                 state = TerminalConnectionState.Reconnecting,
@@ -243,7 +304,7 @@ class TermixWebSocketTerminalTransport(
         lastReauthAtMs[tabId] = now
         cancelRetry(tabId)
         sessions.remove(tabId)?.webSocket?.close(WS_CLOSE_NORMAL, "Re-authenticating")
-        _events.tryEmit(
+        emitLifecycleEvent(
             TerminalEvent.StateChanged(
                 tabId = tabId,
                 state = TerminalConnectionState.Reconnecting,
@@ -357,7 +418,7 @@ class TermixWebSocketTerminalTransport(
         lastSizes.remove(tabId)
         val removed = sessions.remove(tabId)
         removed?.webSocket?.close(WS_CLOSE_NORMAL, "Client disconnected")
-        _events.tryEmit(
+        emitLifecycleEvent(
             TerminalEvent.StateChanged(
                 tabId = tabId,
                 state = TerminalConnectionState.Disconnected,
@@ -452,7 +513,7 @@ class TermixWebSocketTerminalTransport(
                     reconnectAttempts.remove(tabId)
                     val initFrame = buildInitialHandshakeFrame(config)
                     webSocket.send(initFrame)
-                    _events.tryEmit(
+                    emitLifecycleEvent(
                         TerminalEvent.StateChanged(
                             tabId = tabId,
                             state = TerminalConnectionState.Connected,
@@ -463,8 +524,17 @@ class TermixWebSocketTerminalTransport(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 synchronized(lock) {
-                    if (!isCurrent(webSocket)) return
-                    handleIncomingMessage(config, webSocket, text)
+                    val session = sessions[tabId] ?: return
+                    if (session.webSocket !== webSocket) return
+                    incomingFrames.trySend(IncomingFrame.Text(session, webSocket, text))
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                synchronized(lock) {
+                    val session = sessions[tabId] ?: return
+                    if (session.webSocket !== webSocket) return
+                    incomingFrames.trySend(IncomingFrame.Binary(session, webSocket, bytes.toByteArray()))
                 }
             }
 
@@ -493,14 +563,14 @@ class TermixWebSocketTerminalTransport(
                             reason = bodyOrReason.ifBlank { AuthError.CODE_DATA_EXPIRED },
                         )
                     } else {
-                        _events.tryEmit(
+                        emitLifecycleEvent(
                             TerminalEvent.Error(
                                 tabId = tabId,
                                 message = t.message ?: "WebSocket connection failure",
                                 cause = t,
                             )
                         )
-                        _events.tryEmit(
+                        emitLifecycleEvent(
                             TerminalEvent.StateChanged(
                                 tabId = tabId,
                                 state = TerminalConnectionState.Error,
@@ -514,96 +584,113 @@ class TermixWebSocketTerminalTransport(
         }
     }
 
-    private fun handleIncomingMessage(config: TerminalSessionConfig, webSocket: WebSocket, text: String) {
+    private suspend fun handleIncomingMessage(config: TerminalSessionConfig, webSocket: WebSocket, text: String) {
         val tabId = config.tabId
         val trimmed = text.trim()
         if (!trimmed.startsWith("{")) {
-            _events.tryEmit(TerminalEvent.Output(tabId = tabId, data = text))
+            _events.emit(TerminalEvent.Output(tabId = tabId, data = text))
             return
         }
 
-        try {
-            val obj = json.parseToJsonElement(trimmed).jsonObject
-            val type = obj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val obj = try {
+            json.parseToJsonElement(trimmed).jsonObject
+        } catch (_: Exception) {
+            _events.emit(TerminalEvent.Output(tabId = tabId, data = text))
+            return
+        }
+        handleJsonMessage(config, webSocket, trimmed, obj)
+    }
 
-            when (type) {
-                "ping" -> {
-                    val pong = buildJsonObject { put("type", "pong") }
-                    webSocket.send(json.encodeToString(JsonObject.serializer(), pong))
-                }
-                "pong" -> {
-                    // Heartbeat acknowledged
-                }
-                "output", "data", "stdout", "stderr", "terminalData" -> {
-                    val dataField = obj["data"]
-                    val output = when (dataField) {
-                        is JsonPrimitive -> dataField.contentOrNull.orEmpty()
-                        is JsonObject -> dataField["data"]?.jsonPrimitive?.contentOrNull
-                            ?: dataField["output"]?.jsonPrimitive?.contentOrNull
-                            ?: dataField.toString()
-                        else -> obj["output"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    }
-                    _events.tryEmit(TerminalEvent.Output(tabId = tabId, data = output))
-                }
-                "connected", "ready", "sessionCreated", "attached" -> {
-                    val sessionId = obj["sessionId"]?.jsonPrimitive?.contentOrNull
-                        ?: (obj["data"] as? JsonObject)?.get("sessionId")?.jsonPrimitive?.contentOrNull
-                    _events.tryEmit(
-                        TerminalEvent.StateChanged(
-                            tabId = tabId,
-                            state = TerminalConnectionState.Connected,
-                            sessionId = sessionId,
-                        )
+    private suspend fun handleJsonMessage(
+        config: TerminalSessionConfig,
+        webSocket: WebSocket,
+        trimmed: String,
+        obj: JsonObject,
+    ) {
+        val tabId = config.tabId
+        val type = obj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        when (type) {
+            "ping" -> {
+                val pong = buildJsonObject { put("type", "pong") }
+                webSocket.send(json.encodeToString(JsonObject.serializer(), pong))
+            }
+            "pong" -> Unit
+            "output", "data", "stdout", "stderr", "terminalData" -> {
+                _events.emit(TerminalEvent.Output(tabId = tabId, data = extractOutputData(obj)))
+            }
+            "connected", "ready", "sessionCreated", "attached" -> emitConnectedState(tabId, obj)
+            "error" -> handleErrorFrame(config, trimmed, obj)
+            "password_required", "passphrase_required", "totp_required", "totp_retry",
+            "auth_method_not_available" -> handleInteractiveAuthPrompt(tabId, type, obj)
+            "disconnected", "exit", "closed" -> {
+                val msg = obj["message"]?.jsonPrimitive?.contentOrNull
+                _events.emit(
+                    TerminalEvent.StateChanged(
+                        tabId = tabId,
+                        state = TerminalConnectionState.Disconnected,
+                        message = msg,
                     )
-                }
-                "error" -> {
-                    val errorMsg = obj["message"]?.jsonPrimitive?.contentOrNull
-                        ?: obj["error"]?.jsonPrimitive?.contentOrNull
-                        ?: (obj["data"] as? JsonPrimitive)?.contentOrNull
-                        ?: (obj["data"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
-                        ?: trimmed
-                    val code = obj["code"]?.jsonPrimitive?.contentOrNull
-                        ?: (obj["data"] as? JsonObject)?.get("code")?.jsonPrimitive?.contentOrNull
-
-                    if (AuthError.isDataExpiredBody(errorMsg) || AuthError.isDataExpiredBody(code)) {
-                        handleDataExpired(config, WS_CLOSE_DATA_EXPIRED, errorMsg)
-                    } else {
-                        // Also print it in the tab: otherwise a failed SSH login (e.g. "All configured
-                        // authentication methods failed") leaves the tab at "Waiting for shell prompt".
-                        _events.tryEmit(TerminalEvent.Output(tabId = tabId, data = "\r\n[Termix] $errorMsg\r\n"))
-                        _events.tryEmit(TerminalEvent.Error(tabId = tabId, message = errorMsg))
-                    }
-                }
-                // Interactive auth prompts Helix cannot answer yet: say so in the tab instead of hanging.
-                "password_required", "passphrase_required", "totp_required", "totp_retry",
-                "auth_method_not_available" -> {
-                    val detail = obj["message"]?.jsonPrimitive?.contentOrNull
-                        ?: (obj["data"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
-                    val msg = "Host asks for $type" + (detail?.let { ": $it" } ?: "") +
-                        ". Helix cannot answer interactive SSH prompts; give this host key or stored-password auth in Termix."
-                    _events.tryEmit(TerminalEvent.Output(tabId = tabId, data = "\r\n[Termix] $msg\r\n"))
-                    _events.tryEmit(TerminalEvent.Error(tabId = tabId, message = msg))
-                }
-                "disconnected", "exit", "closed" -> {
-                    val msg = obj["message"]?.jsonPrimitive?.contentOrNull
-                    _events.tryEmit(
-                        TerminalEvent.StateChanged(
-                            tabId = tabId,
-                            state = TerminalConnectionState.Disconnected,
-                            message = msg,
-                        )
-                    )
-                }
-                else -> {
-                    val fallbackData = (obj["data"] as? JsonPrimitive)?.contentOrNull
-                    if (fallbackData != null) {
-                        _events.tryEmit(TerminalEvent.Output(tabId = tabId, data = fallbackData))
-                    }
+                )
+            }
+            else -> {
+                val fallbackData = (obj["data"] as? JsonPrimitive)?.contentOrNull
+                if (fallbackData != null) {
+                    _events.emit(TerminalEvent.Output(tabId = tabId, data = fallbackData))
                 }
             }
-        } catch (_: Exception) {
-            _events.tryEmit(TerminalEvent.Output(tabId = tabId, data = text))
         }
+    }
+
+    private fun extractOutputData(obj: JsonObject): String {
+        val dataField = obj["data"]
+        return when (dataField) {
+            is JsonPrimitive -> dataField.contentOrNull.orEmpty()
+            is JsonObject -> dataField["data"]?.jsonPrimitive?.contentOrNull
+                ?: dataField["output"]?.jsonPrimitive?.contentOrNull
+                ?: dataField.toString()
+            else -> obj["output"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        }
+    }
+
+    private suspend fun emitConnectedState(tabId: String, obj: JsonObject) {
+        val sessionId = obj["sessionId"]?.jsonPrimitive?.contentOrNull
+            ?: (obj["data"] as? JsonObject)?.get("sessionId")?.jsonPrimitive?.contentOrNull
+        _events.emit(
+            TerminalEvent.StateChanged(
+                tabId = tabId,
+                state = TerminalConnectionState.Connected,
+                sessionId = sessionId,
+            )
+        )
+    }
+
+    private suspend fun handleErrorFrame(config: TerminalSessionConfig, trimmed: String, obj: JsonObject) {
+        val tabId = config.tabId
+        val errorMsg = obj["message"]?.jsonPrimitive?.contentOrNull
+            ?: obj["error"]?.jsonPrimitive?.contentOrNull
+            ?: (obj["data"] as? JsonPrimitive)?.contentOrNull
+            ?: (obj["data"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
+            ?: trimmed
+        val code = obj["code"]?.jsonPrimitive?.contentOrNull
+            ?: (obj["data"] as? JsonObject)?.get("code")?.jsonPrimitive?.contentOrNull
+
+        if (AuthError.isDataExpiredBody(errorMsg) || AuthError.isDataExpiredBody(code)) {
+            handleDataExpired(config, WS_CLOSE_DATA_EXPIRED, errorMsg)
+        } else {
+            // Also print it in the tab: otherwise a failed SSH login (e.g. "All configured
+            // authentication methods failed") leaves the tab at "Waiting for shell prompt".
+            _events.emit(TerminalEvent.Output(tabId = tabId, data = "\r\n[Termix] $errorMsg\r\n"))
+            _events.emit(TerminalEvent.Error(tabId = tabId, message = errorMsg))
+        }
+    }
+
+    private suspend fun handleInteractiveAuthPrompt(tabId: String, type: String, obj: JsonObject) {
+        val detail = obj["message"]?.jsonPrimitive?.contentOrNull
+            ?: (obj["data"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
+        val msg = "Host asks for $type" + (detail?.let { ": $it" } ?: "") +
+            ". Helix cannot answer interactive SSH prompts; give this host key or stored-password auth in Termix."
+        _events.emit(TerminalEvent.Output(tabId = tabId, data = "\r\n[Termix] $msg\r\n"))
+        _events.emit(TerminalEvent.Error(tabId = tabId, message = msg))
     }
 
     private fun handleClose(config: TerminalSessionConfig, code: Int, reason: String) {
@@ -615,7 +702,7 @@ class TermixWebSocketTerminalTransport(
                 reason = reason.ifBlank { AuthError.CODE_DATA_EXPIRED },
             )
         } else {
-            _events.tryEmit(
+            emitLifecycleEvent(
                 TerminalEvent.StateChanged(
                     tabId = tabId,
                     state = TerminalConnectionState.Disconnected,
@@ -629,14 +716,14 @@ class TermixWebSocketTerminalTransport(
     }
 
     private fun emitDataExpired(tabId: String, closeCode: Int, reason: String) {
-        _events.tryEmit(
+        emitLifecycleEvent(
             TerminalEvent.DataExpired(
                 tabId = tabId,
                 closeCode = closeCode,
                 reason = reason,
             )
         )
-        _events.tryEmit(
+        emitLifecycleEvent(
             TerminalEvent.StateChanged(
                 tabId = tabId,
                 state = TerminalConnectionState.DataExpired,
