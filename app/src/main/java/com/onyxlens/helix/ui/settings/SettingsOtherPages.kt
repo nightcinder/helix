@@ -121,12 +121,8 @@ internal fun AccountPage(sessionState: AuthSessionState, onSignOut: () -> Unit) 
         }
     }
     val envLockManager = LocalBiometricLockManager.current
-    val lockState = envLockManager?.state?.collectAsStateWithLifecycle()?.value
-    if (sessionState.isAuthenticated && lockState != null) {
+    if (sessionState.isAuthenticated && envLockManager != null) {
         SessionLockCard(
-            state = lockState,
-            onToggleEnabled = { envLockManager.setEnabled(it) },
-            onSelectTimeout = { envLockManager.setTimeoutMinutes(it) },
             onLockNow = { envLockManager.lockNow(true) },
         )
     }

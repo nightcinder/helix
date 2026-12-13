@@ -66,7 +66,6 @@ fun BiometricLockHost(
     val isLocked = isAuthenticated && lockState.isLocked
 
     val triggerPrompt: () -> Unit = {
-        lockManager.setPromptInFlight(true)
         launchBiometricPrompt(
             activity = activity,
             onSuccess = { lockManager.onAuthenticated() },

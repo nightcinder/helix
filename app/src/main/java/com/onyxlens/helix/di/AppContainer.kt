@@ -13,7 +13,6 @@ import com.onyxlens.helix.auth.BiometricLockManager
 import com.onyxlens.helix.auth.CredentialManagerPasskeyRequester
 import com.onyxlens.helix.auth.CryptoStore
 import com.onyxlens.helix.auth.DataExpiredListener
-import com.onyxlens.helix.auth.DataStoreBiometricLockStore
 import com.onyxlens.helix.auth.EncryptedCookieJar
 import com.onyxlens.helix.auth.canDeviceAuthenticate
 import com.onyxlens.helix.auth.OutpostReauthInterceptor
@@ -383,8 +382,6 @@ class DefaultAppContainer(
 
     override val biometricLockManager: BiometricLockManager by lazy {
         BiometricLockManager(
-            store = DataStoreBiometricLockStore(application),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
             deviceSupportsAuth = { canDeviceAuthenticate(application) },
         )
     }

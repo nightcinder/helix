@@ -76,8 +76,6 @@ import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.ui.auth.CockpitLayoutCard
 import com.onyxlens.helix.ui.auth.DekStatusRow
 import com.onyxlens.helix.ui.auth.HostStatusRow
-import com.onyxlens.helix.ui.auth.LocalBiometricLockManager
-import com.onyxlens.helix.ui.auth.SessionLockCard
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel

@@ -328,20 +328,6 @@ class MainActivity : FragmentActivity() {
         PlezyHostBridge.onSaveInstanceState(outState)
     }
 
-    override fun onStart() {
-        super.onStart()
-        appContainer.biometricLockManager.onActivityStarted(
-            dashboardViewModel.uiState.value.authState.isAuthenticated,
-        )
-    }
-
-    override fun onStop() {
-        super.onStop()
-        appContainer.biometricLockManager.onActivityStopped(
-            dashboardViewModel.uiState.value.authState.isAuthenticated,
-        )
-    }
-
     override fun onResume() {
         super.onResume()
         appContainer.activityProvider.attachActivity(this)
