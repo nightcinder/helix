@@ -458,7 +458,7 @@ class Vt100ScreenBuffer(
                 result.add(existing)
             } else {
                 val row = scrollbackRows[idx] ?: continue
-                val built = TerminalLine(row.asList())
+                val built = TerminalLine(row.toList())
                 scrollbackLines[idx] = built
                 result.add(built)
             }
@@ -1218,7 +1218,7 @@ class Vt100ScreenBuffer(
     }
 
     private fun tryRecycleScrollbackSlot(index: Int) {
-        if (scrollbackLines[index] != null || recycledRow != null) return
+        if (recycledRow != null) return
         val evictedRow = scrollbackRows[index] ?: return
         if (evictedRow.size == cols) {
             recycledRow = evictedRow

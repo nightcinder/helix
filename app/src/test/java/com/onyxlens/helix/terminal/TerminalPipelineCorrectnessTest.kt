@@ -9,9 +9,11 @@ import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
 import com.onyxlens.helix.ui.state.TerminalViewModel
+import com.onyxlens.helix.ui.terminal.buildTerminalAnnotatedString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +31,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
@@ -40,9 +44,11 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -165,7 +171,7 @@ class TerminalPipelineCorrectnessTest {
         val rawBytes = payload.toByteArray(Charsets.UTF_8)
         val collected = StringBuilder()
         val doneLatch = CountDownLatch(1)
-        val collectJob = launch(Dispatchers.Default) {
+        val collectJob = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             transport.events.collect { ev ->
                 if (ev is TerminalEvent.Output) {
                     collected.append(ev.data)
@@ -328,6 +334,266 @@ class TerminalPipelineCorrectnessTest {
             advanceUntilIdle()
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun scrollbackWrap_earlierPublishedSnapshotRemainsImmutableAndIntact() {
+        val buffer = Vt100ScreenBuffer(initialCols = 40, initialRows = 4, maxScrollbackLines = 8)
+        for (i in 0 until 12) {
+            buffer.writeWithoutPublishing("snap1-line-$i\r\n")
+        }
+        buffer.publishSnapshot()
+        val snap1 = buffer.snapshot.value
+        assertEquals(8, snap1.scrollback.size)
+        val expectedTexts = snap1.scrollback.map { it.text }
+        val expectedRendered = buildTerminalAnnotatedString(
+            snapshot = snap1,
+            isAlternateScreen = false,
+            showCursor = false,
+        ).text
+
+        // Scroll well past maxScrollbackLines (multiple full wraps) while publishing intermittently.
+        for (i in 12 until 60) {
+            buffer.writeWithoutPublishing("later-line-$i\r\n")
+            if (i % 5 == 0) {
+                buffer.publishSnapshot()
+            }
+        }
+        buffer.publishSnapshot()
+
+        assertEquals(expectedTexts, snap1.scrollback.map { it.text })
+        assertEquals(
+            expectedRendered,
+            buildTerminalAnnotatedString(
+                snapshot = snap1,
+                isAlternateScreen = false,
+                showCursor = false,
+            ).text,
+        )
+    }
+
+    @Test
+    fun transportClosingWithQueuedFrames_drainsOutputInOrderBeforeDisconnected() = runBlocking {
+        val harness = createFakeSocketHarness()
+        val observed = CopyOnWriteArrayList<TerminalEvent>()
+        val disconnectedLatch = CountDownLatch(1)
+        val collectJob = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            harness.transport.events.collect { event ->
+                observed.add(event)
+                if (event is TerminalEvent.StateChanged &&
+                    event.state == TerminalConnectionState.Disconnected
+                ) {
+                    disconnectedLatch.countDown()
+                }
+            }
+        }
+
+        harness.transport.connect(sshConfig("tab-close"))
+        val ws = harness.sockets.single()
+
+        // Pause parse worker so queued frames are still pending when onClosing fires.
+        harness.gatedDispatcher.pause()
+        ws.listener.onMessage(ws, """{"type":"output","data":"queued-1\r\n"}""")
+        ws.listener.onMessage(ws, """{"type":"output","data":"queued-2\r\n"}""")
+        ws.listener.onMessage(ws, """{"type":"output","data":"queued-3\r\n"}""".toByteArray().toByteString())
+        ws.listener.onClosing(ws, 1000, "bye")
+        ws.listener.onClosed(ws, 1000, "bye")
+
+        harness.gatedDispatcher.resume()
+        assertTrue(disconnectedLatch.await(3, TimeUnit.SECONDS))
+
+        val outputs = observed.filterIsInstance<TerminalEvent.Output>().map { it.data }
+        assertEquals(listOf("queued-1\r\n", "queued-2\r\n", "queued-3\r\n"), outputs)
+        val lastOutputIdx = observed.indexOfLast { it is TerminalEvent.Output }
+        val disconnectedIdx = observed.indexOfFirst {
+            it is TerminalEvent.StateChanged && it.state == TerminalConnectionState.Disconnected
+        }
+        assertTrue(
+            "Expected Disconnected after all queued outputs, observed=$observed",
+            lastOutputIdx in 0 until disconnectedIdx,
+        )
+
+        collectJob.cancel()
+        harness.close()
+    }
+
+    @Test
+    fun transportFailureWithQueuedFrames_drainsOutputInOrderBeforeErrorAndReconnect() = runBlocking {
+        val harness = createFakeSocketHarness()
+        val observed = CopyOnWriteArrayList<TerminalEvent>()
+        val reconnectingLatch = CountDownLatch(1)
+        val collectJob = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            harness.transport.events.collect { event ->
+                observed.add(event)
+                if (event is TerminalEvent.StateChanged &&
+                    event.state == TerminalConnectionState.Reconnecting
+                ) {
+                    reconnectingLatch.countDown()
+                }
+            }
+        }
+
+        harness.transport.connect(sshConfig("tab-fail"))
+        val ws = harness.sockets.single()
+
+        harness.gatedDispatcher.pause()
+        ws.listener.onMessage(ws, """{"type":"output","data":"before-fail-1\r\n"}""")
+        ws.listener.onMessage(ws, """{"type":"output","data":"before-fail-2\r\n"}""")
+        ws.listener.onFailure(ws, RuntimeException("boom"), null)
+
+        harness.gatedDispatcher.resume()
+        assertTrue(reconnectingLatch.await(3, TimeUnit.SECONDS))
+
+        val outputs = observed.filterIsInstance<TerminalEvent.Output>().map { it.data }
+        assertEquals(listOf("before-fail-1\r\n", "before-fail-2\r\n"), outputs)
+        val lastOutputIdx = observed.indexOfLast { it is TerminalEvent.Output }
+        val errorIdx = observed.indexOfFirst { it is TerminalEvent.Error }
+        val reconnectingIdx = observed.indexOfFirst {
+            it is TerminalEvent.StateChanged && it.state == TerminalConnectionState.Reconnecting
+        }
+        assertTrue(
+            "Expected Error and Reconnecting after queued outputs, observed=$observed",
+            lastOutputIdx in 0 until errorIdx && errorIdx < reconnectingIdx,
+        )
+
+        collectJob.cancel()
+        harness.close()
+    }
+
+    @Test
+    fun reconnectOnSameTab_doesNotLeakOldSocketQueuedFrames() = runBlocking {
+        val harness = createFakeSocketHarness()
+        val observed = CopyOnWriteArrayList<TerminalEvent>()
+        val firstOutputLatch = CountDownLatch(1)
+        val secondOutputLatch = CountDownLatch(1)
+        val collectJob = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            harness.transport.events.collect { event ->
+                observed.add(event)
+                if (event is TerminalEvent.Output) {
+                    if (event.data == "NEW-1\r\n") firstOutputLatch.countDown()
+                    if (event.data == "NEW-2\r\n") secondOutputLatch.countDown()
+                }
+            }
+        }
+
+        val config = sshConfig("tab-reconn")
+        harness.transport.connect(config)
+        val ws1 = harness.sockets[0]
+
+        // Case 1: active socket with queued frames is superseded by connect().
+        harness.gatedDispatcher.pause()
+        ws1.listener.onMessage(ws1, """{"type":"output","data":"OLD-ACTIVE\r\n"}""")
+        harness.transport.connect(config)
+        val ws2 = harness.sockets[1]
+        ws2.listener.onOpen(ws2, okResponse(ws2))
+        ws2.listener.onMessage(ws2, """{"type":"output","data":"NEW-1\r\n"}""")
+        harness.gatedDispatcher.resume()
+        assertTrue(firstOutputLatch.await(3, TimeUnit.SECONDS))
+
+        // Case 2: socket closes with queued frames and reconnects before draining.
+        harness.gatedDispatcher.pause()
+        ws2.listener.onMessage(ws2, """{"type":"output","data":"OLD-CLOSING\r\n"}""")
+        ws2.listener.onClosing(ws2, 1000, "closing-old")
+        harness.transport.connect(config)
+        val ws3 = harness.sockets[2]
+        ws3.listener.onOpen(ws3, okResponse(ws3))
+        ws3.listener.onMessage(ws3, """{"type":"output","data":"NEW-2\r\n"}""")
+        harness.gatedDispatcher.resume()
+        assertTrue(secondOutputLatch.await(3, TimeUnit.SECONDS))
+
+        val outputs = observed.filterIsInstance<TerminalEvent.Output>().map { it.data }
+        assertEquals(listOf("NEW-1\r\n", "NEW-2\r\n"), outputs)
+        assertFalse(
+            "Old socket Disconnected must not fire after new session connected",
+            observed.any {
+                it is TerminalEvent.StateChanged && it.state == TerminalConnectionState.Disconnected
+            },
+        )
+
+        collectJob.cancel()
+        harness.close()
+    }
+
+    private class FakeSocketHarness(
+        val sockets: CopyOnWriteArrayList<FakeSocket>,
+        val gatedDispatcher: GatedDefaultDispatcher,
+        val transport: TermixWebSocketTerminalTransport,
+        private val scope: CoroutineScope,
+    ) {
+        suspend fun close() {
+            transport.disconnectAll()
+            scope.cancel()
+        }
+    }
+
+    private fun createFakeSocketHarness(): FakeSocketHarness {
+        val sockets = CopyOnWriteArrayList<FakeSocket>()
+        val factory = WebSocket.Factory { request, listener ->
+            FakeSocket(request, listener).also { sockets.add(it) }
+        }
+        val gatedDispatcher = GatedDefaultDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = TermixWebSocketTerminalTransport(
+            client = factory,
+            termixApi = fakeWsTicketApi(),
+            baseUrlProvider = { "https://termix.test" },
+            scope = scope,
+            parseDispatcher = gatedDispatcher,
+        )
+        return FakeSocketHarness(sockets, gatedDispatcher, transport, scope)
+    }
+
+    private fun sshConfig(tabId: String) = TerminalSessionConfig(
+        tabId = tabId,
+        target = TerminalTarget.SshHost(hostId = 1, hostName = "core"),
+    )
+
+    private fun fakeWsTicketApi(): TermixApi =
+        Proxy.newProxyInstance(
+            TermixApi::class.java.classLoader,
+            arrayOf(TermixApi::class.java),
+        ) { _, method, _ ->
+            if (method.name == "createWsTicket") WsTicket(ticket = "t1")
+            else throw UnsupportedOperationException(method.name)
+        } as TermixApi
+
+    private fun okResponse(socket: FakeSocket): Response =
+        Response.Builder()
+            .request(socket.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(101)
+            .message("Switching")
+            .build()
+
+    private class GatedDefaultDispatcher : CoroutineDispatcher() {
+        private val paused = AtomicBoolean(false)
+        private val pending = ConcurrentLinkedQueue<Pair<kotlin.coroutines.CoroutineContext, Runnable>>()
+
+        fun pause() {
+            paused.set(true)
+        }
+
+        fun resume() {
+            paused.set(false)
+            while (true) {
+                val next = pending.poll() ?: break
+                Dispatchers.Default.dispatch(next.first, next.second)
+            }
+        }
+
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            if (paused.get()) {
+                pending.add(context to block)
+                if (!paused.get()) {
+                    while (true) {
+                        val next = pending.poll() ?: break
+                        Dispatchers.Default.dispatch(next.first, next.second)
+                    }
+                }
+            } else {
+                Dispatchers.Default.dispatch(context, block)
+            }
         }
     }
 
