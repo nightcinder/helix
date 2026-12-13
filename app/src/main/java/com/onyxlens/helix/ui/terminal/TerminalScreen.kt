@@ -51,21 +51,13 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalTabState
-import com.onyxlens.helix.core.model.TerminalTarget
-import com.onyxlens.helix.terminal.TerminalCell
-import com.onyxlens.helix.terminal.TerminalScreenSnapshot
 import com.onyxlens.helix.terminal.Vt100KeyEncoder
 import com.onyxlens.helix.terminal.Vt100SpecialKey
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
@@ -74,7 +66,6 @@ import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.theme.AmberAccent
 import com.onyxlens.helix.ui.theme.CockpitBackground
-import com.onyxlens.helix.ui.theme.CockpitInset
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
 import com.onyxlens.helix.ui.theme.CornerXLarge
@@ -82,199 +73,7 @@ import com.onyxlens.helix.ui.theme.CyanPrimary
 import com.onyxlens.helix.ui.theme.EmeraldAccent
 import com.onyxlens.helix.ui.theme.RoseError
 
-private val DEFAULT_TERMINAL_FG = Color(0xFFE2E8F0)
-private val DEFAULT_TERMINAL_BG = CockpitInset
 private const val PRINTABLE_ASCII_MIN = 0x20
-
-private val ANSI_16_PALETTE = arrayOf(
-    Color(0xFF1E293B), // 0: Black
-    Color(0xFFEF4444), // 1: Red
-    Color(0xFF10B981), // 2: Green
-    Color(0xFFF59E0B), // 3: Yellow
-    Color(0xFF3B82F6), // 4: Blue
-    Color(0xFFA855F7), // 5: Magenta
-    Color(0xFF06B6D4), // 6: Cyan
-    Color(0xFFCBD5E1), // 7: White
-    Color(0xFF64748B), // 8: Bright Black (Gray)
-    Color(0xFFF87171), // 9: Bright Red
-    Color(0xFF34D399), // 10: Bright Green
-    Color(0xFFFBBF24), // 11: Bright Yellow
-    Color(0xFF60A5FA), // 12: Bright Blue
-    Color(0xFFC084FC), // 13: Bright Magenta
-    Color(0xFF22D3EE), // 14: Bright Cyan
-    Color(0xFFF8FAFC), // 15: Bright White
-)
-
-private val XTERM_CUBE_LEVELS = intArrayOf(0, 95, 135, 175, 215, 255)
-
-fun resolveTerminalColor(colorCode: Int, defaultColor: Color): Color {
-    if (colorCode == TerminalCell.DEFAULT_FG || colorCode == TerminalCell.DEFAULT_BG) {
-        return defaultColor
-    }
-    if (TerminalCell.isTrueColor(colorCode)) {
-        val rgb = TerminalCell.extractRgb(colorCode)
-        val r = (rgb shr 16) and 0xFF
-        val g = (rgb shr 8) and 0xFF
-        val b = rgb and 0xFF
-        return Color(r, g, b)
-    }
-    return when (colorCode) {
-        in 0..15 -> ANSI_16_PALETTE[colorCode]
-        in 16..231 -> {
-            val idx = colorCode - 16
-            val r = XTERM_CUBE_LEVELS[(idx / 36) % 6]
-            val g = XTERM_CUBE_LEVELS[(idx / 6) % 6]
-            val b = XTERM_CUBE_LEVELS[idx % 6]
-            Color(r, g, b)
-        }
-        in 232..255 -> {
-            val gray = (8 + (colorCode - 232) * 10).coerceIn(0, 255)
-            Color(gray, gray, gray)
-        }
-        else -> defaultColor
-    }
-}
-
-/**
- * Builds an [AnnotatedString] from a [TerminalScreenSnapshot] supporting:
- * - 16-color standard/bright ANSI palette
- * - 256-color xterm color cube & grayscale ramp
- * - 24-bit TrueColor (`38;2;r;g;b` / `48;2;r;g;b`)
- * - Bold, dim, italic, underline, strikethrough, and inverse attributes
- * - Active cursor cell highlight
- */
-fun buildTerminalAnnotatedString(
-    snapshot: TerminalScreenSnapshot,
-    isAlternateScreen: Boolean,
-    showCursor: Boolean = true,
-): AnnotatedString = buildAnnotatedString {
-    val linesToRender = if (isAlternateScreen) {
-        snapshot.lines
-    } else {
-        snapshot.scrollback + snapshot.lines
-    }
-    val cursorTargetRow = if (isAlternateScreen) {
-        snapshot.cursorRow
-    } else {
-        snapshot.scrollback.size + snapshot.cursorRow
-    }
-
-    var lastNonEmptyRow = -1
-    for (r in linesToRender.indices) {
-        val rowCells = linesToRender[r].cells
-        val hasContent = rowCells.any { cell ->
-            cell.char != ' ' ||
-                cell.bgColor != TerminalCell.DEFAULT_BG ||
-                cell.inverse ||
-                cell.underline ||
-                cell.strikethrough
-        }
-        if (hasContent) {
-            lastNonEmptyRow = r
-        }
-    }
-
-    val maxRow = if (isAlternateScreen) {
-        (linesToRender.size - 1).coerceAtLeast(0)
-    } else {
-        maxOf(lastNonEmptyRow, if (showCursor) cursorTargetRow else -1)
-    }
-
-    if (maxRow < 0 || linesToRender.isEmpty()) {
-        return@buildAnnotatedString
-    }
-
-    val upperRow = maxRow.coerceAtMost(linesToRender.size - 1)
-    for (r in 0..upperRow) {
-        val cells = linesToRender[r].cells
-        var lastCol = -1
-        for (c in cells.indices) {
-            val cell = cells[c]
-            if (cell.char != ' ' ||
-                cell.bgColor != TerminalCell.DEFAULT_BG ||
-                cell.inverse ||
-                cell.underline ||
-                cell.strikethrough
-            ) {
-                lastCol = c
-            }
-        }
-        if (showCursor && r == cursorTargetRow) {
-            lastCol = maxOf(lastCol, snapshot.cursorCol.coerceAtMost((cells.size - 1).coerceAtLeast(0)))
-        }
-
-        for (c in 0..lastCol) {
-            val cell = cells.getOrElse(c) { TerminalCell.EMPTY }
-            val isCursorCell = showCursor && r == cursorTargetRow && c == snapshot.cursorCol
-
-            val resolvedFg = resolveTerminalColor(
-                colorCode = if (cell.bold && cell.fgColor in 0..7) cell.fgColor + 8 else cell.fgColor,
-                defaultColor = DEFAULT_TERMINAL_FG,
-            )
-            val resolvedBg = resolveTerminalColor(
-                colorCode = cell.bgColor,
-                defaultColor = Color.Unspecified,
-            )
-
-            val (effectiveFg, effectiveBg) = when {
-                isCursorCell -> DEFAULT_TERMINAL_BG to CyanPrimary
-                cell.inverse -> {
-                    val invFg = if (resolvedBg == Color.Unspecified) DEFAULT_TERMINAL_BG else resolvedBg
-                    val invBg = resolvedFg
-                    invFg to invBg
-                }
-                else -> resolvedFg to resolvedBg
-            }
-
-            val finalFg = if (cell.dim && !isCursorCell) {
-                effectiveFg.copy(alpha = 0.6f)
-            } else {
-                effectiveFg
-            }
-
-            val decorations = buildList {
-                if (cell.underline) add(TextDecoration.Underline)
-                if (cell.strikethrough) add(TextDecoration.LineThrough)
-            }
-            val textDecoration = if (decorations.isEmpty()) {
-                TextDecoration.None
-            } else {
-                TextDecoration.combine(decorations)
-            }
-
-            val hasCustomStyle = isCursorCell ||
-                cell.fgColor != TerminalCell.DEFAULT_FG ||
-                cell.bgColor != TerminalCell.DEFAULT_BG ||
-                cell.bold ||
-                cell.dim ||
-                cell.italic ||
-                cell.underline ||
-                cell.strikethrough ||
-                cell.inverse
-
-            if (hasCustomStyle) {
-                val start = length
-                append(cell.char)
-                addStyle(
-                    style = SpanStyle(
-                        color = finalFg,
-                        background = effectiveBg,
-                        fontWeight = if (cell.bold || isCursorCell) FontWeight.Bold else FontWeight.Normal,
-                        fontStyle = if (cell.italic) FontStyle.Italic else FontStyle.Normal,
-                        textDecoration = textDecoration,
-                    ),
-                    start = start,
-                    end = length,
-                )
-            } else {
-                append(cell.char)
-            }
-        }
-        if (r < upperRow) {
-            append('\n')
-        }
-    }
-}
 
 internal fun mapHardwareKeyEventToVt100(keyEvent: KeyEvent): String? {
     if (keyEvent.type != KeyEventType.KeyDown) return null
