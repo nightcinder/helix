@@ -34,7 +34,7 @@ different key. Stop and report it; do not uninstall without asking.
 - [ ] Signing cert: `apksigner verify --print-certs app-release.apk` shows SHA-256
       `f2d689b59e9284ad32068cff01d72485830aecc5c12a1385385e0305fae32d36`.
       The assetlinks hash was **not** verified from this environment; passkey SSO (step 2) is the check.
-- [ ] Off-LAN step (G): a network path that reaches the host only over port 443 (e.g. phone hotspot, WireGuard off).
+- [ ] For step G, use cellular data or a cellular hotspot away from the home LAN. Turn WireGuard off.
 - [ ] Hardware keyboard and mouse paired to the Aura (step F).
 - [ ] Start capture in a second terminal: `adb logcat -c && adb logcat -v time | tee helix-logcat.txt`
 

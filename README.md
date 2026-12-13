@@ -6,7 +6,7 @@
 Helix is a homelab cockpit for Android XR headsets, spatial glasses and Android phones. On URXR glasses the phone works as a trackpad. It shows the homelab in a set of floating panels:
 
 - Terminal and files: SSH terminals, SFTP and Docker through [Termix](https://github.com/Termix-SSH/Termix).
-- Desktop streaming: native GameStream/Moonlight streaming from Sunshine or Vibepollo. Away from home, an optional moonlight-web WebSocket fallback uses port 443.
+- Desktop streaming: native GameStream/Moonlight streaming from Sunshine or Vibepollo. For access away from home, Helix can use its embedded Tailscale node.
 - Monitoring: host metrics from Prometheus, alerts from Grafana, Uptime Kuma (through Prometheus) and Diun.
 - Media: Spotify Connect control, plus an embedded Plezy media client for Plex and Jellyfin.
 - Wake-on-LAN for hosts that Termix knows about.
@@ -41,10 +41,10 @@ Helix signs in with an Authentik passkey. It then uses the OIDC login of Termix 
 
 | Service | Needed for | Notes |
 | --- | --- | --- |
-| [Authentik](https://goauthentik.io) | Sign-in | A passkey-only authentication flow, proxy outposts in front of Termix and moonlight-web, and a small patch that accepts the passkey origin of the Android app. See [docs/server-setup.md](docs/server-setup.md). |
+| [Authentik](https://goauthentik.io) | Sign-in | A passkey-only authentication flow, a proxy outpost in front of Termix, and a small patch that accepts the passkey origin of the Android app. See [docs/server-setup.md](docs/server-setup.md). |
 | [Termix](https://github.com/Termix-SSH/Termix) | Hosts, terminals, files, Docker, Wake-on-LAN | OIDC login through Authentik. |
 | [Sunshine](https://github.com/LizardByte/Sunshine) or Vibepollo | Streaming | Pair from Helix with a PIN. |
-| [moonlight-web](https://github.com/MrCreativ3001/moonlight-web-stream) | Streaming away from home (optional) | WebSocket fallback on port 443. |
+| Tailscale | Streaming away from home (optional) | Connect the streaming PC to your tailnet and configure `HELIX_TAILNET_STREAM_HOST` at build time. See [server setup](docs/server-setup.md#streaming). |
 | Prometheus, Grafana | Metrics and alerts (optional) | Behind Authentik as well. |
 | Plex or Jellyfin, Spotify | Media (optional) | Plex and Jellyfin use the embedded Plezy client. Spotify needs your own client ID. |
 
@@ -82,12 +82,12 @@ To run the unit tests and lint:
 ./gradlew --no-daemon testDebugUnitTest lintDebug
 ```
 
-Every server URL is blank by default. Enter the URLs on the sign-in screen with the Edit button, or set build-time defaults with `HELIX_*` environment variables or Gradle properties. All options are listed in [docs/configuration.md](docs/configuration.md).
+Server URLs are blank by default. Use **Edit** on the sign-in screen to set the Authentik, Termix, Prometheus, and Grafana URLs. Use `HELIX_*` environment variables or Gradle properties to set build-time defaults. See [configuration](docs/configuration.md) for the full list.
 
 ```sh
 HELIX_AUTHENTIK_URL=https://auth.example.com \
 HELIX_TERMIX_URL=https://termix.example.com \
-HELIX_MOONLIGHT_URL=https://moonlight.example.com \
+HELIX_TAILNET_STREAM_HOST=host.example.ts.net \
 ./gradlew assembleDebug
 ```
 
