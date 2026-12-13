@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,7 +49,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.onyxlens.helix.auth.BiometricLockState
 import com.onyxlens.helix.core.model.AuthComponentState
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
@@ -77,10 +73,7 @@ fun AuthScreen(
     onSignOut: () -> Unit,
     onUpdateConfig: (AuthentikConfig) -> Unit,
     modifier: Modifier = Modifier,
-    biometricLockState: BiometricLockState? = null,
-    onToggleBiometricLock: (Boolean) -> Unit = {},
-    onSelectBiometricTimeout: (Int) -> Unit = {},
-    onLockNow: () -> Unit = {},
+    onLockNow: (() -> Unit)? = null,
     layoutMode: CockpitLayoutMode? = null,
     onSelectLayoutMode: (CockpitLayoutMode) -> Unit = {},
 ) {
@@ -381,31 +374,17 @@ fun AuthScreen(
             )
 
             val envLockManager = LocalBiometricLockManager.current
-            val resolvedLockState = biometricLockState ?: envLockManager?.state?.collectAsStateWithLifecycle()?.value
-            if (sessionState.isAuthenticated && resolvedLockState != null) {
-                SessionLockCard(
-                    state = resolvedLockState,
-                    onToggleEnabled = { enabled ->
-                        if (biometricLockState != null) onToggleBiometricLock(enabled)
-                        else envLockManager?.setEnabled(enabled)
-                    },
-                    onSelectTimeout = { mins ->
-                        if (biometricLockState != null) onSelectBiometricTimeout(mins)
-                        else envLockManager?.setTimeoutMinutes(mins)
-                    },
-                    onLockNow = {
-                        if (biometricLockState != null) onLockNow()
-                        else envLockManager?.lockNow(true)
-                    },
-                )
+            val resolvedLockNow: (() -> Unit)? = onLockNow ?: envLockManager?.let { manager ->
+                { manager.lockNow(true) }
+            }
+            if (sessionState.isAuthenticated && resolvedLockNow != null) {
+                SessionLockCard(onLockNow = resolvedLockNow)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
-
-private val LOCK_TIMEOUT_OPTIONS = listOf(0, 1, 5, 15, 30)
 
 @Composable
 internal fun CockpitLayoutCard(
@@ -450,9 +429,6 @@ internal fun CockpitLayoutCard(
 
 @Composable
 internal fun SessionLockCard(
-    state: BiometricLockState,
-    onToggleEnabled: (Boolean) -> Unit,
-    onSelectTimeout: (Int) -> Unit,
     onLockNow: () -> Unit,
 ) {
     Card(
@@ -466,47 +442,23 @@ internal fun SessionLockCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            Text(
+                text = "Session Lock",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            )
+            Text(
+                text = "Lock Helix now and require biometric or device PIN to resume.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onLockNow,
+                shape = RoundedCornerShape(CornerMedium),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Session Lock",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    )
-                    Text(
-                        text = "Require biometric or device PIN after leaving Helix",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = state.enabled,
-                    onCheckedChange = onToggleEnabled,
-                )
-            }
-            if (state.enabled) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(LOCK_TIMEOUT_OPTIONS, key = { it }) { minutes ->
-                        val label = if (minutes == 0) "Immediate" else "${minutes}m"
-                        FilterChip(
-                            selected = state.timeoutMinutes == minutes,
-                            onClick = { onSelectTimeout(minutes) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-                OutlinedButton(
-                    onClick = onLockNow,
-                    shape = RoundedCornerShape(CornerMedium),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Lock Now")
-                }
+                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Lock Now")
             }
         }
     }

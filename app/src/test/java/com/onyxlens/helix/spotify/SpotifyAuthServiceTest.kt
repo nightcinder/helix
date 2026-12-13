@@ -1,12 +1,6 @@
 package com.onyxlens.helix.spotify
 
 import com.onyxlens.helix.auth.BiometricLockManager
-import com.onyxlens.helix.auth.BiometricLockPrefs
-import com.onyxlens.helix.auth.BiometricLockStore
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
@@ -19,7 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class SpotifyAuthServiceTest {
     private lateinit var server: MockWebServer
 
@@ -125,18 +118,8 @@ class SpotifyAuthServiceTest {
 
     @Test
     fun callbackIsConsumedWhileBiometricLockIsLocked() = runTest {
-        val scope = TestScope(StandardTestDispatcher(testScheduler))
-        val lock = BiometricLockManager(
-            store = object : BiometricLockStore {
-                override suspend fun read() = BiometricLockPrefs(enabled = true, timeoutMinutes = 5)
-                override suspend fun write(prefs: BiometricLockPrefs) = Unit
-            },
-            scope = scope,
-            deviceSupportsAuth = { true },
-        )
-        scope.advanceUntilIdle()
+        val lock = BiometricLockManager(deviceSupportsAuth = { true })
         lock.lockNow(isAuthenticated = true)
-        scope.advanceUntilIdle()
         assertTrue(lock.state.value.isLocked)
 
         val env = TestEnv(server, this)

@@ -50,27 +50,7 @@ import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
  */
 class DetachedPanelActivity : FragmentActivity() {
 
-    private lateinit var appContainer: AppContainer
-    private lateinit var dashboardViewModel: DashboardViewModel
     private var terminalViewModel: TerminalViewModel? = null
-
-    override fun onStart() {
-        super.onStart()
-        if (::appContainer.isInitialized && ::dashboardViewModel.isInitialized) {
-            appContainer.biometricLockManager.onActivityStarted(
-                dashboardViewModel.uiState.value.authState.isAuthenticated,
-            )
-        }
-    }
-
-    override fun onStop() {
-        super.onStop()
-        if (::appContainer.isInitialized && ::dashboardViewModel.isInitialized) {
-            appContainer.biometricLockManager.onActivityStopped(
-                dashboardViewModel.uiState.value.authState.isAuthenticated,
-            )
-        }
-    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -86,7 +66,6 @@ class DetachedPanelActivity : FragmentActivity() {
         val appContainer = helixApp.getOrCreateContainer { app ->
             AppContainer.create(app)
         }
-        this.appContainer = appContainer
 
         val panelId = intent?.getStringExtra(EXTRA_HELIX_PANEL_ID) ?: PANEL_TERMINAL
 
@@ -99,7 +78,6 @@ class DetachedPanelActivity : FragmentActivity() {
                 monitoringRepository = appContainer.monitoringRepository,
             ),
         )[DashboardViewModel::class.java]
-        this.dashboardViewModel = dashboardViewModel
 
         val terminalViewModel = ViewModelProvider(
             this,
