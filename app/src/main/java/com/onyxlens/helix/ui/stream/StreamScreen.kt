@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.stream
 
+import android.os.Build
+import android.view.Surface as AndroidSurface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
@@ -35,9 +37,11 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,6 +141,15 @@ fun StreamScreen(
         // environment through that hole, so the view only exists while a session can render into it.
         val needsSurface = streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE &&
             status in SURFACE_STATUSES
+        var activeStreamSurface by remember { mutableStateOf<AndroidSurface?>(null) }
+        val latestStreamFps by rememberUpdatedState(uiState.config.fps)
+        LaunchedEffect(needsSurface, activeStreamSurface, uiState.config.fps) {
+            if (!needsSurface) {
+                activeStreamSurface = null
+            } else {
+                activeStreamSurface?.let { applyStreamSurfaceFrameRate(it, uiState.config.fps) }
+            }
+        }
 
         // Embedded SurfaceView Viewport sized to stream aspect ratio, with the touch/keyboard layer on top.
         Box(modifier = Modifier.size(width = surfaceWidth, height = surfaceHeight)) {
@@ -146,12 +159,18 @@ fun StreamScreen(
                         setTag(R.id.urxr_capture_surface_name, R.string.urxr_capture_moonlight_layer)
                         holder.addCallback(object : SurfaceHolder.Callback {
                             override fun surfaceCreated(holder: SurfaceHolder) {
-                                viewModel.attachSurface(holder.surface)
+                                val surface = holder.surface
+                                activeStreamSurface = surface
+                                applyStreamSurfaceFrameRate(surface, latestStreamFps)
+                                viewModel.attachSurface(surface)
                             }
 
                             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
                             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                if (activeStreamSurface === holder.surface) {
+                                    activeStreamSurface = null
+                                }
                                 // Only detaches when this is the surface currently rendering the shared stream.
                                 viewModel.detachSurface(holder.surface)
                             }
@@ -308,3 +327,30 @@ private val SURFACE_STATUSES = setOf(
     StreamConnectionStatus.Connected,
     StreamConnectionStatus.Reconnecting,
 )
+
+/** Returns the target frame rate for [Surface.setFrameRate], or `null` when [fps] is invalid. */
+internal fun streamSurfaceFrameRateTarget(fps: Int): Float? =
+    fps.takeIf { it > 0 }?.toFloat()
+
+/**
+ * Hints SurfaceFlinger with the Moonlight stream's real fps so display pacing matches
+ * [com.onyxlens.helix.stream.MoonlightNativeBridge] / `VideoOutputPacer` without forcing a heavy mode switch.
+ */
+internal fun applyStreamSurfaceFrameRate(surface: AndroidSurface, fps: Int) {
+    val targetFps = streamSurfaceFrameRateTarget(fps) ?: return
+    if (!surface.isValid) return
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            surface.setFrameRate(
+                targetFps,
+                AndroidSurface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                AndroidSurface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+            )
+        } else {
+            surface.setFrameRate(
+                targetFps,
+                AndroidSurface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+            )
+        }
+    }
+}

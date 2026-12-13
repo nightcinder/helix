@@ -64,6 +64,20 @@ class UrxrPresentationManagerTest {
     }
 
     @Test
+    fun selectPreferredMode_capsAt90HzWhen120HzModeAlsoAdvertised() {
+        val candidates = listOf(
+            DisplayModeCandidate(modeId = 1, width = 3840, height = 1200, refreshRate = 60f),
+            DisplayModeCandidate(modeId = 2, width = 3840, height = 1200, refreshRate = 90f),
+            DisplayModeCandidate(modeId = 3, width = 3840, height = 1200, refreshRate = 120f),
+        )
+
+        val selected = UrxrPresentationManager.selectPreferredMode(candidates)
+        assertNotNull(selected)
+        assertEquals(2, selected?.modeId)
+        assertEquals(90f, selected?.refreshRate)
+    }
+
+    @Test
     fun inspectDeviceDescriptors_matchesStandardUrxrGlassesAndEndpoints() {
         val interfaces = listOf(
             UrxrUsbInterfaceDescriptor(

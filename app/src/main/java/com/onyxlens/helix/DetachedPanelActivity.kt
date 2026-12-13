@@ -21,13 +21,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.di.AppContainer
+import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
+import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.ui.auth.BiometricLockHost
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
@@ -43,6 +49,9 @@ import com.onyxlens.helix.ui.tailnet.TailnetLoginPrompt
 import com.onyxlens.helix.ui.theme.HelixTheme
 import com.onyxlens.helix.ui.tree.DetachedTreeWorkspace
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Dedicated standard-launch activity for detached Home Space multi-window panels
@@ -51,6 +60,25 @@ import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
 class DetachedPanelActivity : FragmentActivity() {
 
     private var terminalViewModel: TerminalViewModel? = null
+    private var appContainer: AppContainer? = null
+    private var preferredComposeFrameRateHz by mutableStateOf<Float?>(null)
+
+    private fun refreshWindowFrameRate(container: AppContainer) {
+        lifecycleScope.launch {
+            val backend = withContext(Dispatchers.IO) {
+                container.displayBackendDetector.detect()
+            }
+            preferredComposeFrameRateHz = DisplayRefreshRatePolicy.applyWindowRefreshRate(
+                activity = this@DetachedPanelActivity,
+                backend = backend,
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appContainer?.let(::refreshWindowFrameRate)
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -63,27 +91,29 @@ class DetachedPanelActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         val helixApp = application as HelixApp
-        val appContainer = helixApp.getOrCreateContainer { app ->
+        val container = helixApp.getOrCreateContainer { app ->
             AppContainer.create(app)
         }
+        appContainer = container
+        refreshWindowFrameRate(container)
 
         val panelId = intent?.getStringExtra(EXTRA_HELIX_PANEL_ID) ?: PANEL_TERMINAL
 
         val dashboardViewModel = ViewModelProvider(
             this,
             DashboardViewModel.provideFactory(
-                authManager = appContainer.authManager,
-                repository = appContainer.homelabRepository,
-                displayBackendDetector = appContainer.displayBackendDetector,
-                monitoringRepository = appContainer.monitoringRepository,
+                authManager = container.authManager,
+                repository = container.homelabRepository,
+                displayBackendDetector = container.displayBackendDetector,
+                monitoringRepository = container.monitoringRepository,
             ),
         )[DashboardViewModel::class.java]
 
         val terminalViewModel = ViewModelProvider(
             this,
             TerminalViewModel.provideFactory(
-                transport = appContainer.terminalTransport,
-                workspaceRepo = appContainer.workspaceTreeRepository,
+                transport = container.terminalTransport,
+                workspaceRepo = container.workspaceTreeRepository,
             ),
         )[TerminalViewModel::class.java]
         // Starts unfocused; onWindowFocusChanged flips it once the window actually has focus.
@@ -93,7 +123,7 @@ class DetachedPanelActivity : FragmentActivity() {
         val workspaceViewModel = ViewModelProvider(
             this,
             WorkspaceViewModel.provideFactory(
-                workspaceRepo = appContainer.workspaceTreeRepository,
+                workspaceRepo = container.workspaceTreeRepository,
             ),
         )[WorkspaceViewModel::class.java]
 
@@ -102,27 +132,27 @@ class DetachedPanelActivity : FragmentActivity() {
         val streamViewModel = ViewModelProvider(
             this,
             StreamViewModel.provideFactory(
-                streamClient = appContainer.moonlightStreamClient,
-                clipboardBridge = appContainer.clipboardBridge,
+                streamClient = container.moonlightStreamClient,
+                clipboardBridge = container.clipboardBridge,
             ),
         )[StreamViewModel::class.java]
 
         val treeViewModel = ViewModelProvider(
             this,
             TreeViewModel.provideFactory(
-                workspaceRepo = appContainer.workspaceTreeRepository,
+                workspaceRepo = container.workspaceTreeRepository,
             ),
         )[TreeViewModel::class.java]
 
         setContent {
             HelixTheme {
-                TailnetLoginPrompt(appContainer.tailnetStatus)
+                TailnetLoginPrompt(container.tailnetStatus)
                 val dashboardUiState = dashboardViewModel.uiState.collectAsStateWithLifecycle().value
                 val terminalUiState = terminalViewModel.uiState.collectAsStateWithLifecycle().value
                 val workspaceUiState = workspaceViewModel.uiState.collectAsStateWithLifecycle().value
                 val streamUiState = streamViewModel.uiState.collectAsStateWithLifecycle().value
                 val treeUiState = treeViewModel.uiState.collectAsStateWithLifecycle().value
-                val layoutMode = appContainer.cockpitLayoutManager.mode.collectAsStateWithLifecycle().value
+                val layoutMode = container.cockpitLayoutManager.mode.collectAsStateWithLifecycle().value
 
                 val title = when (panelId) {
                     PANEL_WORKSPACE -> "HELIX · WORKSPACE"
@@ -134,13 +164,14 @@ class DetachedPanelActivity : FragmentActivity() {
                     streamUiState.streamState.activeTransport != com.onyxlens.helix.core.model.StreamTransportMode.EXTERNAL_NATIVE
 
                 CompositionLocalProvider(
-                    LocalCockpitLayoutManager provides appContainer.cockpitLayoutManager,
+                    LocalCockpitLayoutManager provides container.cockpitLayoutManager,
                 ) {
                     BiometricLockHost(
                         activity = this@DetachedPanelActivity,
-                        lockManager = appContainer.biometricLockManager,
+                        lockManager = container.biometricLockManager,
                         isAuthenticated = dashboardUiState.authState.isAuthenticated,
                         onSignOut = { dashboardViewModel.signOut() },
+                        modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz),
                     ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (!isActivelyStreaming) {

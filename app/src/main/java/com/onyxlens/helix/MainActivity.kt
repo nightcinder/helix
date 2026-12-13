@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -29,6 +30,8 @@ import androidx.xr.compose.platform.requestHomeSpace
 import com.onyxlens.helix.core.spatial.UrxrUsbBulkSpec
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.di.AppContainer
+import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
+import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.spotify.shouldAutoPauseSpotify
 import com.onyxlens.helix.ui.auth.BiometricLockHost
@@ -78,6 +81,9 @@ class MainActivity : FragmentActivity() {
     /** Set when a probe is requested while one is already running, so the last request always wins. */
     @Volatile
     private var displayDetectionRerunRequested = false
+
+    /** Non-null only when running on a URXR display whose Compose frame-rate hint should track the mode. */
+    private var preferredComposeFrameRateHz by mutableStateOf<Float?>(null)
 
     private fun isTrackpadDeckActive(): Boolean {
         val s = spatialViewModel.uiState.value
@@ -147,12 +153,16 @@ class MainActivity : FragmentActivity() {
         // OLED keep-screen-on only while the Pixel Trackpad Deck / external presentation is active
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                spatialViewModel.uiState.collect {
+                spatialViewModel.uiState.collect { state ->
                     if (isTrackpadDeckActive()) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
+                    preferredComposeFrameRateHz = DisplayRefreshRatePolicy.applyWindowRefreshRate(
+                        activity = this@MainActivity,
+                        backend = state.displayBackend,
+                    )
                 }
             }
         }
@@ -253,6 +263,7 @@ class MainActivity : FragmentActivity() {
                         lockManager = appContainer.biometricLockManager,
                         isAuthenticated = dashboardUiState.authState.isAuthenticated,
                         onSignOut = { dashboardViewModel.signOut() },
+                        modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz),
                     ) {
                         DashboardScreen(
                             viewModel = dashboardViewModel,
@@ -331,6 +342,10 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         appContainer.activityProvider.attachActivity(this)
+        preferredComposeFrameRateHz = DisplayRefreshRatePolicy.applyWindowRefreshRate(
+            activity = this,
+            backend = spatialViewModel.uiState.value.displayBackend,
+        )
         detectDisplayBackend()
         // Back in the foreground (often the next day): renew the Authentik outpost cookies if they are older than
         // the refresh interval, so the first Termix call does not have to bounce. With implicit-consent authorization
