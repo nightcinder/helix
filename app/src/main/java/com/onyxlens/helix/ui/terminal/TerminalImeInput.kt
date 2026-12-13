@@ -204,12 +204,9 @@ internal class TerminalImeInputController(
     ): Boolean {
         if (keyCode in MODIFIER_ONLY_KEYCODES) return false
         var handled = false
-        if (action == AndroidKeyEvent.ACTION_MULTIPLE) {
-            val chars = multipleCharacters?.takeIf { it.isNotEmpty() }
-            if (chars != null) {
-                emitNormalizedText(chars)
-                handled = true
-            }
+        if (!multipleCharacters.isNullOrEmpty()) {
+            emitNormalizedText(multipleCharacters)
+            handled = true
         } else {
             val resolved = resolveKeyAction(
                 keyCode = keyCode,

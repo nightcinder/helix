@@ -48,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -232,9 +233,8 @@ private fun TerminalSessionTextArea(
     selectionState: SelectionState,
     onPaste: (String) -> Unit,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
-    val pasteLabel = remember(context) { context.getString(android.R.string.paste) }
+    val pasteLabel = stringResource(android.R.string.paste)
     var textHeightPx by remember { mutableIntStateOf(0) }
 
     if (rendered == null) {
