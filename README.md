@@ -91,6 +91,8 @@ HELIX_TAILNET_STREAM_HOST=host.example.ts.net \
 ./gradlew assembleDebug
 ```
 
+To build a repeatable debug APK backed by the 1Password `Helix` environment, run `tools/build-debug-op.sh`. It fetches the `Helix` environment (using local `op`, `ssh ixhel` when `op` is absent, or `OP_JSON_CMD`), requires every variable in `SITE_VARIABLES` plus `HELIX_SPOTIFY_CLIENT_ID` to be non-blank (allowing caller environment variables to fill gaps), verifies the tsnet and Plezy AAR prerequisites, runs `:app:assembleDebug`, and prints a lengths-only `BuildConfig` check plus APK checksum.
+
 ## Install
 
 No release APK is published. Build the APK from source, then install it:
