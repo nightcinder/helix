@@ -79,7 +79,9 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.onyxlens.helix.R
 import com.onyxlens.helix.auth.BiometricLockState
 import com.onyxlens.helix.core.model.AuthSessionState
+import com.onyxlens.helix.spatial.DisplayModeCandidate
 import com.onyxlens.helix.spatial.UrxrPresentationManager
+import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.ui.cockpit.CockpitDock
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
@@ -925,9 +927,26 @@ class UrxrCockpitPresentation(
     private val mediaChooserHost: EmbeddedMediaHost? = null,
     private val spotifyViewModel: SpotifyViewModel? = null,
     private val preferredDisplayModeId: Int? = null,
+    preferredRefreshRateHz: Float? = null,
 ) : Presentation(outerContext, display) {
 
     private var owner: UrxrPresentationOwner? = null
+    private var activePreferredModeId: Int? = preferredDisplayModeId
+    private var activeRefreshRateHz by mutableStateOf(preferredRefreshRateHz)
+
+    fun updatePreferredDisplayMode(mode: DisplayModeCandidate?) {
+        val targetModeId = mode?.modeId
+        activeRefreshRateHz = mode?.refreshRate
+        if (targetModeId != activePreferredModeId) {
+            activePreferredModeId = targetModeId
+            val win = window
+            if (win != null && targetModeId != null && win.attributes.preferredDisplayModeId != targetModeId) {
+                win.attributes = win.attributes.apply {
+                    preferredDisplayModeId = targetModeId
+                }
+            }
+        }
+    }
 
     override fun show() {
         try {
@@ -942,9 +961,10 @@ class UrxrCockpitPresentation(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val win = window
-        if (win != null && preferredDisplayModeId != null) {
+        val initialModeId = activePreferredModeId
+        if (win != null && initialModeId != null) {
             win.attributes = win.attributes.apply {
-                preferredDisplayModeId = this@UrxrCockpitPresentation.preferredDisplayModeId
+                preferredDisplayModeId = initialModeId
             }
         }
         // Owners before setContentView: the ComposeView is attached to the window by show(), and Compose
@@ -992,19 +1012,21 @@ class UrxrCockpitPresentation(
                             LocalEmbeddedMediaHost provides providedMediaHost,
                             LocalSpotifyViewModel provides spotifyViewModel,
                         ) {
-                            UrxrExternalCockpit(
-                                streamViewModel = streamViewModel,
-                                streamUiState = stream,
-                                terminalViewModel = terminalViewModel,
-                                terminalUiState = terminal,
-                                workspaceViewModel = workspaceViewModel,
-                                workspaceUiState = workspace,
-                                dashboardUiState = dashboard,
-                                alertCount = monitoring?.activeAlertCount ?: 0,
-                                hasCriticalAlerts = monitoring?.hasCriticalAlerts ?: false,
-                                mediaHost = providedMediaHost,
-                                cursorController = cursorController,
-                            )
+                            Box(modifier = Modifier.fillMaxSize().preferredWindowFrameRate(activeRefreshRateHz)) {
+                                UrxrExternalCockpit(
+                                    streamViewModel = streamViewModel,
+                                    streamUiState = stream,
+                                    terminalViewModel = terminalViewModel,
+                                    terminalUiState = terminal,
+                                    workspaceViewModel = workspaceViewModel,
+                                    workspaceUiState = workspace,
+                                    dashboardUiState = dashboard,
+                                    alertCount = monitoring?.activeAlertCount ?: 0,
+                                    hasCriticalAlerts = monitoring?.hasCriticalAlerts ?: false,
+                                    mediaHost = providedMediaHost,
+                                    cursorController = cursorController,
+                                )
+                            }
                         }
                     }
                 }
@@ -1135,10 +1157,11 @@ fun UrxrPresentationHostEffect(
                 return
             }
             if (activePresentation?.display?.displayId == display.displayId && activePresentation?.isShowing == true) {
+                activePresentation?.updatePreferredDisplayMode(presentationManager.getPreferredDisplayMode(display))
                 return
             }
             activePresentation?.let { runCatching { it.dismiss() } }
-            val modeId = presentationManager.getPreferredDisplayModeId(display)
+            val preferredMode = presentationManager.getPreferredDisplayMode(display)
             val presentation = UrxrCockpitPresentation(
                 outerContext = context,
                 display = display,
@@ -1155,7 +1178,8 @@ fun UrxrPresentationHostEffect(
                 cursorController = latestCursor,
                 mediaChooserHost = latestMediaHost,
                 spotifyViewModel = spotifyViewModel,
-                preferredDisplayModeId = modeId,
+                preferredDisplayModeId = preferredMode?.modeId,
+                preferredRefreshRateHz = preferredMode?.refreshRate,
             )
             presentation.setOnDismissListener {
                 if (activePresentation === presentation) setActivePresentation(null)

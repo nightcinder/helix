@@ -50,19 +50,11 @@ class UrxrPresentationManager(
     private val backendDetector: DisplayBackendDetector = DisplayBackendDetector(context),
 ) {
     companion object {
-        fun selectPreferredMode(candidates: List<DisplayModeCandidate>): DisplayModeCandidate? {
-            if (candidates.isEmpty()) return null
-
-            fun score(m: DisplayModeCandidate): Long {
-                return when {
-                    m.width == 3840 && m.height == 1200 -> 100_000_000L + (m.refreshRate * 1000).toLong()
-                    m.width == 1920 && m.height == 1200 -> 50_000_000L + (m.refreshRate * 1000).toLong()
-                    else -> (m.width.toLong() * m.height.toLong()) + (m.refreshRate * 100).toLong()
-                }
-            }
-
-            return candidates.maxByOrNull { score(it) }
-        }
+        fun selectPreferredMode(candidates: List<DisplayModeCandidate>): DisplayModeCandidate? =
+            DisplayRefreshRatePolicy.selectBestMode(
+                candidates = candidates,
+                maxRefreshRateHz = DisplayRefreshRatePolicy.URXR_DESIGN_REFRESH_RATE_HZ,
+            )
 
         fun inspectDeviceDescriptors(
             vendorId: Int,
@@ -166,25 +158,18 @@ class UrxrPresentationManager(
     }
 
     /**
-     * Resolves the preferred display mode ID for the external display, preferring
-     * ultrawide 3840x1200 or 1920x1200 modes.
+     * Resolves the preferred display mode for the external display, prioritizing
+     * ultrawide 3840x1200 or 1920x1200 modes capped at URXR's 90 Hz design rate.
      */
-    fun getPreferredDisplayModeId(display: Display?): Int? {
-        if (display == null) return null
-        return try {
-            val modes = display.supportedModes.map { m ->
-                DisplayModeCandidate(
-                    modeId = m.modeId,
-                    width = m.physicalWidth,
-                    height = m.physicalHeight,
-                    refreshRate = m.refreshRate,
-                )
-            }
-            selectPreferredMode(modes)?.modeId
-        } catch (_: Throwable) {
-            null
-        }
-    }
+    fun getPreferredDisplayMode(display: Display?): DisplayModeCandidate? =
+        selectPreferredMode(DisplayRefreshRatePolicy.displayModesOf(display))
+
+    /**
+     * Resolves the preferred display mode ID for the external display, prioritizing
+     * ultrawide 3840x1200 or 1920x1200 modes capped at URXR's 90 Hz design rate.
+     */
+    fun getPreferredDisplayModeId(display: Display?): Int? =
+        getPreferredDisplayMode(display)?.modeId
 
     fun getExternalPresentationDisplay(): Display? {
         val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return null
