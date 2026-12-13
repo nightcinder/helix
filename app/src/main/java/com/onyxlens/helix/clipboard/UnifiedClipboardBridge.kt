@@ -9,6 +9,7 @@ import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.stream.StreamRoutes
+import com.onyxlens.helix.terminal.Vt100KeyEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -97,8 +98,8 @@ internal class UnifiedClipboardBridge(
 ) : ClipboardBridge {
 
     companion object {
-        const val BRACKETED_PASTE_START = "\u001B[200~"
-        const val BRACKETED_PASTE_END = "\u001B[201~"
+        const val BRACKETED_PASTE_START = Vt100KeyEncoder.BRACKETED_PASTE_START
+        const val BRACKETED_PASTE_END = Vt100KeyEncoder.BRACKETED_PASTE_END
     }
 
     private val _state = MutableStateFlow(ClipboardSyncState())
