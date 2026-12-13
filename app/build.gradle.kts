@@ -1,4 +1,6 @@
+import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
@@ -261,6 +263,69 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
 }
 
+abstract class RunNativeVideoPacerTest : DefaultTask() {
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @get:InputFile
+    abstract val headerFile: RegularFileProperty
+
+    @get:InputFile
+    abstract val testSource: RegularFileProperty
+
+    @get:OutputFile
+    abstract val binaryFile: RegularFileProperty
+
+    @TaskAction
+    fun run() {
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val pathEntries = System.getenv("PATH").orEmpty()
+            .split(File.pathSeparator)
+            .filter { it.isNotBlank() }
+        val candidates = if (isWindows) listOf("clang++.exe", "g++.exe") else listOf("c++", "g++", "clang++")
+        val compiler = candidates.firstNotNullOfOrNull { name ->
+            pathEntries.map { File(it, name) }.firstOrNull { it.isFile && it.canExecute() }
+        }
+        if (compiler == null) {
+            if (isWindows) {
+                logger.warn("Skipping testNativeVideoPacer on Windows: no host C++ compiler found on PATH.")
+                return
+            }
+            throw GradleException("No host C++ compiler (c++, g++, clang++) found on PATH for testNativeVideoPacer.")
+        }
+
+        val binary = binaryFile.get().asFile
+        binary.parentFile.mkdirs()
+        execOperations.exec {
+            commandLine(
+                compiler.absolutePath,
+                "-std=c++17",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-I${headerFile.get().asFile.parentFile.absolutePath}",
+                testSource.get().asFile.absolutePath,
+                "-o",
+                binary.absolutePath,
+            )
+        }
+        execOperations.exec {
+            commandLine(binary.absolutePath)
+        }
+    }
+}
+
+val testNativeVideoPacer = tasks.register<RunNativeVideoPacerTest>("testNativeVideoPacer") {
+    headerFile.set(file("src/main/cpp/helix_video_pacer.h"))
+    testSource.set(file("src/test/cpp/helix_video_pacer_test.cpp"))
+    val ext = if (System.getProperty("os.name").lowercase().contains("win")) ".exe" else ""
+    binaryFile.set(layout.buildDirectory.file("native-tests/helix_video_pacer_test$ext"))
+}
+
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
     dependsOn(":plezy_native:extractMpvNatives")
+}
+
+tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
+    dependsOn(testNativeVideoPacer)
 }

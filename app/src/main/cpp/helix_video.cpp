@@ -1,5 +1,6 @@
 // Native video path: moonlight-common-c decode units -> AMediaCodec -> ANativeWindow (zero copy).
 #include "helix_common.h"
+#include "helix_video_pacer.h"
 
 #include <android/native_window.h>
 #include <media/NdkMediaCodec.h>
@@ -23,6 +24,11 @@ namespace {
 int64_t nowMs() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+int64_t nowUs() {
+    using namespace std::chrono;
+    return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 struct VideoState {
@@ -84,15 +90,19 @@ const char* mimeFor(int format) {
     return nullptr;
 }
 
-void outputLoop(AMediaCodec* codec, std::atomic<bool>* stop, std::atomic<bool>* failed) {
+void outputLoop(AMediaCodec* codec, int fps, std::atomic<bool>* stop, std::atomic<bool>* failed) {
+    VideoOutputPacer pacer(fps);
+    int64_t dequeueTimeoutUs = VideoOutputPacer::kDefaultDequeueTimeoutUs;
+
     while (!stop->load(std::memory_order_acquire)) {
         AMediaCodecBufferInfo info;
-        ssize_t idx = AMediaCodec_dequeueOutputBuffer(codec, &info, 10000);
+        ssize_t idx = AMediaCodec_dequeueOutputBuffer(codec, &info, dequeueTimeoutUs);
         if (idx >= 0) {
 #ifdef HELIX_STREAM_DIAGNOSTICS
             recordDecoderOutput(info.presentationTimeUs);
 #endif
-            // Low latency: if newer frames are already waiting, skip the older ones.
+            pacer.onFrameDecoded(static_cast<size_t>(idx), nowUs());
+            // Drain any additional decoded frames without blocking so the pacer sees the full burst.
             for (;;) {
                 AMediaCodecBufferInfo next;
                 ssize_t nidx = AMediaCodec_dequeueOutputBuffer(codec, &next, 0);
@@ -100,29 +110,41 @@ void outputLoop(AMediaCodec* codec, std::atomic<bool>* stop, std::atomic<bool>* 
 #ifdef HELIX_STREAM_DIAGNOSTICS
                     recordDecoderOutput(next.presentationTimeUs);
 #endif
-                    AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(idx), false);
-#ifdef HELIX_STREAM_DIAGNOSTICS
-                    g.outputDropped.fetch_add(1, std::memory_order_relaxed);
-#else
-                    g.dropped.fetch_add(1, std::memory_order_relaxed);
-#endif
-                    idx = nidx;
-                    info = next;
-                } else {
+                    pacer.onFrameDecoded(static_cast<size_t>(nidx), nowUs());
+                } else if (nidx == AMEDIACODEC_INFO_TRY_AGAIN_LATER ||
+                           nidx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED ||
+                           nidx == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
                     break;
+                } else {
+                    LOGE("Video decoder output error %zd", nidx);
+                    failed->store(true, std::memory_order_release);
+                    return;
                 }
             }
-            AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(idx), true);
-            g.rendered.fetch_add(1, std::memory_order_relaxed);
         } else if (idx == AMEDIACODEC_INFO_TRY_AGAIN_LATER ||
                    idx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED ||
                    idx == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
-            continue;
+            // Fall through so any deferred frame whose pacing slot arrived is still released.
         } else {
             LOGE("Video decoder output error %zd", idx);
             failed->store(true, std::memory_order_release);
             break;
         }
+
+        const OutputStep action = pacer.step(nowUs());
+        for (size_t dropIdx : action.dropIndices) {
+            AMediaCodec_releaseOutputBuffer(codec, dropIdx, false);
+#ifdef HELIX_STREAM_DIAGNOSTICS
+            g.outputDropped.fetch_add(1, std::memory_order_relaxed);
+#else
+            g.dropped.fetch_add(1, std::memory_order_relaxed);
+#endif
+        }
+        if (action.hasRender) {
+            AMediaCodec_releaseOutputBuffer(codec, action.renderIndex, true);
+            g.rendered.fetch_add(1, std::memory_order_relaxed);
+        }
+        dequeueTimeoutUs = action.nextDequeueTimeoutUs;
     }
 }
 
@@ -197,7 +219,8 @@ bool createDecoderLocked() {
     g.waitingForIdr = true;
     g.outputStop.store(false, std::memory_order_release);
     g.codecFailed.store(false, std::memory_order_release);
-    g.outputThread = std::thread(outputLoop, codec, &g.outputStop, &g.codecFailed);
+    const int targetFps = g.fps > 0 ? g.fps : 60;
+    g.outputThread = std::thread(outputLoop, codec, targetFps, &g.outputStop, &g.codecFailed);
     LOGI("Video decoder started: %s %dx%d @%d", mime, g.width, g.height, g.fps);
     return true;
 }
