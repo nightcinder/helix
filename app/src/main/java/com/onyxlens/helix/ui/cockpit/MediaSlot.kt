@@ -39,6 +39,7 @@ import com.onyxlens.helix.spotify.LocalPlayerState
 import com.onyxlens.helix.spotify.SpotifyAuthState
 import com.onyxlens.helix.spotify.SpotifyUiState
 import com.onyxlens.helix.spotify.SpotifyViewModel
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import com.onyxlens.helix.ui.spotify.NotConfiguredCard
@@ -68,6 +69,7 @@ fun MusicSlot(
     spotifyViewModel: SpotifyViewModel?,
     modifier: Modifier = Modifier,
 ) {
+    TrackRecomposition("MusicSlot")
     val context = LocalContext.current
     if (spotifyViewModel != null) {
         DisposableEffect(spotifyViewModel) {
@@ -132,6 +134,7 @@ fun MusicSlot(
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 private fun MusicLocalPlaybackCard(spotifyViewModel: SpotifyViewModel) {
+    TrackRecomposition("MusicLocalPlaybackCard")
     val activeHeader by spotifyViewModel.uiState.collectSliceWithLifecycle { ui ->
         val snap = (ui.local as? LocalPlayerState.Active)?.snapshot
         snap?.copy(positionMs = 0L, durationMs = 0L)
@@ -171,6 +174,7 @@ private fun MusicLocalPlaybackCard(spotifyViewModel: SpotifyViewModel) {
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 private fun MusicLocalProgressLeaf(uiStateFlow: StateFlow<SpotifyUiState>) {
+    TrackRecomposition("MusicLocalProgressLeaf")
     val progress by uiStateFlow.collectSliceWithLifecycle { ui ->
         val s = (ui.local as? LocalPlayerState.Active)?.snapshot
         if (s != null && s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f

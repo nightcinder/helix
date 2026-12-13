@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.terminal.TerminalScreenSnapshot
 import com.onyxlens.helix.ui.state.TerminalUiState
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.CockpitInset
 import com.onyxlens.helix.ui.theme.CornerMedium
@@ -111,6 +112,7 @@ internal fun TerminalViewport(
     onResize: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TrackRecomposition("TerminalViewport")
     val viewportState by uiStateFlow.collectSliceWithLifecycle { it.toViewportState() }
     val hasActiveTab = viewportState.hasActiveTab
     val currentOnSendText by rememberUpdatedState(onSendText)

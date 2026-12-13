@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.onyxlens.helix.ui.state.StreamUiState
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
@@ -124,6 +125,7 @@ fun CockpitDock(
     /** The overflow (three dots) menu button. */
     overflow: (@Composable () -> Unit)? = null,
 ) {
+    TrackRecomposition("CockpitDock")
     Surface(
         shape = RoundedCornerShape(CornerDockShell),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
@@ -300,6 +302,7 @@ fun LiveStreamStatusChip(
     streamUiStateFlow: StateFlow<StreamUiState>,
     network: String? = null,
 ) {
+    TrackRecomposition("LiveStreamStatusChip")
     val chip by streamUiStateFlow.collectSliceWithLifecycle(key = network) {
         dockStreamChip(it, network)
     }

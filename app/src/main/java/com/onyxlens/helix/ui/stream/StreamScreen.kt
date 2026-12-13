@@ -57,6 +57,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import com.onyxlens.helix.ui.theme.CockpitSurfaceBright
@@ -88,6 +89,7 @@ fun StreamScreen(
     controlsInHeader: Boolean = false,
     settingsAsBottomSheet: Boolean = false,
 ) {
+    TrackRecomposition("StreamScreen")
     val uiState by viewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
     var showSettings by remember { mutableStateOf(false) }
     val streamState = uiState.streamState

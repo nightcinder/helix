@@ -64,6 +64,7 @@ import com.onyxlens.helix.terminal.Vt100SpecialKey
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.state.SpecialTerminalKey
 import com.onyxlens.helix.ui.state.TerminalViewModel
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.AmberAccent
 import com.onyxlens.helix.ui.theme.CockpitBackground
@@ -179,6 +180,7 @@ fun TerminalScreen(
     /** Trailing controls on the single tab row (host picker "+", snippets). */
     tabBarActions: @Composable RowScope.() -> Unit = {},
 ) {
+    TrackRecomposition("TerminalScreen")
     var commandInput by remember { mutableStateOf("") }
     // The text field + send button only exist while Compose is on; the key bar is the default input.
     var composeOn by rememberSaveable { mutableStateOf(false) }

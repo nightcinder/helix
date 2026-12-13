@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.stream.KeyboardTranslator
 import com.onyxlens.helix.ui.state.SpecialTerminalKey
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSlice
 import com.onyxlens.helix.ui.theme.CockpitBackground
 import com.onyxlens.helix.ui.theme.CyanPrimary
@@ -873,6 +874,7 @@ fun UrxrCursorOverlay(
     cursorStateFlow: StateFlow<UrxrCursorState>,
     modifier: Modifier = Modifier,
 ) {
+    TrackRecomposition("UrxrCursorOverlay")
     val isVisible by cursorStateFlow.collectSlice { it.isLocalCursorVisible }
     if (!isVisible) return
 

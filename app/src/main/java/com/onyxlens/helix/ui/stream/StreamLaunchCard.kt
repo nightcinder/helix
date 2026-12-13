@@ -52,6 +52,7 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
@@ -82,6 +83,7 @@ internal fun StreamLaunchCard(
     /** Card radius: 16 on XR, 12 on a phone (DESIGN.md Cards). */
     corner: Dp = CornerLarge,
 ) {
+    TrackRecomposition("StreamLaunchCard")
     val state = uiState.streamState
     val cardPadding = if (LocalHelixFormFactor.current == HelixFormFactor.Phone) 16.dp else 24.dp
     val status = state.status

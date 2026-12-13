@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSlice
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -200,6 +201,7 @@ fun UrxrExternalCockpit(
     mediaHost: EmbeddedMediaHost = LocalEmbeddedMediaHost.current,
     cursorController: UrxrCursorController? = LocalUrxrCursorController.current,
 ) {
+    TrackRecomposition("UrxrExternalCockpit")
     var terminalRequested by remember(showTerminal) { mutableStateOf(showTerminal) }
     var workspaceRequested by remember(showWorkspace) { mutableStateOf(showWorkspace) }
     var mediaOpen by remember(initialMediaOpen) { mutableStateOf(initialMediaOpen) }

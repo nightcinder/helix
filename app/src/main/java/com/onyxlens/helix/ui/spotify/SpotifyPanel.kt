@@ -103,6 +103,7 @@ import com.onyxlens.helix.ui.theme.HelixButtonSize
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixFilterChip
 import com.onyxlens.helix.ui.theme.OnCyanPrimary
+import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.pressScale
 
@@ -131,6 +132,7 @@ fun SpotifyPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TrackRecomposition("SpotifyPanel")
     val state by viewModel.uiState.collectSliceWithLifecycle { it.withoutPlaybackState() }
     DisposableEffect(viewModel) {
         viewModel.start()
@@ -515,6 +517,7 @@ private fun NowPlayingProgressRow(
     durationMs: Long,
     onSeek: (Long) -> Unit,
 ) {
+    TrackRecomposition("NowPlayingProgressRow")
     val positionMs by viewModel.uiState.collectSliceWithLifecycle { state ->
         resolveNowPlaying(state.local, state.nowPlaying, state.likedTrackUris)?.positionMs ?: 0L
     }
