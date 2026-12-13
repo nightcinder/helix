@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class SpatialUiState(
     val displayBackend: WorkspaceDisplayBackend = WorkspaceDisplayBackend.Standard2D,
     val spatialMode: SpatialMode = SpatialMode.HOME_SPACE,
@@ -93,6 +96,7 @@ fun defaultSpatialPanels(): Map<SpatialPanelId, SpatialPanelConfig> = mapOf(
     ),
 )
 
+@Stable
 class SpatialViewModel(
     private val displayBackendDetector: DisplayBackendDetector,
 ) : ViewModel() {

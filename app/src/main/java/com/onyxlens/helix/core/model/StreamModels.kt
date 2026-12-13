@@ -1,5 +1,6 @@
 package com.onyxlens.helix.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -52,6 +53,7 @@ enum class StreamResolution(
     ): Int = (centerWidthDp / 2) + (wingWidthDp / 2) + gapDp
 }
 
+@Immutable
 @Serializable
 data class StreamConfig(
     val hostIp: String = DEFAULT_HOST_IP,
@@ -95,6 +97,7 @@ enum class StreamConnectionStatus {
     Pairing,
 }
 
+@Immutable
 @Serializable
 data class StreamConnectionState(
     val status: StreamConnectionStatus = StreamConnectionStatus.Disconnected,
@@ -112,6 +115,7 @@ data class StreamConnectionState(
  * Measured stream telemetry. All numeric fields default to zero meaning "no data yet";
  * never populate them with configured (requested) values.
  */
+@Immutable
 @Serializable
 data class StreamTelemetry(
     val fps: Double = 0.0,
@@ -131,6 +135,7 @@ data class StreamTelemetry(
         get() = fps > 0.0 || bitrateKbps > 0 || rttMs > 0
 }
 
+@Immutable
 @Serializable
 sealed class StreamInputEvent {
     @Serializable
@@ -187,6 +192,7 @@ enum class ClipboardSource {
     HOST_REMOTE,
 }
 
+@Immutable
 @Serializable
 data class ClipboardSyncState(
     val autoSyncEnabled: Boolean = true,
@@ -209,6 +215,7 @@ data class VirtualDisplayStatus(
 )
 
 /** What the host reported for a paired client: its apps and the app currently running (0 = none). */
+@Immutable
 data class HostAppCatalog(
     val apps: List<HostApp>,
     val currentGame: Int,
@@ -218,6 +225,7 @@ data class HostAppCatalog(
 }
 
 /** Result of asking a host for its apps. Failures are thrown, never turned into placeholder apps. */
+@Immutable
 sealed interface AppDiscovery {
     /** This client is not paired with the host, so the mTLS `/applist` was not requested. */
     data object Unpaired : AppDiscovery

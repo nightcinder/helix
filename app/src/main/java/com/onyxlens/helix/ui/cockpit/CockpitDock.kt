@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,10 +34,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.onyxlens.helix.ui.state.StreamUiState
+import com.onyxlens.helix.ui.state.TrackRecomposition
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +77,7 @@ val PanelCorner = CornerXLarge
 val DockTouchTarget = 48.dp
 
 /** What the dock shows for the stream chip; null hides the chip. [fields] are the popover rows (real values only). */
+@Immutable
 data class DockStreamChip(
     val label: String,
     val tone: ChipTone,
@@ -101,6 +108,7 @@ fun CockpitDock(
     alertsSelected: Boolean = false,
     onOpenAlerts: (() -> Unit)? = null,
     streamChip: DockStreamChip? = null,
+    streamChipContent: (@Composable () -> Unit)? = null,
     /** Non-null shows the Home Space toggle; [inFullSpace] chooses which icon is displayed. */
     onToggleSpace: (() -> Unit)? = null,
     inFullSpace: Boolean = true,
@@ -117,6 +125,7 @@ fun CockpitDock(
     /** The overflow (three dots) menu button. */
     overflow: (@Composable () -> Unit)? = null,
 ) {
+    TrackRecomposition("CockpitDock")
     Surface(
         shape = RoundedCornerShape(CornerDockShell),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
@@ -130,12 +139,12 @@ fun CockpitDock(
                 .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState())),
         ) {
             leading?.invoke()
-            if (streamChip != null && chipAtStart) {
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { StreamStatusChip(streamChip) }
-            } else {
-                if (fillWidth) Spacer(modifier = Modifier.weight(1f))
-                if (streamChip != null) StreamStatusChip(streamChip)
-            }
+            DockChipArea(
+                streamChip = streamChip,
+                streamChipContent = streamChipContent,
+                chipAtStart = chipAtStart,
+                fillWidth = fillWidth,
+            )
             onToggleTerminal?.let { DockToggle(Icons.Default.Terminal, "Terminal", terminalSelected, it, compact) }
             onToggleWorkspace?.let { DockToggle(Icons.Default.Layers, "Workspace", workspaceSelected, it, compact) }
             onToggleMedia?.let { DockToggle(Icons.Default.PlayCircle, "Media", mediaSelected, it, compact) }
@@ -262,6 +271,42 @@ fun toneColor(tone: ChipTone): Color = when (tone) {
     ChipTone.WARN -> AmberAccent
     ChipTone.BAD -> RoseError
     ChipTone.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun RowScope.DockChipArea(
+    streamChip: DockStreamChip?,
+    streamChipContent: (@Composable () -> Unit)?,
+    chipAtStart: Boolean,
+    fillWidth: Boolean,
+) {
+    val hasChip = streamChipContent != null || streamChip != null
+    if (hasChip && chipAtStart) {
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            streamChipContent?.invoke() ?: streamChip?.let { StreamStatusChip(it) }
+        }
+    } else {
+        if (fillWidth) Spacer(modifier = Modifier.weight(1f))
+        streamChipContent?.invoke() ?: streamChip?.let { StreamStatusChip(it) }
+    }
+}
+
+/**
+ * Self-contained status chip that observes [streamUiStateFlow] locally so telemetry ticks
+ * (FPS / RTT / bitrate) recompose only this chip and never the surrounding dock or panels.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+fun LiveStreamStatusChip(
+    streamUiStateFlow: StateFlow<StreamUiState>,
+    network: String? = null,
+) {
+    TrackRecomposition("LiveStreamStatusChip")
+    val chip by streamUiStateFlow.collectSliceWithLifecycle(key = network) {
+        dockStreamChip(it, network)
+    }
+    StreamStatusChip(chip)
 }
 
 /** "host - state" with a state icon; tap opens a popover with the details. This is the only connection status. */

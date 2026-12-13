@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,8 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.terminal.TerminalScreenSnapshot
 import com.onyxlens.helix.ui.state.TerminalUiState
+import com.onyxlens.helix.ui.state.TrackRecomposition
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.CockpitInset
 import com.onyxlens.helix.ui.theme.CornerMedium
+import kotlinx.coroutines.flow.StateFlow
 
 private val VIEWPORT_FG = Color(0xFFE2E8F0)
 private val VIEWPORT_BG = CockpitInset
@@ -99,7 +103,7 @@ private fun notifyTerminalGridResize(
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun TerminalViewport(
-    uiState: TerminalUiState,
+    uiStateFlow: StateFlow<TerminalUiState>,
     viewportFocusRequester: FocusRequester,
     onSendText: (String) -> Unit,
     onSendRaw: (String) -> Unit,
@@ -108,7 +112,9 @@ internal fun TerminalViewport(
     onResize: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hasActiveTab = uiState.tabs.isNotEmpty()
+    TrackRecomposition("TerminalViewport")
+    val viewportState by uiStateFlow.collectSliceWithLifecycle { it.toViewportState() }
+    val hasActiveTab = viewportState.hasActiveTab
     val currentOnSendText by rememberUpdatedState(onSendText)
     val currentOnSendRaw by rememberUpdatedState(onSendRaw)
     val imeController = remember {
@@ -118,8 +124,8 @@ internal fun TerminalViewport(
     val selectionState = rememberSelectionState()
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
-    val activeSnapshot = uiState.activeSnapshot
-    val activeRenderedSnapshot = uiState.activeRenderedSnapshot
+    val activeSnapshot = viewportState.activeSnapshot
+    val activeRenderedSnapshot = viewportState.activeRenderedSnapshot
 
     LaunchedEffect(activeSnapshot) {
         if (activeSnapshot?.isAlternateScreen != true) {
@@ -131,6 +137,8 @@ internal fun TerminalViewport(
 
     Card(
         modifier = modifier
+            // Isolate terminal output & scroll repaints into their own render layer (RepaintBoundary equivalent).
+            .graphicsLayer()
             .focusRequester(viewportFocusRequester)
             .terminalTextInput(controller = imeController, state = textInputState, enabled = hasActiveTab)
             .focusable()

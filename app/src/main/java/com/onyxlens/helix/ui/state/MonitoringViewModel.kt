@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+@Immutable
 data class MonitoringUiState(
     val snapshot: MonitoringSnapshot = MonitoringSnapshot(),
     val selectedSourceFilter: AlertSource? = null,
@@ -64,6 +67,7 @@ data class MonitoringUiState(
     }
 }
 
+@Stable
 class MonitoringViewModel(
     private val monitoringRepository: MonitoringRepository,
 ) : ViewModel() {

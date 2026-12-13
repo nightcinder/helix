@@ -45,8 +45,8 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.state.AppListStatus
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.theme.CornerSmall
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
@@ -69,7 +69,7 @@ internal fun canForgetPairing(status: StreamConnectionStatus): Boolean =
 @Composable
 internal fun StreamSettingsSheet(
     viewModel: StreamViewModel,
-    uiState: StreamUiState,
+    uiState: StreamViewportState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

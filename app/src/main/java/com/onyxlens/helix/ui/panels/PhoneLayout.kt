@@ -112,7 +112,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 internal fun PhoneStreamControlsRow(
     viewModel: StreamViewModel,
-    uiState: StreamUiState,
     compact: Boolean,
 ) {
     Surface(
@@ -125,7 +124,7 @@ internal fun PhoneStreamControlsRow(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StreamControls(viewModel = viewModel, uiState = uiState, compact = compact)
+            StreamControls(viewModel = viewModel, compact = compact)
         }
     }
 }

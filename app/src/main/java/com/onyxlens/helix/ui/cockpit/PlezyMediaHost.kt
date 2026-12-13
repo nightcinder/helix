@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import io.flutter.plugin.platform.PlatformPlugin
  * and moving the video container into the new root); the old placement's later `release()` then sees a stale token and
  * does nothing, so it cannot undo the new placement's attachment.
  */
+@Stable
 class PlezyMediaHost(private val activity: Activity, private val lifecycle: Lifecycle) : EmbeddedMediaHost {
     override val id: String = "plezy"
 

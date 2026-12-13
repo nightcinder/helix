@@ -1,5 +1,6 @@
 package com.onyxlens.helix.ui.tree
 
+import androidx.compose.runtime.Immutable
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TerminalTabState
@@ -101,6 +102,7 @@ fun syncTerminalTabs(
 }
 
 /** Immutable open-tabs state: insertion order only (tabs are never reordered). */
+@Immutable
 data class TabsState(
     val tabs: List<ContentTab> = emptyList(),
     val activeId: String? = null,
@@ -134,23 +136,34 @@ fun resolveEffectiveTreeTabs(
     tabs: TabsState,
     streamUiState: StreamUiState,
     hosts: List<TermixHost>,
+): TabsState = resolveEffectiveTreeTabs(
+    tabs = tabs,
+    streamState = streamUiState.streamState,
+    targetHostIp = streamUiState.config.hostIp,
+    hosts = hosts,
+)
+
+fun resolveEffectiveTreeTabs(
+    tabs: TabsState,
+    streamState: com.onyxlens.helix.core.model.StreamConnectionState,
+    targetHostIp: String,
+    hosts: List<TermixHost>,
 ): TabsState {
-    val s = streamUiState.streamState
-    val isActiveStream = (s.status == StreamConnectionStatus.Connecting ||
-        s.status == StreamConnectionStatus.Pairing ||
-        s.status == StreamConnectionStatus.Connected) &&
-        s.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+    val isActiveStream = (streamState.status == StreamConnectionStatus.Connecting ||
+        streamState.status == StreamConnectionStatus.Pairing ||
+        streamState.status == StreamConnectionStatus.Connected) &&
+        streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
     if (!isActiveStream || tabs.active?.kind == TabKind.STREAM) {
         return tabs
     }
-    val targetIp = s.targetHostIp.ifBlank { streamUiState.config.hostIp }
-    val streamHost = hosts.firstOrNull { it.ip == targetIp }
+    val resolvedIp = streamState.targetHostIp.ifBlank { targetHostIp }
+    val streamHost = hosts.firstOrNull { it.ip == resolvedIp }
         ?: hosts.firstOrNull { isStreamHost(it) }
         ?: hosts.firstOrNull()
     val streamTab = contentTab(
         kind = TabKind.STREAM,
         hostId = streamHost?.id,
-        hostName = streamHost?.displayName ?: targetIp,
+        hostName = streamHost?.displayName ?: resolvedIp,
     )
     return tabs.open(streamTab)
 }

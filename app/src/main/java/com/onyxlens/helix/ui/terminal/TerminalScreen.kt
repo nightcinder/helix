@@ -56,14 +56,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.terminal.Vt100KeyEncoder
 import com.onyxlens.helix.terminal.Vt100SpecialKey
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.state.SpecialTerminalKey
-import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
+import com.onyxlens.helix.ui.state.TrackRecomposition
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.AmberAccent
 import com.onyxlens.helix.ui.theme.CockpitBackground
 import com.onyxlens.helix.ui.theme.CornerMedium
@@ -173,17 +175,17 @@ internal fun shouldApplyUiModifiers(keyEvent: KeyEvent, encoded: String): Boolea
 @Composable
 fun TerminalScreen(
     viewModel: TerminalViewModel,
-    uiState: TerminalUiState,
     modifier: Modifier = Modifier,
     showTabBar: Boolean = true,
     /** Trailing controls on the single tab row (host picker "+", snippets). */
     tabBarActions: @Composable RowScope.() -> Unit = {},
 ) {
+    TrackRecomposition("TerminalScreen")
     var commandInput by remember { mutableStateOf("") }
     // The text field + send button only exist while Compose is on; the key bar is the default input.
     var composeOn by rememberSaveable { mutableStateOf(false) }
     val viewportFocusRequester = remember { FocusRequester() }
-    val activeSnapshot = uiState.activeSnapshot
+    val chromeState by viewModel.uiState.collectSliceWithLifecycle { it.toChromeState() }
 
     Column(
         modifier = modifier
@@ -197,12 +199,12 @@ fun TerminalScreen(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Box(modifier = Modifier.weight(1f)) {
                     TerminalTabBar(
-                        tabs = uiState.tabs,
-                        activeTabId = uiState.activeTabId,
-                        activeWindowTitle = activeSnapshot?.title,
-                        isAlternateScreen = activeSnapshot?.isAlternateScreen == true,
-                        onSelectTab = { viewModel.selectTab(it) },
-                        onCloseTab = { viewModel.closeTab(it) },
+                        tabs = chromeState.tabs,
+                        activeTabId = chromeState.activeTabId,
+                        activeWindowTitle = chromeState.activeTitle,
+                        isAlternateScreen = chromeState.isAlternateScreen,
+                        onSelectTab = viewModel::selectTab,
+                        onCloseTab = viewModel::closeTab,
                     )
                 }
                 tabBarActions()
@@ -211,10 +213,10 @@ fun TerminalScreen(
 
         // Monospace terminal viewport with soft/hardware keyboard focus, VT100/xterm styling, and copy/paste
         TerminalViewport(
-            uiState = uiState,
+            uiStateFlow = viewModel.uiState,
             viewportFocusRequester = viewportFocusRequester,
-            onSendText = { viewModel.sendInput(it) },
-            onSendRaw = { viewModel.sendRawInput(it) },
+            onSendText = viewModel::sendInput,
+            onSendRaw = viewModel::sendRawInput,
             onHardwareKey = { keyEvent, encoded ->
                 if (shouldApplyUiModifiers(keyEvent, encoded)) {
                     viewModel.sendInput(encoded)
@@ -222,8 +224,8 @@ fun TerminalScreen(
                     viewModel.sendRawInput(encoded)
                 }
             },
-            onPaste = { viewModel.pasteText(it) },
-            onResize = { cols, rows -> viewModel.resize(cols, rows) },
+            onPaste = viewModel::pasteText,
+            onResize = viewModel::resize,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
@@ -231,9 +233,9 @@ fun TerminalScreen(
 
         // Quick modifier bar
         TerminalModifierBar(
-            isCtrlActive = uiState.isCtrlActive,
-            isAltActive = uiState.isAltActive,
-            onSpecialKey = { viewModel.sendSpecialKey(it) },
+            isCtrlActive = chromeState.isCtrlActive,
+            isAltActive = chromeState.isAltActive,
+            onSpecialKey = viewModel::sendSpecialKey,
             composeActive = composeOn,
             onToggleCompose = { composeOn = !composeOn },
         )

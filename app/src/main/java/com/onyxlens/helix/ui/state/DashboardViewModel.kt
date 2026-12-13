@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class DashboardUiState(
     val authState: AuthSessionState = AuthSessionState(),
     val displayBackend: WorkspaceDisplayBackend = WorkspaceDisplayBackend.Standard2D,
@@ -54,6 +57,7 @@ data class DashboardUiState(
         get() = selectedHost?.let { liveMetrics[it.id] }
 }
 
+@Stable
 class DashboardViewModel(
     private val authManager: AuthManager,
     private val repository: HomelabRepository,

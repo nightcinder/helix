@@ -62,6 +62,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,11 +112,9 @@ import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.state.SpatialUiState
 import com.onyxlens.helix.ui.state.SpatialViewModel
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalUiState
+import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
@@ -151,9 +152,7 @@ fun rememberTreeWiring(
     dashboardViewModel: DashboardViewModel,
     dashboardUiState: DashboardUiState,
     terminalViewModel: TerminalViewModel,
-    terminalUiState: TerminalUiState,
     streamViewModel: StreamViewModel,
-    streamUiState: StreamUiState,
     treeViewModel: TreeViewModel,
     treeUiState: TreeUiState,
     effectiveTabs: TabsState = treeUiState.tabs,
@@ -166,8 +165,11 @@ fun rememberTreeWiring(
     val controller = remember(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel) {
         TreeController(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel)
     }
-    val terminalIds = terminalUiState.tabs.map { it.id }
-    LaunchedEffect(terminalIds) { treeViewModel.syncTerminalTabs(terminalUiState.tabs) }
+    val terminalTabs by remember(terminalViewModel) {
+        terminalViewModel.uiState.map { it.tabs }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val terminalIds = terminalTabs.map { it.id }
+    LaunchedEffect(terminalIds) { treeViewModel.syncTerminalTabs(terminalTabs) }
 
     val health = dashboardUiState.healthSummary
     val hostUpByKey = monitoringUiState.snapshot.hostUpByKey
@@ -202,9 +204,7 @@ fun rememberTreeWiring(
         tree = treeViewModel,
         treeState = treeUiState,
         terminal = terminalViewModel,
-        terminalState = terminalUiState,
         stream = streamViewModel,
-        streamState = streamUiState,
         dashboard = dashboardViewModel,
         dashboardState = dashboardUiState,
         onCloseTab = controller::close,
@@ -382,24 +382,30 @@ private fun TreeEmptyLaunchSurface(
 @Composable
 fun HelixTreeApp(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     terminalViewModel: TerminalViewModel,
-    terminalUiState: TerminalUiState,
     streamViewModel: StreamViewModel,
-    streamUiState: StreamUiState,
     spatialViewModel: SpatialViewModel,
-    spatialUiState: SpatialUiState,
     treeViewModel: TreeViewModel,
-    treeUiState: TreeUiState,
     onDetachWindow: (String) -> Unit,
     onRequestFullSpace: () -> Unit,
     onRequestHomeSpace: () -> Unit,
     modifier: Modifier = Modifier,
     initialPanelId: String? = null,
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
     onOpenTrackpad: (() -> Unit)? = null,
 ) {
+    val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+    val spatialUiState by spatialViewModel.uiState.collectAsStateWithLifecycle()
+    val treeUiState by treeViewModel.uiState.collectAsStateWithLifecycle()
+    val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+        ?: MonitoringUiState()
+    val streamViewport by remember(streamViewModel) {
+        streamViewModel.uiState.map { it.toViewportState() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = StreamViewportState())
+    val terminalTabs by remember(terminalViewModel) {
+        terminalViewModel.uiState.map { it.tabs }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+
     // Sign-in stays the entry gate.
     if (!dashboardUiState.authState.isAuthenticated) {
         AuthScreen(
@@ -423,8 +429,6 @@ fun HelixTreeApp(
             terminalViewModel = terminalViewModel,
             dashboardViewModel = dashboardViewModel,
             spatialViewModel = spatialViewModel,
-            dashboardUiState = dashboardUiState,
-            terminalUiState = terminalUiState,
         )
         IconButtonFloatingExit { spatialViewModel.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) }
         return
@@ -435,7 +439,8 @@ fun HelixTreeApp(
     // runs without a 1-frame null detach.
     val effectiveTabs = resolveEffectiveTreeTabs(
         tabs = treeUiState.tabs,
-        streamUiState = streamUiState,
+        streamState = streamViewport.streamState,
+        targetHostIp = streamViewport.config.hostIp,
         hosts = dashboardUiState.hosts,
     )
     LaunchedEffect(effectiveTabs) {
@@ -448,9 +453,7 @@ fun HelixTreeApp(
         dashboardViewModel = dashboardViewModel,
         dashboardUiState = dashboardUiState,
         terminalViewModel = terminalViewModel,
-        terminalUiState = terminalUiState,
         streamViewModel = streamViewModel,
-        streamUiState = streamUiState,
         treeViewModel = treeViewModel,
         treeUiState = treeUiState,
         effectiveTabs = effectiveTabs,
@@ -473,10 +476,10 @@ fun HelixTreeApp(
     // Honour the helix_panel_id intent extra once: "terminal" selects the first terminal tab,
     // "stream" opens the stream tab (HELIX_STREAM_HOST_NAME preferred); "workspace" is the tree itself.
     var panelHandled by remember { mutableStateOf(initialPanelId == null) }
-    LaunchedEffect(initialPanelId, dashboardUiState.hosts, terminalUiState.tabs.size) {
+    LaunchedEffect(initialPanelId, dashboardUiState.hosts, terminalTabs.size) {
         if (panelHandled) return@LaunchedEffect
         when (initialPanelId) {
-            DetachedPanelActivity.PANEL_TERMINAL -> terminalUiState.tabs.firstOrNull()?.let {
+            DetachedPanelActivity.PANEL_TERMINAL -> terminalTabs.firstOrNull()?.let {
                 controller.select(terminalContentTab(it))
                 panelHandled = true
             }
@@ -543,7 +546,7 @@ fun HelixTreeApp(
             spatialViewModel = spatialViewModel,
             dashboardViewModel = dashboardViewModel,
             dashboardUiState = dashboardUiState,
-            streamUiState = streamUiState,
+            streamViewport = streamViewport,
             treeViewModel = treeViewModel,
             treeState = treeUiState,
             effectiveTabs = effectiveTabs,
@@ -622,24 +625,21 @@ fun HelixTreeApp(
 @Composable
 fun DetachedTreeWorkspace(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     terminalViewModel: TerminalViewModel,
-    terminalUiState: TerminalUiState,
     streamViewModel: StreamViewModel,
-    streamUiState: StreamUiState,
     treeViewModel: TreeViewModel,
-    treeUiState: TreeUiState,
     modifier: Modifier = Modifier,
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
 ) {
+    val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+    val treeUiState by treeViewModel.uiState.collectAsStateWithLifecycle()
+    val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+        ?: MonitoringUiState()
     val wiring = rememberTreeWiring(
         dashboardViewModel = dashboardViewModel,
         dashboardUiState = dashboardUiState,
         terminalViewModel = terminalViewModel,
-        terminalUiState = terminalUiState,
         streamViewModel = streamViewModel,
-        streamUiState = streamUiState,
         treeViewModel = treeViewModel,
         treeUiState = treeUiState,
         monitoringViewModel = monitoringViewModel,
@@ -770,7 +770,7 @@ private fun FullSpaceLayout(
     spatialViewModel: SpatialViewModel,
     dashboardViewModel: DashboardViewModel,
     dashboardUiState: DashboardUiState,
-    streamUiState: StreamUiState,
+    streamViewport: StreamViewportState,
     treeViewModel: TreeViewModel,
     treeState: TreeUiState,
     effectiveTabs: TabsState,
@@ -786,17 +786,17 @@ private fun FullSpaceLayout(
     onRequestHomeSpace: () -> Unit,
     onRecenter: () -> Unit,
 ) {
-    val resolution = streamUiState.config.resolution
+    val resolution = streamViewport.config.resolution
     val streamWidthDp = resolution.spatialPanelWidthDp(
         videoHeightDp = FULL_SPACE_CENTER_HEIGHT_DP,
         chromeHorizontalDp = 0,
         minWidthDp = 1120,
         maxWidthDp = 1680,
     )
-    val isActivelyStreaming = (streamUiState.streamState.status == StreamConnectionStatus.Connected ||
-        streamUiState.streamState.status == StreamConnectionStatus.Connecting ||
-        streamUiState.streamState.status == StreamConnectionStatus.Pairing) &&
-        streamUiState.streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+    val isActivelyStreaming = (streamViewport.streamState.status == StreamConnectionStatus.Connected ||
+        streamViewport.streamState.status == StreamConnectionStatus.Connecting ||
+        streamViewport.streamState.status == StreamConnectionStatus.Pairing) &&
+        streamViewport.streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
 
     val treeVisible = treeState.treeVisible
     val tabsVisible = treeState.tabsVisible
@@ -919,7 +919,6 @@ private fun FullSpaceLayout(
                     Box(Modifier.fillMaxSize()) {
                         StreamScreen(
                             viewModel = env.stream,
-                            uiState = env.streamState,
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (!isActivelyStreaming) {

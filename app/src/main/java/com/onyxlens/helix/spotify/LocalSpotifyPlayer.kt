@@ -1,10 +1,12 @@
 package com.onyxlens.helix.spotify
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+@Immutable
 data class LocalPlaybackSnapshot(
     val title: String,
     val artist: String,
@@ -17,6 +19,7 @@ data class LocalPlaybackSnapshot(
 )
 
 /** Local headset playback state read from the `com.spotify.music` media session; independent of OAuth. */
+@Immutable
 sealed interface LocalPlayerState {
     /** Notification Listener access not granted: MediaSessionManager cannot list other apps' sessions. */
     data object NeedsNotificationAccess : LocalPlayerState

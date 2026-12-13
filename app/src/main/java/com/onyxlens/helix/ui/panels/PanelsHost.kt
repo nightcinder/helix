@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,36 +44,35 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.compose.material.icons.filled.Close
 import com.onyxlens.helix.ui.cockpit.CockpitDock
 import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
+import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
-import com.onyxlens.helix.ui.cockpit.dockStreamChip
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.spotify.SpotifyPanel
-import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
-import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.state.SpatialUiState
 import com.onyxlens.helix.ui.state.SpatialViewModel
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.theme.CockpitBackground
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** Width at which phone/tablet layouts switch to the terminal + right-wing two-pane split. */
 private val WIDE_BREAKPOINT = 840.dp
@@ -89,22 +89,16 @@ private val PanelNavStateSaver = listSaver<PanelNavState, Int>(
 @Composable
 fun HelixPanelsHost(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     terminalViewModel: TerminalViewModel,
-    terminalUiState: TerminalUiState,
     workspaceViewModel: WorkspaceViewModel,
-    workspaceUiState: WorkspaceUiState,
     streamViewModel: StreamViewModel,
-    streamUiState: StreamUiState,
     spatialViewModel: SpatialViewModel,
-    spatialUiState: SpatialUiState,
     initialArea: CockpitArea,
     onDetachWindow: (String) -> Unit,
     onRequestFullSpace: () -> Unit,
     onRequestHomeSpace: () -> Unit,
     modifier: Modifier = Modifier,
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
     /** Non-null only while URXR glasses are connected: opens the trackpad deck from the menu. */
     onOpenTrackpad: (() -> Unit)? = null,
 ) {
@@ -166,11 +160,8 @@ fun HelixPanelsHost(
                         nav = nav.copy(rightTab = RightTab.ALERTS),
                         onNavChange = {},
                         dashboardViewModel = dashboardViewModel,
-                        dashboardUiState = dashboardUiState,
                         workspaceViewModel = workspaceViewModel,
-                        workspaceUiState = workspaceUiState,
                         monitoringViewModel = monitoringViewModel,
-                        monitoringUiState = monitoringUiState,
                         onOpenDockerConsole = { _, _, _, _ -> },
                         onOpenHostTerminal = { host ->
                             if (host.enableTerminal) {
@@ -188,7 +179,6 @@ fun HelixPanelsHost(
     if (showSession && !inFullSpace) {
         SessionDialog(
             dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
             onClose = { showSession = false },
         )
     }
@@ -199,17 +189,11 @@ fun HelixPanelsHost(
             showSession = showSession,
             onShowSession = { showSession = it },
             spatialViewModel = spatialViewModel,
-            spatialUiState = spatialUiState,
             dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
             streamViewModel = streamViewModel,
-            streamUiState = streamUiState,
             terminalViewModel = terminalViewModel,
-            terminalUiState = terminalUiState,
             workspaceViewModel = workspaceViewModel,
-            workspaceUiState = workspaceUiState,
             monitoringViewModel = monitoringViewModel,
-            monitoringUiState = monitoringUiState,
             onDetachWindow = onDetachWindow,
             onRequestFullSpace = onRequestFullSpace,
             onRequestHomeSpace = onRequestHomeSpace,
@@ -218,16 +202,22 @@ fun HelixPanelsHost(
         return
     }
 
+    val isAndroidXr by spatialViewModel.uiState.collectSliceWithLifecycle { it.isAndroidXr }
+    val termixBaseUrl by dashboardViewModel.uiState.collectSliceWithLifecycle {
+        it.authState.config.termixBaseUrl
+    }
     val location = rememberNetworkLocation(
-        probeHost = NetworkLocationClassifier.hostOf(dashboardUiState.authState.config.termixBaseUrl)
+        probeHost = NetworkLocationClassifier.hostOf(termixBaseUrl)
             .ifBlank { NetworkLocationClassifier.DEFAULT_HOST },
     )
 
     val network = location.takeIf { it != NetworkLocation.CHECKING }?.label
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val phone = !spatialUiState.isAndroidXr
-    val streaming = streamControlsVisibility(streamUiState.streamState).any
+    val phone = !isAndroidXr
+    val streaming by streamViewModel.uiState.collectSliceWithLifecycle {
+        streamControlsVisibility(it.streamState).any
+    }
     // Phone or tablet in landscape with a stream running: system bars and bottom navigation step aside.
     val immersive = landscapeImmersive(phone, screenWidthDp, screenHeightDp, streaming, nav.area)
     var immersiveChromeShown by rememberSaveable { mutableStateOf(false) }
@@ -258,6 +248,9 @@ fun HelixPanelsHost(
         val compactDock = dockCompact(screenWidthDp, streaming)
         // A tight phone header moves the HUD to its own row so the status chip keeps its width.
         val controlsOwnRow = streamControlsPlacement(screenWidthDp, streaming, phone) == StreamControlsPlacement.OWN_ROW
+        val alertSummary = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
+            it.activeAlertCount to it.hasCriticalAlerts
+        }?.value ?: (0 to false)
         val tabsSlot: @Composable () -> Unit = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -265,12 +258,17 @@ fun HelixPanelsHost(
             ) {
                 AreaTabs(CockpitArea.entries, nav.area, onSelect = { nav = nav.selectArea(it) })
                 // The dock never named the display backend the panels render into. Phones keep the space for tabs.
-                if (!phone && screenWidthDp >= 720) DisplayBackendPill(dashboardUiState.displayBackend)
+                if (!phone && screenWidthDp >= 720) {
+                    val displayBackend by dashboardViewModel.uiState.collectSliceWithLifecycle {
+                        it.displayBackend
+                    }
+                    DisplayBackendPill(displayBackend)
+                }
             }
         }
         val controlsSlot: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StreamControls(streamViewModel, streamUiState, compact = screenWidthDp < 1100)
+                StreamControls(streamViewModel, compact = screenWidthDp < 1100)
                 if (immersive) {
                     ImmersiveCollapseButton(onHideChrome = { immersiveChromeShown = false }, compact = true)
                 }
@@ -289,43 +287,38 @@ fun HelixPanelsHost(
                 onToggleMedia = if (areaTabs && mediaAvailable) {
                     { showMedia = !showMedia }
                 } else null,
-                alertCount = monitoringUiState.activeAlertCount,
-                hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
+                alertCount = alertSummary.first,
+                hasCriticalAlerts = alertSummary.second,
                 alertsSelected = showAlerts,
                 onOpenAlerts = { showAlerts = true },
-                streamChip = dockStreamChip(streamUiState, network),
-                onToggleSpace = if (spatialUiState.isAndroidXr) onRequestFullSpace else null,
+                streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
+                onToggleSpace = if (isAndroidXr) onRequestFullSpace else null,
                 inFullSpace = false,
                 compact = compactDock,
                 streamControls = if (streaming && !controlsOwnRow) controlsSlot else null,
                 overflow = { OverflowMenuButton(overflowEntries, onOverflow) },
             )
             if (streaming && controlsOwnRow) {
-                PhoneStreamControlsRow(streamViewModel, streamUiState, compact = phoneControlsCompact(screenWidthDp))
+                PhoneStreamControlsRow(streamViewModel, compact = phoneControlsCompact(screenWidthDp))
             }
-            HeaderLoadingBar(dashboardUiState.isLoading || monitoringUiState.isLoading)
-            dashboardUiState.errorMessage?.let { ErrorBanner(message = it, onDismiss = { dashboardViewModel.clearError() }) }
+            HeaderStatusBarsLeaf(dashboardViewModel = dashboardViewModel, monitoringViewModel = monitoringViewModel)
         }
     }
 
     val center: @Composable (Modifier) -> Unit = { m ->
         CenterPanel(
             streamViewModel = streamViewModel,
-            streamUiState = streamUiState,
             dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
+            monitoringViewModel = monitoringViewModel,
             modifier = m,
-            hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
             phone = phone,
         )
     }
     val terminal: @Composable (Modifier) -> Unit = { m ->
         TerminalPanel(
-            hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
             terminalViewModel = terminalViewModel,
-            terminalUiState = terminalUiState,
             dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
+            monitoringViewModel = monitoringViewModel,
             nav = nav,
             onNavChange = { nav = it },
             modifier = m,
@@ -336,11 +329,8 @@ fun HelixPanelsHost(
             nav = nav,
             onNavChange = { nav = it },
             dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
             workspaceViewModel = workspaceViewModel,
-            workspaceUiState = workspaceUiState,
             monitoringViewModel = monitoringViewModel,
-            monitoringUiState = monitoringUiState,
             onOpenAlerts = { showAlerts = true },
             onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
                 terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
@@ -355,7 +345,7 @@ fun HelixPanelsHost(
         )
     }
 
-    if (spatialUiState.isAndroidXr) {
+    if (isAndroidXr) {
         // Android XR Home Space: ONE panel, the three areas as top-level tabs.
         Column(modifier = modifier.fillMaxSize()) {
             header(areaTabs = true)
@@ -439,4 +429,17 @@ fun HelixPanelsHost(
         }
         }
     }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun HeaderStatusBarsLeaf(
+    dashboardViewModel: DashboardViewModel,
+    monitoringViewModel: MonitoringViewModel?,
+) {
+    val dashLoading by dashboardViewModel.uiState.collectSliceWithLifecycle { it.isLoading }
+    val monLoading = monitoringViewModel?.uiState?.collectSliceWithLifecycle { it.isLoading }?.value == true
+    val errorMessage by dashboardViewModel.uiState.collectSliceWithLifecycle { it.errorMessage }
+    HeaderLoadingBar(dashLoading || monLoading)
+    errorMessage?.let { ErrorBanner(message = it, onDismiss = dashboardViewModel::clearError) }
 }

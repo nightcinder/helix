@@ -1,5 +1,6 @@
 package com.onyxlens.helix.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -37,6 +38,7 @@ data class DockerSshSession(
     val message: String? = null,
 )
 
+@Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DockerContainer(
@@ -62,6 +64,7 @@ data class DockerContainer(
             status.startsWith("Up", ignoreCase = true)
 }
 
+@Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DockerStack(
@@ -100,6 +103,7 @@ enum class DockerStackAction(val wireName: String) {
     PULL("pull"),
 }
 
+@Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DockerLogsResult(

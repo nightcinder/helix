@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerStack
@@ -85,15 +86,15 @@ private enum class WorkspaceView(val title: String) { STACKS("Stacks"), FILES("F
 @Composable
 fun WorkspaceOverviewPanel(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     workspaceViewModel: WorkspaceViewModel,
-    workspaceUiState: WorkspaceUiState,
     onOpenAlerts: () -> Unit,
     onOpenDockerConsole: (Long, String, String, String) -> Unit,
     modifier: Modifier = Modifier,
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
 ) {
+    val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+    val workspaceUiState by workspaceViewModel.uiState.collectAsStateWithLifecycle()
+    val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: MonitoringUiState()
     val selectedId = dashboardUiState.selectedHost?.id
     LaunchedEffect(selectedId, workspaceUiState.selectedHostId) {
         PanelNavState.workspaceHostToSync(selectedId, workspaceUiState.selectedHostId)?.let {
@@ -143,9 +144,7 @@ fun WorkspaceOverviewPanel(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 MetricsTab(
                     dashboardViewModel = dashboardViewModel,
-                    dashboardUiState = dashboardUiState,
                     monitoringViewModel = monitoringViewModel,
-                    monitoringUiState = monitoringUiState,
                     showHostPicker = false,
                 )
             }

@@ -3,6 +3,8 @@ package com.onyxlens.helix.ui.state
 import android.content.Context
 import android.content.Intent
 import android.view.Surface
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -36,6 +38,7 @@ enum class AppListStatus { Idle, Loading, Loaded, Unpaired, Error }
  * Pre-stream host app picker. [catalog] only ever holds what the host returned; on [AppListStatus.Error] it keeps
  * the last good answer (or null) and the stream stays launchable with the current [StreamConfig] selection.
  */
+@Immutable
 data class AppPickerState(
     val status: AppListStatus = AppListStatus.Idle,
     val catalog: HostAppCatalog? = null,
@@ -44,6 +47,7 @@ data class AppPickerState(
     val apps: List<HostApp> get() = catalog?.apps.orEmpty()
 }
 
+@Immutable
 data class StreamUiState(
     val streamState: StreamConnectionState = StreamConnectionState(),
     val telemetry: StreamTelemetry = StreamTelemetry(),
@@ -61,8 +65,37 @@ data class StreamUiState(
     /** The one host name every surface shows: the picked Termix host, else the configured stream host. */
     val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
         ?: config.hostIp.takeIf { it.isNotBlank() }
+
+    fun toViewportState(): StreamViewportState = StreamViewportState(
+        streamState = streamState,
+        config = config,
+        clipboardState = clipboardState,
+        selectedHost = selectedHost,
+        appPicker = appPicker,
+        confirmingForgetPairing = confirmingForgetPairing,
+        keyboardRequested = keyboardRequested,
+    )
 }
 
+/**
+ * Non-telemetry slice of [StreamUiState] observed by `StreamScreen`, `StreamLaunchCard`, and `StreamSettingsSheet`.
+ * Keeps high-frequency [StreamTelemetry] ticks from recomposing the video surface or launch/settings chrome.
+ */
+@Immutable
+data class StreamViewportState(
+    val streamState: StreamConnectionState = StreamConnectionState(),
+    val config: StreamConfig = StreamConfig(),
+    val clipboardState: ClipboardSyncState = ClipboardSyncState(),
+    val selectedHost: TermixHost? = null,
+    val appPicker: AppPickerState = AppPickerState(),
+    val confirmingForgetPairing: Boolean = false,
+    val keyboardRequested: Boolean = false,
+) {
+    val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
+        ?: config.hostIp.takeIf { it.isNotBlank() }
+}
+
+@Stable
 class StreamViewModel(
     private val streamClient: MoonlightStreamClient,
     private val clipboardBridge: ClipboardBridge,

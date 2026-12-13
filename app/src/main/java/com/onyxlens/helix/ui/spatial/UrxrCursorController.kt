@@ -7,9 +7,17 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,10 +25,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.stream.KeyboardTranslator
 import com.onyxlens.helix.ui.state.SpecialTerminalKey
+import com.onyxlens.helix.ui.state.TrackRecomposition
+import com.onyxlens.helix.ui.state.collectSlice
 import com.onyxlens.helix.ui.theme.CockpitBackground
 import com.onyxlens.helix.ui.theme.CyanPrimary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -150,6 +164,7 @@ data class UrxrCursorState(
  *   Presentation window.
  * - Crossing into or out of the active Moonlight panel fires [onBoundaryCrossHaptic] once per boundary transition.
  */
+@Stable
 class UrxrCursorController(
     initialViewportWidthPx: Float = UrxrCursorState.DEFAULT_WIDTH_PX,
     initialViewportHeightPx: Float = UrxrCursorState.DEFAULT_HEIGHT_PX,
@@ -850,9 +865,70 @@ class PresentationWindowKeySink(private val window: Window) : PresentationKeySin
 val LocalUrxrCursorController = staticCompositionLocalOf<UrxrCursorController?> { null }
 
 /**
- * Top-most Presentation cursor overlay. Drawn only while [UrxrCursorState.isLocalCursorVisible] is true so the
- * local pointer disappears cleanly while driving the remote desktop cursor inside Moonlight.
+ * Top-most Presentation cursor overlay. Subscribes only to [UrxrCursorState.isLocalCursorVisible]
+ * during composition and reads `(xPx, yPx)` inside [Modifier.graphicsLayer] so high-rate cursor moves
+ * relocate the hardware layer with zero parent or child recompositions.
  */
+@Composable
+fun UrxrCursorOverlay(
+    cursorStateFlow: StateFlow<UrxrCursorState>,
+    modifier: Modifier = Modifier,
+) {
+    TrackRecomposition("UrxrCursorOverlay")
+    val isVisible by cursorStateFlow.collectSlice { it.isLocalCursorVisible }
+    if (!isVisible) return
+
+    // Collect the State wrapper without delegating `.value` in composition so moves run only in graphicsLayer.
+    val cursorStateHolder = cursorStateFlow.collectAsState()
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    val padPx = with(LocalDensity.current) { 8.dp.toPx() }
+    val arrowLength = with(LocalDensity.current) { 22.dp.toPx() }
+    val arrowWing = with(LocalDensity.current) { 14.dp.toPx() }
+    val tailIndent = with(LocalDensity.current) { 9.dp.toPx() }
+    val haloRadius = with(LocalDensity.current) { 6.dp.toPx() }
+    val strokeWidth = with(LocalDensity.current) { 3.dp.toPx() }
+    val arrowPath = remember(padPx, arrowLength, arrowWing, tailIndent) {
+        Path().apply {
+            moveTo(padPx, padPx)
+            lineTo(padPx, padPx + arrowLength)
+            lineTo(padPx + arrowWing * 0.45f, padPx + arrowLength - tailIndent * 0.55f)
+            lineTo(padPx + arrowWing, padPx + arrowLength * 0.72f)
+            close()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { viewportSize = it },
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(36.dp)
+                .graphicsLayer {
+                    val s = cursorStateHolder.value
+                    val maxX = viewportSize.width.toFloat().coerceAtLeast(0f)
+                    val maxY = viewportSize.height.toFloat().coerceAtLeast(0f)
+                    translationX = s.xPx.coerceIn(0f, maxX) - padPx
+                    translationY = s.yPx.coerceIn(0f, maxY) - padPx
+                },
+        ) {
+            drawPath(
+                path = arrowPath,
+                color = CockpitBackground,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            drawPath(path = arrowPath, color = CyanPrimary)
+            drawCircle(
+                color = CyanPrimary.copy(alpha = 0.28f),
+                radius = haloRadius,
+                center = Offset(padPx, padPx),
+            )
+        }
+    }
+}
+
+/** Snapshot overload for callers or previews with a static [UrxrCursorState]. */
 @Composable
 fun UrxrCursorOverlay(
     state: UrxrCursorState,

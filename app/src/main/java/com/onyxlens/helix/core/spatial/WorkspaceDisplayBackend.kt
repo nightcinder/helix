@@ -5,10 +5,12 @@ import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.hardware.usb.UsbManager
 import android.view.Display
+import androidx.compose.runtime.Immutable
 
 /**
  * Active spatial / display presentation backend detected for the Helix workspace.
  */
+@Immutable
 sealed class WorkspaceDisplayBackend {
     abstract val displayLabel: String
 

@@ -1,5 +1,6 @@
 package com.onyxlens.helix.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
@@ -58,6 +59,7 @@ object HomelabDefaults {
     }
 }
 
+@Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class TermixHost(

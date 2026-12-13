@@ -1,5 +1,6 @@
 package com.onyxlens.helix.spotify
 
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -49,6 +50,7 @@ data class SpotifyTrack(
     val durationMs: Long = 0L,
 )
 
+@Immutable
 data class SpotifyNowPlaying(
     val track: SpotifyTrack?,
     val isPlaying: Boolean,
@@ -56,6 +58,7 @@ data class SpotifyNowPlaying(
     val durationMs: Long,
 )
 
+@Immutable
 data class SpotifySearchResults(
     val tracks: List<SpotifyTrack> = emptyList(),
     val playlists: List<SpotifyPlaylist> = emptyList(),
@@ -64,6 +67,7 @@ data class SpotifySearchResults(
     val isEmpty: Boolean get() = tracks.isEmpty() && playlists.isEmpty() && albums.isEmpty()
 }
 
+@Immutable
 data class SpotifyQueueState(
     val currentlyPlaying: SpotifyTrack? = null,
     val queue: List<SpotifyTrack> = emptyList(),

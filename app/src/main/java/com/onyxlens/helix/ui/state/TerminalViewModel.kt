@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -29,11 +31,13 @@ import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
 
+@Immutable
 data class RenderedTerminalSnapshot(
     val snapshot: TerminalScreenSnapshot,
     val annotated: AnnotatedString,
 )
 
+@Immutable
 data class TerminalUiState(
     val tabs: List<TerminalTabState> = emptyList(),
     val activeTabId: String? = null,
@@ -59,8 +63,43 @@ data class TerminalUiState(
         get() = activeTabId?.let { id ->
             renderedSnapshots[id]?.takeIf { it.snapshot === snapshots[id] }?.annotated
         }
+
+    fun toChromeState(): TerminalChromeState = TerminalChromeState(
+        tabs = tabs,
+        activeTabId = activeTabId,
+        activeTitle = activeSnapshot?.title,
+        isAlternateScreen = activeSnapshot?.isAlternateScreen == true,
+        isCtrlActive = isCtrlActive,
+        isAltActive = isAltActive,
+    )
+
+    fun toViewportState(): TerminalViewportState = TerminalViewportState(
+        hasActiveTab = tabs.isNotEmpty(),
+        activeSnapshot = activeSnapshot,
+        activeRenderedSnapshot = activeRenderedSnapshot,
+    )
 }
 
+/** Tab bar + modifier bar slice so terminal output frames do not recompose terminal chrome or sibling panels. */
+@Immutable
+data class TerminalChromeState(
+    val tabs: List<TerminalTabState> = emptyList(),
+    val activeTabId: String? = null,
+    val activeTitle: String? = null,
+    val isAlternateScreen: Boolean = false,
+    val isCtrlActive: Boolean = false,
+    val isAltActive: Boolean = false,
+)
+
+/** Viewport-only slice observed inside `TerminalViewport` so output ticks stay isolated to the viewport leaf. */
+@Immutable
+data class TerminalViewportState(
+    val hasActiveTab: Boolean = false,
+    val activeSnapshot: TerminalScreenSnapshot? = null,
+    val activeRenderedSnapshot: AnnotatedString? = null,
+)
+
+@Stable
 class TerminalViewModel(
     private val transport: TerminalTransport,
     private val workspaceRepo: WorkspaceTreeRepository,
