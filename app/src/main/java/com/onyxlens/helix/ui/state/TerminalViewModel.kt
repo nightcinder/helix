@@ -248,6 +248,17 @@ class TerminalViewModel(
         }
     }
 
+    /** Sends clipboard text to the active terminal session, using bracketed paste when enabled by the shell. */
+    fun pasteText(text: String) {
+        if (text.isEmpty()) return
+        val activeId = _uiState.value.activeTabId ?: return
+        val bracketed = _uiState.value.activeSnapshot?.bracketedPasteMode == true
+        val payload = Vt100KeyEncoder.encodePaste(text, bracketed = bracketed)
+        viewModelScope.launch {
+            transport.sendInput(activeId, payload)
+        }
+    }
+
     fun sendSpecialKey(key: SpecialTerminalKey) {
         val activeId = _uiState.value.activeTabId ?: return
         viewModelScope.launch {

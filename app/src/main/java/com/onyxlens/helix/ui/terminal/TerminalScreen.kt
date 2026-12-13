@@ -2,13 +2,13 @@ package com.onyxlens.helix.ui.terminal
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
@@ -26,8 +25,6 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +32,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -54,11 +49,8 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -76,23 +68,23 @@ import com.onyxlens.helix.terminal.TerminalCell
 import com.onyxlens.helix.terminal.TerminalScreenSnapshot
 import com.onyxlens.helix.terminal.Vt100KeyEncoder
 import com.onyxlens.helix.terminal.Vt100SpecialKey
+import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.state.SpecialTerminalKey
 import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import androidx.compose.foundation.layout.defaultMinSize
-import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.theme.AmberAccent
 import com.onyxlens.helix.ui.theme.CockpitBackground
 import com.onyxlens.helix.ui.theme.CockpitInset
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
 import com.onyxlens.helix.ui.theme.CornerXLarge
+import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.theme.EmeraldAccent
+import com.onyxlens.helix.ui.theme.RoseError
 
 private val DEFAULT_TERMINAL_FG = Color(0xFFE2E8F0)
 private val DEFAULT_TERMINAL_BG = CockpitInset
+private const val PRINTABLE_ASCII_MIN = 0x20
 
 private val ANSI_16_PALETTE = arrayOf(
     Color(0xFF1E293B), // 0: Black
@@ -373,6 +365,12 @@ private fun keyToPrintableChar(key: Key, shiftPressed: Boolean): Char? {
     return if (shiftPressed) ch.uppercaseChar() else ch
 }
 
+internal fun shouldApplyUiModifiers(keyEvent: KeyEvent, encoded: String): Boolean =
+    !keyEvent.isCtrlPressed &&
+        !keyEvent.isAltPressed &&
+        encoded.length == 1 &&
+        encoded[0].code >= PRINTABLE_ASCII_MIN
+
 @Composable
 fun TerminalScreen(
     viewModel: TerminalViewModel,
@@ -385,7 +383,6 @@ fun TerminalScreen(
     var commandInput by remember { mutableStateOf("") }
     // The text field + send button only exist while Compose is on; the key bar is the default input.
     var composeOn by rememberSaveable { mutableStateOf(false) }
-    val density = LocalDensity.current
     val viewportFocusRequester = remember { FocusRequester() }
     val activeSnapshot = uiState.activeSnapshot
 
@@ -413,112 +410,25 @@ fun TerminalScreen(
             }
         }
 
-        // Monospace terminal viewport with hardware keyboard focus and VT100/xterm styling
-        Card(
+        // Monospace terminal viewport with soft/hardware keyboard focus, VT100/xterm styling, and copy/paste
+        TerminalViewport(
+            uiState = uiState,
+            viewportFocusRequester = viewportFocusRequester,
+            onSendText = { viewModel.sendInput(it) },
+            onSendRaw = { viewModel.sendRawInput(it) },
+            onHardwareKey = { keyEvent, encoded ->
+                if (shouldApplyUiModifiers(keyEvent, encoded)) {
+                    viewModel.sendInput(encoded)
+                } else {
+                    viewModel.sendRawInput(encoded)
+                }
+            },
+            onPaste = { viewModel.pasteText(it) },
+            onResize = { cols, rows -> viewModel.resize(cols, rows) },
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .focusRequester(viewportFocusRequester)
-                .focusable()
-                .clickable(
-                    interactionSource = null,
-                    indication = null,
-                ) {
-                    viewportFocusRequester.requestFocus()
-                }
-                .onPreviewKeyEvent { keyEvent ->
-                    val encoded = mapHardwareKeyEventToVt100(keyEvent)
-                    if (encoded != null) {
-                        viewModel.sendRawInput(encoded)
-                        true
-                    } else {
-                        false
-                    }
-                }
-                .onSizeChanged { size ->
-                    with(density) {
-                        val approxCharWidth = 8.sp.toPx()
-                        val approxCharHeight = 16.sp.toPx()
-                        if (approxCharWidth > 0 && approxCharHeight > 0) {
-                            val cols = (size.width / approxCharWidth).toInt().coerceAtLeast(40)
-                            val rows = (size.height / approxCharHeight).toInt().coerceAtLeast(10)
-                            viewModel.resize(cols, rows)
-                        }
-                    }
-                },
-            colors = CardDefaults.cardColors(containerColor = DEFAULT_TERMINAL_BG),
-            shape = RoundedCornerShape(CornerMedium),
-        ) {
-            val scrollState = rememberScrollState()
-            val isAltScreen = activeSnapshot?.isAlternateScreen == true
-
-            LaunchedEffect(activeSnapshot) {
-                if (!isAltScreen) {
-                    scrollState.animateScrollTo(scrollState.maxValue)
-                } else {
-                    scrollState.scrollTo(0)
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp)
-                    .verticalScroll(scrollState),
-            ) {
-                if (uiState.tabs.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "No terminal tabs open. Tap + to open an SSH session.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                } else if (activeSnapshot != null) {
-                    val annotated = remember(activeSnapshot) {
-                        buildTerminalAnnotatedString(
-                            snapshot = activeSnapshot,
-                            isAlternateScreen = activeSnapshot.isAlternateScreen,
-                            showCursor = true,
-                        )
-                    }
-                    if (annotated.isEmpty() && activeSnapshot.visibleText.isBlank()) {
-                        Text(
-                            text = "[Session connected. Waiting for shell prompt...]",
-                            color = DEFAULT_TERMINAL_FG,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                            ),
-                        )
-                    } else {
-                        Text(
-                            text = annotated,
-                            color = DEFAULT_TERMINAL_FG,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                            ),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "[Session connected. Waiting for shell prompt...]",
-                        color = DEFAULT_TERMINAL_FG,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                        ),
-                    )
-                }
-            }
-        }
+                .weight(1f),
+        )
 
         // Quick modifier bar
         TerminalModifierBar(

@@ -58,6 +58,7 @@ data class TerminalScreenSnapshot(
     val visibleText: String,
     val isAlternateScreen: Boolean = false,
     val title: String? = null,
+    val bracketedPasteMode: Boolean = false,
 )
 
 enum class Vt100ArrowKey(val escapeSequence: String) {
@@ -113,10 +114,21 @@ object Vt100KeyEncoder {
     const val ARROW_DOWN = "\u001B[B"
     const val ARROW_RIGHT = "\u001B[C"
     const val ARROW_LEFT = "\u001B[D"
+    const val BRACKETED_PASTE_START = "\u001B[200~"
+    const val BRACKETED_PASTE_END = "\u001B[201~"
 
     fun encodeSpecial(key: Vt100SpecialKey): String = key.sequence
 
     fun encodeArrow(arrow: Vt100ArrowKey): String = arrow.escapeSequence
+
+    fun encodePaste(text: String, bracketed: Boolean): String {
+        if (text.isEmpty()) return ""
+        return if (bracketed) {
+            "$BRACKETED_PASTE_START$text$BRACKETED_PASTE_END"
+        } else {
+            text
+        }
+    }
 
     fun encodeCtrl(char: Char): String {
         val upper = char.uppercaseChar()
@@ -142,8 +154,9 @@ object Vt100KeyEncoder {
         if (input.isEmpty()) return ""
         if (!ctrlActive && !altActive) return input
         val first = input.first()
-        val base = if (ctrlActive) encodeCtrl(first) else input
-        return if (altActive) "\u001B$base" else base
+        val firstEncoded = if (ctrlActive) encodeCtrl(first) else first.toString()
+        val modifiedFirst = if (altActive) "\u001B$firstEncoded" else firstEncoded
+        return if (input.length == 1) modifiedFirst else modifiedFirst + input.substring(1)
     }
 }
 
@@ -201,6 +214,9 @@ class Vt100ScreenBuffer(
         private set
 
     var isAlternateScreen: Boolean = false
+        private set
+
+    var isBracketedPasteMode: Boolean = false
         private set
 
     var scrollTop: Int = 0
@@ -347,6 +363,7 @@ class Vt100ScreenBuffer(
         grid = createGrid(cols, rows)
         mainGrid = null
         isAlternateScreen = false
+        isBracketedPasteMode = false
         scrollbackBuffer.clear()
         cursorRow = 0
         cursorCol = 0
@@ -680,6 +697,9 @@ class Vt100ScreenBuffer(
                         exitAlternateScreen()
                     }
                 }
+                DEC_MODE_BRACKETED_PASTE -> {
+                    isBracketedPasteMode = setMode
+                }
             }
         }
     }
@@ -997,9 +1017,14 @@ class Vt100ScreenBuffer(
             visibleText = text,
             isAlternateScreen = isAlternateScreen,
             title = windowTitle,
+            bracketedPasteMode = isBracketedPasteMode,
         )
     }
 
     private fun createGrid(c: Int, r: Int): Array<Array<TerminalCell>> =
         Array(r) { Array(c) { TerminalCell.EMPTY } }
+
+    private companion object {
+        const val DEC_MODE_BRACKETED_PASTE = 2004
+    }
 }
