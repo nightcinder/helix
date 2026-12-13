@@ -33,31 +33,6 @@ class HostAliasTableTest {
     }
 }
 
-class StreamConfigWsUrlTest {
-
-    @Test
-    fun httpsBecomesWssWithStreamPath() {
-        assertEquals(
-            "wss://m.example.com/api/host/stream/web_socket",
-            StreamConfig.wsUrlFor("https://m.example.com"),
-        )
-    }
-
-    @Test
-    fun httpBecomesWsAndTrailingSlashIsDropped() {
-        assertEquals(
-            "ws://m.example.com:8080/api/host/stream/web_socket",
-            StreamConfig.wsUrlFor(" HTTP://m.example.com:8080/ "),
-        )
-    }
-
-    @Test
-    fun blankInBlankOut() {
-        assertEquals("", StreamConfig.wsUrlFor(""))
-        assertEquals("", StreamConfig.wsUrlFor("   "))
-    }
-}
-
 class NetworkLocationHostOfTest {
 
     @Test

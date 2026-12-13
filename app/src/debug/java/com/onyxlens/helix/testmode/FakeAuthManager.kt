@@ -24,7 +24,6 @@ class FakeAuthManager : AuthManager, TokenProvider {
     private val config = AuthentikConfig(
         authentikBaseUrl = "https://auth.example.com",
         termixBaseUrl = "https://termix.example.com",
-        moonlightBaseUrl = "https://moonlight.example.com",
         prometheusBaseUrl = "https://prometheus.example.com",
         grafanaBaseUrl = "https://grafana.example.com",
     )
@@ -80,7 +79,6 @@ class FakeAuthManager : AuthManager, TokenProvider {
             username = USERNAME,
             authentikStatus = valid("Authentik SSO", config.authentikBaseUrl),
             termixStatus = valid("Termix Proxy", config.termixBaseUrl),
-            moonlightStatus = valid("Moonlight Proxy", config.moonlightBaseUrl),
             dataStatus = DataStatus(unlocked = true),
             lastUpdatedEpochMs = FIXED_NOW,
         )

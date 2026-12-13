@@ -269,7 +269,6 @@ class AuthentikPasskeyAuthManager(
             config = cfg,
             authentikStatus = status("Authentik SSO", cfg.authentikBaseUrl, "authentik_session", false),
             termixStatus = status("Termix Proxy", cfg.termixBaseUrl, "authentik_proxy_", hasJwt),
-            moonlightStatus = status("Moonlight Proxy", cfg.moonlightBaseUrl, "authentik_proxy_", false),
             username = session.tokens()?.username ?: prev.username,
             lastUpdatedEpochMs = now,
         )
@@ -502,26 +501,29 @@ class AuthentikPasskeyAuthManager(
         if (cookieJar.findCookie(cfg.authentikBaseUrl.toHostOrSelf(), "authentik_session") == null) {
             throw AuthFailure(AuthError.OutpostFailure(cfg.authentikBaseUrl.toHostOrSelf(), "No valid authentik_session"))
         }
-        for (base in listOf(cfg.termixBaseUrl, cfg.moonlightBaseUrl)) {
-            val host = base.toHostOrSelf()
-            val metaKey = "outpost_$host"
-            val last = session.getMeta(metaKey)?.toLongOrNull() ?: 0L
-            val hasCookie = cookieJar.findCookie(host, "authentik_proxy_") != null
-            if (!force && hasCookie && clock() - last < cfg.proxyRefreshIntervalMs) continue
-            val start = base.trimEnd('/').plus(cfg.outpostStartPath).toHttpUrl().newBuilder()
-                .addQueryParameter("rd", base.trimEnd('/') + "/").build()
-            val result = followThroughAuthentik(cfg, start)
-            if (cookieJar.findCookie(host, "authentik_proxy_") == null) {
-                throw AuthFailure(AuthError.OutpostFailure(host, "No authentik_proxy_* cookie issued", result.code))
-            }
-            session.putMeta(metaKey, clock().toString())
-        }
+        establishTermixOutpost(cfg, force)
         establishBestEffortMonitoringAuth(cfg, force)
+    }
+
+    private suspend fun establishTermixOutpost(cfg: AuthentikConfig, force: Boolean) {
+        val base = cfg.termixBaseUrl.trimEnd('/')
+        val host = base.toHostOrSelf()
+        val metaKey = "outpost_$host"
+        val last = session.getMeta(metaKey)?.toLongOrNull() ?: 0L
+        val hasCookie = cookieJar.findCookie(host, "authentik_proxy_") != null
+        if (!force && hasCookie && clock() - last < cfg.proxyRefreshIntervalMs) return
+        val start = (base + cfg.outpostStartPath).toHttpUrl().newBuilder()
+            .addQueryParameter("rd", "$base/").build()
+        val result = followThroughAuthentik(cfg, start)
+        if (cookieJar.findCookie(host, "authentik_proxy_") == null) {
+            throw AuthFailure(AuthError.OutpostFailure(host, "No authentik_proxy_* cookie issued", result.code))
+        }
+        session.putMeta(metaKey, clock().toString())
     }
 
     /**
      * Best-effort authentication for LAN-gated monitoring services (Prometheus outpost + Grafana OIDC).
-     * Uses [monitoringAuthClient] with tight timeouts and never throws or blocks required Termix/Moonlight
+     * Uses [monitoringAuthClient] with tight timeouts and never throws or blocks required Termix
      * sign-in when off-LAN (403/timeout), while preserving coroutine cancellation.
      */
     private suspend fun establishBestEffortMonitoringAuth(cfg: AuthentikConfig, force: Boolean) {

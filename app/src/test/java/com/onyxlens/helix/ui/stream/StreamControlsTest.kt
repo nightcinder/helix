@@ -22,9 +22,9 @@ class StreamControlsTest {
     }
 
     @Test
-    fun websocketStreamHasKeysButNoClipboard() {
-        val v = streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.WEBSOCKET_443))
-        assertEquals(StreamControlsVisibility(keys = true, clipboard = false, disconnect = true), v)
+    fun tailnetStreamShowsKeysClipboardAndDisconnect() {
+        val v = streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.TAILNET))
+        assertEquals(StreamControlsVisibility(keys = true, clipboard = true, disconnect = true), v)
     }
 
     @Test
@@ -33,7 +33,7 @@ class StreamControlsTest {
         assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Disconnected, StreamTransportMode.AUTO)).any)
         assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)).any)
         assertFalse(isInAppStreaming(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)))
-        assertTrue(isInAppStreaming(state(StreamConnectionStatus.Connected, StreamTransportMode.WEBSOCKET_443)))
+        assertTrue(isInAppStreaming(state(StreamConnectionStatus.Connected, StreamTransportMode.TAILNET)))
     }
 
     @Test

@@ -34,7 +34,7 @@ different key. Stop and report it; do not uninstall without asking.
 - [ ] Signing cert: `apksigner verify --print-certs app-release.apk` shows SHA-256
       `f2d689b59e9284ad32068cff01d72485830aecc5c12a1385385e0305fae32d36`.
       The assetlinks hash was **not** verified from this environment; passkey SSO (step 2) is the check.
-- [ ] Off-LAN step (G): a network path that reaches the host only over port 443 (e.g. phone hotspot, WireGuard off).
+- [ ] For step G, use cellular data or a cellular hotspot away from the home LAN. Turn WireGuard off.
 - [ ] Hardware keyboard and mouse paired to the Aura (step F).
 - [ ] Start capture in a second terminal: `adb logcat -c && adb logcat -v time | tee helix-logcat.txt`
 
@@ -73,10 +73,17 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 18. Move and click the mouse, scroll. **Pass:** pointer follows, buttons and wheel work.
 19. Hand-pinch: pinch to click, pinch-drag. **Pass:** acts as left click/drag; releasing the pinch releases the button.
 
-### G. Off-LAN `WEBSOCKET_443` (3C, ONY-1767)
-20. Leave the LAN (see preflight) and start a stream from the picker. **Pass:** it connects through the moonlight-web WebSocket transport on 443.
-21. If the host's moonlight-web is older than v3.0.2. **Pass:** the app shows an explicit capability message instead of a blank or hung stream.
-22. Back on the LAN, start again. **Pass:** the direct transport is used and works.
+### G. Off-LAN via embedded Tailscale
+
+Use a local debug build with `HELIX_TAILNET_STREAM_HOST` set to the Vibepollo peer. Keep the stream path on **Auto**.
+
+20. On the LAN, select the host and start a stream. Enter the Vibepollo PIN if prompted. **Pass:** the cockpit reports **Direct UDP**.
+21. Disconnect the stream, leave the home LAN, and keep Google VPN on. Start the same stream over cellular or a cellular hotspot.
+    On first use, open **Sign in to Tailscale**, finish in the browser, then retry the stream in Helix.
+    **Pass:** the cockpit reports **Tailscale** and video, audio, and pointer input work.
+22. While off-LAN, open a Termix terminal and run a read-only command. Send clipboard text to the PC and copy new text back.
+    **Pass:** the terminal responds through the usual Termix URL. The stream host clipboard works both ways through Tailscale. In a debug build the video well shows
+    **Drops**, **Output**, **Rendered**, and **Network missing**. Rejoin the LAN and restart to confirm **Direct UDP** again.
 
 ### H. Native media browse
 SpatialFin embedding was removed. The native browse checks are in section 8 of `docs/media-native-design.md`.

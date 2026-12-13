@@ -24,25 +24,22 @@ import com.onyxlens.helix.core.model.ClipboardSource
 import com.onyxlens.helix.core.model.ClipboardSyncState
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
-import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.cockpit.DockActionButton
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
 
 /** True while the in-app (Moonlight) stream is running; an Artemis hand-off has no video or input of its own here. */
 internal fun isInAppStreaming(state: StreamConnectionState): Boolean =
-    state.status == StreamConnectionStatus.Connected && state.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+    state.status == StreamConnectionStatus.Connected && state.activeTransport.inApp
 
-/** Which streaming controls the header shows. Keys need an input path, clipboard needs the direct path. */
+/** Which streaming controls the header shows for an active in-app stream. */
 data class StreamControlsVisibility(val keys: Boolean, val clipboard: Boolean, val disconnect: Boolean) {
     val any: Boolean get() = keys || clipboard || disconnect
 }
 
 internal fun streamControlsVisibility(state: StreamConnectionState): StreamControlsVisibility {
-    if (!isInAppStreaming(state)) return StreamControlsVisibility(keys = false, clipboard = false, disconnect = false)
-    val direct = state.activeTransport == StreamTransportMode.DIRECT_UDP
-    val input = direct || state.activeTransport == StreamTransportMode.WEBSOCKET_443
-    return StreamControlsVisibility(keys = input, clipboard = direct, disconnect = true)
+    val streaming = isInAppStreaming(state)
+    return StreamControlsVisibility(keys = streaming, clipboard = streaming, disconnect = streaming)
 }
 
 enum class KeysAction { WIN, ALT_TAB, CTRL_SHIFT_ESC, KEYBOARD }

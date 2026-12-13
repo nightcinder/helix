@@ -1,6 +1,7 @@
 package com.onyxlens.helix.stream
 
 import android.view.Surface
+import com.onyxlens.helix.auth.InMemoryCryptoStore
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionStatus
@@ -8,11 +9,15 @@ import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
-import com.onyxlens.helix.core.stream.VideoFrameSink
 import com.onyxlens.helix.stream.nv.NvGateway
+import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
+import com.onyxlens.helix.tailnet.TailnetAccess
+import com.onyxlens.helix.tailnet.TailnetNode
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,11 +85,35 @@ class DirectStreamClientTest {
         fun emit(type: Int, a: Int = 0, b: Int = 0, text: String? = null) = onNativeEvent(type, a, b, text)
     }
 
+    private class FakeTailnet : TailnetAccess {
+        var prepareError: IOException? = null
+        var prepCount = 0
+        var failPort: Int? = null
+        val bound = linkedSetOf<Pair<String, Int>>()
+
+        override suspend fun prepareStream() {
+            prepCount++
+            prepareError?.let { throw it }
+        }
+
+        override fun openStreamForward(protocol: String, port: Int) {
+            if (port == failPort) throw IOException("Relay failed on $port")
+            check(bound.add(protocol to port))
+        }
+
+        override fun closeStreamForward(protocol: String, port: Int) {
+            check(bound.remove(protocol to port))
+        }
+    }
+
     private class FakeGateway : NvGateway {
+        var rtspPort = 48010
         var pairing: PairingCheck = PairingCheck.Paired
         var pairResult: PairResult = PairResult.PinWrong
         var pairGate: CompletableDeferred<Unit>? = null
         var pairedPin: String? = null
+        val unpairedHosts = mutableListOf<String>()
+        var unpairError: IOException? = null
         var launches = 0
         var checkError: Exception? = null
         var launchConfig: StreamConfig? = null
@@ -107,7 +136,7 @@ class DirectStreamClientTest {
             launchQuery = launchQueryParams
             return NvLaunch(
                 host = host,
-                rtspSessionUrl = "rtspenc://$host:48010",
+                rtspSessionUrl = "rtspenc://$host:$rtspPort",
                 appVersion = "7.1.431.-1",
                 gfeVersion = "3.23.0.74",
                 serverCodecModeSupport = 126092033,
@@ -118,28 +147,34 @@ class DirectStreamClientTest {
             )
         }
 
-        override suspend fun forgetPairing(host: String) {
-            pairing = PairingCheck.NotPaired
+        override suspend fun unpair(host: String) {
+            unpairedHosts += host
+            unpairError?.let { throw it }
         }
     }
 
-    private class NoopSink : VideoFrameSink {
-        override fun configure(width: Int, height: Int, codec: StreamCodec, surface: Surface?) {}
-        override fun submitAccessUnit(data: ByteArray, offset: Int, length: Int, ptsUs: Long, flags: Int) {}
-        override fun release() {}
-    }
-
-    private class Harness(testScope: TestScope, val gateway: FakeGateway = FakeGateway()) {
+    private class Harness(
+        testScope: TestScope,
+        val gateway: FakeGateway = FakeGateway(),
+        var lan: Boolean = true,
+        blankTailnet: Boolean = false,
+    ) {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val bridge = FakeBridge()
-        val sink = NoopSink()
+        val identities = NvIdentityStore(InMemoryCryptoStore())
+        val tailnet = FakeTailnet()
+        val remoteGateway = FakeGateway().apply { rtspPort = 48123 }
+        val routes = StreamRoutes(
+            directGateway = gateway,
+            tailnetGateway = remoteGateway,
+            tailnet = if (blankTailnet) TailnetNode("", File("."), scope) else tailnet,
+            directProbe = { host, port -> lan && host == "192.0.2.20" && port == 47989 },
+        )
         val client = DualPathMoonlightClient(
             nativeBridge = bridge,
-            webSocketTransport = MoonlightWebSocketTransport(client = FakeWebSocketClient(), frameSink = sink),
-            frameSink = sink,
-            nvGateway = gateway,
-            directUdpProber = { _, _ -> true },
+            routes = routes,
+            identityStore = identities,
             nativeDispatcher = dispatcher,
             clientScope = scope,
             pinGenerator = { "4821" },
@@ -149,8 +184,13 @@ class DirectStreamClientTest {
             hostIp = "192.0.2.20",
             codec = StreamCodec.HEVC,
             resolution = StreamResolution.HD_1080P,
-            transportMode = StreamTransportMode.DIRECT_UDP,
+            transportMode = StreamTransportMode.AUTO,
         )
+
+        suspend fun pinHostCertificate() {
+            val cert = identities.loadOrCreateIdentity().certificate
+            identities.savePinnedServerCert(config.hostIp, cert)
+        }
 
         fun close() = scope.cancel()
     }
@@ -180,6 +220,9 @@ class DirectStreamClientTest {
 
         val params = h.bridge.startParams
         assertNotNull(params)
+        assertEquals(1, h.gateway.launches)
+        assertEquals(0, h.remoteGateway.launches)
+        assertEquals(0, h.tailnet.prepCount)
         assertEquals("192.0.2.20", params!!.host)
         assertEquals("rtspenc://192.0.2.20:48010", params.rtspSessionUrl)
         assertEquals(16, params.riKey.size)
@@ -203,6 +246,72 @@ class DirectStreamClientTest {
         assertEquals(StreamConnectionStatus.Disconnected, h.client.state.value.status)
         assertTrue(h.bridge.stopCount >= 1)
         h.close()
+    }
+
+    @Test
+    fun offLanLaunchesThroughTailnetAndRebindsOnlySessionPortsOnRestart() = runTest {
+        val h = Harness(this, lan = false)
+        try {
+            repeat(2) {
+                h.client.connect(h.config)
+                assertEquals(it + 1, h.tailnet.prepCount)
+                assertEquals(it + 1, h.remoteGateway.launches)
+                assertEquals(0, h.gateway.launches)
+                val params = h.bridge.startParams!!
+                assertEquals("127.0.0.1", params.host)
+                assertEquals("rtspenc://127.0.0.1:48123", params.rtspSessionUrl)
+                assertTrue(params.smallRemotePackets)
+                h.bridge.emit(8, 48111, text = "audio")
+                h.bridge.emit(8, 48112, text = "video")
+                h.bridge.emit(8, 48113, text = "control")
+                h.bridge.emit(evStarted)
+                assertEquals(StreamConnectionStatus.Connected, h.client.state.value.status)
+                assertEquals(StreamTransportMode.TAILNET, h.client.state.value.activeTransport)
+                assertEquals(
+                    setOf("tcp" to 48123, "udp" to 48111, "udp" to 48112, "udp" to 48113),
+                    h.tailnet.bound,
+                )
+                h.bridge.emit(evTerminated)
+                assertTrue(h.tailnet.bound.isEmpty())
+            }
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun failedUdpRelayCannotReportConnectedAndReleasesRtspPort() = runTest {
+        val h = Harness(this, lan = false)
+        try {
+            h.tailnet.failPort = 48112
+            h.client.connect(h.config)
+            assertEquals(false, h.bridge.emit(8, 48112, text = "video"))
+            h.bridge.emit(evStarted)
+            assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
+            assertEquals("Relay failed on 48112", h.client.state.value.errorMessage)
+            assertTrue(h.tailnet.bound.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun offLanWithoutConfiguredHostReportsUnavailableWithoutTouchingEitherGateway() = runTest {
+        val h = Harness(this, lan = false, blankTailnet = true)
+        try {
+            h.client.connect(h.config)
+            assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
+            assertEquals(StreamTransportMode.TAILNET, h.client.state.value.activeTransport)
+            assertEquals(
+                "Off-LAN access is unavailable. This build has no Tailscale host configured.",
+                h.client.state.value.errorMessage,
+            )
+            assertEquals(0, h.gateway.launches)
+            assertEquals(0, h.remoteGateway.launches)
+            assertNull(h.bridge.startParams)
+        } finally {
+            h.close()
+        }
     }
 
     @Test
@@ -240,6 +349,7 @@ class DirectStreamClientTest {
         h.bridge.emit(evStarted)
         h.bridge.emit(evTerminated, 0)
         assertEquals(StreamConnectionStatus.Disconnected, h.client.state.value.status)
+        assertEquals(StreamTransportMode.AUTO, h.client.state.value.activeTransport)
 
         h.client.connect(h.config)
         h.bridge.emit(evStarted)
@@ -402,6 +512,87 @@ class DirectStreamClientTest {
 
         h.client.disconnect()
         h.close()
+    }
+
+    @Test
+    fun forgetWithBlankTailnetHostClearsPairing() = runTest {
+        assertForgetWithUnavailableTailnet(Harness(this, lan = false, blankTailnet = true))
+    }
+
+    @Test
+    fun forgetWhenTailnetNeedsLoginClearsPairing() = runTest {
+        val h = Harness(this, lan = false)
+        h.tailnet.prepareError = IOException("Sign in to Tailscale, then try again.")
+        assertForgetWithUnavailableTailnet(h)
+    }
+
+    @Test
+    fun forgetWhenTailnetStartFailsClearsPairing() = runTest {
+        val h = Harness(this, lan = false)
+        h.tailnet.prepareError = IOException("Could not start the embedded Tailscale node.")
+        assertForgetWithUnavailableTailnet(h)
+    }
+
+    private suspend fun assertForgetWithUnavailableTailnet(h: Harness) {
+        try {
+            h.pinHostCertificate()
+            h.client.connect(h.config)
+            assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
+            assertEquals(StreamTransportMode.TAILNET, h.client.state.value.activeTransport)
+            assertNotNull(h.identities.pinnedServerCert(h.config.hostIp))
+
+            h.client.forgetPairing()
+
+            assertNull(h.identities.pinnedServerCert(h.config.hostIp))
+            assertEquals(StreamConnectionStatus.NotPaired, h.client.state.value.status)
+            assertEquals(StreamTransportMode.AUTO, h.client.state.value.activeTransport)
+            assertNull(h.client.state.value.errorMessage)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun forgetBackOnLanAfterOffLanFailureUsesOnlyDirectGateway() = runTest {
+        val h = Harness(this, lan = false)
+        try {
+            h.pinHostCertificate()
+            h.remoteGateway.checkError = IOException("Host unreachable")
+            h.client.connect(h.config)
+            assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
+            assertEquals(1, h.tailnet.prepCount)
+
+            h.lan = true
+            h.client.forgetPairing()
+
+            assertEquals(listOf(h.config.hostIp), h.gateway.unpairedHosts)
+            assertTrue(h.remoteGateway.unpairedHosts.isEmpty())
+            assertEquals(1, h.tailnet.prepCount)
+            assertNull(h.identities.pinnedServerCert(h.config.hostIp))
+            assertEquals(StreamConnectionStatus.NotPaired, h.client.state.value.status)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun forgetWhenHostUnpairFailsClearsPairing() = runTest {
+        val h = Harness(this, lan = false)
+        try {
+            h.pinHostCertificate()
+            h.remoteGateway.unpairError = IOException("Host unreachable")
+            h.client.connect(h.config)
+
+            h.client.forgetPairing()
+
+            assertEquals(listOf(h.config.hostIp), h.remoteGateway.unpairedHosts)
+            assertTrue(h.gateway.unpairedHosts.isEmpty())
+            assertEquals(StreamConnectionStatus.NotPaired, h.client.state.value.status)
+            assertNull(h.identities.pinnedServerCert(h.config.hostIp))
+            assertNull(h.client.state.value.errorMessage)
+        } finally {
+            h.close()
+        }
     }
 
     @Test

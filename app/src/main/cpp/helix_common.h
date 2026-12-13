@@ -2,9 +2,10 @@
 
 #include <android/log.h>
 #include <stdint.h>
-#ifdef HELIX_TSNET_SPIKE
 #include <string>
 #include <vector>
+
+#ifdef HELIX_STREAM_DIAGNOSTICS
 
 extern "C" void helixResetNetworkMissingFrames();
 extern "C" uint64_t helixNetworkMissingFrames();
@@ -40,16 +41,13 @@ struct VideoStats {
     int width;
     int height;
     int format;
-#ifdef HELIX_TSNET_SPIKE
+#ifdef HELIX_STREAM_DIAGNOSTICS
     double decoderTimeMs;
     int64_t framesOutputDropped;
-    std::string decoderName;
 #endif
 };
 VideoStats videoStats();
-#ifdef HELIX_TSNET_SPIKE
-std::vector<std::string> spikeDecoderCandidates(const char* mime);
-#endif
+std::vector<std::string> preferredDecoderCandidates(const char* mime);
 
 // ---- audio (helix_audio.cpp): Opus via AMediaCodec, output via AAudio ----
 

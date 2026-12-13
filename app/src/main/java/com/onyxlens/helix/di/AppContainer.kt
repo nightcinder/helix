@@ -34,13 +34,12 @@ import com.onyxlens.helix.core.auth.AuthManager
 import com.onyxlens.helix.core.auth.TokenProvider
 import com.onyxlens.helix.core.auth.WeakReferenceActivityProvider
 import com.onyxlens.helix.core.model.StreamConfig
-import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.monitoring.MonitoringRepository
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
-import com.onyxlens.helix.core.stream.VideoFrameSink
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.monitoring.DiunLogAlertSource
 import com.onyxlens.helix.monitoring.GrafanaAlertsClient
@@ -56,9 +55,11 @@ import com.onyxlens.helix.spotify.SpotifyAuthService
 import com.onyxlens.helix.spotify.SpotifyClientConfig
 import com.onyxlens.helix.spotify.SpotifyWebApi
 import com.onyxlens.helix.stream.DualPathMoonlightClient
-import com.onyxlens.helix.stream.MediaCodecVideoDecoder
 import com.onyxlens.helix.stream.MoonlightNativeBridge
-import com.onyxlens.helix.stream.MoonlightWebSocketTransport
+import com.onyxlens.helix.stream.StreamRoutes
+import com.onyxlens.helix.tailnet.LOOPBACK
+import com.onyxlens.helix.tailnet.TailnetNode
+import com.onyxlens.helix.tailnet.TailnetStatus
 import com.onyxlens.helix.stream.nv.DefaultNvGateway
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.terminal.TermixWebSocketTerminalTransport
@@ -68,6 +69,7 @@ import com.onyxlens.helix.ui.layout.DataStoreCockpitLayoutStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -94,9 +96,8 @@ interface AppContainer {
 
     // Phase 3 DI components
     val moonlightNativeBridge: MoonlightNativeBridge
-    val videoFrameSink: VideoFrameSink
-    val moonlightWebSocketTransport: MoonlightWebSocketTransport
     val moonlightStreamClient: MoonlightStreamClient
+    val tailnetStatus: StateFlow<TailnetStatus>
     val clipboardBridge: ClipboardBridge
 
     // Phase 4 DI components
@@ -170,8 +171,7 @@ class DefaultAppContainer(
     private val outpostReauthInterceptor: OutpostReauthInterceptor by lazy {
         OutpostReauthInterceptor(
             protectedHosts = {
-                val cfg = sessionStore.config()
-                setOf(cfg.termixBaseUrl, cfg.moonlightBaseUrl).map { it.toHostOrSelf() }.filter { it.isNotBlank() }.toSet()
+                setOfNotNull(sessionStore.config().termixBaseUrl.toHostOrSelf().takeIf { it.isNotBlank() })
             },
             authentikHost = { sessionStore.config().authentikBaseUrl.toHostOrSelf() },
             refreshOutposts = {
@@ -179,6 +179,16 @@ class DefaultAppContainer(
             },
         )
     }
+
+    private val tailnet by lazy {
+        TailnetNode(
+            host = BuildConfig.HELIX_TAILNET_STREAM_HOST,
+            stateDir = application.noBackupFilesDir.resolve("tsnet"),
+            scope = applicationScope,
+        )
+    }
+
+    override val tailnetStatus get() = tailnet.state
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -284,28 +294,21 @@ class DefaultAppContainer(
         MoonlightNativeBridge()
     }
 
-    override val videoFrameSink: VideoFrameSink by lazy {
-        MediaCodecVideoDecoder()
-    }
+    private val streamIdentities by lazy { NvIdentityStore(cryptoStore) }
 
-    override val moonlightWebSocketTransport: MoonlightWebSocketTransport by lazy {
-        MoonlightWebSocketTransport(
-            client = okHttpClient,
-            frameSink = videoFrameSink,
+    private val streamRoutes by lazy {
+        StreamRoutes(
+            directGateway = DefaultNvGateway(streamIdentities),
+            tailnetGateway = DefaultNvGateway(streamIdentities, connectHost = LOOPBACK),
+            tailnet = tailnet,
         )
-    }
-
-    private val nvGateway by lazy {
-        DefaultNvGateway(NvIdentityStore(cryptoStore))
     }
 
     override val moonlightStreamClient: MoonlightStreamClient by lazy {
         DualPathMoonlightClient(
             nativeBridge = moonlightNativeBridge,
-            webSocketTransport = moonlightWebSocketTransport,
-            frameSink = videoFrameSink,
-            nvGateway = nvGateway,
-            onAuthExpired = { authentikPasskeyAuthManager.refreshOutpostCookies(force = true).isSuccess },
+            routes = streamRoutes,
+            identityStore = streamIdentities,
         )
     }
 
@@ -314,16 +317,19 @@ class DefaultAppContainer(
             clipboardAdapter = AndroidClipboardAdapter(application),
             terminalTransport = terminalTransport,
             activeTabProvider = { workspaceTreeRepository.activeTerminalTabId.value },
-            client = okHttpClient,
-            remoteBaseUrlProvider = { sessionStore.config().moonlightBaseUrl },
-            nvGateway = nvGateway,
-            streamHostIpProvider = {
-                moonlightStreamClient.state.value.targetHostIp.ifBlank { StreamConfig.DEFAULT_HOST_IP }
+            routes = streamRoutes,
+            streamConfigProvider = {
+                val stream = moonlightStreamClient.state.value
+                StreamConfig(
+                    hostIp = stream.targetHostIp.ifBlank { StreamConfig.DEFAULT_HOST_IP },
+                    transportMode = stream.activeTransport.takeIf {
+                        stream.status == StreamConnectionStatus.Connected && it.inApp
+                    } ?: StreamTransportMode.AUTO,
+                )
             },
             canAutoPushProvider = {
-                val st = moonlightStreamClient.state.value
-                st.status == StreamConnectionStatus.Connected &&
-                    st.activeTransport == StreamTransportMode.DIRECT_UDP
+                val stream = moonlightStreamClient.state.value
+                stream.status == StreamConnectionStatus.Connected && stream.activeTransport.inApp
             },
             bridgeScope = applicationScope,
         )

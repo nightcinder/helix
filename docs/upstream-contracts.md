@@ -1,8 +1,8 @@
 # Upstream contracts
 
-Helix depends on behaviour in five upstream projects that they don't document as a stable API: Termix, Authentik, Sunshine/Vibepollo, moonlight-web and the Android XR libraries. This file records what Helix relies on, how it breaks when upstream changes, and what to check after an upgrade.
+This file records what Helix relies on and what to check after an upgrade. It covers Termix, Authentik, Sunshine/Vibepollo, Tailscale, and the Android XR libraries.
 
-Last checked against Termix 26.11.3 (the client headers still say 26.11.2), Authentik 2026.8.5 and moonlight-web v3.0.2. Paths are relative to `app/src/main/java/com/onyxlens/helix/`.
+Last checked against Termix 26.11.3 (the client headers still say 26.11.2) and Authentik 2026.8.5. Kotlin paths are relative to `app/src/main/java/com/onyxlens/helix/`.
 
 ## 1. Termix private API (`/plugin-api/...`, `/plugin-ws/...`)
 
@@ -65,7 +65,7 @@ Stage components handled (the `component` field of the executor response):
 Cookies and headers:
 - `authentik_session`: the long-lived sign-in.
 - `authentik_csrf`: set by the flow page and echoed in `X-authentik-CSRF` on every executor `POST`.
-- `authentik_proxy_*`: per-host forward-auth cookies for Termix and moonlight-web, started at `/outpost.goauthentik.io/start`.
+- `authentik_proxy_*`: per-host forward-auth cookies for Termix and optional Prometheus, started at `/outpost.goauthentik.io/start`.
 
 When an outpost cookie expires, `auth/OutpostReauthInterceptor.kt` sees the redirect to Authentik and renews the outpost cookies with the existing `authentik_session`, then retries the request. That is prompt-free only while the proxy providers use an implicit-consent authorization flow.
 
@@ -76,14 +76,14 @@ The server also needs the WebAuthn origin patch for native Android passkeys; see
 - A renamed stage component, or a new stage in the flow, stops sign-in with `Unrecognised Authentik flow page` or `Unsupported stage '<name>'`.
 - A change to the CSRF cookie or header makes executor `POST`s fail with `403`.
 - A change to the `authentik_session` cookie name means sign-in never reports success.
-- A change to the outpost start path or cookie prefix breaks Termix and moonlight-web with `OutpostFailure`.
+- A change to the outpost start path or cookie prefix breaks Termix sign-in with `OutpostFailure`.
 - Upgrading Authentik without the origin patch brings back the "Unexpected client data origin" sign-in loop.
 
 ### Check after an upgrade
 
 1. Rebuild the patched image (`server/authentik-patch`) and confirm the build log says `helix patch: applied`.
 2. Sign in with the passkey.
-3. Confirm Termix, moonlight-web and (if used) Prometheus and Grafana load.
+3. Confirm Termix and any configured Prometheus and Grafana panels load.
 4. Delete the `authentik_proxy_*` cookies (or wait them out) and confirm Helix recovers without a passkey prompt.
 
 ## 3. Sunshine / Vibepollo (GameStream)
@@ -128,32 +128,17 @@ TLS rules (the reasons are in the comments in `NvHttp.kt`):
 4. Copy text both ways and confirm it arrives.
 5. Restart the host and confirm Helix still sees the pairing.
 
-## 4. moonlight-web (WebSocket fallback)
+## 4. Embedded Tailscale (off-LAN streaming)
 
 ### What Helix relies on
 
-Files: `stream/MoonlightWebSocketTransport.kt`, `stream/MoonlightWsProtocol.kt`; built against `moonlight-web-stream` v3.0.2.
-
-Capability probe, in order:
-1. `GET /api/user`
-2. `GET /api/role` (or `?id=<roleId>`)
-3. `GET /api/hosts`: `application/x-ndjson`, first line `{"hosts":[...]}`, then one line per host
-4. Host lookup
-5. `GET /api/apps?host_id=<id>`
-
-Stream: `wss://<moonlight-web>/api/host/stream/web_socket` (`StreamConfig.WS_STREAM_PATH`). A close with code `1008` or a `DATA_EXPIRED` reason is treated as expired credentials, and `DualPathMoonlightClient` reconnects after the Authentik cookies are renewed.
-
-### How it breaks
-
-- A changed probe path or response shape makes the probe report `Unavailable` with the reason; the stream falls back or shows the error.
-- A change to the `/api/hosts` ndjson format breaks host matching.
-- A changed WebSocket path makes the connection fail at the upgrade.
+`tsnet/node.go` starts an embedded Tailscale node. `tailnet/TailnetNode.kt` forwards GameStream
+traffic from loopback to the peer named by `HELIX_TAILNET_STREAM_HOST`. `stream/StreamRoutes.kt`
+selects the route for pairing and native streaming. Termix still uses its configured HTTPS and WSS endpoints.
 
 ### Check after an upgrade
 
-1. Update the version in the code comments if the server version changed.
-2. Off the LAN (no VPN), open a stream and confirm the probe reaches `Available`, video plays and input works.
-3. Let the Authentik cookies expire and confirm the stream reconnects.
+Follow the [off-LAN test steps](aura-test-runbook.md#g-off-lan-via-embedded-tailscale).
 
 ## 5. Android XR libraries
 

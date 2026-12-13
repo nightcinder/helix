@@ -44,13 +44,10 @@ import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTransportMode
-import com.onyxlens.helix.core.model.WebSocketCapabilityStatus
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.theme.AmberAccent
 import com.onyxlens.helix.ui.theme.CornerSmall
-import com.onyxlens.helix.ui.theme.EmeraldAccent
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 
@@ -58,17 +55,8 @@ import com.onyxlens.helix.ui.theme.HelixButtonVariant
 private val PATH_OPTIONS = listOf(
     StreamTransportMode.AUTO to "Auto",
     StreamTransportMode.DIRECT_UDP to "UDP",
-    StreamTransportMode.WEBSOCKET_443 to "WS 443",
+    StreamTransportMode.TAILNET to "Tailscale",
 )
-
-/** The WS 443 probe result as one caption line; null until a probe has run (no "ready to probe" noise). */
-internal fun wsProbeCaption(status: WebSocketCapabilityStatus): String? = when (status) {
-    WebSocketCapabilityStatus.Unknown -> null
-    WebSocketCapabilityStatus.Checking -> "WS 443: probing..."
-    is WebSocketCapabilityStatus.Available -> "WS 443: available" + (status.hostName?.let { " ($it)" } ?: "")
-    WebSocketCapabilityStatus.AuthRequired -> "WS 443: auth required"
-    is WebSocketCapabilityStatus.Unavailable -> "WS 443: ${status.reason}"
-}
 
 /** The forget-pairing action only makes sense while no session is running or starting. */
 internal fun canForgetPairing(status: StreamConnectionStatus): Boolean =
@@ -147,15 +135,6 @@ internal fun StreamSettingsSheet(
                     selected = config.transportMode,
                     onSelect = viewModel::setTransportMode,
                 )
-                wsProbeCaption(uiState.wsCapabilityStatus)?.let { caption ->
-                    val color = when (uiState.wsCapabilityStatus) {
-                        is WebSocketCapabilityStatus.Available -> EmeraldAccent
-                        WebSocketCapabilityStatus.Checking, WebSocketCapabilityStatus.AuthRequired -> AmberAccent
-                        is WebSocketCapabilityStatus.Unavailable -> MaterialTheme.colorScheme.error
-                        WebSocketCapabilityStatus.Unknown -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Text(caption, style = MaterialTheme.typography.bodyMedium, color = color)
-                }
             }
 
             Row(

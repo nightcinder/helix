@@ -7,7 +7,7 @@ import okhttp3.Response
 /**
  * Renews expired Authentik proxy-outpost cookies without user interaction and retries the request once.
  *
- * Termix and moonlight-web sit behind Authentik forward auth. Their `authentik_proxy_*` cookies expire after a
+ * Termix sits behind Authentik forward auth. Its `authentik_proxy_*` cookies expire after a
  * few hours, while the `authentik_session` cookie lasts much longer. Once the outpost cookie is gone, the proxy
  * answers every request with a redirect to the outpost start page, which ends on an Authentik HTML page, so API
  * calls failed with a parse error until the user signed in again. With a valid `authentik_session`,
@@ -22,7 +22,7 @@ import okhttp3.Response
  * requests never come back through here.
  */
 class OutpostReauthInterceptor(
-    /** Hosts behind Authentik forward auth (Termix, moonlight-web). */
+    /** Hosts behind Authentik forward auth (Termix). */
     private val protectedHosts: () -> Set<String>,
     /** Authentik's own host. */
     private val authentikHost: () -> String,

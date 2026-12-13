@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.onyxlens.helix.BuildConfig
 import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -131,8 +132,7 @@ fun StreamScreen(
         }
 
         val inputConnected = status == StreamConnectionStatus.Connected &&
-            (streamState.activeTransport == StreamTransportMode.DIRECT_UDP ||
-                streamState.activeTransport == StreamTransportMode.WEBSOCKET_443)
+            streamState.activeTransport.inApp
         // A SurfaceView punches a hole through the window. With no video in it, Android XR shows the
         // environment through that hole, so the view only exists while a session can render into it.
         val needsSurface = streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE &&
@@ -166,6 +166,19 @@ fun StreamScreen(
                     keyboardRequested = uiState.keyboardRequested,
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (BuildConfig.DEBUG) {
+                    val stats = uiState.telemetry
+                    stats.outputDrops?.let { output ->
+                        Text(
+                            text = "Drops ${stats.droppedFrames} · Output $output · Rendered ${stats.renderedFrames}" +
+                                " · Network missing ${stats.networkMissingFrames}",
+                            modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.75f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
         }
 
@@ -294,5 +307,4 @@ private val SURFACE_STATUSES = setOf(
     StreamConnectionStatus.Connecting,
     StreamConnectionStatus.Connected,
     StreamConnectionStatus.Reconnecting,
-    StreamConnectionStatus.DataExpired,
 )

@@ -4,10 +4,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class StreamTransportMode(val displayName: String) {
-    AUTO("Auto (Direct / 443 Fallback)"),
+    AUTO("Auto (Direct / Tailscale)"),
     DIRECT_UDP("Direct UDP (LAN / WireGuard)"),
-    WEBSOCKET_443("WebSocket Tunnel (TCP:443)"),
-    EXTERNAL_NATIVE("External Moonlight / Artemis"),
+    TAILNET("Tailscale"),
+    EXTERNAL_NATIVE("External Moonlight / Artemis");
+
+    val inApp: Boolean get() = this == DIRECT_UDP || this == TAILNET
 }
 
 @Serializable
@@ -54,7 +56,6 @@ enum class StreamResolution(
 data class StreamConfig(
     val hostIp: String = DEFAULT_HOST_IP,
     val port: Int = DEFAULT_PORT,
-    val wsUrl: String = DEFAULT_WS_URL,
     val fps: Int = DEFAULT_FPS,
     val bitrateKbps: Int = DEFAULT_BITRATE_KBPS,
     val codec: StreamCodec = StreamCodec.HEVC,
@@ -74,18 +75,6 @@ data class StreamConfig(
         /** Build-time default stream host (HELIX_STREAM_HOST); blank until a Termix host is picked. */
         const val DEFAULT_HOST_IP = SiteConfig.STREAM_HOST
         const val DEFAULT_PORT = 47989
-        const val WS_STREAM_PATH = "/api/host/stream/web_socket"
-        val DEFAULT_WS_URL: String = wsUrlFor(SiteConfig.MOONLIGHT_URL)
-
-        /** moonlight-web stream WebSocket URL for a Moonlight base URL (`https://host` -> `wss://host/...`); blank in, blank out. */
-        fun wsUrlFor(moonlightBaseUrl: String): String {
-            val base = moonlightBaseUrl.trim().trimEnd('/')
-            if (base.isEmpty()) return ""
-            val ws = base
-                .replaceFirst(Regex("^https://", RegexOption.IGNORE_CASE), "wss://")
-                .replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "ws://")
-            return ws + WS_STREAM_PATH
-        }
         const val DEFAULT_FPS = 60
         const val DEFAULT_BITRATE_KBPS = 20000
     }
@@ -97,7 +86,6 @@ enum class StreamConnectionStatus {
     Connecting,
     Connected,
     Reconnecting,
-    DataExpired,
     Error,
 
     /** Native direct path: the host has no pairing for this client yet (or pairing was cancelled). */
@@ -114,43 +102,11 @@ data class StreamConnectionState(
     val targetHostIp: String = StreamConfig.DEFAULT_HOST_IP,
     val errorMessage: String? = null,
     val connectedEpochMs: Long? = null,
-    /** True only while an auth refresh (DATA_EXPIRED recovery) is actually running. */
-    val isReauthenticating: Boolean = false,
     /** 4-digit PIN to enter on the host while [status] is [StreamConnectionStatus.Pairing]. */
     val pairingPin: String? = null,
     /** Human-readable connect stage while [status] is [StreamConnectionStatus.Connecting] (native path). */
     val stage: String? = null,
 )
-
-@Serializable
-sealed interface WebSocketCapabilityStatus {
-    @Serializable
-    data object Unknown : WebSocketCapabilityStatus
-
-    @Serializable
-    data object Checking : WebSocketCapabilityStatus
-
-    @Serializable
-    data class Available(val hostName: String? = null, val appCount: Int = 0) : WebSocketCapabilityStatus
-
-    @Serializable
-    data object AuthRequired : WebSocketCapabilityStatus
-
-    @Serializable
-    data class Unavailable(val reason: String) : WebSocketCapabilityStatus
-}
-
-@Serializable
-sealed interface WebSocketAudioState {
-    @Serializable
-    data object Inactive : WebSocketAudioState
-
-    @Serializable
-    data object Playing : WebSocketAudioState
-
-    @Serializable
-    data class Muted(val reason: String) : WebSocketAudioState
-}
 
 /**
  * Measured stream telemetry. All numeric fields default to zero meaning "no data yet";
@@ -166,8 +122,10 @@ data class StreamTelemetry(
     val activeCodec: StreamCodec = StreamCodec.HEVC,
     val width: Int = 0,
     val height: Int = 0,
-    val audioState: WebSocketAudioState = WebSocketAudioState.Inactive,
     val decoderTimeMs: Double? = null,
+    val outputDrops: Long? = null,
+    val renderedFrames: Long? = null,
+    val networkMissingFrames: Long? = null,
 ) {
     val hasData: Boolean
         get() = fps > 0.0 || bitrateKbps > 0 || rttMs > 0

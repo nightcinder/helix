@@ -23,11 +23,9 @@ import java.net.InetAddress
 class AuthentikPasskeyAuthManagerTest {
     private val authentik = MockWebServer()
     private val termix = MockWebServer()
-    private val moonlight = MockWebServer()
 
     private val authLog = mutableListOf<String>()
     private val termixLog = mutableListOf<String>()
-    private val moonlightLog = mutableListOf<String>()
     private var dataStatusBody = """{"unlocked":true}"""
     private var dataStatusCode = 200
     private var requestedChallenge: String? = null
@@ -40,7 +38,6 @@ class AuthentikPasskeyAuthManagerTest {
     ) = AuthentikConfig(
         authentikBaseUrl = "http://authentik.example.com:${authentik.port}",
         termixBaseUrl = "http://termix.example.com:${termix.port}",
-        moonlightBaseUrl = "http://moonlight.example.com:${moonlight.port}",
         prometheusBaseUrl = prometheusBaseUrl,
         grafanaBaseUrl = grafanaBaseUrl,
     )
@@ -84,24 +81,17 @@ class AuthentikPasskeyAuthManagerTest {
                 }
             }
         }
-        moonlight.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                moonlightLog += "${request.method} ${request.path}"
-                return MockResponse().setResponseCode(302)
-                    .addHeader("Set-Cookie", "authentik_proxy_m1=mp; Path=/; Max-Age=14400")
-                    .addHeader("Location", "/")
-            }
-        }
-        listOf(authentik, termix, moonlight).forEach { it.start() }
+        listOf(authentik, termix).forEach { it.start() }
     }
 
     @After
     fun tearDown() {
-        listOf(authentik, termix, moonlight).forEach { it.shutdown() }
+        listOf(authentik, termix).forEach { it.shutdown() }
     }
 
-    private fun newManager(): Triple<AuthentikPasskeyAuthManager, EncryptedCookieJar, TermixSessionStore> {
-        val store = InMemoryCryptoStore()
+    private fun newManager(
+        store: InMemoryCryptoStore = InMemoryCryptoStore(),
+    ): Triple<AuthentikPasskeyAuthManager, EncryptedCookieJar, TermixSessionStore> {
         val jar = EncryptedCookieJar(store)
         val session = TermixSessionStore(store)
         val loopback = InetAddress.getByName("127.0.0.1")
@@ -138,8 +128,6 @@ class AuthentikPasskeyAuthManagerTest {
 
         // separate proxy cookies per host
         assertEquals("tp", jar.findCookie("termix.example.com", "authentik_proxy_")?.value)
-        assertEquals("mp", jar.findCookie("moonlight.example.com", "authentik_proxy_")?.value)
-        assertTrue(moonlightLog.first().startsWith("GET /outpost.goauthentik.io/start"))
 
         // OIDC + JWT + data-status with Bearer
         assertTrue(termixLog.any { it.startsWith("GET /users/auth/oidc/start?returnTo=termix-mobile") })
@@ -154,15 +142,37 @@ class AuthentikPasskeyAuthManagerTest {
     }
 
     @Test
+    fun signInAndRefreshWithBlankMoonlightUrl() = runTest {
+        val store = InMemoryCryptoStore()
+        val (manager, _, session) = newManager(store)
+        val config = cfg()
+        store.putString(
+            "auth_config_v1",
+            """{"authentikBaseUrl":"${config.authentikBaseUrl}","termixBaseUrl":"${config.termixBaseUrl}",
+                "moonlightBaseUrl":""}""",
+        )
+        manager.initialize()
+        assertEquals(config.termixBaseUrl, session.config().termixBaseUrl)
+
+        val signedIn = manager.signInWithPasskey()
+        assertTrue(signedIn.exceptionOrNull()?.toString(), signedIn.isSuccess)
+        assertEquals(jwt, session.jwt())
+
+        val refresh = manager.refreshOutpostCookies(force = true)
+        assertTrue(refresh.exceptionOrNull()?.toString(), refresh.isSuccess)
+        assertEquals(2, termixLog.count { it.startsWith("GET /outpost.goauthentik.io/start") })
+    }
+
+    @Test
     fun outpostRefreshIsSkippedWhileFreshUnlessForced() = runTest {
         val (manager, _, _) = newManager()
         manager.updateConfig(cfg())
         manager.signInWithPasskey()
-        val before = moonlightLog.size
+        val before = termixLog.count { it.startsWith("GET /outpost.goauthentik.io/start") }
         assertTrue(manager.refreshOutpostCookies(force = false).isSuccess)
-        assertEquals(before, moonlightLog.size)
+        assertEquals(before, termixLog.count { it.startsWith("GET /outpost.goauthentik.io/start") })
         assertTrue(manager.refreshOutpostCookies(force = true).isSuccess)
-        assertTrue(moonlightLog.size > before)
+        assertEquals(before + 1, termixLog.count { it.startsWith("GET /outpost.goauthentik.io/start") })
     }
 
     @Test

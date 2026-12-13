@@ -6,7 +6,6 @@ import kotlinx.serialization.Serializable
 data class AuthentikConfig(
     val authentikBaseUrl: String = DEFAULT_AUTHENTIK_URL,
     val termixBaseUrl: String = DEFAULT_TERMIX_URL,
-    val moonlightBaseUrl: String = DEFAULT_MOONLIGHT_URL,
     val flowSlug: String = DEFAULT_FLOW_SLUG,
     val oidcCallbackUri: String = DEFAULT_OIDC_CALLBACK_URI,
     val oidcStartPath: String = DEFAULT_OIDC_START_PATH,
@@ -19,7 +18,6 @@ data class AuthentikConfig(
         // Build-time defaults (HELIX_*_URL); blank until set here or on the sign-in screen.
         const val DEFAULT_AUTHENTIK_URL = SiteConfig.AUTHENTIK_URL
         const val DEFAULT_TERMIX_URL = SiteConfig.TERMIX_URL
-        const val DEFAULT_MOONLIGHT_URL = SiteConfig.MOONLIGHT_URL
         const val DEFAULT_PROMETHEUS_URL = SiteConfig.PROMETHEUS_URL
         const val DEFAULT_GRAFANA_URL = SiteConfig.GRAFANA_URL
         const val DEFAULT_FLOW_SLUG = "passkey-only-authentication"
@@ -111,10 +109,6 @@ data class AuthSessionState(
     val termixStatus: HostAuthStatus = HostAuthStatus(
         label = "Termix Proxy",
         baseUrl = AuthentikConfig.DEFAULT_TERMIX_URL,
-    ),
-    val moonlightStatus: HostAuthStatus = HostAuthStatus(
-        label = "Moonlight Proxy",
-        baseUrl = AuthentikConfig.DEFAULT_MOONLIGHT_URL,
     ),
     val dataStatus: DataStatus? = null,
     val lastError: AuthError? = null,

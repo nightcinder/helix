@@ -23,7 +23,6 @@ fun streamHeroCopy(
     app: String?,
     stage: String?,
     error: String?,
-    reauthenticating: Boolean = false,
     needsPairing: Boolean = false,
 ): StreamHeroCopy {
     val hostName = host?.takeIf { it.isNotBlank() }
@@ -44,12 +43,6 @@ fun streamHeroCopy(
             StreamHeroCopy(title = stage?.takeIf { it.isNotBlank() } ?: "Connecting to ${hostName ?: "the host"}")
         StreamConnectionStatus.Reconnecting ->
             StreamHeroCopy(title = "Reconnecting to ${hostName ?: "the host"}")
-        StreamConnectionStatus.DataExpired ->
-            if (reauthenticating) {
-                StreamHeroCopy(title = "Signing in...")
-            } else {
-                StreamHeroCopy(title = "Sign in again to stream", primaryLabel = "Retry")
-            }
         StreamConnectionStatus.Error ->
             StreamHeroCopy(title = mapStreamError(error, hostName), primaryLabel = "Retry")
         // Streaming is running in Moonlight / Artemis; the card only offers the way back.

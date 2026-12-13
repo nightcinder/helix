@@ -10,7 +10,6 @@ import com.onyxlens.helix.BuildConfig
 object SiteConfig {
     const val AUTHENTIK_URL: String = BuildConfig.HELIX_AUTHENTIK_URL
     const val TERMIX_URL: String = BuildConfig.HELIX_TERMIX_URL
-    const val MOONLIGHT_URL: String = BuildConfig.HELIX_MOONLIGHT_URL
     const val PROMETHEUS_URL: String = BuildConfig.HELIX_PROMETHEUS_URL
     const val GRAFANA_URL: String = BuildConfig.HELIX_GRAFANA_URL
     const val JELLYFIN_URL: String = BuildConfig.HELIX_JELLYFIN_URL

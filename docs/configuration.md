@@ -4,8 +4,8 @@ Helix has no built-in servers. Every value below is optional and blank by defaul
 
 You can set them in two ways:
 
-- **At runtime:** the sign-in screen has an **Edit** button for the Authentik, Termix, Moonlight, Prometheus
-  and Grafana URLs. The Jellyfin server currently comes only from `HELIX_JELLYFIN_URL`.
+- On the sign-in screen, use **Edit** to set the Authentik, Termix, Prometheus, and Grafana URLs.
+  Set the Tailscale streaming host at build time.
 - **At build time:** set environment variables (or Gradle properties, `-PNAME=value` or
   `~/.gradle/gradle.properties`) when you build. They become the app's defaults. No deployment value lives in
   the repo or in GitHub variables, so set them in your own shell for the build.
@@ -18,11 +18,11 @@ variable `vars.HELIX_SPOTIFY_CLIENT_ID`.
 | --- | --- | --- |
 | `HELIX_AUTHENTIK_URL` | `https://auth.example.com` | Passkey sign-in and `assetlinks.json` host. |
 | `HELIX_TERMIX_URL` | `https://termix.example.com` | Termix API and terminals. Its host is also resolved to tell LAN from WAN (see below). |
-| `HELIX_MOONLIGHT_URL` | `https://moonlight.example.com` | moonlight-web; the WebSocket stream fallback is derived from it. |
 | `HELIX_PROMETHEUS_URL` | `https://prometheus.example.com` | Host metrics and Uptime Kuma alerts. |
 | `HELIX_GRAFANA_URL` | `https://grafana.example.com` | Grafana alerts. |
 | `HELIX_JELLYFIN_URL` | `https://jellyfin.example.com` | Default Jellyfin server. |
 | `HELIX_STREAM_HOST` | `192.0.2.20` | Default Sunshine/Vibepollo host IP. See "Cleartext" below. |
+| `HELIX_TAILNET_STREAM_HOST` | `host.example.ts.net` | Tailnet hostname of the Sunshine/Vibepollo host for off-LAN streaming. A blank value disables the Tailscale route. |
 | `HELIX_STREAM_HOST_NAME` | `desktop` | Termix host name to highlight as the recommended stream target. |
 | `HELIX_WOL_HOST` | `workstation` | Termix host name for the quick Wake-on-LAN action. |
 | `HELIX_WOL_MAC` | `aa:bb:cc:dd:ee:ff` | MAC address for that host, if Termix has none. |
@@ -51,12 +51,16 @@ Helix resolves the Termix host name. If DNS answers with a private address (10.0
 192.168.0.0/16), Helix treats the network as LAN; otherwise as WAN. This works with split-horizon DNS or a VPN
 that pushes your home DNS.
 
+Streaming in **Auto** mode checks whether the selected stream host is reachable directly. If the check fails,
+Helix uses the embedded Tailscale route. See [server setup](server-setup.md#streaming).
+
 ## Cleartext
 
 GameStream pairing and server info use plain HTTP on port 47989. Android blocks plain HTTP unless the app
 allows it:
 
-- With `HELIX_STREAM_HOST` set, the build allows plain HTTP to that address only.
+- With `HELIX_STREAM_HOST` set, the build allows plain HTTP to that address. If you also set
+  `HELIX_TAILNET_STREAM_HOST`, it allows plain HTTP to the loopback address for Tailscale pairing.
 - Without it, the stream host is chosen at runtime and can be any address, so the build allows plain HTTP
   app-wide. All of Helix's own server traffic still uses `https://` and `wss://`.
 

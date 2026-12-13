@@ -46,8 +46,8 @@ interface NvGateway {
     suspend fun discoverApps(host: String): AppDiscovery =
         AppDiscovery.Unavailable("App discovery not supported")
 
-    /** Forgets the stored pairing for [host] (local only). */
-    suspend fun forgetPairing(host: String)
+    /** Asks [host] to remove this client from its pairing list. */
+    suspend fun unpair(host: String)
 
     /** Reads plain-text clipboard from the paired host over GameStream mTLS (`47984/actions/clipboard`). */
     suspend fun getClipboard(host: String): String =
@@ -63,6 +63,8 @@ class DefaultNvGateway(
     private val random: SecureRandom = SecureRandom(),
     /** Test seam for the host calls behind discovery and launch; defaults to the mTLS [NvHttp]. */
     private val hostApiFactory: (suspend (String) -> NvHostApi)? = null,
+    /** Loopback route for a remote host. Pairing remains keyed by the selected host. */
+    private val connectHost: String? = null,
 ) : NvGateway {
 
     private suspend fun hostApi(host: String): NvHostApi = hostApiFactory?.invoke(host) ?: newHttp(host)
@@ -70,7 +72,7 @@ class DefaultNvGateway(
     private suspend fun newHttp(host: String): NvHttp {
         val identity = identityStore.loadOrCreateIdentity()
         return NvHttp(
-            host = host,
+            host = connectHost ?: host,
             uniqueId = identityStore.uniqueId(),
             identity = identity,
             serverCert = identityStore.pinnedServerCert(host),
@@ -167,7 +169,7 @@ class DefaultNvGateway(
             ?: throw NvHttpException("Host did not return an RTSP session URL")
 
         return NvLaunch(
-            host = host,
+            host = connectHost ?: host,
             rtspSessionUrl = url,
             appVersion = info.appVersion,
             gfeVersion = info.gfeVersion,
@@ -197,10 +199,7 @@ class DefaultNvGateway(
         val CONCURRENT_APP_TITLES = setOf("Remote Monitor", "Remote Input")
     }
 
-    override suspend fun forgetPairing(host: String) {
-        newHttp(host).unpair()
-        identityStore.clearPairing(host)
-    }
+    override suspend fun unpair(host: String) = newHttp(host).unpair()
 
     override suspend fun getClipboard(host: String): String {
         val http = newHttp(host)

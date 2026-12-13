@@ -24,7 +24,7 @@ fun streamChipTone(status: StreamConnectionStatus): ChipTone = when (status) {
     StreamConnectionStatus.Reconnecting,
     StreamConnectionStatus.Pairing,
     -> ChipTone.WARN
-    StreamConnectionStatus.DataExpired, StreamConnectionStatus.Error -> ChipTone.BAD
+    StreamConnectionStatus.Error -> ChipTone.BAD
     StreamConnectionStatus.NotPaired, StreamConnectionStatus.Disconnected -> ChipTone.IDLE
 }
 
@@ -40,7 +40,7 @@ fun statusIconFor(status: StreamConnectionStatus): StatusIcon = when (status) {
     StreamConnectionStatus.Reconnecting,
     StreamConnectionStatus.Pairing,
     -> StatusIcon.SPINNER
-    StreamConnectionStatus.DataExpired, StreamConnectionStatus.Error -> StatusIcon.TRIANGLE
+    StreamConnectionStatus.Error -> StatusIcon.TRIANGLE
     StreamConnectionStatus.NotPaired, StreamConnectionStatus.Disconnected -> StatusIcon.HOLLOW
 }
 
@@ -51,7 +51,6 @@ fun statusWord(status: StreamConnectionStatus): String = when (status) {
     StreamConnectionStatus.Reconnecting -> "reconnecting"
     StreamConnectionStatus.Pairing -> "pairing"
     StreamConnectionStatus.NotPaired -> "not paired"
-    StreamConnectionStatus.DataExpired -> "sign-in expired"
     StreamConnectionStatus.Error -> "error"
     StreamConnectionStatus.Disconnected -> "idle"
 }
@@ -94,7 +93,7 @@ fun chipPopoverFields(
     if (status == StreamConnectionStatus.Connected) {
         when (transport) {
             StreamTransportMode.DIRECT_UDP -> add(ChipField("Transport", "Direct UDP"))
-            StreamTransportMode.WEBSOCKET_443 -> add(ChipField("Transport", "WebSocket 443"))
+            StreamTransportMode.TAILNET -> add(ChipField("Transport", "Tailscale"))
             StreamTransportMode.EXTERNAL_NATIVE -> add(ChipField("Transport", "Artemis"))
             StreamTransportMode.AUTO -> Unit
         }
