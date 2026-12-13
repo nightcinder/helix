@@ -515,6 +515,66 @@ class TerminalPipelineCorrectnessTest {
         harness.close()
     }
 
+    @Test
+    fun malformedJsonFrames_doNotKillParseWorker_subsequentOutputAndCloseStillArrive() = runBlocking {
+        val harness = createFakeSocketHarness()
+        val observed = CopyOnWriteArrayList<TerminalEvent>()
+        val recoveredOutputLatch = CountDownLatch(1)
+        val disconnectedLatch = CountDownLatch(1)
+        val collectJob = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            harness.transport.events.collect { event ->
+                observed.add(event)
+                if (event is TerminalEvent.Output && event.data == "recovered\r\n") {
+                    recoveredOutputLatch.countDown()
+                }
+                if (event is TerminalEvent.StateChanged &&
+                    event.state == TerminalConnectionState.Disconnected
+                ) {
+                    disconnectedLatch.countDown()
+                }
+            }
+        }
+
+        harness.transport.connect(sshConfig("tab-malformed"))
+        val ws = harness.sockets.single()
+
+        val objectTypeFrame = """{"type":{}}"""
+        val arrayErrorFrame = """{"type":"error","data":["bad"],"error":["bad"]}"""
+        val arrayOutputDataFrame = """{"type":"output","data":{"data":["bad"]}}"""
+        ws.listener.onMessage(ws, objectTypeFrame)
+        ws.listener.onMessage(ws, arrayErrorFrame)
+        ws.listener.onMessage(ws, arrayOutputDataFrame)
+        ws.listener.onMessage(ws, """{"type":"output","data":"recovered\r\n"}""")
+        ws.listener.onClosing(ws, 1000, "bye")
+        ws.listener.onClosed(ws, 1000, "bye")
+
+        assertTrue(
+            "Expected later output after malformed frames; observed=$observed",
+            recoveredOutputLatch.await(3, TimeUnit.SECONDS),
+        )
+        assertTrue(
+            "Expected Disconnected after close; observed=$observed",
+            disconnectedLatch.await(3, TimeUnit.SECONDS),
+        )
+
+        val outputs = observed.filterIsInstance<TerminalEvent.Output>().map { it.data }
+        assertEquals(
+            listOf(objectTypeFrame, arrayErrorFrame, arrayOutputDataFrame, "recovered\r\n"),
+            outputs,
+        )
+        val lastOutputIdx = observed.indexOfLast { it is TerminalEvent.Output }
+        val disconnectedIdx = observed.indexOfFirst {
+            it is TerminalEvent.StateChanged && it.state == TerminalConnectionState.Disconnected
+        }
+        assertTrue(
+            "Expected Disconnected after all outputs; observed=$observed",
+            lastOutputIdx in 0 until disconnectedIdx,
+        )
+
+        collectJob.cancel()
+        harness.close()
+    }
+
     private class FakeSocketHarness(
         val sockets: CopyOnWriteArrayList<FakeSocket>,
         val gatedDispatcher: GatedDefaultDispatcher,

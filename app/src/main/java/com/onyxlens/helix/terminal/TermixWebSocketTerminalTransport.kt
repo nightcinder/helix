@@ -1,5 +1,6 @@
 package com.onyxlens.helix.terminal
 
+import android.util.Log
 import com.onyxlens.helix.api.DefaultTermixJson
 import com.onyxlens.helix.core.api.TermixApi
 import com.onyxlens.helix.core.model.AuthError
@@ -89,6 +90,7 @@ class TermixWebSocketTerminalTransport(
         const val WS_CLOSE_DATA_EXPIRED = AuthError.WS_CLOSE_DATA_EXPIRED
         const val MAX_RECONNECT_ATTEMPTS = 6
         const val REAUTH_MIN_INTERVAL_MS = 60_000L
+        private const val LOG_TAG = "TermixWsTransport"
         private const val EVENT_BUFFER_CAPACITY = 1024
         private const val HTTP_UNAUTHORIZED = 401
         private const val BACKOFF_BASE_MS = 1_000L
@@ -136,6 +138,10 @@ class TermixWebSocketTerminalTransport(
                             }
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(LOG_TAG, "Failed to process terminal frame for tab=${session.config.tabId}", e)
                 } finally {
                     val pendingEnd = session.markFrameFinished(
                         discardEndAction = !isSessionCurrentForDrain(session),
@@ -614,13 +620,15 @@ class TermixWebSocketTerminalTransport(
             return
         }
 
-        val obj = try {
-            json.parseToJsonElement(trimmed).jsonObject
-        } catch (_: Exception) {
+        try {
+            val obj = json.parseToJsonElement(trimmed).jsonObject
+            handleJsonMessage(config, webSocket, trimmed, obj)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "Failed to handle terminal JSON frame for tab=$tabId; emitting raw text", e)
             _events.emit(TerminalEvent.Output(tabId = tabId, data = text))
-            return
         }
-        handleJsonMessage(config, webSocket, trimmed, obj)
     }
 
     private suspend fun handleJsonMessage(
