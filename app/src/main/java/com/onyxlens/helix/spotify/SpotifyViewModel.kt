@@ -1,6 +1,8 @@
 package com.onyxlens.helix.spotify
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -19,6 +21,7 @@ enum class SpotifyTab { LIBRARY, LIKES, SEARCH, QUEUE }
 
 enum class SpotifyLibraryFilter { PLAYLISTS, ALBUMS }
 
+@Immutable
 data class OpenCollection(
     val title: String,
     val contextUri: String,
@@ -26,6 +29,7 @@ data class OpenCollection(
     val isLoading: Boolean = false,
 )
 
+@Immutable
 data class SpotifyDisplayNowPlaying(
     val title: String,
     val artist: String,
@@ -114,6 +118,7 @@ fun formatSpotifyDuration(ms: Long): String {
     }
 }
 
+@Immutable
 data class SpotifyUiState(
     val auth: SpotifyAuthState = SpotifyAuthState.SignedOut,
     val local: LocalPlayerState = LocalPlayerState.NeedsNotificationAccess,
@@ -139,8 +144,15 @@ data class SpotifyUiState(
 ) {
     val isConfigured: Boolean get() = auth != SpotifyAuthState.NotConfigured
     val isSignedIn: Boolean get() = auth == SpotifyAuthState.SignedIn
+
+    /** Drops high-frequency local/web playback state so browse tabs do not recompose on 1 s ticks. */
+    fun withoutPlaybackState(): SpotifyUiState = copy(
+        local = LocalPlayerState.NeedsNotificationAccess,
+        nowPlaying = null,
+    )
 }
 
+@Stable
 class SpotifyViewModel(
     private val auth: SpotifyAuthService,
     private val api: SpotifyWebApi,

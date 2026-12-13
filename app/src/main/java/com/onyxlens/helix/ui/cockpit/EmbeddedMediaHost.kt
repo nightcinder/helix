@@ -2,6 +2,7 @@ package com.onyxlens.helix.ui.cockpit
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
@@ -12,6 +13,7 @@ import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
  * An embedded view is wrapped in the host's [Content] with an AndroidView / Fragment container; the cockpit decides
  * only WHERE the host goes (see [mediaSlotLayout]), never what is inside it.
  */
+@Stable
 interface EmbeddedMediaHost {
     /** Stable id, e.g. "helix", "plezy", "arvio". */
     val id: String

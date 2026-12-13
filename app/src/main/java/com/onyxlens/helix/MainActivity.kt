@@ -55,6 +55,7 @@ import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.tailnet.TailnetLoginPrompt
 import com.onyxlens.helix.ui.theme.HelixTheme
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -184,13 +185,12 @@ class MainActivity : FragmentActivity() {
         setContent {
             HelixTheme {
                 TailnetLoginPrompt(appContainer.tailnetStatus)
-                val dashboardUiState = dashboardViewModel.uiState.collectAsStateWithLifecycle().value
-                val monitoringUiState = monitoringViewModel.uiState.collectAsStateWithLifecycle().value
-                val terminalUiState = terminalViewModel.uiState.collectAsStateWithLifecycle().value
-                val workspaceUiState = workspaceViewModel.uiState.collectAsStateWithLifecycle().value
-                val streamUiState = streamViewModel.uiState.collectAsStateWithLifecycle().value
-                val spatialUiState = spatialViewModel.uiState.collectAsStateWithLifecycle().value
-                val treeUiState = treeViewModel.uiState.collectAsStateWithLifecycle().value
+                val isAuthenticated by dashboardViewModel.uiState.collectSliceWithLifecycle {
+                    it.authState.isAuthenticated
+                }
+                val isAndroidXr by spatialViewModel.uiState.collectSliceWithLifecycle {
+                    it.isAndroidXr
+                }
 
                 val mediaChooserHost = remember {
                     com.onyxlens.helix.ui.cockpit.MediaChooserHost(
@@ -201,7 +201,6 @@ class MainActivity : FragmentActivity() {
                         ),
                     )
                 }
-                val spotifyUiState = spotifyViewModel.uiState.collectAsStateWithLifecycle().value
                 val mediaVideoActive = mediaChooserHost.hasVideo()
                 var previousMediaVideoActive by remember { mutableStateOf(false) }
                 LaunchedEffect(mediaVideoActive) {
@@ -209,7 +208,7 @@ class MainActivity : FragmentActivity() {
                         shouldAutoPauseSpotify(
                             wasVideoActive = previousMediaVideoActive,
                             isVideoActive = mediaVideoActive,
-                            pauseOnVideoStart = spotifyUiState.pauseOnVideoStart,
+                            pauseOnVideoStart = spotifyViewModel.uiState.value.pauseOnVideoStart,
                         )
                     ) {
                         spotifyViewModel.pauseIfPlaying()
@@ -242,7 +241,7 @@ class MainActivity : FragmentActivity() {
                     // saying to unlock or sign in on the phone. Attaching the glasses never demands a fingerprint.
                     UrxrPresentationHostEffect(
                         presentationManager = appContainer.urxrPresentationManager,
-                        enabled = !spatialUiState.isAndroidXr,
+                        enabled = !isAndroidXr,
                         authSession = appContainer.authManager.sessionState,
                         lockState = appContainer.biometricLockManager.state,
                         streamViewModel = streamViewModel,
@@ -261,25 +260,18 @@ class MainActivity : FragmentActivity() {
                     BiometricLockHost(
                         activity = this@MainActivity,
                         lockManager = appContainer.biometricLockManager,
-                        isAuthenticated = dashboardUiState.authState.isAuthenticated,
+                        isAuthenticated = isAuthenticated,
                         onSignOut = { dashboardViewModel.signOut() },
                         modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz),
                     ) {
                         DashboardScreen(
                             viewModel = dashboardViewModel,
-                            uiState = dashboardUiState,
                             terminalViewModel = terminalViewModel,
-                            terminalUiState = terminalUiState,
                             workspaceViewModel = workspaceViewModel,
-                            workspaceUiState = workspaceUiState,
                             streamViewModel = streamViewModel,
-                            streamUiState = streamUiState,
                             spatialViewModel = spatialViewModel,
-                            spatialUiState = spatialUiState,
                             monitoringViewModel = monitoringViewModel,
-                            monitoringUiState = monitoringUiState,
                             treeViewModel = treeViewModel,
-                            treeUiState = treeUiState,
                             initialDestination = initialDestination,
                             initialPanelId = initialPanelId,
                             onDetachWindow = { panelId -> launchDetachedPanelWindow(panelId) },

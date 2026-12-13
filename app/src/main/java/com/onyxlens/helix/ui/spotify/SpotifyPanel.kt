@@ -103,6 +103,7 @@ import com.onyxlens.helix.ui.theme.HelixButtonSize
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixFilterChip
 import com.onyxlens.helix.ui.theme.OnCyanPrimary
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.pressScale
 
 /** Provided by MainActivity; null when Spotify is unavailable (e.g. detached panel windows). */
@@ -130,14 +131,13 @@ fun SpotifyPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectSliceWithLifecycle { it.withoutPlaybackState() }
     DisposableEffect(viewModel) {
         viewModel.start()
         onDispose { viewModel.stop() }
     }
     val context = LocalContext.current
     val currentClose by rememberUpdatedState(onClose)
-    val nowPlaying = resolveNowPlaying(state.local, state.nowPlaying, state.likedTrackUris)
 
     Column(
         modifier = modifier
@@ -187,24 +187,11 @@ fun SpotifyPanel(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (nowPlaying != null) {
-                    NowPlayingHeader(nowPlaying = nowPlaying)
-                    NowPlayingControls(
-                        nowPlaying = nowPlaying,
-                        pendingLikes = state.pendingLikeUris,
-                        onTogglePlayPause = viewModel::togglePlayPause,
-                        onPrevious = viewModel::skipPrevious,
-                        onNext = viewModel::skipNext,
-                        onSeek = viewModel::seekTo,
-                        onToggleLike = viewModel::toggleLike,
-                    )
-                } else {
-                    LocalIdleRow(
-                        local = state.local,
-                        onOpenNotificationSettings = { openNotificationAccessSettings(context) },
-                        onOpenSpotify = { openSpotifyApp(context) },
-                    )
-                }
+                SpotifyPanelNowPlayingCard(
+                    viewModel = viewModel,
+                    onOpenNotificationSettings = { openNotificationAccessSettings(context) },
+                    onOpenSpotify = { openSpotifyApp(context) },
+                )
             }
         }
 
@@ -232,9 +219,20 @@ fun SpotifyPanel(
  * Renders transport, `SliderState` seek bar, likes, and Library / Liked / Search / Queue tabs.
  */
 @Composable
-fun ColumnScope.SpotifyBrowse(state: SpotifyUiState, viewModel: SpotifyViewModel) {
+fun ColumnScope.SpotifyBrowse(viewModel: SpotifyViewModel) {
+    val state by viewModel.uiState.collectSliceWithLifecycle { it.withoutPlaybackState() }
     SpotifyBrowseContent(
         state = state,
+        viewModel = viewModel,
+        showBanner = true,
+        showInlineTransport = true,
+    )
+}
+
+@Composable
+fun ColumnScope.SpotifyBrowse(state: SpotifyUiState, viewModel: SpotifyViewModel) {
+    SpotifyBrowseContent(
+        state = state.withoutPlaybackState(),
         viewModel = viewModel,
         showBanner = true,
         showInlineTransport = true,
@@ -265,31 +263,10 @@ private fun ColumnScope.SpotifyBrowseContent(
     }
 
     if (showInlineTransport) {
-        val nowPlaying = resolveNowPlaying(state.local, state.nowPlaying, state.likedTrackUris)
-        if (nowPlaying != null) {
-            // MusicSlot already renders title/artist above when LocalPlayerState.Active; show header only for Web fallback.
-            if (state.local !is LocalPlayerState.Active) {
-                NowPlayingHeader(nowPlaying = nowPlaying)
-                Spacer(modifier = Modifier.size(8.dp))
-            }
-            NowPlayingControls(
-                nowPlaying = nowPlaying,
-                pendingLikes = state.pendingLikeUris,
-                onTogglePlayPause = viewModel::togglePlayPause,
-                onPrevious = viewModel::skipPrevious,
-                onNext = viewModel::skipNext,
-                onSeek = viewModel::seekTo,
-                onToggleLike = viewModel::toggleLike,
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-        } else if (state.local is LocalPlayerState.LocalPlayerUnavailable && state.local.installed) {
-            StatusRow(
-                text = "Start playback in Spotify on this device.",
-                action = "Open Spotify",
-                onAction = { openSpotifyApp(context) },
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-        }
+        SpotifyInlineTransportCard(
+            viewModel = viewModel,
+            onOpenSpotify = { openSpotifyApp(context) },
+        )
     }
 
     val tabs = SpotifyTab.entries
@@ -404,8 +381,84 @@ private fun NowPlayingHeader(nowPlaying: SpotifyDisplayNowPlaying) {
     }
 }
 
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun SpotifyPanelNowPlayingCard(
+    viewModel: SpotifyViewModel,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenSpotify: () -> Unit,
+) {
+    val slice by viewModel.uiState.collectSliceWithLifecycle {
+        val np = resolveNowPlaying(it.local, it.nowPlaying, it.likedTrackUris)?.copy(positionMs = 0L)
+        Triple(np, it.pendingLikeUris, if (np == null) it.local else LocalPlayerState.NeedsNotificationAccess)
+    }
+    val nowPlaying = slice.first
+    val pendingLikes = slice.second
+    if (nowPlaying != null) {
+        NowPlayingHeader(nowPlaying = nowPlaying)
+        NowPlayingControls(
+            viewModel = viewModel,
+            nowPlaying = nowPlaying,
+            pendingLikes = pendingLikes,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onPrevious = viewModel::skipPrevious,
+            onNext = viewModel::skipNext,
+            onSeek = viewModel::seekTo,
+            onToggleLike = viewModel::toggleLike,
+        )
+    } else {
+        LocalIdleRow(
+            local = slice.third,
+            onOpenNotificationSettings = onOpenNotificationSettings,
+            onOpenSpotify = onOpenSpotify,
+        )
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun SpotifyInlineTransportCard(
+    viewModel: SpotifyViewModel,
+    onOpenSpotify: () -> Unit,
+) {
+    val slice by viewModel.uiState.collectSliceWithLifecycle {
+        val np = resolveNowPlaying(it.local, it.nowPlaying, it.likedTrackUris)?.copy(positionMs = 0L)
+        Triple(np, it.pendingLikeUris, it.local to (it.local is LocalPlayerState.Active))
+    }
+    val nowPlaying = slice.first
+    val pendingLikes = slice.second
+    val local = slice.third.first
+    val isLocalActive = slice.third.second
+    if (nowPlaying != null) {
+        // MusicSlot already renders title/artist above when LocalPlayerState.Active; show header only for Web fallback.
+        if (!isLocalActive) {
+            NowPlayingHeader(nowPlaying = nowPlaying)
+            Spacer(modifier = Modifier.size(8.dp))
+        }
+        NowPlayingControls(
+            viewModel = viewModel,
+            nowPlaying = nowPlaying,
+            pendingLikes = pendingLikes,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onPrevious = viewModel::skipPrevious,
+            onNext = viewModel::skipNext,
+            onSeek = viewModel::seekTo,
+            onToggleLike = viewModel::toggleLike,
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+    } else if (local is LocalPlayerState.LocalPlayerUnavailable && local.installed) {
+        StatusRow(
+            text = "Start playback in Spotify on this device.",
+            action = "Open Spotify",
+            onAction = onOpenSpotify,
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+    }
+}
+
 @Composable
 private fun NowPlayingControls(
+    viewModel: SpotifyViewModel,
     nowPlaying: SpotifyDisplayNowPlaying,
     pendingLikes: Set<String>,
     onTogglePlayPause: () -> Unit,
@@ -416,47 +469,11 @@ private fun NowPlayingControls(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         if (nowPlaying.durationMs > 0L) {
-            val fraction = (nowPlaying.positionMs.toFloat() / nowPlaying.durationMs.toFloat()).coerceIn(0f, 1f)
-            val sliderState = rememberSliderState(fraction)
-            LaunchedEffect(fraction, sliderState.isDragging) {
-                if (!sliderState.isDragging) {
-                    sliderState.value = fraction
-                }
-            }
-            val displayedMs = if (sliderState.isDragging) {
-                (sliderState.value * nowPlaying.durationMs).toLong()
-            } else {
-                nowPlaying.positionMs
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = formatSpotifyDuration(displayedMs),
-                    style = TelemetryMonoStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Slider(
-                    state = sliderState,
-                    onValueChange = { sliderState.value = it },
-                    onValueChangeFinished = {
-                        onSeek((sliderState.value * nowPlaying.durationMs).toLong())
-                    },
-                    colors = SliderDefaults.colors(
-                        thumbColor = CyanPrimary,
-                        activeTrackColor = CyanPrimary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceBright,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = formatSpotifyDuration(nowPlaying.durationMs),
-                    style = TelemetryMonoStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            NowPlayingProgressRow(
+                viewModel = viewModel,
+                durationMs = nowPlaying.durationMs,
+                onSeek = onSeek,
+            )
         }
 
         Row(
@@ -488,6 +505,59 @@ private fun NowPlayingControls(
                 )
             }
         }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun NowPlayingProgressRow(
+    viewModel: SpotifyViewModel,
+    durationMs: Long,
+    onSeek: (Long) -> Unit,
+) {
+    val positionMs by viewModel.uiState.collectSliceWithLifecycle { state ->
+        resolveNowPlaying(state.local, state.nowPlaying, state.likedTrackUris)?.positionMs ?: 0L
+    }
+    val fraction = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    val sliderState = rememberSliderState(fraction)
+    LaunchedEffect(fraction, sliderState.isDragging) {
+        if (!sliderState.isDragging) {
+            sliderState.value = fraction
+        }
+    }
+    val displayedMs = if (sliderState.isDragging) {
+        (sliderState.value * durationMs).toLong()
+    } else {
+        positionMs
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = formatSpotifyDuration(displayedMs),
+            style = TelemetryMonoStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            state = sliderState,
+            onValueChange = { sliderState.value = it },
+            onValueChangeFinished = {
+                onSeek((sliderState.value * durationMs).toLong())
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = CyanPrimary,
+                activeTrackColor = CyanPrimary,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceBright,
+            ),
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = formatSpotifyDuration(durationMs),
+            style = TelemetryMonoStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.core.model.HostHealthItem
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
@@ -86,27 +87,20 @@ import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
+import androidx.compose.material.icons.filled.Tv
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
-import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
-import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import androidx.compose.material.icons.filled.Tv
-import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
 import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
 import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
-import com.onyxlens.helix.ui.state.SpatialUiState
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
-import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
@@ -145,19 +139,12 @@ enum class DashboardDestination(
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
-    uiState: DashboardUiState,
     terminalViewModel: TerminalViewModel? = null,
-    terminalUiState: TerminalUiState? = null,
     workspaceViewModel: WorkspaceViewModel? = null,
-    workspaceUiState: WorkspaceUiState? = null,
     streamViewModel: StreamViewModel? = null,
-    streamUiState: StreamUiState? = null,
     spatialViewModel: SpatialViewModel? = null,
-    spatialUiState: SpatialUiState? = null,
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
     treeViewModel: TreeViewModel? = null,
-    treeUiState: TreeUiState? = null,
     initialDestination: DashboardDestination = DashboardDestination.HOSTS,
     initialPanelId: String? = null,
     onDetachWindow: (String) -> Unit = {},
@@ -165,11 +152,14 @@ fun DashboardScreen(
     onRequestHomeSpace: () -> Unit = { spatialViewModel?.setHomeSpace() },
     modifier: Modifier = Modifier,
 ) {
-    if (!uiState.authState.isAuthenticated) {
+    val isAuthenticated by viewModel.uiState.collectSliceWithLifecycle { it.authState.isAuthenticated }
+
+    if (!isAuthenticated) {
+        val authUiState by viewModel.uiState.collectAsStateWithLifecycle()
         AuthScreen(
-            sessionState = uiState.authState,
-            isLoading = uiState.isLoading,
-            errorMessage = uiState.errorMessage,
+            sessionState = authUiState.authState,
+            isLoading = authUiState.isLoading,
+            errorMessage = authUiState.errorMessage,
             onSignInPasskey = { viewModel.signInWithPasskey(it) },
             onSilentRefresh = { viewModel.silentRefresh() },
             onSignOut = { viewModel.signOut() },
@@ -178,16 +168,20 @@ fun DashboardScreen(
         return
     }
 
-    if (spatialViewModel == null || spatialUiState == null ||
-        streamViewModel == null || streamUiState == null ||
-        terminalViewModel == null || terminalUiState == null ||
-        workspaceViewModel == null || workspaceUiState == null
-    ) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Cockpit initializing...", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    val activeSpatialVm = spatialViewModel
+    val activeStreamVm = streamViewModel
+    val activeTerminalVm = terminalViewModel
+    val activeWorkspaceVm = workspaceViewModel
+    if (activeSpatialVm == null || activeStreamVm == null) {
+        CockpitInitializingPlaceholder(modifier)
         return
     }
+    if (activeTerminalVm == null || activeWorkspaceVm == null) {
+        CockpitInitializingPlaceholder(modifier)
+        return
+    }
+
+    val spatialUiState by activeSpatialVm.uiState.collectAsStateWithLifecycle()
 
     // Glasses attached (USB or a DP Alt Mode presentation display): the phone screen is the trackpad, not an
     // opt-in screen. Backing out is remembered against the current glasses session, so the cockpit stays put
@@ -196,15 +190,13 @@ fun DashboardScreen(
     if (shouldShowTrackpadDeck(spatialUiState, spatialUiState.dismissedTrackpadKey)) {
         Box(modifier = modifier.fillMaxSize()) {
             PixelTrackpadDeck(
-                streamViewModel = streamViewModel,
-                terminalViewModel = terminalViewModel,
+                streamViewModel = activeStreamVm,
+                terminalViewModel = activeTerminalVm,
                 dashboardViewModel = viewModel,
-                spatialViewModel = spatialViewModel,
-                dashboardUiState = uiState,
-                terminalUiState = terminalUiState,
+                spatialViewModel = activeSpatialVm,
             )
             OutlinedButton(
-                onClick = { spatialViewModel.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) },
+                onClick = { activeSpatialVm.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) },
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
             ) {
                 Text("Back to cockpit")
@@ -215,55 +207,53 @@ fun DashboardScreen(
 
     val layoutMode = LocalCockpitLayoutManager.current?.mode?.collectAsStateWithLifecycle()?.value
         ?: CockpitLayoutMode.PANELS
-    val panelsInitialArea = resolvePanelsInitialArea(
-        initialDestination = initialDestination,
-        streamUiState = streamUiState,
-    )
+    val panelsInitialArea = remember(initialDestination) {
+        resolvePanelsInitialArea(
+            initialDestination = initialDestination,
+            streamUiState = activeStreamVm.uiState.value,
+        )
+    }
 
     CompositionLocalProvider(LocalHelixFormFactor provides helixFormFactor(spatialUiState.isAndroidXr)) {
-        if (layoutMode == CockpitLayoutMode.TREE && treeViewModel != null && treeUiState != null) {
+        if (layoutMode == CockpitLayoutMode.TREE && treeViewModel != null) {
             HelixTreeApp(
                 dashboardViewModel = viewModel,
-                dashboardUiState = uiState,
-                terminalViewModel = terminalViewModel,
-                terminalUiState = terminalUiState,
-                streamViewModel = streamViewModel,
-                streamUiState = streamUiState,
-                spatialViewModel = spatialViewModel,
-                spatialUiState = spatialUiState,
+                terminalViewModel = activeTerminalVm,
+                streamViewModel = activeStreamVm,
+                spatialViewModel = activeSpatialVm,
                 treeViewModel = treeViewModel,
-                treeUiState = treeUiState,
                 onDetachWindow = onDetachWindow,
                 onRequestFullSpace = onRequestFullSpace,
                 onRequestHomeSpace = onRequestHomeSpace,
                 modifier = modifier,
                 initialPanelId = initialPanelId,
                 monitoringViewModel = monitoringViewModel,
-                monitoringUiState = monitoringUiState,
-                onOpenTrackpad = if (glasses) ({ spatialViewModel.setTrackpadDismissed(null) }) else null,
+                onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
             )
         } else {
             HelixPanelsHost(
                 dashboardViewModel = viewModel,
-                dashboardUiState = uiState,
-                terminalViewModel = terminalViewModel,
-                terminalUiState = terminalUiState,
-                workspaceViewModel = workspaceViewModel,
-                workspaceUiState = workspaceUiState,
-                streamViewModel = streamViewModel,
-                streamUiState = streamUiState,
-                spatialViewModel = spatialViewModel,
-                spatialUiState = spatialUiState,
+                terminalViewModel = activeTerminalVm,
+                workspaceViewModel = activeWorkspaceVm,
+                streamViewModel = activeStreamVm,
+                spatialViewModel = activeSpatialVm,
                 monitoringViewModel = monitoringViewModel,
-                monitoringUiState = monitoringUiState,
                 initialArea = panelsInitialArea,
                 onDetachWindow = onDetachWindow,
                 onRequestFullSpace = onRequestFullSpace,
                 onRequestHomeSpace = onRequestHomeSpace,
                 modifier = modifier,
-                onOpenTrackpad = if (glasses) ({ spatialViewModel.setTrackpadDismissed(null) }) else null,
+                onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
             )
         }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun CockpitInitializingPlaceholder(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text("Cockpit initializing...", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

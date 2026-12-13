@@ -13,6 +13,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,8 +26,8 @@ import com.onyxlens.helix.core.model.ClipboardSyncState
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.ui.cockpit.DockActionButton
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 
 /** True while the in-app (Moonlight) stream is running; an Artemis hand-off has no video or input of its own here. */
 internal fun isInAppStreaming(state: StreamConnectionState): Boolean =
@@ -75,6 +76,13 @@ internal fun clipboardStatusLine(state: ClipboardSyncState): ClipboardStatusLine
     else -> null
 }
 
+@Immutable
+private data class StreamControlsSlice(
+    val streamState: StreamConnectionState,
+    val keyboardRequested: Boolean,
+    val clipboardState: ClipboardSyncState,
+)
+
 /**
  * The streaming HUD that lives in the header while a stream runs: Keys menu, Clipboard menu, Disconnect. Nothing is
  * drawn over the video, so all four desktop corners stay clear. [compact] hides the text labels (phone, tight headers).
@@ -82,11 +90,13 @@ internal fun clipboardStatusLine(state: ClipboardSyncState): ClipboardStatusLine
 @Composable
 fun StreamControls(
     viewModel: StreamViewModel,
-    uiState: StreamUiState,
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val visible = streamControlsVisibility(uiState.streamState)
+    val slice by viewModel.uiState.collectSliceWithLifecycle {
+        StreamControlsSlice(it.streamState, it.keyboardRequested, it.clipboardState)
+    }
+    val visible = streamControlsVisibility(slice.streamState)
     if (!visible.any) return
     Row(
         modifier = modifier,
@@ -98,7 +108,7 @@ fun StreamControls(
             Box {
                 DockActionButton(Icons.Default.Keyboard, "Keys", { open = true }, compact)
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    keysMenuEntries(uiState.keyboardRequested).forEach { entry ->
+                    keysMenuEntries(slice.keyboardRequested).forEach { entry ->
                         DropdownMenuItem(
                             text = { Text(entry.label) },
                             onClick = {
@@ -117,7 +127,7 @@ fun StreamControls(
         }
         if (visible.clipboard) {
             var open by remember { mutableStateOf(false) }
-            val status = clipboardStatusLine(uiState.clipboardState)
+            val status = clipboardStatusLine(slice.clipboardState)
             Box {
                 DockActionButton(Icons.Default.ContentPaste, "Clipboard", { open = true }, compact)
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

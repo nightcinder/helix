@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamTransportMode
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
@@ -147,21 +152,22 @@ class DetachedPanelActivity : FragmentActivity() {
         setContent {
             HelixTheme {
                 TailnetLoginPrompt(container.tailnetStatus)
-                val dashboardUiState = dashboardViewModel.uiState.collectAsStateWithLifecycle().value
-                val terminalUiState = terminalViewModel.uiState.collectAsStateWithLifecycle().value
-                val workspaceUiState = workspaceViewModel.uiState.collectAsStateWithLifecycle().value
-                val streamUiState = streamViewModel.uiState.collectAsStateWithLifecycle().value
-                val treeUiState = treeViewModel.uiState.collectAsStateWithLifecycle().value
-                val layoutMode = container.cockpitLayoutManager.mode.collectAsStateWithLifecycle().value
+                val isAuthenticated by remember(dashboardViewModel) {
+                    dashboardViewModel.uiState.map { it.authState.isAuthenticated }.distinctUntilChanged()
+                }.collectAsStateWithLifecycle(initialValue = false)
+                val isActivelyStreaming by remember(streamViewModel, panelId) {
+                    streamViewModel.uiState.map { ui ->
+                        panelId == PANEL_STREAM &&
+                            ui.streamState.status == StreamConnectionStatus.Connected &&
+                            ui.streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+                    }.distinctUntilChanged()
+                }.collectAsStateWithLifecycle(initialValue = false)
 
                 val title = when (panelId) {
                     PANEL_WORKSPACE -> "HELIX · WORKSPACE"
                     PANEL_STREAM -> "HELIX · STREAM"
                     else -> "HELIX · TERMINAL"
                 }
-                val isActivelyStreaming = panelId == PANEL_STREAM &&
-                    streamUiState.streamState.status == com.onyxlens.helix.core.model.StreamConnectionStatus.Connected &&
-                    streamUiState.streamState.activeTransport != com.onyxlens.helix.core.model.StreamTransportMode.EXTERNAL_NATIVE
 
                 CompositionLocalProvider(
                     LocalCockpitLayoutManager provides container.cockpitLayoutManager,
@@ -169,7 +175,7 @@ class DetachedPanelActivity : FragmentActivity() {
                     BiometricLockHost(
                         activity = this@DetachedPanelActivity,
                         lockManager = container.biometricLockManager,
-                        isAuthenticated = dashboardUiState.authState.isAuthenticated,
+                        isAuthenticated = isAuthenticated,
                         onSignOut = { dashboardViewModel.signOut() },
                         modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz),
                     ) {
@@ -209,41 +215,41 @@ class DetachedPanelActivity : FragmentActivity() {
                                 .weight(1f),
                         ) {
                             when (panelId) {
-                                PANEL_WORKSPACE -> if (layoutMode == CockpitLayoutMode.TREE) {
-                                    DetachedTreeWorkspace(
-                                        dashboardViewModel = dashboardViewModel,
-                                        dashboardUiState = dashboardUiState,
-                                        terminalViewModel = terminalViewModel,
-                                        terminalUiState = terminalUiState,
-                                        streamViewModel = streamViewModel,
-                                        streamUiState = streamUiState,
-                                        treeViewModel = treeViewModel,
-                                        treeUiState = treeUiState,
-                                    )
-                                } else {
-                                    WorkspaceTreeScreen(
-                                        viewModel = workspaceViewModel,
-                                        uiState = workspaceUiState,
-                                        hosts = dashboardUiState.hosts,
-                                        onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                                            terminalViewModel.openDockerConsoleTab(
-                                                hostId = hostId,
-                                                hostName = hostName,
-                                                containerId = containerId,
-                                                containerName = containerName,
-                                            )
-                                        },
-                                    )
+                                PANEL_WORKSPACE -> {
+                                    val layoutMode by container.cockpitLayoutManager.mode
+                                        .collectAsStateWithLifecycle()
+                                    if (layoutMode == CockpitLayoutMode.TREE) {
+                                        DetachedTreeWorkspace(
+                                            dashboardViewModel = dashboardViewModel,
+                                            terminalViewModel = terminalViewModel,
+                                            streamViewModel = streamViewModel,
+                                            treeViewModel = treeViewModel,
+                                        )
+                                    } else {
+                                        val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+                                        val workspaceUiState by workspaceViewModel.uiState.collectAsStateWithLifecycle()
+                                        WorkspaceTreeScreen(
+                                            viewModel = workspaceViewModel,
+                                            uiState = workspaceUiState,
+                                            hosts = dashboardUiState.hosts,
+                                            onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
+                                                terminalViewModel.openDockerConsoleTab(
+                                                    hostId = hostId,
+                                                    hostName = hostName,
+                                                    containerId = containerId,
+                                                    containerName = containerName,
+                                                )
+                                            },
+                                        )
+                                    }
                                 }
 
                                 PANEL_STREAM -> StreamScreen(
                                     viewModel = streamViewModel,
-                                    uiState = streamUiState,
                                 )
 
                                 else -> TerminalScreen(
                                     viewModel = terminalViewModel,
-                                    uiState = terminalUiState,
                                 )
                             }
                         }

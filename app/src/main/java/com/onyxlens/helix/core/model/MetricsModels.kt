@@ -1,9 +1,11 @@
 package com.onyxlens.helix.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
 
+@Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class MetricsSummary(
@@ -30,6 +32,7 @@ data class HostMetricsOverview(
     val lastUpdatedEpochMs: Long? = null,
 )
 
+@Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class HealthSummary(
@@ -70,6 +73,7 @@ data class HostHealthItem(
         }
 }
 
+@Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class LiveHostMetrics(

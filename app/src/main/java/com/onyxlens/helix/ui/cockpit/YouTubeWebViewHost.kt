@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
  * A single `WebView` instance is reused across compact slot and expanded center placements so playback continues
  * smoothly without reloading, and is tied to [lifecycle] (`ON_STOP` pauses, `ON_START` resumes, `ON_DESTROY` destroys).
  */
+@Stable
 class YouTubeWebViewHost(
     private val lifecycle: Lifecycle,
     private val sponsorBlockClient: SponsorBlockClient,

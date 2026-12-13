@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.ui.state.AppListStatus
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
@@ -75,7 +75,7 @@ private val PinStyle = TextStyle(
 @Composable
 internal fun StreamLaunchCard(
     viewModel: StreamViewModel,
-    uiState: StreamUiState,
+    uiState: StreamViewportState,
     onOpenSettings: () -> Unit,
     hostPicker: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
@@ -218,7 +218,7 @@ private fun ProgressLine(text: String, onCancel: (() -> Unit)?) {
 
 /** App dropdown with refresh, the resume / replace choice when another app runs, and the app-list problem line. */
 @Composable
-private fun AppSection(viewModel: StreamViewModel, uiState: StreamUiState) {
+private fun AppSection(viewModel: StreamViewModel, uiState: StreamViewportState) {
     val picker = uiState.appPicker
     val config = uiState.config
     val catalog = picker.catalog
@@ -279,7 +279,7 @@ private fun AppSection(viewModel: StreamViewModel, uiState: StreamUiState) {
 @Composable
 private fun LaunchActions(
     viewModel: StreamViewModel,
-    uiState: StreamUiState,
+    uiState: StreamViewportState,
     copy: StreamHeroCopy,
     onOpenSettings: () -> Unit,
 ) {

@@ -45,11 +45,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,9 +80,7 @@ import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
@@ -95,13 +97,12 @@ import com.onyxlens.helix.ui.workspace.SftpFileManagerPanel
 import kotlinx.coroutines.delay
 
 /** Everything the tab contents need; one object so each layout wires it once. */
+@Stable
 class TabEnv(
     val tree: TreeViewModel,
     val treeState: TreeUiState,
     val terminal: TerminalViewModel,
-    val terminalState: TerminalUiState,
     val stream: StreamViewModel,
-    val streamState: StreamUiState,
     val dashboard: DashboardViewModel,
     val dashboardState: DashboardUiState,
     val onCloseTab: (ContentTab) -> Unit,
@@ -377,17 +378,21 @@ private fun TerminalTabContent(tab: ContentTab, env: TabEnv) {
     LaunchedEffect(tab.terminalTabId) {
         tab.terminalTabId?.let { env.terminal.selectTab(it) }
     }
-    TerminalScreen(viewModel = env.terminal, uiState = env.terminalState, showTabBar = false)
+    TerminalScreen(viewModel = env.terminal, showTabBar = false)
 }
 
 @Composable
 private fun StreamTabContent(env: TabEnv) {
     val popOut = env.onToggleStreamPopOut
-    val s = env.streamState.streamState
-    val isActivelyStreaming = (s.status == StreamConnectionStatus.Connected ||
-        s.status == StreamConnectionStatus.Connecting ||
-        s.status == StreamConnectionStatus.Pairing) &&
-        s.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+    val isActivelyStreaming by remember(env.stream) {
+        env.stream.uiState.map { ui ->
+            val s = ui.streamState
+            (s.status == StreamConnectionStatus.Connected ||
+                s.status == StreamConnectionStatus.Connecting ||
+                s.status == StreamConnectionStatus.Pairing) &&
+                s.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+        }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
     if (popOut != null && env.treeState.streamPoppedOut) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -404,7 +409,6 @@ private fun StreamTabContent(env: TabEnv) {
         Box(Modifier.fillMaxSize()) {
             StreamScreen(
                 viewModel = env.stream,
-                uiState = env.streamState,
                 modifier = Modifier.fillMaxSize(),
             )
             if (popOut != null && !isActivelyStreaming) {

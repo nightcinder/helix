@@ -46,14 +46,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.onyxlens.helix.BuildConfig
 import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import com.onyxlens.helix.ui.theme.CockpitSurfaceBright
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
@@ -78,27 +83,19 @@ private val WellScrim = Color.Black.copy(alpha = 0.72f)
 @Composable
 fun StreamScreen(
     viewModel: StreamViewModel,
-    uiState: StreamUiState,
     modifier: Modifier = Modifier,
     hostPicker: (@Composable () -> Unit)? = null,
     controlsInHeader: Boolean = false,
     settingsAsBottomSheet: Boolean = false,
 ) {
+    val uiState by viewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
     var showSettings by remember { mutableStateOf(false) }
     val streamState = uiState.streamState
     val status = streamState.status
     val isActivelyStreaming = isInAppStreaming(streamState)
     val formFactor = if (settingsAsBottomSheet) HelixFormFactor.Phone else LocalHelixFormFactor.current
     val reduced = rememberReducedMotion()
-    val launchCard: @Composable () -> Unit = {
-        StreamLaunchCard(
-            viewModel = viewModel,
-            uiState = uiState,
-            onOpenSettings = { showSettings = true },
-            hostPicker = hostPicker,
-            corner = formFactor.cardCorner(),
-        )
-    }
+    val onOpenSettings = remember { { showSettings = true } }
 
     CompositionLocalProvider(LocalHelixFormFactor provides formFactor) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -113,7 +110,7 @@ fun StreamScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
-                StreamControls(viewModel = viewModel, uiState = uiState, compact = false)
+                StreamControls(viewModel = viewModel, compact = false)
             }
         }
     }
@@ -152,7 +149,12 @@ fun StreamScreen(
         }
 
         // Embedded SurfaceView Viewport sized to stream aspect ratio, with the touch/keyboard layer on top.
-        Box(modifier = Modifier.size(width = surfaceWidth, height = surfaceHeight)) {
+        // graphicsLayer isolates the stream surface + input layer into its own render layer.
+        Box(
+            modifier = Modifier
+                .size(width = surfaceWidth, height = surfaceHeight)
+                .graphicsLayer(),
+        ) {
             if (needsSurface) AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).apply {
@@ -186,17 +188,10 @@ fun StreamScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (BuildConfig.DEBUG) {
-                    val stats = uiState.telemetry
-                    stats.outputDrops?.let { output ->
-                        Text(
-                            text = "Drops ${stats.droppedFrames} · Output $output · Rendered ${stats.renderedFrames}" +
-                                " · Network missing ${stats.networkMissingFrames}",
-                            modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.75f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                    StreamDebugTelemetryBadge(
+                        streamUiStateFlow = viewModel.uiState,
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
                 }
             }
         }
@@ -214,7 +209,13 @@ fun StreamScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    launchCard()
+                    StreamLaunchCard(
+                        viewModel = viewModel,
+                        uiState = uiState,
+                        onOpenSettings = onOpenSettings,
+                        hostPicker = hostPicker,
+                        corner = formFactor.cardCorner(),
+                    )
                 }
             }
         }
@@ -287,7 +288,13 @@ fun StreamScreen(
             exit = fadeOut(tween(HelixMotion.EXIT_MS, easing = HelixMotion.ExitEasing)),
         ) {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                launchCard()
+                StreamLaunchCard(
+                    viewModel = viewModel,
+                    uiState = uiState,
+                    onOpenSettings = onOpenSettings,
+                    hostPicker = hostPicker,
+                    corner = formFactor.cardCorner(),
+                )
             }
         }
     }
@@ -301,6 +308,27 @@ fun StreamScreen(
             onDismiss = viewModel::cancelForgetPairing,
         )
     }
+    }
+}
+
+/** Debug-only telemetry badge isolated into its own leaf so stats ticks never recompose [StreamScreen]. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun StreamDebugTelemetryBadge(
+    streamUiStateFlow: StateFlow<StreamUiState>,
+    modifier: Modifier = Modifier,
+) {
+    val stats: StreamTelemetry by streamUiStateFlow.collectSliceWithLifecycle { it.telemetry }
+    stats.outputDrops?.let { output ->
+        Text(
+            text = "Drops ${stats.droppedFrames} · Output $output · Rendered ${stats.renderedFrames}" +
+                " · Network missing ${stats.networkMissingFrames}",
+            modifier = modifier
+                .background(Color.Black.copy(alpha = 0.75f))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            color = Color.White,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

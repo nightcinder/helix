@@ -1,5 +1,6 @@
 package com.onyxlens.helix.terminal
 
+import androidx.compose.runtime.Immutable
 import com.onyxlens.helix.core.model.TerminalSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,7 @@ data class TerminalCell(
     }
 }
 
+@Immutable
 data class TerminalLine(
     val cells: List<TerminalCell>,
 ) {
@@ -53,6 +55,7 @@ data class TerminalLine(
         }.trimEnd()
 }
 
+@Immutable
 data class TerminalScreenSnapshot(
     val cols: Int,
     val rows: Int,

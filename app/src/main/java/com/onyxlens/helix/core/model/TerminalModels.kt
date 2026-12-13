@@ -1,7 +1,9 @@
 package com.onyxlens.helix.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
+@Immutable
 @Serializable
 sealed class TerminalTarget {
     abstract val hostId: Long
@@ -70,6 +72,7 @@ enum class TerminalConnectionState {
     Error,
 }
 
+@Immutable
 @Serializable
 data class TerminalTabState(
     val id: String,

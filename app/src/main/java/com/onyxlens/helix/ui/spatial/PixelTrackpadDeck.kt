@@ -402,8 +402,6 @@ fun PixelTrackpadDeck(
     terminalViewModel: TerminalViewModel,
     dashboardViewModel: DashboardViewModel,
     spatialViewModel: SpatialViewModel,
-    dashboardUiState: DashboardUiState,
-    terminalUiState: TerminalUiState,
     modifier: Modifier = Modifier,
     cursorController: UrxrCursorController? = LocalUrxrCursorController.current,
 ) {

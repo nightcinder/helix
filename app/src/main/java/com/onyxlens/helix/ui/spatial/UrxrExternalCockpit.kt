@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.ui.state.collectSlice
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -88,10 +90,10 @@ import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
+import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.MediaChooserHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
-import com.onyxlens.helix.ui.cockpit.dockStreamChip
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.MonitoringUiState
@@ -187,15 +189,11 @@ fun urxrCockpitLayout(
 @Composable
 fun UrxrExternalCockpit(
     streamViewModel: StreamViewModel,
-    streamUiState: StreamUiState,
     terminalViewModel: TerminalViewModel,
-    terminalUiState: TerminalUiState,
     workspaceViewModel: WorkspaceViewModel,
-    workspaceUiState: WorkspaceUiState,
-    dashboardUiState: DashboardUiState,
+    dashboardUiState: StateFlow<DashboardUiState>,
     modifier: Modifier = Modifier,
-    alertCount: Int = 0,
-    hasCriticalAlerts: Boolean = false,
+    monitoringUiState: StateFlow<MonitoringUiState>? = null,
     showTerminal: Boolean = true,
     showWorkspace: Boolean = true,
     initialMediaOpen: Boolean = false,
@@ -245,15 +243,25 @@ fun UrxrExternalCockpit(
         hasVideo = hasVideo,
     )
 
-    val isActivelyStreaming = isInAppStreaming(streamUiState.streamState)
-    val streamingControlsVisible = streamControlsVisibility(streamUiState.streamState).any
-    val cursorState = cursorController?.state?.collectAsState()?.value
+    val streamSlice by streamViewModel.uiState.collectSlice {
+        Triple(
+            isInAppStreaming(it.streamState),
+            streamControlsVisibility(it.streamState).any,
+            it.config.resolution,
+        )
+    }
+    val isActivelyStreaming = streamSlice.first
+    val streamingControlsVisible = streamSlice.second
+    val resolution = streamSlice.third
+    val alertSummary = monitoringUiState?.collectSlice {
+        it.activeAlertCount to it.hasCriticalAlerts
+    }?.value ?: (0 to false)
     val reducedMotion = rememberReducedMotion()
 
     var moonlightRawBounds by remember { mutableStateOf<UrxrRect?>(null) }
-    val aspectRatio = streamUiState.config.resolution.aspectRatio
-    val remoteWidth = streamUiState.config.resolution.width
-    val remoteHeight = streamUiState.config.resolution.height
+    val aspectRatio = resolution.aspectRatio
+    val remoteWidth = resolution.width
+    val remoteHeight = resolution.height
 
     LaunchedEffect(cursorController, moonlightRawBounds, isActivelyStreaming, aspectRatio, remoteWidth, remoteHeight) {
         val raw = moonlightRawBounds
@@ -297,7 +305,7 @@ fun UrxrExternalCockpit(
                         cursorController?.setDockBounds(coords.boundsInRoot().toUrxrRect())
                     },
                 compact = streamingControlsVisible,
-                streamChip = dockStreamChip(streamUiState),
+                streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState) },
                 terminalSelected = layout.showLeftTerminal,
                 onToggleTerminal = { terminalRequested = !terminalRequested },
                 workspaceSelected = layout.right == UrxrRightSlot.WORKSPACE,
@@ -315,10 +323,10 @@ fun UrxrExternalCockpit(
                 } else {
                     null
                 },
-                alertCount = alertCount,
-                hasCriticalAlerts = hasCriticalAlerts,
+                alertCount = alertSummary.first,
+                hasCriticalAlerts = alertSummary.second,
                 streamControls = if (streamingControlsVisible) {
-                    { StreamControls(viewModel = streamViewModel, uiState = streamUiState, compact = false) }
+                    { StreamControls(viewModel = streamViewModel, compact = false) }
                 } else {
                     null
                 },
@@ -338,6 +346,7 @@ fun UrxrExternalCockpit(
                         modifier = Modifier
                             .weight(1.1f)
                             .fillMaxHeight()
+                            .graphicsLayer()
                             .onGloballyPositioned { coords ->
                                 cursorController?.setTerminalPanel(coords.boundsInRoot().toUrxrRect())
                             },
@@ -346,10 +355,7 @@ fun UrxrExternalCockpit(
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             UrxrPanelHeader(title = "Terminal")
-                            TerminalScreen(
-                                viewModel = terminalViewModel,
-                                uiState = terminalUiState,
-                            )
+                            TerminalScreen(viewModel = terminalViewModel)
                         }
                     }
                 }
@@ -360,6 +366,7 @@ fun UrxrExternalCockpit(
                             modifier = Modifier
                                 .weight(1.8f)
                                 .fillMaxHeight()
+                                .graphicsLayer()
                                 .onGloballyPositioned { coords ->
                                     moonlightRawBounds = coords.boundsInRoot().toUrxrRect()
                                 },
@@ -368,7 +375,6 @@ fun UrxrExternalCockpit(
                         ) {
                             StreamScreen(
                                 viewModel = streamViewModel,
-                                uiState = streamUiState,
                                 controlsInHeader = true,
                             )
                         }
@@ -403,30 +409,14 @@ fun UrxrExternalCockpit(
 
                 when (layout.right) {
                     UrxrRightSlot.WORKSPACE -> {
-                        Surface(
+                        UrxrWorkspacePane(
+                            workspaceViewModel = workspaceViewModel,
+                            dashboardUiState = dashboardUiState,
+                            terminalViewModel = terminalViewModel,
                             modifier = Modifier
                                 .weight(1.1f)
                                 .fillMaxHeight(),
-                            color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(PanelCorner),
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                UrxrPanelHeader(title = "Workspace")
-                                WorkspaceTreeScreen(
-                                    viewModel = workspaceViewModel,
-                                    uiState = workspaceUiState,
-                                    hosts = dashboardUiState.hosts,
-                                    onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                                        terminalViewModel.openDockerConsoleTab(
-                                            hostId,
-                                            hostName,
-                                            containerId,
-                                            containerName,
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                        )
                     }
 
                     UrxrRightSlot.MEDIA_COMPACT -> {
@@ -458,6 +448,7 @@ fun UrxrExternalCockpit(
                             modifier = Modifier
                                 .weight(1.1f)
                                 .fillMaxHeight()
+                                .graphicsLayer()
                                 .onGloballyPositioned { coords ->
                                     moonlightRawBounds = coords.boundsInRoot().toUrxrRect()
                                 },
@@ -467,7 +458,6 @@ fun UrxrExternalCockpit(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 StreamScreen(
                                     viewModel = streamViewModel,
-                                    uiState = streamUiState,
                                     controlsInHeader = true,
                                 )
                                 // While video plays, urxrCockpitLayout keeps Media in the centre column,
@@ -493,41 +483,91 @@ fun UrxrExternalCockpit(
             }
         }
 
-        // On-glasses keyboard opened from the bottom thumb edge of PixelTrackpadDeck.
-        if (cursorController != null && cursorState != null) {
-            val enterDuration = if (reducedMotion) HelixMotion.FAST_MS else HelixMotion.STANDARD_MS
-            val exitDuration = HelixMotion.EXIT_MS
-
-            AnimatedVisibility(
-                visible = cursorState.keyboardVisible,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp),
-                enter = fadeIn(tween(enterDuration, easing = HelixMotion.StandardEasing)),
-                exit = fadeOut(tween(exitDuration, easing = HelixMotion.ExitEasing)),
-            ) {
-                UrxrOnGlassesKeyboard(
-                    target = cursorState.keyboardTarget,
-                    onChar = cursorController::sendKeyboardChar,
-                    onBackspace = cursorController::sendKeyboardBackspace,
-                    onEnter = cursorController::sendKeyboardEnter,
-                    onEscape = cursorController::sendKeyboardEscape,
-                    onClose = { cursorController.setKeyboardVisible(false) },
-                )
-            }
-
-            AnimatedVisibility(
-                visible = cursorState.cheatSheetVisible,
-                modifier = Modifier.align(Alignment.Center),
-                enter = fadeIn(tween(enterDuration, easing = HelixMotion.StandardEasing)),
-                exit = fadeOut(tween(exitDuration, easing = HelixMotion.ExitEasing)),
-            ) {
-                UrxrGestureCheatSheet()
-            }
-
-            UrxrCursorOverlay(state = cursorState)
+        // On-glasses keyboard, gesture cheat sheet, and hardware-layer cursor overlay live in their own
+        // leaf scopes so 60-120 Hz cursor moves never recompose the 3-column cockpit behind them.
+        if (cursorController != null) {
+            UrxrCursorOverlays(
+                cursorController = cursorController,
+                reducedMotion = reducedMotion,
+            )
         }
     }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun UrxrWorkspacePane(
+    workspaceViewModel: WorkspaceViewModel,
+    dashboardUiState: StateFlow<DashboardUiState>,
+    terminalViewModel: TerminalViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val workspace by workspaceViewModel.uiState.collectAsState()
+    val hosts by dashboardUiState.collectSlice { it.hosts }
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(PanelCorner),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            UrxrPanelHeader(title = "Workspace")
+            WorkspaceTreeScreen(
+                viewModel = workspaceViewModel,
+                uiState = workspace,
+                hosts = hosts,
+                onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
+                    terminalViewModel.openDockerConsoleTab(
+                        hostId,
+                        hostName,
+                        containerId,
+                        containerName,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.UrxrCursorOverlays(
+    cursorController: UrxrCursorController,
+    reducedMotion: Boolean,
+) {
+    val overlayState by cursorController.state.collectSlice {
+        Triple(it.keyboardVisible, it.keyboardTarget, it.cheatSheetVisible)
+    }
+    val enterDuration = if (reducedMotion) HelixMotion.FAST_MS else HelixMotion.STANDARD_MS
+    val exitDuration = HelixMotion.EXIT_MS
+
+    AnimatedVisibility(
+        visible = overlayState.first,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(16.dp),
+        enter = fadeIn(tween(enterDuration, easing = HelixMotion.StandardEasing)),
+        exit = fadeOut(tween(exitDuration, easing = HelixMotion.ExitEasing)),
+    ) {
+        UrxrOnGlassesKeyboard(
+            target = overlayState.second,
+            onChar = cursorController::sendKeyboardChar,
+            onBackspace = cursorController::sendKeyboardBackspace,
+            onEnter = cursorController::sendKeyboardEnter,
+            onEscape = cursorController::sendKeyboardEscape,
+            onClose = { cursorController.setKeyboardVisible(false) },
+        )
+    }
+
+    AnimatedVisibility(
+        visible = overlayState.third,
+        modifier = Modifier.align(Alignment.Center),
+        enter = fadeIn(tween(enterDuration, easing = HelixMotion.StandardEasing)),
+        exit = fadeOut(tween(exitDuration, easing = HelixMotion.ExitEasing)),
+    ) {
+        UrxrGestureCheatSheet()
+    }
+
+    UrxrCursorOverlay(cursorStateFlow = cursorController.state)
 }
 
 @Composable
@@ -1000,12 +1040,6 @@ class UrxrCockpitPresentation(
                             )
                             return@HelixTheme
                         }
-                        val stream by streamUiState.collectAsState()
-                        val terminal by terminalUiState.collectAsState()
-                        val workspace by workspaceUiState.collectAsState()
-                        val dashboard by dashboardUiState.collectAsState()
-                        val monitoring = monitoringUiState?.collectAsState()?.value
-
                         val providedMediaHost = mediaChooserHost ?: LocalEmbeddedMediaHost.current
                         CompositionLocalProvider(
                             LocalUrxrCursorController provides cursorController,
@@ -1015,14 +1049,10 @@ class UrxrCockpitPresentation(
                             Box(modifier = Modifier.fillMaxSize().preferredWindowFrameRate(activeRefreshRateHz)) {
                                 UrxrExternalCockpit(
                                     streamViewModel = streamViewModel,
-                                    streamUiState = stream,
                                     terminalViewModel = terminalViewModel,
-                                    terminalUiState = terminal,
                                     workspaceViewModel = workspaceViewModel,
-                                    workspaceUiState = workspace,
-                                    dashboardUiState = dashboard,
-                                    alertCount = monitoring?.activeAlertCount ?: 0,
-                                    hasCriticalAlerts = monitoring?.hasCriticalAlerts ?: false,
+                                    dashboardUiState = dashboardUiState,
+                                    monitoringUiState = monitoringUiState,
                                     mediaHost = providedMediaHost,
                                     cursorController = cursorController,
                                 )

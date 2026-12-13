@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AssistChip
@@ -77,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -87,6 +89,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.dashboard.MetricGaugeCard
@@ -121,6 +125,9 @@ import com.onyxlens.helix.ui.theme.ShapeTabIndicator
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 // ---------------------------------------------------------------------------------------------
 // Header (the status strip is gone: the dock's status chip is the one connection status)
@@ -172,7 +179,6 @@ fun ErrorBanner(message: String, onDismiss: () -> Unit, modifier: Modifier = Mod
 @Composable
 fun SessionDialog(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     onClose: () -> Unit,
 ) {
     androidx.compose.ui.window.Dialog(
@@ -180,7 +186,7 @@ fun SessionDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-            SessionPanel(dashboardViewModel, dashboardUiState, onClose)
+            SessionPanel(dashboardViewModel, onClose)
         }
     }
 }
@@ -189,17 +195,17 @@ fun SessionDialog(
 @Composable
 fun SessionPanel(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     SettingsScreen(
         sessionState = dashboardUiState.authState,
         isLoading = dashboardUiState.isLoading,
         errorMessage = dashboardUiState.errorMessage,
-        onSilentRefresh = { dashboardViewModel.silentRefresh() },
-        onSignOut = { dashboardViewModel.signOut() },
-        onUpdateConfig = { dashboardViewModel.updateAuthentikConfig(it) },
+        onSilentRefresh = dashboardViewModel::silentRefresh,
+        onSignOut = dashboardViewModel::signOut,
+        onUpdateConfig = dashboardViewModel::updateAuthentikConfig,
         onClose = onClose,
         modifier = modifier,
     )
@@ -267,8 +273,14 @@ fun AreaTabs(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .offset(x = indicatorX)
-                    .width(indicatorW)
+                    // Defer animated indicator width & x offset into layout so animation frames skip composition.
+                    .layout { measurable, constraints ->
+                        val widthPx = indicatorW.roundToPx().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
+                        layout(widthPx, placeable.height) {
+                            placeable.placeRelative(indicatorX.roundToPx(), 0)
+                        }
+                    }
                     .height(3.dp)
                     .clip(ShapeTabIndicator)
                     .background(MaterialTheme.colorScheme.primary),
@@ -319,11 +331,9 @@ fun OverflowMenuButton(entries: List<OverflowEntry>, onAction: (OverflowEntry) -
 @Composable
 fun CenterPanel(
     streamViewModel: StreamViewModel,
-    streamUiState: StreamUiState,
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     modifier: Modifier = Modifier,
-    hostUpByKey: Map<String, Boolean> = emptyMap(),
+    monitoringViewModel: MonitoringViewModel? = null,
     /** Phone: stream settings open as a bottom sheet instead of the right-hand sheet. */
     phone: Boolean = false,
 ) {
@@ -332,20 +342,36 @@ fun CenterPanel(
     // the header / dock, so the well itself stays chrome-free.
     StreamScreen(
         viewModel = streamViewModel,
-        uiState = streamUiState,
         modifier = modifier.fillMaxSize(),
         controlsInHeader = true,
         settingsAsBottomSheet = phone,
         hostPicker = {
-            HostPicker(
+            StreamLaunchHostPicker(
+                streamViewModel = streamViewModel,
                 dashboardViewModel = dashboardViewModel,
-                dashboardUiState = dashboardUiState,
-                selectedId = streamUiState.selectedHost?.id,
-                onSelect = { streamViewModel.selectHost(it) },
-                compact = true,
-                hostUpByKey = hostUpByKey,
+                monitoringViewModel = monitoringViewModel,
             )
         },
+    )
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun StreamLaunchHostPicker(
+    streamViewModel: StreamViewModel,
+    dashboardViewModel: DashboardViewModel,
+    monitoringViewModel: MonitoringViewModel?,
+) {
+    val selectedId by streamViewModel.uiState.collectSliceWithLifecycle { it.selectedHost?.id }
+    val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
+        it.snapshot.hostUpByKey
+    }?.value.orEmpty()
+    HostPicker(
+        dashboardViewModel = dashboardViewModel,
+        selectedId = selectedId,
+        onSelect = streamViewModel::selectHost,
+        compact = true,
+        hostUpByKey = hostUpByKey,
     )
 }
 
@@ -356,23 +382,25 @@ fun CenterPanel(
 @Composable
 fun TerminalPanel(
     terminalViewModel: TerminalViewModel,
-    terminalUiState: TerminalUiState,
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     nav: PanelNavState,
     onNavChange: (PanelNavState) -> Unit,
     modifier: Modifier = Modifier,
     showSnippets: Boolean = true,
-    hostUpByKey: Map<String, Boolean> = emptyMap(),
+    monitoringViewModel: MonitoringViewModel? = null,
 ) {
-    // Snippets run on the ACTIVE terminal tab's host, not the dashboard selection.
-    val targetHostId = PanelNavState.snippetTargetHostId(
-        activeTabHostId = terminalUiState.activeTab?.target?.hostId,
-        selectedHostId = dashboardUiState.selectedHost?.id,
-    )
+    val activeTabHostId by terminalViewModel.uiState.collectSliceWithLifecycle {
+        it.activeTab?.target?.hostId
+    }
     val snippetsOpen = nav.leftTab == LeftTab.SNIPPETS
     Column(modifier = modifier.fillMaxSize()) {
         if (snippetsOpen) {
+            val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+            // Snippets run on the ACTIVE terminal tab's host, not the dashboard selection.
+            val targetHostId = PanelNavState.snippetTargetHostId(
+                activeTabHostId = activeTabHostId,
+                selectedHostId = dashboardUiState.selectedHost?.id,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -388,38 +416,70 @@ fun TerminalPanel(
                 selectedHostId = targetHostId,
                 lastOutput = dashboardUiState.lastSnippetOutput,
                 isLoading = dashboardUiState.isLoading,
-                onSelectHost = { dashboardViewModel.selectHost(it) },
-                onExecuteSnippet = { snippetId, hostId -> dashboardViewModel.executeSnippet(snippetId, hostId) },
+                onSelectHost = dashboardViewModel::selectHost,
+                onExecuteSnippet = dashboardViewModel::executeSnippet,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         } else {
-            SnippetResultCard(
-                lastResult = dashboardUiState.lastSnippetOutput,
-                onDismissResult = { dashboardViewModel.clearSnippetOutput() },
-            )
+            SnippetResultLeaf(dashboardViewModel = dashboardViewModel)
             TerminalScreen(
                 viewModel = terminalViewModel,
-                uiState = terminalUiState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 tabBarActions = {
-                    HostPickerButton(
-                        hosts = dashboardUiState.hosts,
-                        onOpenSsh = { terminalViewModel.openHostSshTab(it) },
-                        onWake = { dashboardViewModel.wakeHost(it) },
-                        showWake = { showWakeBolt(resolveHostStatus(it, dashboardUiState.healthSummary, hostUpByKey)) },
+                    TerminalTabBarActions(
+                        terminalViewModel = terminalViewModel,
+                        dashboardViewModel = dashboardViewModel,
+                        monitoringViewModel = monitoringViewModel,
+                        showSnippets = showSnippets,
+                        onOpenSnippets = { onNavChange(nav.copy(leftTab = LeftTab.SNIPPETS)) },
                     )
-                    if (showSnippets) {
-                        TextButton(
-                            onClick = { onNavChange(nav.copy(leftTab = LeftTab.SNIPPETS)) },
-                            modifier = Modifier.height(DockTouchTarget),
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Snippets", color = CyanPrimary, fontSize = 12.sp)
-                        }
-                    }
                 },
             )
+        }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun SnippetResultLeaf(dashboardViewModel: DashboardViewModel) {
+    val lastSnippetOutput by dashboardViewModel.uiState.collectSliceWithLifecycle {
+        it.lastSnippetOutput
+    }
+    SnippetResultCard(
+        lastResult = lastSnippetOutput,
+        onDismissResult = dashboardViewModel::clearSnippetOutput,
+    )
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun TerminalTabBarActions(
+    terminalViewModel: TerminalViewModel,
+    dashboardViewModel: DashboardViewModel,
+    monitoringViewModel: MonitoringViewModel?,
+    showSnippets: Boolean,
+    onOpenSnippets: () -> Unit,
+) {
+    val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
+    val healthSummary by dashboardViewModel.uiState.collectSliceWithLifecycle { it.healthSummary }
+    val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
+        it.snapshot.hostUpByKey
+    }?.value.orEmpty()
+
+    HostPickerButton(
+        hosts = hosts,
+        onOpenSsh = terminalViewModel::openHostSshTab,
+        onWake = dashboardViewModel::wakeHost,
+        showWake = { showWakeBolt(resolveHostStatus(it, healthSummary, hostUpByKey)) },
+    )
+    if (showSnippets) {
+        TextButton(
+            onClick = onOpenSnippets,
+            modifier = Modifier.height(DockTouchTarget),
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Snippets", color = CyanPrimary, fontSize = 12.sp)
         }
     }
 }
@@ -511,13 +571,10 @@ fun RightWingPanel(
     nav: PanelNavState,
     onNavChange: (PanelNavState) -> Unit,
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     workspaceViewModel: WorkspaceViewModel,
-    workspaceUiState: WorkspaceUiState,
     onOpenDockerConsole: (Long, String, String, String) -> Unit,
     modifier: Modifier = Modifier,
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
     onOpenHostTerminal: (TermixHost) -> Unit = {},
     /** Opens the single Alerts view (dock button target). Callers own the overlay, so the default does nothing. */
     onOpenAlerts: () -> Unit = {},
@@ -527,20 +584,15 @@ fun RightWingPanel(
         when (nav.rightTab) {
             RightTab.ALERTS -> AlertsTab(
                 dashboardViewModel = dashboardViewModel,
-                dashboardUiState = dashboardUiState,
                 monitoringViewModel = monitoringViewModel,
-                monitoringUiState = monitoringUiState,
                 onOpenHostTerminal = onOpenHostTerminal,
             )
             else -> WorkspaceOverviewPanel(
                 dashboardViewModel = dashboardViewModel,
-                dashboardUiState = dashboardUiState,
                 workspaceViewModel = workspaceViewModel,
-                workspaceUiState = workspaceUiState,
                 onOpenAlerts = onOpenAlerts,
                 onOpenDockerConsole = onOpenDockerConsole,
                 monitoringViewModel = monitoringViewModel,
-                monitoringUiState = monitoringUiState,
             )
         }
     }
@@ -553,16 +605,24 @@ fun RightWingPanel(
 @Composable
 fun HostPicker(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     selectedId: Long?,
     onSelect: (TermixHost) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     hostUpByKey: Map<String, Boolean> = emptyMap(),
 ) {
+    val hostsList by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
+    val healthSummary by dashboardViewModel.uiState.collectSliceWithLifecycle { it.healthSummary }
+    val wolStatus by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolStatus }
+    // Compact host picker (stream launch card) hides mini bars, so do not subscribe to liveMetrics ticks there.
+    val liveMetrics: Map<Long, LiveHostMetrics> = if (!compact) {
+        dashboardViewModel.uiState.collectSliceWithLifecycle { it.liveMetrics }.value
+    } else {
+        emptyMap()
+    }
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
-    val hosts = remember(dashboardUiState.hosts, query) { filterHosts(dashboardUiState.hosts, query) }
+    val hosts = remember(hostsList, query) { filterHosts(hostsList, query) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (searchOpen) {
@@ -589,14 +649,14 @@ fun HostPicker(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(hosts, key = { it.id }) { host ->
-                    val status = resolveHostStatus(host, dashboardUiState.healthSummary, hostUpByKey)
+                    val status = resolveHostStatus(host, healthSummary, hostUpByKey)
                     val dotColor = when (status) {
                         HostStatus.ONLINE -> EmeraldAccent
                         HostStatus.DEGRADED, HostStatus.SLEEPING -> AmberAccent
                         HostStatus.OFFLINE -> RoseError
                         HostStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
                     }
-                    val metrics = dashboardUiState.liveMetrics[host.id]
+                    val metrics = liveMetrics[host.id]
                     // Wake sits beside the chip (not nested inside it) so a pinch cannot hit the wrong control.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HelixFilterChip(
@@ -630,8 +690,8 @@ fun HostPicker(
                 }
             }
         }
-        dashboardUiState.wolStatus?.let {
-            WolStatusBanner(status = it, onDismiss = { dashboardViewModel.clearWolStatus() })
+        wolStatus?.let {
+            WolStatusBanner(status = it, onDismiss = dashboardViewModel::clearWolStatus)
         }
     }
 }
@@ -700,7 +760,6 @@ private fun WorkspaceTab(
     Column(modifier = Modifier.fillMaxSize()) {
         HostPicker(
             dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
             selectedId = selectedId,
             onSelect = { dashboardViewModel.selectHost(it.id) },
             hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
@@ -719,11 +778,11 @@ private fun WorkspaceTab(
 @Composable
 internal fun MetricsTab(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
     showHostPicker: Boolean = true,
 ) {
+    val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+    val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: MonitoringUiState()
     val host = dashboardUiState.selectedHost
     val metrics = dashboardUiState.selectedHostMetrics
     val promMetrics = host?.let { monitoringUiState.metricsForHost(it) }
@@ -733,7 +792,6 @@ internal fun MetricsTab(
     Column(modifier = Modifier.fillMaxSize()) {
         if (showHostPicker) HostPicker(
             dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
             selectedId = host?.id,
             onSelect = { dashboardViewModel.selectHost(it.id) },
             hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
@@ -855,18 +913,19 @@ internal fun MetricsTab(
 @Composable
 private fun AlertsTab(
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     monitoringViewModel: MonitoringViewModel?,
-    monitoringUiState: MonitoringUiState,
     onOpenHostTerminal: (TermixHost) -> Unit,
 ) {
+    val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
+    val wolDevices by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolDevices }
+    val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: MonitoringUiState()
     AlertsFeedPanel(
         uiState = monitoringUiState,
-        hosts = dashboardUiState.hosts,
+        hosts = hosts,
         onSelectFilter = { source -> monitoringViewModel?.selectSourceFilter(source) },
         onRefresh = {
-            if (monitoringViewModel != null && dashboardUiState.hosts.isNotEmpty()) {
-                monitoringViewModel.refresh(dashboardUiState.hosts, dashboardUiState.wolDevices)
+            if (monitoringViewModel != null && hosts.isNotEmpty()) {
+                monitoringViewModel.refresh(hosts, wolDevices)
             } else {
                 dashboardViewModel.refreshHomelabData()
             }

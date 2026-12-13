@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.baselineprofile)
 }
 
 /** Deployment values: environment variable first, then a Gradle property (-PNAME=... or ~/.gradle/gradle.properties). */
@@ -171,6 +172,19 @@ android {
                 "proguard-rules.pro",
             )
         }
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+        }
+    }
+
+    sourceSets.matching {
+        it.name in setOf("benchmark", "nonMinifiedRelease", "benchmarkRelease")
+    }.configureEach {
+        java.directories.add("src/release/java")
+        kotlin.directories.add("src/release/java")
     }
 
     compileOptions {
@@ -197,13 +211,25 @@ android {
     testOptions {
         unitTests {
             isReturnDefaultValues = true
+            isIncludeAndroidResources = true
         }
     }
+}
+
+baselineProfile {
+    automaticGenerationDuringBuild = false
 }
 
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+composeCompiler {
+    if (findProperty("helix.composeCompilerReports")?.toString()?.toBoolean() == true) {
+        reportsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+        metricsDestination.set(layout.buildDirectory.dir("compose_compiler"))
     }
 }
 
@@ -226,6 +252,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
 
@@ -250,6 +277,8 @@ dependencies {
     debugImplementation("com.nightcinder.helix.plezy:flutter_debug:1.0")
     releaseImplementation("com.nightcinder.helix.plezy:flutter_release:1.0")
 
+    baselineProfile(project(":baselineprofile"))
+
     constraints {
         // Guava arrives transitively (AndroidX) at 33.3.1-android, which has CVE-2026-102554 /
         // GHSA-xxph-c9ww-hj94 (fixed in 33.7.2). osv-scanner in security.yml checks what ships.
@@ -261,6 +290,16 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+configurations.matching {
+    it.name in setOf("benchmarkImplementation", "nonMinifiedReleaseImplementation", "benchmarkReleaseImplementation")
+}.configureEach {
+    dependencies.add(project.dependencies.create("com.nightcinder.helix.plezy:flutter_release:1.0"))
 }
 
 abstract class RunNativeVideoPacerTest : DefaultTask() {

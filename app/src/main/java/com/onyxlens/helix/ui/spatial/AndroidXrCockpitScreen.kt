@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.xr.compose.spatial.Orbiter
 import androidx.xr.compose.spatial.OrbiterDefaults
@@ -63,7 +64,7 @@ import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.mediaSlotLayout
 import com.onyxlens.helix.ui.cockpit.PanelCorner
-import com.onyxlens.helix.ui.cockpit.dockStreamChip
+import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.mediaSlotMode
 import com.onyxlens.helix.ui.cockpit.sidePanelVisible
 import com.onyxlens.helix.ui.panels.CenterPanel
@@ -80,17 +81,11 @@ import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.panels.SessionPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
 import com.onyxlens.helix.ui.panels.rememberNetworkLocation
-import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
-import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.state.SpatialUiState
 import com.onyxlens.helix.ui.state.SpatialViewModel
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.isInAppStreaming
@@ -109,15 +104,10 @@ private const val SLOT_GAP_DP = 24
 @Composable
 fun AndroidXrCockpitScreen(
     spatialViewModel: SpatialViewModel,
-    spatialUiState: SpatialUiState,
     dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     streamViewModel: StreamViewModel,
-    streamUiState: StreamUiState,
     terminalViewModel: TerminalViewModel,
-    terminalUiState: TerminalUiState,
     workspaceViewModel: WorkspaceViewModel,
-    workspaceUiState: WorkspaceUiState,
     // Hoisted by HelixPanelsHost so tabs survive Home Space <-> Full Space switches.
     nav: PanelNavState,
     onNavChange: (PanelNavState) -> Unit,
@@ -127,14 +117,23 @@ fun AndroidXrCockpitScreen(
     onRequestFullSpace: () -> Unit = { spatialViewModel.setFullSpace() },
     onRequestHomeSpace: () -> Unit = { spatialViewModel.setHomeSpace() },
     monitoringViewModel: MonitoringViewModel? = null,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
     modifier: Modifier = Modifier,
 ) {
     // Full Space only. Home Space (single tabbed panel) is rendered by HelixPanelsHost.
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     if (!inFullSpace) return
 
-    val isActivelyStreaming = isInAppStreaming(streamUiState.streamState)
+    val spatialUiState by spatialViewModel.uiState.collectAsStateWithLifecycle()
+    val streamLayout by streamViewModel.uiState.collectSliceWithLifecycle {
+        Triple(
+            isInAppStreaming(it.streamState),
+            it.config.resolution,
+            streamControlsVisibility(it.streamState).any,
+        )
+    }
+    val isActivelyStreaming = streamLayout.first
+    val resolution = streamLayout.second
+    val streamingNow = streamLayout.third
 
     val mediaHost = LocalEmbeddedMediaHost.current
     val hasVideo = mediaHost.hasVideo()
@@ -144,7 +143,7 @@ fun AndroidXrCockpitScreen(
     LaunchedEffect(hasVideo) { if (!hasVideo) watching = false }
     val mode = mediaSlotMode(hasVideo = hasVideo, watching = watching)
 
-    val centerWidthDp = streamUiState.config.resolution.spatialPanelWidthDp(
+    val centerWidthDp = resolution.spatialPanelWidthDp(
         videoHeightDp = 780,
         chromeHorizontalDp = 0,
         minWidthDp = 1120,
@@ -153,7 +152,7 @@ fun AndroidXrCockpitScreen(
     val centerHeightDp = if (mode == MediaSlotMode.WATCHING) centerWidthDp * 9 / 16 else 780
     val wingWidthDp = 660
     val wingHeightDp = 680
-    val wingOffsetXDp = streamUiState.config.resolution.spatialWingOffsetXDp(
+    val wingOffsetXDp = resolution.spatialWingOffsetXDp(
         centerWidthDp = centerWidthDp,
         wingWidthDp = wingWidthDp,
     )
@@ -185,15 +184,21 @@ fun AndroidXrCockpitScreen(
             onToggleExpand = { watching = placement == MediaPlacement.COMPACT },
         )
     }
-    val context = LocalContext.current
+
+    val termixBaseUrl by dashboardViewModel.uiState.collectSliceWithLifecycle {
+        it.authState.config.termixBaseUrl
+    }
+    val errorMessage by dashboardViewModel.uiState.collectSliceWithLifecycle { it.errorMessage }
+    val alertSummary = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
+        it.activeAlertCount to it.hasCriticalAlerts
+    }?.value ?: (0 to false)
 
     val location = rememberNetworkLocation(
-        probeHost = NetworkLocationClassifier.hostOf(dashboardUiState.authState.config.termixBaseUrl)
+        probeHost = NetworkLocationClassifier.hostOf(termixBaseUrl)
             .ifBlank { NetworkLocationClassifier.DEFAULT_HOST },
     )
     val network = location.takeIf { it != NetworkLocation.CHECKING }?.label
-    val streamingNow = streamControlsVisibility(streamUiState.streamState).any
-    val controlsSlot: @Composable () -> Unit = { StreamControls(streamViewModel, streamUiState, compact = false) }
+    val controlsSlot: @Composable () -> Unit = { StreamControls(streamViewModel, compact = false) }
     // Full Space has no Detach or Trackpad rows; Session opens the settings panel in place of Alerts.
     val overflowEntries = overflowMenuEntries(canDetach = false, hasSession = true, hasTrackpad = false)
     val onOverflow: (OverflowEntry) -> Unit = { entry ->
@@ -232,11 +237,9 @@ fun AndroidXrCockpitScreen(
                         // Chrome-free: just the video well (and its launch card). Status and controls are in the dock.
                         CenterPanel(
                             streamViewModel = streamViewModel,
-                            streamUiState = streamUiState,
                             dashboardViewModel = dashboardViewModel,
-                            dashboardUiState = dashboardUiState,
                             modifier = Modifier.fillMaxSize(),
-                            hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
+                            monitoringViewModel = monitoringViewModel,
                         )
                     }
 
@@ -260,19 +263,19 @@ fun AndroidXrCockpitScreen(
                             onToggleMedia = if (mediaAvailable) {
                                 { spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA) }
                             } else null,
-                            alertCount = monitoringUiState.activeAlertCount,
-                            hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
+                            alertCount = alertSummary.first,
+                            hasCriticalAlerts = alertSummary.second,
                             alertsSelected = showAlertsPanel,
                             // Alerts and Settings share the same spot (780x580 at x=0), so opening one closes the other.
                             onOpenAlerts = {
                                 showAlertsPanel = !showAlertsPanel
                                 if (showAlertsPanel) currentOnShowSession(false)
                             },
-                            streamChip = dockStreamChip(streamUiState, network),
+                            streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                             onToggleSpace = { currentOnRequestHomeSpace() },
                             inFullSpace = true,
                         )
-                        dashboardUiState.errorMessage?.let {
+                        errorMessage?.let {
                             ErrorBanner(
                                 message = it,
                                 onDismiss = { dashboardViewModel.clearError() },
@@ -301,13 +304,11 @@ fun AndroidXrCockpitScreen(
                 shape = RoundedCornerShape(PanelCorner),
             ) {
                 TerminalPanel(
-                    hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
                     terminalViewModel = terminalViewModel,
-                    terminalUiState = terminalUiState,
                     dashboardViewModel = dashboardViewModel,
-                    dashboardUiState = dashboardUiState,
                     nav = currentNav,
                     onNavChange = currentOnNavChange,
+                    monitoringViewModel = monitoringViewModel,
                 )
             }
         }
@@ -331,11 +332,8 @@ fun AndroidXrCockpitScreen(
                     nav = currentNav,
                     onNavChange = currentOnNavChange,
                     dashboardViewModel = dashboardViewModel,
-                    dashboardUiState = dashboardUiState,
                     workspaceViewModel = workspaceViewModel,
-                    workspaceUiState = workspaceUiState,
                     monitoringViewModel = monitoringViewModel,
-                    monitoringUiState = monitoringUiState,
                     onOpenAlerts = {
                         showAlertsPanel = true
                         currentOnShowSession(false)
@@ -390,11 +388,8 @@ fun AndroidXrCockpitScreen(
                         nav = currentNav.copy(rightTab = RightTab.ALERTS),
                         onNavChange = { updated -> currentOnNavChange(updated) },
                         dashboardViewModel = dashboardViewModel,
-                        dashboardUiState = dashboardUiState,
                         workspaceViewModel = workspaceViewModel,
-                        workspaceUiState = workspaceUiState,
                         monitoringViewModel = monitoringViewModel,
-                        monitoringUiState = monitoringUiState,
                         onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
                             terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
                             spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
@@ -456,11 +451,9 @@ fun AndroidXrCockpitScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     CenterPanel(
                         streamViewModel = streamViewModel,
-                        streamUiState = streamUiState,
                         dashboardViewModel = dashboardViewModel,
-                        dashboardUiState = dashboardUiState,
                         modifier = Modifier.fillMaxSize(),
-                        hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
+                        monitoringViewModel = monitoringViewModel,
                     )
                     Button(
                         onClick = { watching = false },
@@ -490,7 +483,6 @@ fun AndroidXrCockpitScreen(
             ) {
                 SessionPanel(
                     dashboardViewModel = dashboardViewModel,
-                    dashboardUiState = dashboardUiState,
                     onClose = { currentOnShowSession(false) },
                 )
             }

@@ -1,5 +1,6 @@
 package com.onyxlens.helix.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -96,6 +97,7 @@ enum class AuthPhase {
     ERROR,
 }
 
+@Immutable
 data class AuthSessionState(
     val phase: AuthPhase = AuthPhase.SIGNED_OUT,
     val config: AuthentikConfig = AuthentikConfig(),
@@ -115,6 +117,7 @@ data class AuthSessionState(
     val lastUpdatedEpochMs: Long = 0L,
 )
 
+@Immutable
 @Serializable
 sealed class AuthError {
     abstract val message: String

@@ -1,5 +1,6 @@
 package com.onyxlens.helix.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -17,6 +18,7 @@ enum class AlertSeverity {
     INFO,
 }
 
+@Immutable
 @Serializable
 data class MonitoringAlert(
     val id: String,
@@ -54,6 +56,7 @@ data class PrometheusHostMetrics(
     val sourceJob: String = "",
 )
 
+@Immutable
 @Serializable
 data class MonitoringSnapshot(
     val alerts: List<MonitoringAlert> = emptyList(),

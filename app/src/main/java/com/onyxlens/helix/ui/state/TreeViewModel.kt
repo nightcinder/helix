@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -34,11 +36,13 @@ data class FileEdit(
     val content: String,
 )
 
+@Immutable
 data class PendingNodeConfirmation(
     val node: TreeNode,
     val action: NodeAction,
 )
 
+@Immutable
 data class TreeUiState(
     val expanded: Set<String> = emptySet(),
     val stacksByHost: Map<Long, List<DockerStack>> = emptyMap(),
@@ -63,6 +67,7 @@ data class TreeUiState(
  * State for the concept-A cockpit: expanded tree nodes, per-host Docker/SFTP data (straight from
  * [WorkspaceTreeRepository]) and the open content tabs.
  */
+@Stable
 class TreeViewModel(
     private val workspaceRepo: WorkspaceTreeRepository,
 ) : ViewModel() {

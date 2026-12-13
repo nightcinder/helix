@@ -1,5 +1,6 @@
 package com.onyxlens.helix.ui.tree
 
+import androidx.compose.runtime.Immutable
 import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerStack
@@ -7,6 +8,7 @@ import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixHost
 
 /** A node of the connection tree: host > Docker stack > container. */
+@Immutable
 sealed interface TreeNode {
     val key: String
     val hostId: Long
@@ -43,6 +45,7 @@ fun hostKey(hostId: Long) = "h:$hostId"
 fun stackKey(hostId: Long, stack: String) = "s:$hostId:$stack"
 fun containerKey(hostId: Long, containerId: String) = "c:$hostId:$containerId"
 
+@Immutable
 data class TreeRow(
     val node: TreeNode,
     val depth: Int,
@@ -187,6 +190,7 @@ fun confirmationMessage(node: TreeNode): String = when (node) {
 }
 
 /** One banner occurrence. A fresh [id] is issued for every distinct emission, even when the payload is equal. */
+@Immutable
 data class BannerEvent<T>(val id: Long, val value: T)
 
 /**

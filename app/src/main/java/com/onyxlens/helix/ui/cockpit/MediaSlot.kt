@@ -23,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +37,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.spotify.LocalPlayerState
 import com.onyxlens.helix.spotify.SpotifyAuthState
+import com.onyxlens.helix.spotify.SpotifyUiState
 import com.onyxlens.helix.spotify.SpotifyViewModel
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import com.onyxlens.helix.ui.spotify.NotConfiguredCard
 import com.onyxlens.helix.ui.spotify.SpotifyBrowse
 import com.onyxlens.helix.ui.spotify.openBrowser
@@ -70,7 +75,11 @@ fun MusicSlot(
             onDispose { spotifyViewModel.stop() }
         }
     }
-    val spotify = spotifyViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val slotShell = spotifyViewModel?.uiState?.collectSliceWithLifecycle {
+        it.withoutPlaybackState() to needsNotificationAccessHint(it.local)
+    }?.value
+    val spotify = slotShell?.first
+    val needsNotificationHint = slotShell?.second == true
 
     Column(
         modifier = modifier.fillMaxSize().padding(14.dp),
@@ -81,45 +90,8 @@ fun MusicSlot(
             Text("Spotify is not available here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
         }
-        val local = spotify.local
-        if (local is LocalPlayerState.Active) {
-            val s = local.snapshot
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val art = s.artwork
-                if (art != null) {
-                    Image(
-                        bitmap = art.asImageBitmap(),
-                        contentDescription = "Album artwork",
-                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    if (s.title.isBlank()) {
-                        Text("Nothing playing", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    } else {
-                        Text(s.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(s.artist, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                IconButton(onClick = { spotifyViewModel.togglePlayPause() }, modifier = Modifier.size(DockTouchTarget)) {
-                    Icon(
-                        if (s.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (s.isPlaying) "Pause" else "Play",
-                    )
-                }
-            }
-            LinearProgressIndicator(
-                progress = { if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                color = CyanPrimary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-        }
-        if (needsNotificationAccessHint(local)) {
+        MusicLocalPlaybackCard(spotifyViewModel = spotifyViewModel)
+        if (needsNotificationHint) {
             Text(
                 "Allow notification access to control Spotify on this device",
                 color = CyanPrimary,
@@ -136,7 +108,7 @@ fun MusicSlot(
 
         when (spotifySlotState(spotify.isConfigured, spotify.isSignedIn)) {
             SpotifySlotState.SIGNED_IN -> Column(modifier = Modifier.weight(1f)) {
-                SpotifyBrowse(state = spotify, viewModel = spotifyViewModel)
+                SpotifyBrowse(viewModel = spotifyViewModel)
             }
             SpotifySlotState.NOT_CONFIGURED -> Column(modifier = Modifier.weight(1f)) {
                 NotConfiguredCard(spotify, spotifyViewModel::setClientIdOverride)
@@ -155,4 +127,58 @@ fun MusicSlot(
             }
         }
     }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun MusicLocalPlaybackCard(spotifyViewModel: SpotifyViewModel) {
+    val activeHeader by spotifyViewModel.uiState.collectSliceWithLifecycle { ui ->
+        val snap = (ui.local as? LocalPlayerState.Active)?.snapshot
+        snap?.copy(positionMs = 0L, durationMs = 0L)
+    }
+    val s = activeHeader ?: return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val art = s.artwork
+        if (art != null) {
+            Image(
+                bitmap = art.asImageBitmap(),
+                contentDescription = "Album artwork",
+                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            if (s.title.isBlank()) {
+                Text("Nothing playing", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            } else {
+                Text(s.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.artist, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        IconButton(onClick = { spotifyViewModel.togglePlayPause() }, modifier = Modifier.size(DockTouchTarget)) {
+            Icon(
+                if (s.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (s.isPlaying) "Pause" else "Play",
+            )
+        }
+    }
+    MusicLocalProgressLeaf(uiStateFlow = spotifyViewModel.uiState)
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun MusicLocalProgressLeaf(uiStateFlow: StateFlow<SpotifyUiState>) {
+    val progress by uiStateFlow.collectSliceWithLifecycle { ui ->
+        val s = (ui.local as? LocalPlayerState.Active)?.snapshot
+        if (s != null && s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+    }
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        color = CyanPrimary,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+    )
 }

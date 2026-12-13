@@ -31,6 +31,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "ProjectHelix"
 include(":app")
+include(":baselineprofile")
 include(":xr_extensions_stubs")
 include(":plezy_native")
 project(":plezy_native").projectDir = file("media-plezy/native/plezy_native")

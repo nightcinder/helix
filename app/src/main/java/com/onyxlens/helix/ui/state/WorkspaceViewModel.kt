@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class WorkspaceUiState(
     val selectedHostId: Long? = null,
     val stacks: List<DockerStack> = emptyList(),
@@ -42,12 +45,14 @@ fun dockerEmptyStateMessage(errorMessage: String?): String =
         "Could not load Docker containers: $errorMessage"
     }
 
+@Immutable
 sealed class WorkspaceDialog {
     data class ContainerLogs(val container: DockerContainer) : WorkspaceDialog()
     data class EditCompose(val stackName: String, val content: String) : WorkspaceDialog()
     data class EditFile(val entry: SftpEntry, val content: String) : WorkspaceDialog()
 }
 
+@Stable
 class WorkspaceViewModel(
     private val workspaceRepo: WorkspaceTreeRepository,
 ) : ViewModel() {
