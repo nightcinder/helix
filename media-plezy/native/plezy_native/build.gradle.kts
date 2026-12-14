@@ -285,6 +285,9 @@ android {
       cmake {
         arguments += listOf(
           "-DDOVI_ENABLE_LIBDOVI=ON",
+          "-DCMAKE_JOB_POOLS=compile=4;link=2",
+          "-DCMAKE_JOB_POOL_COMPILE=compile",
+          "-DCMAKE_JOB_POOL_LINK=link",
           "-DDOVI_LIBDOVI_PREBUILT_ROOT=${doviDir.absolutePath}",
           "-DMPV_FFMPEG_ROOT=${mpvFfmpegDevelopmentDir.absolutePath}"
         )
