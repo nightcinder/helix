@@ -8,7 +8,7 @@ The script gives each emulator a lease and a watchdog. The watchdog stops the em
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 start -Avd <avd-name>          # boots and waits for boot_completed
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 extend -Hours 1                 # more time, never past the cap
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 extend -Hours 1                 # adds to the lease, never past the cap
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 stop                            # stop when the test is done
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 status
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 reap                            # stop headless emulators that have no live lease
@@ -16,7 +16,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 reap      
 
 - The default port is 5556 (`adb -s emulator-5556`). Use `-Port` for another one.
 - Extra emulator flags go in one string with the colon form: `-ExtraArgs:'-feature -WiFiPacketStream'` (the Android XR image needs that flag for network).
+- `start` exits non-zero if the emulator dies before it boots (wrong AVD name, port taken).
 - Over ssh, the emulator and the watchdog keep running after the session closes. Run `stop` when the test is done; the lease is the backstop, not the plan.
+- After changing the script, run its tests on the same machine: `powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.tests.ps1`. They start no emulator.
 
 ## Emulator test mode (debug builds only)
 
