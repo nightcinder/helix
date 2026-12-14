@@ -1,5 +1,23 @@
 # Testing
 
+## Running an emulator
+
+Start emulators with `tool/emulator.ps1` on the Windows machine that hosts them. Do not start a headless emulator by hand. A detached emulator outlives the shell that started it, and nothing stops it: one left running uses several CPU cores for days.
+
+The script gives each emulator a lease and a watchdog. The watchdog stops the emulator when the lease ends (default 2 hours) or at the hard cap (default 8 hours), whichever comes first.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 start -Avd <avd-name>          # boots and waits for boot_completed
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 extend -Hours 1                 # more time, never past the cap
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 stop                            # stop when the test is done
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 status
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\emulator.ps1 reap                            # stop headless emulators that have no live lease
+```
+
+- The default port is 5556 (`adb -s emulator-5556`). Use `-Port` for another one.
+- Extra emulator flags go in one string with the colon form: `-ExtraArgs:'-feature -WiFiPacketStream'` (the Android XR image needs that flag for network).
+- Over ssh, the emulator and the watchdog keep running after the session closes. Run `stop` when the test is done; the lease is the backstop, not the plan.
+
 ## Emulator test mode (debug builds only)
 
 Test mode starts Helix signed in, with a fake Termix homelab, so an emulator or CI job can run the cockpit with no passkey, no password manager and no network. It exists only in the debug variant (`app/src/debug`). The release source set holds an inert stand-in, so release builds have no fake session and no fake data. Sign-in and the persistent login are unchanged: test mode adds no step to them.
