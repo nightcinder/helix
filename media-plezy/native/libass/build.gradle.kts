@@ -26,6 +26,9 @@ android {
         // A shared cache keeps per-ABI CMake runs from redownloading libass.
         arguments += listOf(
           "-DANDROID_STL=c++_shared",
+          "-DCMAKE_JOB_POOLS=compile=4;link=2",
+          "-DCMAKE_JOB_POOL_COMPILE=compile",
+          "-DCMAKE_JOB_POOL_LINK=link",
           "-DLIBASS_CACHE_DIR=${layout.buildDirectory.get().asFile}/libass-prebuilt"
         )
       }

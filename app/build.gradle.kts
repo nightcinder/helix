@@ -105,6 +105,17 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
+        // Cap native compile/link parallelism: unbounded Ninja ran ~30 clang jobs and pushed a build to 17.8G.
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DCMAKE_JOB_POOLS=compile=4;link=2",
+                    "-DCMAKE_JOB_POOL_COMPILE=compile",
+                    "-DCMAKE_JOB_POOL_LINK=link",
+                )
+            }
+        }
+
         // Public Spotify client_id (OAuth2 PKCE: no client secret exists anywhere). Blank => "Spotify not configured".
         val spotifyClientId = siteValue("HELIX_SPOTIFY_CLIENT_ID").filter { it.isLetterOrDigit() }
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
