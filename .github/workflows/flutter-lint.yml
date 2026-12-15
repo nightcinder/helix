@@ -71,7 +71,7 @@ jobs:
             echo "::error::flutter analyze crashed (exit $rc)"
             exit "$rc"
           fi
-          python3 .github/scripts/flutter_lint_report.py analyzer "$out/analyze.txt" "$out/analyze.xml"
+          python3 .github/scripts/flutter_lint_report.py analyzer "$out/analyze.txt" "$out/analyze.xml" || exit 1
 
       - name: Run Dart Code Linter checks
         run: |
@@ -92,7 +92,7 @@ jobs:
             exit 1
           fi
           python3 .github/scripts/flutter_lint_report.py dcl-checkstyle \
-            "$out/dcl-checkstyle.xml" "$out/dcl-lifecycle.xml"
+            "$out/dcl-checkstyle.xml" "$out/dcl-lifecycle.xml" || exit 1
 
           # Unused code and unused files are separate DCL commands because the
           # analyzer plugin is not used in CI (it crashes on Linux with the
@@ -105,7 +105,7 @@ jobs:
             echo "::error::dart_code_linter check-unused-code crashed (exit $rc)"
             exit 1
           fi
-          python3 .github/scripts/flutter_lint_report.py unused-code "$out/unused-code.json" "$out/unused-code.xml"
+          python3 .github/scripts/flutter_lint_report.py unused-code "$out/unused-code.json" "$out/unused-code.xml" || exit 1
 
           (cd media-plezy && dart run dart_code_linter:metrics check-unused-files lib --reporter=json --no-congratulate) \
             > "$out/unused-files.json" 2> "$out/unused-files.err"
@@ -115,7 +115,7 @@ jobs:
             echo "::error::dart_code_linter check-unused-files crashed (exit $rc)"
             exit 1
           fi
-          python3 .github/scripts/flutter_lint_report.py unused-files "$out/unused-files.json" "$out/unused-files.xml"
+          python3 .github/scripts/flutter_lint_report.py unused-files "$out/unused-files.json" "$out/unused-files.xml" || exit 1
 
           # DCL has no disposable-controller rule; this is the free equivalent.
           (cd media-plezy && dart tool/check_controllers.dart lib) > "$out/controllers.xml" 2> "$out/controllers.err"
@@ -128,7 +128,7 @@ jobs:
 
           python3 .github/scripts/flutter_lint_report.py merge "$out/report.xml" \
             "$out/analyze.xml" "$out/dcl-lifecycle.xml" "$out/unused-code.xml" \
-            "$out/unused-files.xml" "$out/controllers.xml"
+            "$out/unused-files.xml" "$out/controllers.xml" || exit 1
 
       - name: Report changed-line findings
         env:
