@@ -42,6 +42,11 @@ jobs:
         with:
           reviewdog_version: v0.21.3
 
+      - name: Install lint report dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/flutter-lint-venv"
+          "$RUNNER_TEMP/flutter-lint-venv/bin/pip" install --quiet defusedxml==0.7.1
+
       - name: Resolve dependencies
         working-directory: media-plezy
         run: |
@@ -49,13 +54,21 @@ jobs:
           # On a fresh checkout Flutter rewrites the tracked .android host while
           # resolving plugins. Put back only files that were clean before this
           # step, so a real .android change in the pull request survives.
-          git diff --name-only > "$RUNNER_TEMP/dirty-before"
+          git -C .. diff --name-only > "$RUNNER_TEMP/dirty-before"
           flutter pub get
+          # Finish git diff before any checkout: a concurrent diff and checkout
+          # race for .git/index.lock. git prints paths from the repository root,
+          # so run checkout from the repository root rather than media-plezy.
+          git -C .. diff --name-only > "$RUNNER_TEMP/dirty-after"
+          dirty_after=()
           while IFS= read -r file; do
             if ! grep -Fxq "$file" "$RUNNER_TEMP/dirty-before"; then
-              git checkout -- "$file"
+              dirty_after+=("$file")
             fi
-          done < <(git diff --name-only)
+          done < "$RUNNER_TEMP/dirty-after"
+          if [ "${#dirty_after[@]}" -gt 0 ]; then
+            git -C .. checkout -- "${dirty_after[@]}"
+          fi
 
       - name: Run flutter analyze
         run: |
@@ -71,7 +84,7 @@ jobs:
             echo "::error::flutter analyze crashed (exit $rc)"
             exit "$rc"
           fi
-          python3 .github/scripts/flutter_lint_report.py analyzer "$out/analyze.txt" "$out/analyze.xml" || exit 1
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py analyzer "$out/analyze.txt" "$out/analyze.xml" || exit 1
 
       - name: Run Dart Code Linter checks
         run: |
@@ -91,7 +104,7 @@ jobs:
             echo "::error::dart_code_linter analyze crashed (exit $rc)"
             exit 1
           fi
-          python3 .github/scripts/flutter_lint_report.py dcl-checkstyle \
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py dcl-checkstyle \
             "$out/dcl-checkstyle.xml" "$out/dcl-lifecycle.xml" || exit 1
 
           # Unused code and unused files are separate DCL commands because the
@@ -105,7 +118,7 @@ jobs:
             echo "::error::dart_code_linter check-unused-code crashed (exit $rc)"
             exit 1
           fi
-          python3 .github/scripts/flutter_lint_report.py unused-code "$out/unused-code.json" "$out/unused-code.xml" || exit 1
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py unused-code "$out/unused-code.json" "$out/unused-code.xml" || exit 1
 
           (cd media-plezy && dart run dart_code_linter:metrics check-unused-files lib --reporter=json --no-congratulate) \
             > "$out/unused-files.json" 2> "$out/unused-files.err"
@@ -115,7 +128,7 @@ jobs:
             echo "::error::dart_code_linter check-unused-files crashed (exit $rc)"
             exit 1
           fi
-          python3 .github/scripts/flutter_lint_report.py unused-files "$out/unused-files.json" "$out/unused-files.xml" || exit 1
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py unused-files "$out/unused-files.json" "$out/unused-files.xml" || exit 1
 
           # DCL has no disposable-controller rule; this is the free equivalent.
           (cd media-plezy && dart tool/check_controllers.dart lib) > "$out/controllers.xml" 2> "$out/controllers.err"
@@ -126,7 +139,7 @@ jobs:
             exit "$rc"
           fi
 
-          python3 .github/scripts/flutter_lint_report.py merge "$out/report.xml" \
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py merge "$out/report.xml" \
             "$out/analyze.xml" "$out/dcl-lifecycle.xml" "$out/unused-code.xml" \
             "$out/unused-files.xml" "$out/controllers.xml" || exit 1
 
