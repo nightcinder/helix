@@ -27,7 +27,7 @@ Helix is a homelab cockpit for Android XR headsets and spatial glasses (Aura, UR
 
 ## Product decisions already made (do not reopen)
 - Sign-in is a plain native Authentik passkey, one step. No second secret, header or token on top of it. Once signed in the login persists, with no periodic re-sign-in.
-- Streaming is native in-app Moonlight only. No WebView or moonlight-web stopgap for the main path.
+- Streaming uses native in-app Moonlight. Off-LAN streaming uses the embedded Tailscale node.
 - Clipboard auto-sync is on by default, including clips that apps flag as sensitive.
 - No app lock, no session recording, no agent console.
 - Media panels and Spotify are core features. Plex and Jellyfin playback comes from the embedded Plezy client (media-plezy). Media lives inside the Helix APK, not as a second app.

@@ -157,6 +157,8 @@ class TermixTransportReconnectTest {
         advanceTimeBy(120_000)
         runCurrent()
         assertEquals(7, factory.sockets.size)
+        val expectedUrl = "https://termix.test/plugin-ws/ssh-terminal/terminal"
+        assertEquals(setOf(expectedUrl), factory.sockets.map { it.request.url.toString() }.toSet())
         assertTrue(events.any { it is TerminalEvent.StateChanged && it.state == TerminalConnectionState.Error })
     }
 

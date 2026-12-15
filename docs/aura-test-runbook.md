@@ -78,10 +78,12 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 Use a local debug build with `HELIX_TAILNET_STREAM_HOST` set to the Vibepollo peer. Keep the stream path on **Auto**.
 
 20. On the LAN, select the host and start a stream. Enter the Vibepollo PIN if prompted. **Pass:** the cockpit reports **Direct UDP**.
-21. Disconnect the stream, leave the home LAN, and keep Google VPN on. Start the same stream over cellular or a cellular hotspot.
-    On first use, open **Sign in to Tailscale**, finish in the browser, then retry the stream in Helix.
+21. Disconnect the stream, leave the home LAN, and start the same stream over cellular. Keep Google VPN
+    enabled on the device running Helix. On first use, verify **Sign in to Tailscale** shows the URL.
+    Tap **Open sign-in**, finish in the browser, return to Helix, and retry the stream.
     **Pass:** the cockpit reports **Tailscale** and video, audio, and pointer input work.
-22. While off-LAN, open a Termix terminal and run a read-only command. Send clipboard text to the PC and copy new text back.
+22. While off-LAN, run `pwd` in a Termix terminal. Use **Clipboard → Send to PC** with a short test string,
+    then change the clipboard on the PC and use **Clipboard → Copy from PC**. Check the text at each destination.
     **Pass:** the terminal responds through the usual Termix URL. The stream host clipboard works both ways through Tailscale. In a debug build the video well shows
     **Drops**, **Output**, **Rendered**, and **Network missing**. Rejoin the LAN and restart to confirm **Direct UDP** again.
 
