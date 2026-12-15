@@ -77,6 +77,7 @@ class _TagEditDialogState extends State<TagEditDialog> with ControllerDisposerMi
 
   @override
   void dispose() {
+    _controller.removeListener(_onTextChanged);
     _textFieldFocusNode.dispose();
     _saveFocusNode.dispose();
     _firstChipFocusNode.dispose();

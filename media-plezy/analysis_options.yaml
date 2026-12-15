@@ -1,6 +1,11 @@
-include: package:flutter_lints/flutter.yaml
+include:
+  - package:flutter_lints/flutter.yaml
+  - package:dart_flutter_team_lints/analysis_options.yaml
 
 analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
   exclude:
     - "**/*.g.dart"
     - "**/*.freezed.dart"
@@ -16,15 +21,42 @@ analyzer:
 
 linter:
   rules:
+    # Style rules from dart_flutter_team_lints that this app does not follow.
+    combinators_ordering: false
+    comment_references: false
+    directives_ordering: false
+    lines_longer_than_80_chars: false
+    omit_local_variable_types: false
+    prefer_const_constructors: false
+    prefer_relative_imports: false
+    prefer_single_quotes: false
+    sort_pub_dependencies: false
+    unnecessary_lambdas: false
+    unnecessary_library_directive: false
+    unnecessary_parenthesis: false
+    use_is_even_rather_than_modulo: false
+
+    # Lifecycle and correctness rules. The first four are the Flutter lifecycle
+    # set; use_build_context_synchronously is also in flutter_lints and is
+    # repeated here so the set survives an include change.
     unawaited_futures: true
+    discarded_futures: true
     cancel_subscriptions: true
     close_sinks: true
+    use_build_context_synchronously: true
+    avoid_catching_errors: true
+    only_throw_errors: true
+    throw_in_finally: true
+    test_types_in_equals: true
+    conditional_uri_does_not_exist: true
+    unreachable_from_main: true
+
     use_super_parameters: true
     prefer_final_locals: true
     prefer_final_in_for_each: true
     avoid_print: true
 
-# DCL's analyzer 10 plugin crashes on Linux; CI runs check-unused commands directly.
+# DCL's analyzer 10 plugin crashes on Linux; CI runs the CLI commands directly.
 dart_code_linter:
   rules-exclude:
     - "test/**"

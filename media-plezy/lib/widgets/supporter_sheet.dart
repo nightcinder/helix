@@ -65,9 +65,9 @@ class _SupporterSheetState extends State<SupporterSheet> {
     super.initState();
     _supporter.addListener(_handleChange);
     _supporter.storeState.addListener(_handleChange);
-    for (final node in _buttonFocusNodes) {
-      node.addListener(_revealFocusedButton);
-    }
+    _primaryFocusNode.addListener(_revealFocusedButton);
+    _restoreFocusNode.addListener(_revealFocusedButton);
+    _closeFocusNode.addListener(_revealFocusedButton);
   }
 
   List<FocusNode> get _buttonFocusNodes => [_primaryFocusNode, _restoreFocusNode, _closeFocusNode];
@@ -108,9 +108,15 @@ class _SupporterSheetState extends State<SupporterSheet> {
   void dispose() {
     _supporter.removeListener(_handleChange);
     _supporter.storeState.removeListener(_handleChange);
-    _primaryFocusNode.dispose();
-    _restoreFocusNode.dispose();
-    _closeFocusNode.dispose();
+    _primaryFocusNode
+      ..removeListener(_revealFocusedButton)
+      ..dispose();
+    _restoreFocusNode
+      ..removeListener(_revealFocusedButton)
+      ..dispose();
+    _closeFocusNode
+      ..removeListener(_revealFocusedButton)
+      ..dispose();
     _scrollController.dispose();
     super.dispose();
   }

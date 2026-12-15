@@ -1,0 +1,166 @@
+name: flutter-lint
+
+# A separate workflow, not a job in ci.yml: the required Android job's Plezy AAR
+# cache key and build output stay byte-for-byte unchanged, and this job never
+# builds the AAR. Not a required check in the branch ruleset; it reports on pull
+# request changes through reviewdog.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter-lint:
+    name: Flutter lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # checks: write for reviewdog's check run. pull-requests: read lets
+      # reviewdog fetch the PR diff for -filter-mode=added; an explicit
+      # permissions block drops every scope not listed.
+      contents: read
+      checks: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          # No cache: this job must not touch the Plezy AAR cache or its key.
+          cache: false
+
+      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
+        with:
+          reviewdog_version: v0.21.3
+
+      - name: Install lint report dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/flutter-lint-venv"
+          "$RUNNER_TEMP/flutter-lint-venv/bin/pip" install --quiet defusedxml==0.7.1
+
+      - name: Test lint report converter
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
+      - name: Resolve dependencies
+        working-directory: media-plezy
+        run: |
+          set -euo pipefail
+          # On a fresh checkout Flutter rewrites the tracked .android host while
+          # resolving plugins. Put back only files that were clean before this
+          # step, so a real .android change in the pull request survives.
+          git -C .. diff --name-only > "$RUNNER_TEMP/dirty-before"
+          flutter pub get
+          # Finish git diff before any checkout: a concurrent diff and checkout
+          # race for .git/index.lock. git prints paths from the repository root,
+          # so run checkout from the repository root rather than media-plezy.
+          git -C .. diff --name-only > "$RUNNER_TEMP/dirty-after"
+          dirty_after=()
+          while IFS= read -r file; do
+            if ! grep -Fxq "$file" "$RUNNER_TEMP/dirty-before"; then
+              dirty_after+=("$file")
+            fi
+          done < "$RUNNER_TEMP/dirty-after"
+          if [ "${#dirty_after[@]}" -gt 0 ]; then
+            git -C .. checkout -- "${dirty_after[@]}"
+          fi
+
+      - name: Run flutter analyze
+        run: |
+          set +e -uo pipefail
+          out="$RUNNER_TEMP/flutter-lint"
+          mkdir -p "$out" || exit 1
+          (cd media-plezy && flutter analyze --no-pub lib) > "$out/analyze.txt" 2>&1
+          rc=$?
+          # 0 = clean, 1 = findings, anything else is a tool failure. Flutter
+          # also exits 1 on ToolExit crashes and 0 on "Nothing to analyze", so
+          # the converter requires the summary line or a parsed finding and
+          # fails the step when neither is present.
+          if [ "$rc" -gt 1 ]; then
+            cat "$out/analyze.txt"
+            echo "::error::flutter analyze crashed (exit $rc)"
+            exit "$rc"
+          fi
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py analyzer "$out/analyze.txt" "$out/analyze.xml" || exit 1
+
+      - name: Run Dart Code Linter checks
+        run: |
+          set +e -uo pipefail
+          out="$RUNNER_TEMP/flutter-lint"
+          mkdir -p "$out" || exit 1
+
+          # DCM-style code-quality checks, using the free dart_code_linter.
+          # DCM itself is commercial; its free OSS licence needs an application
+          # and its Free plan has no CI/CD integration. Valid DCL exits:
+          # 0 clean, 1 warnings, 2 metric violations, 3 errors.
+          (cd media-plezy && dart run dart_code_linter:metrics analyze lib --reporter=checkstyle --no-congratulate) \
+            > "$out/dcl-checkstyle.xml" 2> "$out/dcl-checkstyle.err"
+          rc=$?
+          if [ "$rc" -gt 3 ] || ! grep -q '<?xml' "$out/dcl-checkstyle.xml"; then
+            cat "$out/dcl-checkstyle.xml" "$out/dcl-checkstyle.err"
+            echo "::error::dart_code_linter analyze crashed (exit $rc)"
+            exit 1
+          fi
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py dcl-checkstyle \
+            "$out/dcl-checkstyle.xml" "$out/dcl-lifecycle.xml" || exit 1
+
+          # Unused code and unused files are separate DCL commands because the
+          # analyzer plugin is not used in CI (it crashes on Linux with the
+          # pinned analyzer 10).
+          (cd media-plezy && dart run dart_code_linter:metrics check-unused-code lib --reporter=json --no-congratulate) \
+            > "$out/unused-code.json" 2> "$out/unused-code.err"
+          rc=$?
+          if [ "$rc" -gt 1 ] || { [ "$rc" -eq 1 ] && ! grep -q '"formatVersion"' "$out/unused-code.json"; }; then
+            cat "$out/unused-code.json" "$out/unused-code.err"
+            echo "::error::dart_code_linter check-unused-code crashed (exit $rc)"
+            exit 1
+          fi
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py unused-code "$out/unused-code.json" "$out/unused-code.xml" || exit 1
+
+          (cd media-plezy && dart run dart_code_linter:metrics check-unused-files lib --reporter=json --no-congratulate) \
+            > "$out/unused-files.json" 2> "$out/unused-files.err"
+          rc=$?
+          if [ "$rc" -gt 1 ] || { [ "$rc" -eq 1 ] && ! grep -q '"formatVersion"' "$out/unused-files.json"; }; then
+            cat "$out/unused-files.json" "$out/unused-files.err"
+            echo "::error::dart_code_linter check-unused-files crashed (exit $rc)"
+            exit 1
+          fi
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py unused-files "$out/unused-files.json" "$out/unused-files.xml" || exit 1
+
+          # DCL has no disposable-controller rule; this is the free equivalent.
+          (cd media-plezy && dart tool/check_controllers.dart lib) > "$out/controllers.xml" 2> "$out/controllers.err"
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            cat "$out/controllers.err"
+            echo "::error::controller disposal check crashed (exit $rc)"
+            exit "$rc"
+          fi
+
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" .github/scripts/flutter_lint_report.py merge "$out/report.xml" \
+            "$out/analyze.xml" "$out/dcl-lifecycle.xml" "$out/unused-code.xml" \
+            "$out/unused-files.xml" "$out/controllers.xml" || exit 1
+
+      - name: Test controller disposal checker
+        working-directory: media-plezy
+        run: dart tool/test_check_controllers.dart
+
+      - name: Report changed-line findings
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Only findings on lines this pull request adds or changes fail. The
+          # whole-module reports contain long-standing findings.
+          reviewdog -f=checkstyle -name=flutter-lint -reporter=github-pr-check \
+            -filter-mode=added -level=info -fail-level=info \
+            < "$RUNNER_TEMP/flutter-lint/report.xml"

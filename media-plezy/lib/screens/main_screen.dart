@@ -609,7 +609,7 @@ class _MainScreenState extends State<MainScreen>
       // fires only on a genuine empty -> non-empty transition, not on the
       // first notification of a session that started with profiles.
       _hadProfiles = activeProfile.profiles.isNotEmpty;
-      activeProfile.addListener(_onActiveProfileChanged);
+      _activeProfileForListener!.addListener(_onActiveProfileChanged);
       _plexHomeService = context.read<PlexHomeService>();
       // `start()` is the live/network entry point: it installs the connection
       // watch, the refresh timer and an initial `_refreshAll()`. The root app
