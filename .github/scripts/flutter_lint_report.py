@@ -213,6 +213,7 @@ def main() -> int:
     merge = sub.add_parser("merge")
     merge.add_argument("output")
     merge.add_argument("inputs", nargs="+")
+    merge.add_argument("--prefix", default="media-plezy/")
 
     args = parser.parse_args()
     if args.command == "analyzer":
@@ -230,7 +231,7 @@ def main() -> int:
                 for error in errors:
                     add(
                         files,
-                        with_prefix(file_name, ""),
+                        with_prefix(file_name, args.prefix),
                         error["line"],
                         error["column"],
                         error["severity"],
