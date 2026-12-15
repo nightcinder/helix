@@ -16,6 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ANALYZER_LINE = re.compile(r"^\s*(error|warning|info)\s+•\s+(.*?)\s+•\s+(.+?):(\d+):(\d+)\s+•\s+(\S+)\s*$")
+ANALYZER_SUMMARY = re.compile(r"(?:\bNo issues found!|\b\d+\s+issues?\s+found\.)")
 SEVERITY = {"error": "error", "warning": "warning", "info": "info"}
 
 
@@ -52,15 +53,28 @@ def strip_to(text: str, marker: str) -> str:
     return text[index:] if index >= 0 else ""
 
 
-def parse_analyzer(path: str, prefix: str) -> dict[str, list[dict[str, str]]]:
+def parse_analyzer_text(text: str, prefix: str) -> dict[str, list[dict[str, str]]]:
     files = empty()
-    for line in read_text(path).splitlines():
+    for line in text.splitlines():
         match = ANALYZER_LINE.match(line)
         if not match:
             continue
         severity, message, file_name, line_no, column, rule = match.groups()
         add(files, with_prefix(file_name, prefix), line_no, column, SEVERITY[severity], message, f"dart:{rule}")
     return files
+
+
+def parse_analyzer(path: str, prefix: str) -> dict[str, list[dict[str, str]]]:
+    return parse_analyzer_text(read_text(path), prefix)
+
+
+def analyzer_proved(text: str, files: dict[str, list[dict[str, str]]]) -> bool:
+    """True when flutter analyze printed its summary or at least one parsed finding.
+
+    Flutter exits 1 for ToolExit crashes and exits 0 when there is nothing to
+    analyze, so an exit code alone does not prove the analyzer ran.
+    """
+    return bool(ANALYZER_SUMMARY.search(text)) or any(files.values())
 
 
 def parse_checkstyle(path: str, prefix: str, only: str | None) -> dict[str, list[dict[str, str]]]:
@@ -216,28 +230,60 @@ def main() -> int:
     merge.add_argument("--prefix", default="media-plezy/")
 
     args = parser.parse_args()
-    if args.command == "analyzer":
-        files = parse_analyzer(args.input, args.prefix)
-    elif args.command == "dcl-checkstyle":
-        files = parse_checkstyle(args.input, args.prefix, args.rule)
-    elif args.command == "unused-code":
-        files = parse_unused_code(args.input, args.prefix)
-    elif args.command == "unused-files":
-        files = parse_unused_files(args.input, args.prefix)
-    else:
-        files = empty()
-        for input_path in args.inputs:
-            for file_name, errors in load_checkstyle(input_path).items():
-                for error in errors:
-                    add(
-                        files,
-                        with_prefix(file_name, args.prefix),
-                        error["line"],
-                        error["column"],
-                        error["severity"],
-                        error["message"],
-                        error["source"],
-                    )
+    current_input = getattr(args, "input", "")
+    try:
+        if args.command == "analyzer":
+            text = read_text(args.input)
+            files = parse_analyzer_text(text, args.prefix)
+            if not analyzer_proved(text, files):
+                print(
+                    f"error: {args.input}: no analyzer summary line and no parsed findings; "
+                    "flutter analyze crashed or analyzed no files",
+                    file=sys.stderr,
+                )
+                return 1
+        elif args.command == "dcl-checkstyle":
+            files = parse_checkstyle(args.input, args.prefix, args.rule)
+        elif args.command == "unused-code":
+            files = parse_unused_code(args.input, args.prefix)
+        elif args.command == "unused-files":
+            files = parse_unused_files(args.input, args.prefix)
+        else:
+            files = empty()
+            seen: dict[str, set[tuple[str, str, str, str, str]]] = defaultdict(set)
+            for input_path in args.inputs:
+                current_input = input_path
+                for file_name, errors in load_checkstyle(input_path).items():
+                    name = with_prefix(file_name, args.prefix)
+                    for error in errors:
+                        key = (
+                            error["line"],
+                            error["column"],
+                            error["severity"],
+                            error["message"],
+                            error["source"],
+                        )
+                        if key in seen[name]:
+                            continue
+                        seen[name].add(key)
+                        add(
+                            files,
+                            name,
+                            error["line"],
+                            error["column"],
+                            error["severity"],
+                            error["message"],
+                            error["source"],
+                        )
+    except OSError as exc:
+        print(f"error: cannot read input: {exc}", file=sys.stderr)
+        return 1
+    except ET.ParseError as exc:
+        print(f"error: cannot parse XML input {current_input}: {exc}", file=sys.stderr)
+        return 1
+    except json.JSONDecodeError as exc:
+        print(f"error: cannot parse JSON input {current_input}: {exc}", file=sys.stderr)
+        return 1
     write_checkstyle(args.output, files)
     return 0
 

@@ -47,6 +47,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/flutter-lint-venv"
           "$RUNNER_TEMP/flutter-lint-venv/bin/pip" install --quiet defusedxml==0.7.1
 
+      - name: Test lint report converter
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/flutter-lint-venv/bin/python" -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
       - name: Resolve dependencies
         working-directory: media-plezy
         run: |
@@ -77,8 +82,10 @@ jobs:
           mkdir -p "$out" || exit 1
           (cd media-plezy && flutter analyze --no-pub lib) > "$out/analyze.txt" 2>&1
           rc=$?
-          # 0 = clean, 1 = findings. Anything else is a tool failure, not a
-          # finding; do not let reviewdog hide it.
+          # 0 = clean, 1 = findings, anything else is a tool failure. Flutter
+          # also exits 1 on ToolExit crashes and 0 on "Nothing to analyze", so
+          # the converter requires the summary line or a parsed finding and
+          # fails the step when neither is present.
           if [ "$rc" -gt 1 ]; then
             cat "$out/analyze.txt"
             echo "::error::flutter analyze crashed (exit $rc)"
@@ -143,14 +150,17 @@ jobs:
             "$out/analyze.xml" "$out/dcl-lifecycle.xml" "$out/unused-code.xml" \
             "$out/unused-files.xml" "$out/controllers.xml" || exit 1
 
+      - name: Test controller disposal checker
+        working-directory: media-plezy
+        run: dart tool/test_check_controllers.dart
+
       - name: Report changed-line findings
         env:
           REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           # Only findings on lines this pull request adds or changes fail. The
-          # whole-module reports contain long-standing findings; the same added
-          # diff filter is what gates the repo's other lint jobs.
+          # whole-module reports contain long-standing findings.
           reviewdog -f=checkstyle -name=flutter-lint -reporter=github-pr-check \
             -filter-mode=added -level=info -fail-level=info \
             < "$RUNNER_TEMP/flutter-lint/report.xml"

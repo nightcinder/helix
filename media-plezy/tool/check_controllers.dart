@@ -58,12 +58,27 @@ class _Finding {
   final String message;
 }
 
-String? _createdType(String? source) {
-  if (source == null) return null;
-  for (final type in _disposableTypes) {
-    if (RegExp(r'\b' + RegExp.escape(type) + r'\s*\(').hasMatch(source)) return type;
+String? _createdType(Expression? expression) {
+  if (expression == null) return null;
+  final visitor = _CreationVisitor();
+  expression.accept(visitor);
+  return visitor.type;
+}
+
+class _CreationVisitor extends RecursiveAstVisitor<void> {
+  String? type;
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    if (type != null) return;
+    final element = node.constructorName.type.element ?? node.staticType?.element;
+    final name = element?.name;
+    if (name != null && _disposableTypes.contains(name)) {
+      type = name;
+      return;
+    }
+    super.visitInstanceCreationExpression(node);
   }
-  return null;
 }
 
 bool _disposed(String name, String disposeSource) {
@@ -89,17 +104,37 @@ class _StateVisitor extends RecursiveAstVisitor<void> {
     if (!supers.contains('State')) return;
     final body = node.body;
     if (body is! BlockClassBody) return;
-    final dispose = body.members.whereType<MethodDeclaration>().where((m) => m.name.lexeme == 'dispose').firstOrNull;
-    final disposeSource = dispose?.toSource() ?? '';
+    _checkStateBody(body, isMixin: false);
+  }
+
+  @override
+  void visitMixinDeclaration(MixinDeclaration node) {
+    super.visitMixinDeclaration(node);
+    final element = node.declaredFragment?.element;
+    if (element == null) return;
+    final supers = element.allSupertypes.map((type) => type.element.name).toSet();
+    if (!supers.contains('State')) return;
+    _checkStateBody(node.body, isMixin: true);
+  }
+
+  void _checkStateBody(BlockClassBody body, {required bool isMixin}) {
+    final methods = body.members.whereType<MethodDeclaration>();
+    // A State mixin normally exposes disposeXxx helpers that the consuming
+    // State calls from its dispose(), rather than overriding dispose itself.
+    final disposeSource = methods
+        .where((m) => m.name.lexeme == 'dispose' || (isMixin && m.name.lexeme.startsWith('dispose')))
+        .map((m) => m.toSource())
+        .join('\n');
     final owned = <String, _Owned>{};
 
     for (final member in body.members.whereType<FieldDeclaration>()) {
       if (member.isStatic) continue;
       for (final variable in member.fields.variables) {
         final name = variable.name.lexeme;
-        final init = variable.initializer?.toSource();
+        final init = variable.initializer;
         // ControllerDisposerMixin owns these and disposes them in its own dispose.
-        if (init != null && (init.contains('createTextEditingController(') || init.contains('createController('))) {
+        final initSource = init?.toSource() ?? '';
+        if (initSource.contains('createTextEditingController(') || initSource.contains('createController(')) {
           continue;
         }
         final type = _createdType(init);
@@ -143,7 +178,7 @@ class _InitAssignmentVisitor extends RecursiveAstVisitor<void> {
     if (lhs is! SimpleIdentifier) return;
     final source = node.rightHandSide.toSource();
     if (source.contains('createTextEditingController(') || source.contains('createController(')) return;
-    final type = _createdType(source);
+    final type = _createdType(node.rightHandSide);
     if (type != null) owned[lhs.name] = _Owned(type, lhs.offset);
   }
 }
