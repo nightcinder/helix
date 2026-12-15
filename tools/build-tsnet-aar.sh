@@ -24,7 +24,8 @@ libs="$repo_root/app/libs"
 mkdir -p "$libs"
 output="$(mktemp -d "$libs/.helixtsnet.XXXXXX")"
 trap 'rm -rf "$output"' EXIT
-gomobile bind -target=android/arm64,android/amd64 -androidapi 30 \
+targets="${TSNET_TARGETS:-android/arm64,android/amd64}"
+gomobile bind -target="$targets" -androidapi 30 \
     -o "$output/helixtsnet.aar" .
 mv -f "$output/helixtsnet-sources.jar" "$libs/"
 mv -f "$output/helixtsnet.aar" "$libs/"

@@ -11,6 +11,33 @@ plugins {
     alias(libs.plugins.baselineprofile) apply false
 }
 
+// Single Gradle property (`-Phelix.abiFilters=arm64-v8a`) controls ABI selection across :app and both
+// Plezy native modules; unset/blank preserves the default dual-ABI build (arm64-v8a + x86_64).
+val helixAbiFilters: List<String> = providers.gradleProperty("helix.abiFilters").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?.let { raw ->
+        raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty {
+            throw GradleException("helix.abiFilters must name at least one ABI when set, got '$raw'")
+        }
+    }
+    ?: listOf("arm64-v8a", "x86_64")
+
+fun positiveIntProperty(name: String, defaultValue: Int): Int {
+    val raw = providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() } ?: return defaultValue
+    return raw.trim().toIntOrNull()?.takeIf { it > 0 }
+        ?: throw GradleException("$name must be a positive integer when set, got '$raw'")
+}
+
+val helixCmakeCompileJobs = positiveIntProperty("helix.cmakeCompileJobs", 4)
+val helixCmakeLinkJobs = positiveIntProperty("helix.cmakeLinkJobs", 2)
+
+extra["helixAbiFilters"] = helixAbiFilters
+extra["helixCmakeJobPoolArgs"] = listOf(
+    "-DCMAKE_JOB_POOLS=compile=$helixCmakeCompileJobs;link=$helixCmakeLinkJobs",
+    "-DCMAKE_JOB_POOL_COMPILE=compile",
+    "-DCMAKE_JOB_POOL_LINK=link",
+)
+
 if (System.getProperty("os.name").lowercase().contains("win") &&
     rootDir.absolutePath.contains("OneDrive", ignoreCase = true)
 ) {

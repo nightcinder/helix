@@ -93,6 +93,14 @@ HELIX_TAILNET_STREAM_HOST=host.example.ts.net \
 
 To build a repeatable debug APK backed by the 1Password `Helix` environment, run `tools/build-debug-op.sh`. It fetches the `Helix` environment (using local `op`, `ssh ixhel` when `op` is absent, or `OP_JSON_CMD`), requires every variable in `SITE_VARIABLES` plus `HELIX_SPOTIFY_CLIENT_ID` to be non-blank (allowing caller environment variables to fill gaps), verifies the tsnet and Plezy AAR prerequisites, runs `:app:assembleDebug`, and prints a lengths-only `BuildConfig` check plus APK checksum.
 
+To build a local private `arm64-v8a`-only APK from `HELIX_*` variables already exported in the local process environment (without 1Password or credential stores) under bounded memory and concurrency limits, run:
+
+```sh
+HELIX_TAILNET_STREAM_HOST=host.example.ts.net tools/build-private-apk.sh
+```
+
+`tools/build-private-apk.sh` reuses current `tsnet` and Plezy AARs (building `arm64`-only on a cache miss and confirming scoped Plezy Gradle/Kotlin daemons exit before app Gradle starts), selects `arm64-v8a` across `:app`, `:plezy_native`, and `:plezy_libass` via `-Phelix.abiFilters=arm64-v8a`, bounds Gradle (`--no-daemon --max-workers=2`) and native/Go concurrency (`-Phelix.cmakeCompileJobs=2 -Phelix.cmakeLinkJobs=1`), verifies `BuildConfig` field lengths and `arm64-v8a`-only native libraries, and accepts `--variant debug|release`, `--output <path>`, `--from-build-config <BuildConfig.java>`, and `--force-plezy`. Default `./gradlew` and CI builds remain dual-ABI (`arm64-v8a` and `x86_64`) when `helix.abiFilters` is unset.
+
 ## Install
 
 No release APK is published. Build the APK from source, then install it:

@@ -31,6 +31,12 @@ val SITE_VARIABLES = listOf(
     "HELIX_HOST_ALIASES",
 )
 
+@Suppress("UNCHECKED_CAST")
+val helixAbiFilters = rootProject.extra["helixAbiFilters"] as List<String>
+
+@Suppress("UNCHECKED_CAST")
+val helixCmakeJobPoolArgs = rootProject.extra["helixCmakeJobPoolArgs"] as List<String>
+
 val tsnetAar = file("libs/helixtsnet.aar")
 if (!tsnetAar.isFile) {
     throw GradleException("Missing app/libs/helixtsnet.aar. Run tools/build-tsnet-aar.sh from the repository root.")
@@ -109,11 +115,7 @@ android {
         // Cap native compile/link parallelism: unbounded Ninja ran ~30 clang jobs and pushed a build to 17.8G.
         externalNativeBuild {
             cmake {
-                arguments += listOf(
-                    "-DCMAKE_JOB_POOLS=compile=4;link=2",
-                    "-DCMAKE_JOB_POOL_COMPILE=compile",
-                    "-DCMAKE_JOB_POOL_LINK=link",
-                )
+                arguments += helixCmakeJobPoolArgs
             }
         }
 
@@ -128,7 +130,7 @@ android {
         }
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += helixAbiFilters
         }
     }
 
