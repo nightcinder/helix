@@ -253,7 +253,7 @@ fun AuthScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Session Diagnostics & Proxy Outposts",
+                        text = "Diagnostics",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -266,10 +266,7 @@ fun AuthScreen(
 
 
                     // Termix DEK Unlock Status Pill
-                    DekStatusRow(
-                        isUnlocked = sessionState.isDekUnlocked,
-                        dataStatusDetail = sessionState.dataStatus?.code ?: sessionState.dataStatus?.status,
-                    )
+                    DekStatusRow(state = sessionState)
                 }
             }
 
@@ -516,12 +513,14 @@ fun HostStatusRow(hostStatus: HostAuthStatus) {
 }
 
 @Composable
-fun DekStatusRow(isUnlocked: Boolean, dataStatusDetail: String?) {
-    val (statusColor, statusText) = if (isUnlocked) {
-        EmeraldAccent to "DEK UNLOCKED"
-    } else {
-        RoseError to (dataStatusDetail ?: "DEK LOCKED / EXPIRED")
+fun DekStatusRow(state: AuthSessionState) {
+    val display = dekDisplay(state)
+    val statusColor = when (display.kind) {
+        DekDisplayKind.UNLOCKED -> EmeraldAccent
+        DekDisplayKind.LOCKED, DekDisplayKind.EXPIRED -> RoseError
+        DekDisplayKind.NOT_CHECKED, DekDisplayKind.CHECKING -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val statusText = display.label
 
     Row(
         modifier = Modifier
@@ -537,7 +536,11 @@ fun DekStatusRow(isUnlocked: Boolean, dataStatusDetail: String?) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = if (isUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                imageVector = if (display.kind == DekDisplayKind.UNLOCKED) {
+                    Icons.Default.LockOpen
+                } else {
+                    Icons.Default.Lock
+                },
                 contentDescription = null,
                 tint = statusColor,
                 modifier = Modifier.size(18.dp),

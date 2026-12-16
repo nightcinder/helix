@@ -157,9 +157,9 @@ fun SettingsScreen(
                         SettingsSection.STREAM -> StreamPage()
                         SettingsSection.TERMINAL -> TerminalPage(sessionState, onUpdateConfig)
                         SettingsSection.SERVERS -> ServersPage(sessionState, onUpdateConfig)
-                        SettingsSection.ACCOUNT -> AccountPage(sessionState, onSignOut)
+                        SettingsSection.ACCOUNT -> AccountPage(sessionState, isLoading, onSignOut, onSilentRefresh)
                         SettingsSection.ABOUT -> AboutPage(
-                            sessionState, spotifyViewModel, isLoading, onSilentRefresh,
+                            spotifyViewModel,
                             advancedOpen = advancedOpen,
                             onAdvancedOpenChange = { advancedOpen = it },
                         )

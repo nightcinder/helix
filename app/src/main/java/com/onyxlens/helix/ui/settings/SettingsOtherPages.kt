@@ -104,7 +104,12 @@ internal fun ServersPage(sessionState: AuthSessionState, onUpdateConfig: (Authen
 }
 
 @Composable
-internal fun AccountPage(sessionState: AuthSessionState, onSignOut: () -> Unit) {
+internal fun AccountPage(
+    sessionState: AuthSessionState,
+    isLoading: Boolean,
+    onSignOut: () -> Unit,
+    onSilentRefresh: () -> Unit,
+) {
     SettingsCard {
         CardTitle("Helix account")
         BodyText(
@@ -120,6 +125,18 @@ internal fun AccountPage(sessionState: AuthSessionState, onSignOut: () -> Unit) 
             ) { Text("Sign out of Helix", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
+    SettingsCard {
+        CardTitle("Diagnostics")
+        HostStatusRow(hostStatus = sessionState.authentikStatus)
+        HostStatusRow(hostStatus = sessionState.termixStatus)
+        DekStatusRow(state = sessionState)
+        OutlinedButton(
+            onClick = onSilentRefresh,
+            enabled = !isLoading,
+            shape = RoundedCornerShape(CornerLarge),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) { Text("Refresh session", fontSize = 14.sp) }
+    }
     val envLockManager = LocalBiometricLockManager.current
     if (sessionState.isAuthenticated && envLockManager != null) {
         SessionLockCard(
@@ -130,10 +147,7 @@ internal fun AccountPage(sessionState: AuthSessionState, onSignOut: () -> Unit) 
 
 @Composable
 internal fun AboutPage(
-    sessionState: AuthSessionState,
     spotifyViewModel: SpotifyViewModel?,
-    isLoading: Boolean,
-    onSilentRefresh: () -> Unit,
     /** Owned by the screen so Spotify "Set up" can open About with Advanced already expanded. */
     advancedOpen: Boolean,
     onAdvancedOpenChange: (Boolean) -> Unit,
@@ -152,20 +166,6 @@ internal fun AboutPage(
             TextButton(onClick = { onAdvancedOpenChange(!advancedOpen) }) { Text(if (advancedOpen) "Hide" else "Show", fontSize = 14.sp) }
         }
         if (advancedOpen) {
-            Text("Session diagnostics", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            HostStatusRow(hostStatus = sessionState.authentikStatus)
-            HostStatusRow(hostStatus = sessionState.termixStatus)
-            DekStatusRow(
-                isUnlocked = sessionState.isDekUnlocked,
-                dataStatusDetail = sessionState.dataStatus?.code ?: sessionState.dataStatus?.status,
-            )
-            OutlinedButton(
-                onClick = onSilentRefresh,
-                enabled = !isLoading,
-                shape = RoundedCornerShape(CornerLarge),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) { Text("Refresh session", fontSize = 14.sp) }
-
             Text("Build-time site values", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             val values = listOf(
                 "Authentik" to SiteConfig.AUTHENTIK_URL,
