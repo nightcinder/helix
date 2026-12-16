@@ -199,11 +199,15 @@ if build_config_path:
         sys.exit(1)
     with open(build_config_path, "r", encoding="utf-8") as fh:
         config_text = fh.read()
-    for key, literal in re.findall(
-        r'public\s+static\s+final\s+String\s+(HELIX_[A-Z_]+)\s*=\s*("(?:[^"\\]|\\.)*")\s*;',
+    field_to_var = {var_name: var_name for var_name in all_vars}
+    field_to_var["SPOTIFY_CLIENT_ID"] = "HELIX_SPOTIFY_CLIENT_ID"
+
+    for field_name, literal in re.findall(
+        r'public\s+static\s+final\s+String\s+([A-Za-z0-9_]+)\s*=\s*("(?:[^"\\]|\\.)*")\s*;',
         config_text,
     ):
-        if key not in all_vars:
+        key = field_to_var.get(field_name)
+        if not key:
             continue
         value = json.loads(literal).strip()
         if value and "URL" in key:
@@ -319,8 +323,9 @@ if [[ "${GOFLAGS:-}" != *"-p="* ]]; then
     export GOFLAGS="${GOFLAGS:+${GOFLAGS} }-p=2"
 fi
 
-# 1. Ensure tsnet AAR exists for arm64 (build arm64-only when missing or stale).
-tsnet_aar="$repo_root/app/libs/helixtsnet.aar"
+# 1. Ensure private arm64-only tsnet AAR exists (never touching app/libs/helixtsnet.aar).
+tsnet_dir="$repo_root/build/private-arm64/tsnet"
+tsnet_aar="$tsnet_dir/helixtsnet.aar"
 tsnet_action="$(python3 - "$repo_root" "$tsnet_aar" <<'PY'
 import glob
 import os
@@ -334,7 +339,11 @@ if not os.path.isfile(aar_path):
 
 try:
     with zipfile.ZipFile(aar_path, "r") as zf:
-        if "jni/arm64-v8a/libgojni.so" not in zf.namelist():
+        names = zf.namelist()
+        if "jni/arm64-v8a/libgojni.so" not in names:
+            print("build")
+            sys.exit(0)
+        if any(n.startswith("jni/") and not n.startswith("jni/arm64-v8a/") for n in names):
             print("build")
             sys.exit(0)
 except zipfile.BadZipFile:
@@ -358,13 +367,13 @@ PY
 )"
 
 if [[ "$tsnet_action" == "build" ]]; then
-    echo "Building tsnet AAR (android/arm64)..."
-    TSNET_TARGETS="android/arm64" "$repo_root/tools/build-tsnet-aar.sh"
+    echo "Building tsnet AAR (android/arm64) into $tsnet_dir..."
+    TSNET_TARGETS="android/arm64" TSNET_OUTPUT_DIR="$tsnet_dir" "$repo_root/tools/build-tsnet-aar.sh"
 else
     echo "Reusing current tsnet AAR: $tsnet_aar"
 fi
 
-# 2. Reuse a current Plezy AAR or build it for arm64 only and verify its daemons exit.
+# 2. Reuse a current private arm64-only Plezy AAR or build it into build/private-arm64/plezy (leaving media-plezy/build/host/outputs/repo untouched).
 if ! command -v flutter >/dev/null 2>&1; then
     if [[ -x "$HOME/sdk/flutter/bin/flutter" ]]; then
         export PATH="$PATH:$HOME/sdk/flutter/bin"
@@ -372,23 +381,24 @@ if ! command -v flutter >/dev/null 2>&1; then
 fi
 
 plezy_dir="$repo_root/media-plezy"
-plezy_repo="$plezy_dir/build/host/outputs/repo"
+plezy_out_dir="$repo_root/build/private-arm64/plezy"
+plezy_repo="$plezy_out_dir/host/outputs/repo"
 plezy_artifact="flutter_${variant}"
 plezy_aar="$plezy_repo/com/nightcinder/helix/plezy/${plezy_artifact}/1.0/${plezy_artifact}-1.0.aar"
 plezy_pom="$plezy_repo/com/nightcinder/helix/plezy/${plezy_artifact}/1.0/${plezy_artifact}-1.0.pom"
-plezy_stamp="$plezy_repo/.helix-plezy-${variant}.sha256"
+plezy_stamp="$plezy_repo/.helix-plezy-${variant}.stamp.json"
 
 flutter_ver=""
 if command -v flutter >/dev/null 2>&1; then
     flutter_ver="$(flutter --version 2>/dev/null | head -n 1 || true)"
 fi
 
-plezy_fingerprint="$(python3 - "$plezy_dir" "$variant" "$flutter_ver" <<'PY'
+plezy_inputs_hash="$(python3 - "$plezy_dir" "$variant" <<'PY'
 import hashlib
 import os
 import sys
 
-plezy_dir, variant, flutter_ver = sys.argv[1:4]
+plezy_dir, variant = sys.argv[1:3]
 excluded_prefixes = (
     "build/",
     "native/",
@@ -411,7 +421,7 @@ excluded_files = {
 }
 
 h = hashlib.sha256()
-h.update(f"variant={variant}\nplatform=android-arm64\nflutter={flutter_ver}\n".encode("utf-8"))
+h.update(f"variant={variant}\nplatform=android-arm64\n".encode("utf-8"))
 
 paths = []
 for root, dirs, files in os.walk(plezy_dir):
@@ -450,9 +460,31 @@ PY
 
 plezy_status="miss"
 if [[ "$force_plezy" -eq 0 && -s "$plezy_aar" && -s "$plezy_pom" ]]; then
-    if [[ -f "$plezy_stamp" ]] && [[ "$(cat "$plezy_stamp")" == "$plezy_fingerprint" ]]; then
-        plezy_status="hit"
-    elif [[ ! -f "$plezy_stamp" ]]; then
+    if [[ -f "$plezy_stamp" ]]; then
+        plezy_status="$(python3 - "$plezy_stamp" "$plezy_inputs_hash" "$flutter_ver" <<'PY'
+import json
+import sys
+
+stamp_path, expected_inputs, flutter_ver = sys.argv[1:4]
+try:
+    with open(stamp_path, "r", encoding="utf-8") as fh:
+        stamp = json.load(fh)
+except (OSError, json.JSONDecodeError):
+    print("miss")
+    sys.exit(0)
+
+if not isinstance(stamp, dict) or stamp.get("inputs_sha256") != expected_inputs:
+    print("miss")
+    sys.exit(0)
+
+if flutter_ver and stamp.get("flutter_version") != flutter_ver:
+    print("miss")
+    sys.exit(0)
+
+print("hit")
+PY
+)"
+    else
         # Fallback for an AAR built externally (e.g. manual `flutter build aar`): reuse if newer than inputs.
         plezy_status="$(python3 - "$plezy_dir" "$plezy_aar" <<'PY'
 import os
@@ -513,8 +545,8 @@ else
         exit 1
     fi
 
-    echo "Plezy AAR cache miss: building ${plezy_artifact} (android-arm64)..."
-    mkdir -p "$plezy_registry" "$plezy_tmp"
+    echo "Plezy AAR cache miss: building ${plezy_artifact} (android-arm64) into $plezy_out_dir..."
+    mkdir -p "$plezy_registry" "$plezy_tmp" "$plezy_out_dir"
 
     plezy_gradle_opts="'-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8' -Dorg.gradle.daemon.registry.base=$plezy_registry -Dkotlin.compiler.execution.strategy=in-process -Djava.io.tmpdir=$plezy_tmp"
 
@@ -534,6 +566,7 @@ else
             HELIX_PLEZY_BUILD_TAG="$plezy_tag" \
             flutter build aar \
             "${plezy_mode_flags[@]}" \
+            --output "$plezy_out_dir" \
             --target-platform android-arm64 \
             --no-android-gradle-daemon \
             -Porg.gradle.workers.max=2 \
@@ -550,7 +583,15 @@ else
         echo "ERROR: Expected Plezy AAR/POM not produced at $plezy_aar" >&2
         exit 1
     fi
-    printf '%s\n' "$plezy_fingerprint" > "$plezy_stamp"
+    python3 - "$plezy_stamp" "$plezy_inputs_hash" "$flutter_ver" <<'PY'
+import json
+import sys
+
+stamp_path, inputs_sha256, flutter_version = sys.argv[1:4]
+with open(stamp_path, "w", encoding="utf-8") as fh:
+    json.dump({"inputs_sha256": inputs_sha256, "flutter_version": flutter_version}, fh)
+    fh.write("\n")
+PY
 fi
 
 # 3. Build the arm64-only private Helix APK with bounded Gradle/CMake concurrency and no daemon.
@@ -565,6 +606,8 @@ cd "$repo_root"
     -Phelix.abiFilters=arm64-v8a \
     -Phelix.cmakeCompileJobs=2 \
     -Phelix.cmakeLinkJobs=1 \
+    -Phelix.tsnetAar="$tsnet_aar" \
+    -Phelix.plezyRepo="$plezy_repo" \
     "${blank_flags[@]}" \
     ":app:assemble${variant_cap}"
 

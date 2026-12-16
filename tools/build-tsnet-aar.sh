@@ -20,7 +20,10 @@ export GOBIN="$gobin"
 export PATH="$GOBIN:$PATH"
 go install "golang.org/x/mobile/cmd/gomobile@$mobile_version" "golang.org/x/mobile/cmd/gobind@$mobile_version"
 
-libs="$repo_root/app/libs"
+libs="${TSNET_OUTPUT_DIR:-$repo_root/app/libs}"
+if [[ "$libs" != /* ]]; then
+    libs="$repo_root/$libs"
+fi
 mkdir -p "$libs"
 output="$(mktemp -d "$libs/.helixtsnet.XXXXXX")"
 trap 'rm -rf "$output"' EXIT

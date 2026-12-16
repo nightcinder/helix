@@ -373,6 +373,7 @@ dependencies {
   // (MatroskaExtractor uses SparseArray, which is a no-op stub on plain JVM)
 
   // Flutter embedding + Dart/pub-plugin AARs (built by `flutter build aar` in media-plezy; see settings.gradle.kts).
-  compileOnly("com.nightcinder.helix.plezy:flutter_debug:1.0")
+  debugCompileOnly("com.nightcinder.helix.plezy:flutter_debug:1.0")
+  releaseCompileOnly("com.nightcinder.helix.plezy:flutter_release:1.0")
   compileOnly("io.sentry:sentry-android-core:8.+")
 }

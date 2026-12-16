@@ -99,7 +99,7 @@ To build a local private `arm64-v8a`-only APK from `HELIX_*` variables already e
 HELIX_TAILNET_STREAM_HOST=host.example.ts.net tools/build-private-apk.sh
 ```
 
-`tools/build-private-apk.sh` reuses current `tsnet` and Plezy AARs (building `arm64`-only on a cache miss and confirming scoped Plezy Gradle/Kotlin daemons exit before app Gradle starts), selects `arm64-v8a` across `:app`, `:plezy_native`, and `:plezy_libass` via `-Phelix.abiFilters=arm64-v8a`, bounds Gradle (`--no-daemon --max-workers=2`) and native/Go concurrency (`-Phelix.cmakeCompileJobs=2 -Phelix.cmakeLinkJobs=1`), verifies `BuildConfig` field lengths and `arm64-v8a`-only native libraries, and accepts `--variant debug|release`, `--output <path>`, `--from-build-config <BuildConfig.java>`, and `--force-plezy`. Default `./gradlew` and CI builds remain dual-ABI (`arm64-v8a` and `x86_64`) when `helix.abiFilters` is unset.
+`tools/build-private-apk.sh` reuses current `tsnet` and Plezy AARs in private `build/private-arm64/` paths (building `arm64`-only on a cache miss and confirming scoped Plezy Gradle/Kotlin daemons exit before app Gradle starts, without touching `app/libs/helixtsnet.aar` or `media-plezy/build/host/outputs/repo`), selects `arm64-v8a` across `:app`, `:plezy_native`, and `:plezy_libass` via `-Phelix.abiFilters=arm64-v8a`, bounds Gradle (`--no-daemon --max-workers=2`) and native/Go concurrency (`-Phelix.cmakeCompileJobs=2 -Phelix.cmakeLinkJobs=1`), verifies `BuildConfig` field lengths and `arm64-v8a`-only native libraries, and accepts `--variant debug|release`, `--output <path>`, `--from-build-config <BuildConfig.java>`, and `--force-plezy`. Default `./gradlew` and CI builds remain dual-ABI (`arm64-v8a` and `x86_64`) when `helix.abiFilters` is unset.
 
 ## Install
 

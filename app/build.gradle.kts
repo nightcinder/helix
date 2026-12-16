@@ -37,9 +37,11 @@ val helixAbiFilters = rootProject.extra["helixAbiFilters"] as List<String>
 @Suppress("UNCHECKED_CAST")
 val helixCmakeJobPoolArgs = rootProject.extra["helixCmakeJobPoolArgs"] as List<String>
 
-val tsnetAar = file("libs/helixtsnet.aar")
+val tsnetAarOverride = providers.gradleProperty("helix.tsnetAar").orNull?.takeIf { it.isNotBlank() }
+val tsnetAar = tsnetAarOverride?.let { rootProject.file(it) } ?: file("libs/helixtsnet.aar")
 if (!tsnetAar.isFile) {
-    throw GradleException("Missing app/libs/helixtsnet.aar. Run tools/build-tsnet-aar.sh from the repository root.")
+    val hint = tsnetAarOverride ?: "app/libs/helixtsnet.aar"
+    throw GradleException("Missing $hint. Run tools/build-tsnet-aar.sh from the repository root.")
 }
 
 // GameStream pairing/serverinfo is plain HTTP on 47989, so the stream host needs a cleartext exception.
