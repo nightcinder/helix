@@ -6,6 +6,12 @@ plugins {
   id("com.android.library")
 }
 
+@Suppress("UNCHECKED_CAST")
+val helixAbiFilters = rootProject.extra["helixAbiFilters"] as List<String>
+
+@Suppress("UNCHECKED_CAST")
+val helixCmakeJobPoolArgs = rootProject.extra["helixCmakeJobPoolArgs"] as List<String>
+
 android {
   namespace = "com.edde746.plezy.libass"
   compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -17,7 +23,7 @@ android {
 
   defaultConfig {
     minSdk = 30
-    ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    ndk { abiFilters += helixAbiFilters }
     consumerProguardFiles("consumer-rules.pro")
     externalNativeBuild {
       cmake {
@@ -26,11 +32,8 @@ android {
         // A shared cache keeps per-ABI CMake runs from redownloading libass.
         arguments += listOf(
           "-DANDROID_STL=c++_shared",
-          "-DCMAKE_JOB_POOLS=compile=4;link=2",
-          "-DCMAKE_JOB_POOL_COMPILE=compile",
-          "-DCMAKE_JOB_POOL_LINK=link",
           "-DLIBASS_CACHE_DIR=${layout.buildDirectory.get().asFile}/libass-prebuilt"
-        )
+        ) + helixCmakeJobPoolArgs
       }
     }
   }

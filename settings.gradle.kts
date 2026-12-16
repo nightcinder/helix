@@ -12,7 +12,10 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         // Plezy embedded (media-plezy): Flutter module AARs from `flutter build aar` and the Flutter engine artifacts.
-        maven { url = uri("media-plezy/build/host/outputs/repo") }
+        val plezyRepoPath = providers.gradleProperty("helix.plezyRepo").orNull?.takeIf { it.isNotBlank() }
+            ?: "media-plezy/build/host/outputs/repo"
+        val plezyRepoDir = java.io.File(plezyRepoPath).let { if (it.isAbsolute) it else java.io.File(rootDir, plezyRepoPath) }
+        maven { url = plezyRepoDir.toURI() }
         maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
         // mpv-android AAR pinned by media-plezy/mpv-build.lock.json.
         exclusiveContent {

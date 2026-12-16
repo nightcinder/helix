@@ -15,6 +15,12 @@ val verifySha256 = extra["verifySha256"] as (File, String, String) -> Unit
 @Suppress("UNCHECKED_CAST")
 val promoteDirectory = extra["promoteDirectory"] as (File, File) -> Unit
 
+@Suppress("UNCHECKED_CAST")
+val helixAbiFilters = rootProject.extra["helixAbiFilters"] as List<String>
+
+@Suppress("UNCHECKED_CAST")
+val helixCmakeJobPoolArgs = rootProject.extra["helixCmakeJobPoolArgs"] as List<String>
+
 // mpv-build's mpv-android library (libmpv, FFmpeg, libc++ and the JNI glue
 // with its Kotlin API, package com.edde746.mpv, one AAR), pinned in the
 // repo-root mpv-build.lock.json: its key is the version, its sha256 the one
@@ -280,17 +286,14 @@ android {
   defaultConfig {
     minSdk = 30
     consumerProguardFiles("proguard-rules.pro")
-    ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    ndk { abiFilters += helixAbiFilters }
     externalNativeBuild {
       cmake {
         arguments += listOf(
           "-DDOVI_ENABLE_LIBDOVI=ON",
-          "-DCMAKE_JOB_POOLS=compile=4;link=2",
-          "-DCMAKE_JOB_POOL_COMPILE=compile",
-          "-DCMAKE_JOB_POOL_LINK=link",
           "-DDOVI_LIBDOVI_PREBUILT_ROOT=${doviDir.absolutePath}",
           "-DMPV_FFMPEG_ROOT=${mpvFfmpegDevelopmentDir.absolutePath}"
-        )
+        ) + helixCmakeJobPoolArgs
       }
     }
   }
@@ -370,6 +373,7 @@ dependencies {
   // (MatroskaExtractor uses SparseArray, which is a no-op stub on plain JVM)
 
   // Flutter embedding + Dart/pub-plugin AARs (built by `flutter build aar` in media-plezy; see settings.gradle.kts).
-  compileOnly("com.nightcinder.helix.plezy:flutter_debug:1.0")
+  debugCompileOnly("com.nightcinder.helix.plezy:flutter_debug:1.0")
+  releaseCompileOnly("com.nightcinder.helix.plezy:flutter_release:1.0")
   compileOnly("io.sentry:sentry-android-core:8.+")
 }

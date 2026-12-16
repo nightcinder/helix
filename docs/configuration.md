@@ -8,7 +8,9 @@ You can set them in two ways:
   Set the Tailscale streaming host at build time.
 - **At build time:** set environment variables (or Gradle properties, `-PNAME=value` or
   `~/.gradle/gradle.properties`) when you build. They become the app's defaults. No deployment value lives in
-  the repo or in GitHub variables, so set them in your own shell for the build.
+  the repo or in GitHub variables, so set them in your own shell for the build. For a local private
+  `arm64-v8a`-only APK sourced strictly from your process environment under bounded memory, run
+  `tools/build-private-apk.sh` (see [README.md](../README.md#build)).
 
 A release build is run by hand on a build machine, not by CI: the release pipeline is parked. CI builds the
 debug variant only. The one build-time value it sets is `HELIX_SPOTIFY_CLIENT_ID`, from the repository
