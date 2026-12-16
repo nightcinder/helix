@@ -306,13 +306,13 @@ with zipfile.ZipFile(os.path.join(apk_dir, apk_name), "w") as zf:
     def test_from_build_config_seeds_spotify_client_id(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_script, log_path, _, base_env = self._create_repo_fixture(tmp)
-            spotify_secret = "spotifyclientid99"
+            fixture_client_id = "fixturespotifyclientid99"
             cfg = os.path.join(tmp, "BuildConfig.java")
             with open(cfg, "w", encoding="utf-8") as fh:
                 fh.write(
                     'public final class BuildConfig {\n'
                     '  public static final String HELIX_TAILNET_STREAM_HOST = "host.example.ts.net";\n'
-                    f'  public static final String SPOTIFY_CLIENT_ID = "{spotify_secret}";\n'
+                    f'  public static final String SPOTIFY_CLIENT_ID = "{fixture_client_id}";\n'
                     '}\n'
                 )
 
@@ -324,12 +324,12 @@ with zipfile.ZipFile(os.path.join(apk_dir, apk_name), "w") as zf:
                 text=True,
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
-            self.assertIn(f"HELIX_SPOTIFY_CLIENT_ID={len(spotify_secret)}", proc.stdout)
-            self.assertNotIn(spotify_secret, proc.stdout)
-            self.assertNotIn(spotify_secret, proc.stderr)
+            self.assertIn(f"HELIX_SPOTIFY_CLIENT_ID={len(fixture_client_id)}", proc.stdout)
+            self.assertNotIn(fixture_client_id, proc.stdout)
+            self.assertNotIn(fixture_client_id, proc.stderr)
             gradle_calls = [c for c in self._read_invocations(log_path) if c["tool"] == "gradlew"]
             self.assertEqual(len(gradle_calls), 1)
-            self.assertEqual(gradle_calls[0]["helix_env"].get("HELIX_SPOTIFY_CLIENT_ID"), spotify_secret)
+            self.assertEqual(gradle_calls[0]["helix_env"].get("HELIX_SPOTIFY_CLIENT_ID"), fixture_client_id)
 
     def test_debug_success_isolates_private_artifacts_from_default_paths(self):
         with open(SETTINGS_PATH, "r", encoding="utf-8") as fh:
