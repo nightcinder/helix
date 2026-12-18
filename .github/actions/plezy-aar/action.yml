@@ -1,0 +1,67 @@
+name: Plezy Flutter module AARs
+description: Restore the Plezy Flutter module AARs from the cache, or build and cache them on a miss.
+inputs:
+  lookup-only:
+    description: "'true' only checks that the cache entry exists, without downloading it (the producer job uses this)."
+    required: false
+    default: 'false'
+outputs:
+  cache-hit:
+    description: "'true' when the cache already held the AARs (or, with lookup-only, held the entry)."
+    value: ${{ steps.plezy-aar.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    # The Flutter module AARs only change when media-plezy changes, and building them costs ~8-11 minutes,
+    # so they are cached. The key hashes every tracked media-plezy file except the Gradle-built native
+    # modules (the module build never reads media-plezy/native), the lockfile for them and docs; build
+    # output is not in the checkout yet, so it cannot leak into the hash. Bump the `v1` prefix or the
+    # Flutter version to force a rebuild. Restored on every ref except tags; saved on main and on pull
+    # requests (the entry is small, and a pull request that touches media-plezy then rebuilds once
+    # instead of on every push).
+    - name: Restore the Plezy Flutter module AARs
+      id: plezy-aar
+      if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: media-plezy/build/host/outputs/repo
+        lookup-only: ${{ inputs.lookup-only }}
+        key: plezy-aar-v1-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
+
+    # Plezy is a Flutter module: Gradle resolves flutter_debug/flutter_release from
+    # media-plezy/build/host/outputs/repo, which only `flutter build aar` produces. On a cache hit the
+    # directory is already in place and the Flutter SDK, `pub get`, the .android restore and the daemon
+    # stop below are all unnecessary (nothing started a Gradle daemon).
+    # Guard subosito/flutter-action cache against release-tag cache poisoning (cache: false on tags).
+    - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
+      with:
+        flutter-version: '3.47.7'
+        channel: stable
+        cache: ${{ runner.environment == 'github-hosted' && !startsWith(github.ref, 'refs/tags/') }}
+
+    - name: Build the Plezy Flutter module AARs
+      if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
+      shell: bash
+      working-directory: media-plezy
+      run: |
+        set -euo pipefail
+        # FREE_DISK_PID is set by the Android CI job, which deletes toolchains in the background.
+        while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
+        flutter pub get
+        # Flutter rewrites the tracked .android host (dropping the Helix tweaks at the bottom of
+        # .android/build.gradle) when it finds it stale, as it does on a fresh checkout. Restore the committed
+        # files so the KGP/compileSdk/Dokka tweaks survive, then build.
+        git checkout -- .android/build.gradle .android/gradle .android/gradlew
+        flutter build aar --no-profile
+        # The module build leaves an 8 GB Gradle daemon and a Kotlin daemon running; with them alive the
+        # app build was OOM-killed mid-compile (AAPT2 daemon exited, job cancelled). Stop them first.
+        (cd .android && ./gradlew --stop) || true
+        pkill -f 'GradleDaemon|KotlinCompileDaemon' || true
+
+    - name: Save the Plezy Flutter module AARs
+      if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: media-plezy/build/host/outputs/repo
+        key: ${{ steps.plezy-aar.outputs.cache-primary-key }}

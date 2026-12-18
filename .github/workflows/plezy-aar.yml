@@ -1,0 +1,32 @@
+name: plezy-aar
+
+# Builds the Plezy Flutter module AARs once per head. ci.yml (Android build) and codeql.yml (Kotlin) both
+# need them for the same head at the same time; each used to start cold and run its own `flutter build aar`
+# because neither could see the other's cache entry before it was saved.
+#
+# Both workflows call this one. The job-level concurrency group is the head SHA with no cancellation, so the
+# second caller waits (queued, not billed) until the first has built and saved the entry, then finds it. The
+# consumers restore the entry with .github/actions/plezy-aar and only build if it is still missing.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the Plezy AARs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: plezy-aar-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # lookup-only: a warm head checks that the entry exists and downloads nothing; the consumers restore it.
+      - uses: ./.github/actions/plezy-aar
+        with:
+          lookup-only: 'true'

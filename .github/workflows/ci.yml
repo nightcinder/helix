@@ -86,19 +86,39 @@ jobs:
       - name: Run detekt
         run: ./gradlew --no-daemon --parallel detekt
 
+  # Builds the Plezy Flutter module AARs once per head and caches them. Android build and Kotlin CodeQL both
+  # need them; codeql.yml calls the same workflow, and a job-level concurrency group on the head SHA makes the
+  # second caller wait for the first one's cache entry instead of building a second copy.
+  plezy-aar:
+    name: Plezy AARs
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    uses: ./.github/workflows/plezy-aar.yml
+    permissions:
+      contents: read
+
   android-build-and-test:
     name: Build, Unit Tests & Lint
-    needs: changes
+    needs: [changes, plezy-aar]
     # `!cancelled()` stops the implicit `success()`: if `changes` fails, the output is empty, the build runs,
     # and a skipped job can never pass the required check by accident. Only an explicit `false` skips it.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
-    # The Flutter AAR build plus the four-ABI Plezy native build exceed an hour on a cold hosted runner.
+    # The four-ABI Plezy native build exceeds an hour on a cold hosted runner. A cold Flutter AAR build (~8-11
+    # min) normally runs in the `plezy-aar` job, but this job rebuilds it if the cache entry is still missing.
     timeout-minutes: 120
     env:
       ANDROID_NDK_VERSION: 28.2.13676358
       ANDROID_CMAKE_VERSION: 3.22.1
     steps:
+      # A failed AAR build fails this required check at once. Skipped or cancelled falls through: the action
+      # below then builds the AARs itself if the cache entry is missing.
+      - name: Stop if the Plezy AAR build failed
+        if: ${{ needs.plezy-aar.result == 'failure' }}
+        run: |
+          echo "::error::The Plezy AAR build failed; see the 'Plezy AARs' job."
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -170,56 +190,9 @@ jobs:
 
       - uses: ./.github/actions/build-tsnet
 
-      # The Flutter module AARs only change when media-plezy changes, and building them costs ~11 minutes,
-      # so they are cached like the NDK above. The key hashes every tracked media-plezy file except the
-      # Gradle-built native modules (the module build never reads media-plezy/native), the lockfile for them
-      # and docs; build output is not in the checkout yet, so it cannot leak into the hash. Bump the `v1`
-      # prefix or the Flutter version to force a rebuild. Restored on every ref except tags; saved by the build step
-      # below on main and on pull requests (the entry is small, and a pull request that touches media-plezy
-      # then rebuilds once instead of on every push).
-      - name: Restore the Plezy Flutter module AARs
-        id: plezy-aar
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: media-plezy/build/host/outputs/repo
-          key: plezy-aar-v1-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
-
-      # Plezy is a Flutter module: Gradle resolves flutter_debug/flutter_release from
-      # media-plezy/build/host/outputs/repo, which only `flutter build aar` produces. On a cache hit the
-      # directory is already in place and the Flutter SDK, `pub get`, the .android restore and the daemon
-      # stop below are all unnecessary (nothing started a Gradle daemon).
-      # Guard subosito/flutter-action cache against release-tag cache poisoning (cache: false on tags).
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
-        with:
-          flutter-version: '3.47.7'
-          channel: stable
-          cache: ${{ runner.environment == 'github-hosted' && !startsWith(github.ref, 'refs/tags/') }}
-
-      - name: Build the Plezy Flutter module AARs
-        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' }}
-        working-directory: media-plezy
-        run: |
-          set -euo pipefail
-          while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
-          flutter pub get
-          # Flutter rewrites the tracked .android host (dropping the Helix tweaks at the bottom of
-          # .android/build.gradle) when it finds it stale, as it does on a fresh checkout. Restore the committed
-          # files so the KGP/compileSdk/Dokka tweaks survive, then build.
-          git checkout -- .android/build.gradle .android/gradle .android/gradlew
-          flutter build aar --no-profile
-          # The module build leaves an 8 GB Gradle daemon and a Kotlin daemon running; with them alive the
-          # app build was OOM-killed mid-compile (AAPT2 daemon exited, job cancelled). Stop them first.
-          (cd .android && ./gradlew --stop) || true
-          pkill -f 'GradleDaemon|KotlinCompileDaemon' || true
-
-      - name: Save the Plezy Flutter module AARs
-        if: ${{ steps.plezy-aar.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: media-plezy/build/host/outputs/repo
-          key: ${{ steps.plezy-aar.outputs.cache-primary-key }}
+      # The AARs come from the `plezy-aar` job above, which builds them once per head. The restore below
+      # hits the cache entry that job saved; it builds only if the entry is missing (see the action).
+      - uses: ./.github/actions/plezy-aar
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
