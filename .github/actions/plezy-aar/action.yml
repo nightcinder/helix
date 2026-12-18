@@ -26,7 +26,7 @@ runs:
       with:
         path: media-plezy/build/host/outputs/repo
         lookup-only: ${{ inputs.lookup-only }}
-        key: plezy-aar-v2-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
+        key: plezy-aar-v1-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
 
     # Plezy is a Flutter module: Gradle resolves flutter_debug/flutter_release from
     # media-plezy/build/host/outputs/repo, which only `flutter build aar` produces. On a cache hit the
