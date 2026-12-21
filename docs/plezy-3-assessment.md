@@ -139,8 +139,8 @@ Build requirements compared with Helix:
 3. **The Android shell is app-only.**
    - `AndroidPlatform` and `ProductApp` are `internal` classes in an application module
      (`P:android/app/src/main/kotlin/CK/AndroidPlatform.kt:104`, `ProductApp.kt:33`).
-   - Five files cast the application object to `PlezyApplication`: `media/PlaybackService.kt:22`,
-     `media/PlaybackNotification.kt:131`, `downloads/android/DownloadWorker.kt:41`,
+   - Six files cast the application object to `PlezyApplication`: `PlezyActivity.kt:66`,
+     `media/PlaybackService.kt:22`, `media/PlaybackNotification.kt:131`, `downloads/android/DownloadWorker.kt:41`,
      `downloads/android/DownloadNotifications.kt:148` and `watchnext/WatchNextRemovedReceiver.kt:20`. In Helix that object
      is `HelixApp` (`H:app/src/main/java/com/onyxlens/helix/HelixApp.kt:20`), so the casts would crash.
    - It ends the process or the task (`PlezyActivity.kt:192`, `AndroidPlatform.kt:545`), sets the screen orientation
@@ -183,8 +183,8 @@ server on plain HTTP would be blocked in such a build. Allowing it needs a secur
 
 | Path | Now | Change | Risk |
 | --- | --- | --- | --- |
-| `H:media-plezy/lib`, `packages`, `assets`, `shared`, `.android`, pubspec and codegen files | 424,417 Dart lines in `lib` alone, 150,006 of them generated | Delete | Low |
-| `H:media-plezy/native/plezy_native`, `native/libass` | 32,518 lines, including the Helix-written `PlezyEmbedding.kt` (175 lines) | Delete | Low |
+| `H:media-plezy/lib`, `packages`, `assets`, `shared`, `.android`, pubspec and codegen files | 424,417 Dart lines in `lib` alone, 158,426 of them generated (`*.g.dart` and `*.freezed.dart`) | Delete | Low |
+| `H:media-plezy/native/plezy_native`, `native/libass`, `native/gradle/native-artifacts.gradle.kts` | 32,518 lines, including the Helix-written `PlezyEmbedding.kt` (175 lines) | Delete | Low |
 | `H:media-plezy/` (new content) | none | Upstream source at a pinned commit, or a script that fetches and builds it | Medium |
 | `H:media-plezy/HELIX-NOTICE.md`, `UPDATING.md` | Describe the Flutter copy and forbid 3.x | Rewrite | Low |
 
@@ -232,10 +232,12 @@ clear signal.
 ### Why not stay on 2.x for good
 
 - `main` has had no commit since 2026-11-23.
-- The maintainer said that 2.x stays available "with bug fixes for a while" if 3.0 ships as a separate app. The vote so far
-  favours shipping 3.0 as an update to the existing app, 140 to 15
-  ([upstream issue 3165](https://github.com/edde746/plezy/issues/3165), read 2026-12-21). In that case no 2.x fixes are
-  promised.
+- No further 2.x fixes are promised. The maintainer offered 2.x "bug fixes for a while" only if 3.0 shipped as a separate
+  app ([upstream issue 3165](https://github.com/edde746/plezy/issues/3165), read 2026-12-21).
+- 3.0 is set to replace 2.x as an update to the existing app. The vote in that issue favours this, 140 to 15. The maintainer
+  is reported to have decided it on 2026-12-06: "3.0 ships as an update to the existing app, as the poll says, not as a
+  new app." The quote comes from the automated review of this document's pull request. That part of the thread could not be
+  opened for this report **[unverified]**.
 
 No date for 3.0.0 was found.
 
@@ -267,4 +269,5 @@ If steps 1 to 4 pass, plan the migration as separate PRs: the build, then the ho
   finding comes from the git history of `edde746/maven`.
 - Which AndroidX Compose version Helix's BOM selects, compared with Compose Multiplatform 1.13.0.
 - `libc++_shared.so` packaging with the new engine, APK size and build time.
-- The complete upstream issue 3165. Only part of the thread was readable, so a later maintainer comment may say more.
+- The maintainer's reported decision of 2026-12-06 in upstream issue 3165. Comments from that date could not be opened, so
+  the thread may also say more about 2.x or a release date.
