@@ -56,9 +56,18 @@ import com.onyxlens.helix.spotify.SpotifyWebApi
 import com.onyxlens.helix.stream.DualPathMoonlightClient
 import com.onyxlens.helix.stream.MoonlightNativeBridge
 import com.onyxlens.helix.stream.StreamRoutes
+import com.onyxlens.helix.tailnet.AndroidNetworkChangeSource
+import com.onyxlens.helix.tailnet.HomeNetworkMonitor
+import com.onyxlens.helix.tailnet.HomeRouteRouter
+import com.onyxlens.helix.tailnet.HomeRoutingDns
+import com.onyxlens.helix.tailnet.HomeRoutingInterceptor
+import com.onyxlens.helix.tailnet.HomeRoutingSocketFactory
+import com.onyxlens.helix.tailnet.HomeServiceHosts
 import com.onyxlens.helix.tailnet.LOOPBACK
 import com.onyxlens.helix.tailnet.TailnetNode
 import com.onyxlens.helix.tailnet.TailnetStatus
+import com.onyxlens.helix.ui.panels.NetworkLocation
+import com.onyxlens.helix.ui.panels.NetworkLocationClassifier
 import com.onyxlens.helix.stream.nv.DefaultNvGateway
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.terminal.TermixWebSocketTerminalTransport
@@ -73,6 +82,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -97,7 +107,10 @@ interface AppContainer {
     val moonlightNativeBridge: MoonlightNativeBridge
     val moonlightStreamClient: MoonlightStreamClient
     val tailnetStatus: StateFlow<TailnetStatus>
+    val networkLocation: StateFlow<NetworkLocation>
     val clipboardBridge: ClipboardBridge
+
+    fun refreshNetworkLocation() {}
 
     // Phase 4 DI components
     val urxrPresentationManager: UrxrPresentationManager
@@ -179,9 +192,12 @@ class DefaultAppContainer(
         )
     }
 
+    private val homeConnectionPool = ConnectionPool()
+
     private val tailnet by lazy {
         TailnetNode(
             host = BuildConfig.HELIX_TAILNET_STREAM_HOST,
+            homeHost = BuildConfig.HELIX_TAILNET_HOME_HOST,
             stateDir = application.noBackupFilesDir.resolve("tsnet"),
             scope = applicationScope,
         )
@@ -189,10 +205,73 @@ class DefaultAppContainer(
 
     override val tailnetStatus get() = tailnet.state
 
+    private fun currentHomeServiceHosts(): HomeServiceHosts {
+        val cfg = sessionStore.config()
+        return HomeServiceHosts.fromUrls(
+            termixUrl = cfg.termixBaseUrl,
+            authentikUrl = cfg.authentikBaseUrl,
+            prometheusUrl = cfg.prometheusBaseUrl,
+            grafanaUrl = cfg.grafanaBaseUrl,
+        )
+    }
+
+    private val activeNetworkDnsResolver by lazy {
+        AndroidNetworkChangeSource.activeNetworkResolver(application)
+    }
+
+    private val homeNetworkMonitor: HomeNetworkMonitor by lazy {
+        HomeNetworkMonitor(
+            classifierProvider = {
+                val hosts = currentHomeServiceHosts().candidateLanHosts()
+                    .ifEmpty { NetworkLocationClassifier.DEFAULT_HOSTS }
+                NetworkLocationClassifier(
+                    hosts = hosts,
+                    resolver = activeNetworkDnsResolver,
+                )
+            },
+            networkChanges = AndroidNetworkChangeSource.changes(application),
+            tailnet = tailnet,
+            scope = applicationScope,
+            onEvictConnections = { homeConnectionPool.evictAll() },
+            onReconnectTerminals = {
+                if (terminalTransportLazy.isInitialized()) {
+                    terminalTransportLazy.value.onNetworkChanged()
+                }
+            },
+            onTailnetReadyOffLan = {
+                if (authentikPasskeyAuthManagerLazy.isInitialized() &&
+                    authentikPasskeyAuthManagerLazy.value.sessionState.value.isAuthenticated
+                ) {
+                    authentikPasskeyAuthManagerLazy.value.refreshOutpostCookies(force = false)
+                }
+            },
+        ).also { it.start() }
+    }
+
+    override val networkLocation: StateFlow<NetworkLocation>
+        get() = homeNetworkMonitor.location
+
+    override fun refreshNetworkLocation() {
+        homeNetworkMonitor.refreshNow()
+    }
+
+    private val homeRouteRouter by lazy {
+        HomeRouteRouter(
+            hostsProvider = ::currentHomeServiceHosts,
+            locationProvider = { homeNetworkMonitor.location.value },
+            ensureLocationChecked = { homeNetworkMonitor.awaitInitialLocationBlocking() },
+            tailnet = tailnet,
+        )
+    }
+
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(homeConnectionPool)
             .cookieJar(cookieJar)
-            // First, so a retried request goes back through the Termix auth interceptor below.
+            .dns(HomeRoutingDns(homeRouteRouter))
+            .socketFactory(HomeRoutingSocketFactory { homeRouteRouter.currentTsnetPort() })
+            .addInterceptor(HomeRoutingInterceptor(homeRouteRouter))
+            // First auth interceptor, so a retried request goes back through the Termix auth interceptor below.
             .addInterceptor(outpostReauthInterceptor)
             .addInterceptor(termixAuthInterceptor)
             // keep idle WebSockets (SSH tabs behind Cloudflare, ~100 s idle limit) alive
@@ -204,7 +283,7 @@ class DefaultAppContainer(
         CredentialManagerPasskeyRequester(activityProvider)
     }
 
-    private val authentikPasskeyAuthManager: AuthentikPasskeyAuthManager by lazy {
+    private val authentikPasskeyAuthManagerLazy: Lazy<AuthentikPasskeyAuthManager> = lazy {
         AuthentikPasskeyAuthManager(
             httpClient = okHttpClient,
             cookieJar = cookieJar,
@@ -218,6 +297,7 @@ class DefaultAppContainer(
             }
             applicationScope.launch {
                 authMgr.initialize()
+                homeNetworkMonitor.refreshNow()
             }
             applicationScope.launch {
                 authMgr.sessionState
@@ -231,6 +311,9 @@ class DefaultAppContainer(
             }
         }
     }
+
+    private val authentikPasskeyAuthManager: AuthentikPasskeyAuthManager
+        get() = authentikPasskeyAuthManagerLazy.value
 
     override val authManager: AuthManager
         get() = authentikPasskeyAuthManager
@@ -252,7 +335,7 @@ class DefaultAppContainer(
     }
 
     // Phase 2 components wiring
-    override val terminalTransport: TerminalTransport by lazy {
+    private val terminalTransportLazy = lazy {
         TermixWebSocketTerminalTransport(
             client = okHttpClient,
             termixApi = termixApi,
@@ -262,6 +345,9 @@ class DefaultAppContainer(
             onDataExpiredReauth = { authentikPasskeyAuthManager.onDataExpired().isSuccess },
         )
     }
+
+    override val terminalTransport: TerminalTransport
+        get() = terminalTransportLazy.value
 
     override val dockerApi: DockerApi by lazy {
         DockerApiClient(

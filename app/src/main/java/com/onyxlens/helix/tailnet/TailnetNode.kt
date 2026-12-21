@@ -2,6 +2,7 @@ package com.onyxlens.helix.tailnet
 
 import com.onyxlens.helix.stream.nv.NvHttp
 import helixtsnet.Helixtsnet
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,11 +13,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 
 internal const val LOOPBACK = "127.0.0.1"
 internal const val TAILNET_UNAVAILABLE = "Off-LAN access is unavailable. This build has no Tailscale host configured."
@@ -34,29 +37,92 @@ internal interface TailnetAccess {
     fun closeStreamForward(protocol: String, port: Int)
 }
 
-/** Owns one persistent node per app process. Only start it when a caller needs the tailnet. */
+/** Result of resolving the ephemeral loopback TCP relay (`127.0.0.1:<port>` -> `<homeHost>:443`). */
+internal sealed class HomeForwardResolution {
+    data class Ready(val localPort: Int) : HomeForwardResolution()
+    data class Unavailable(val reason: String) : HomeForwardResolution()
+}
+
+/** Process-scoped tsnet access for off-LAN home services (Termix, Authentik, Prometheus, Grafana). */
+internal interface HomeTailnetAccess {
+    val hasHomeHost: Boolean
+    val state: StateFlow<TailnetStatus>
+    val currentHomeForwardPort: Int?
+    fun ensureStarted(retryOnError: Boolean = false)
+    fun awaitHomeForwardPort(timeoutMs: Long = TailnetNode.HOME_WAIT_TIMEOUT_MS): HomeForwardResolution
+    fun onNetworkChanged()
+}
+
+/** Thin wrapper around gomobile-generated [Helixtsnet] so [TailnetNode] is unit-testable on the JVM. */
+internal interface TailnetBackend {
+    fun start(stateDir: String, hostname: String)
+    fun state(): String
+    fun loginUrl(): String
+    fun forward(protocol: String, localPort: Int, remoteHost: String, remotePort: Int): Int
+    fun stopForward(protocol: String, port: Int)
+    fun notifyNetworkChange()
+    fun stop()
+}
+
+internal object HelixtsnetBackend : TailnetBackend {
+    override fun start(stateDir: String, hostname: String) = Helixtsnet.start(stateDir, hostname)
+    override fun state(): String = Helixtsnet.state()
+    override fun loginUrl(): String = Helixtsnet.loginURL()
+    override fun forward(protocol: String, localPort: Int, remoteHost: String, remotePort: Int): Int =
+        Helixtsnet.forward(protocol, localPort.toLong(), remoteHost, remotePort.toLong()).toInt()
+    override fun stopForward(protocol: String, port: Int) = Helixtsnet.stopForward(protocol, port.toLong())
+    override fun notifyNetworkChange() = Helixtsnet.notifyNetworkChange()
+    override fun stop() = Helixtsnet.stop()
+}
+
+/**
+ * Owns one persistent embedded Tailscale node per app process, shared between off-LAN home HTTPS/WSS
+ * relays ([homeHost]:[homePort]) and GameStream/clipboard relays ([host]).
+ */
 internal class TailnetNode(
     private val host: String,
     private val stateDir: File,
     private val scope: CoroutineScope,
-) : TailnetAccess {
-    private val lock = Mutex()
+    private val homeHost: String = "",
+    private val homePort: Int = DEFAULT_HOME_PORT,
+    private val backend: TailnetBackend = HelixtsnetBackend,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val homeWaitTimeoutMs: Long = HOME_WAIT_TIMEOUT_MS,
+    private val pollIntervalMs: Long = POLL_INTERVAL_MS,
+) : TailnetAccess, HomeTailnetAccess {
+    private val streamLock = Mutex()
+    private val startLock = Any()
+    private val homeForwardLock = Any()
     private val status = MutableStateFlow(TailnetStatus())
-    val state: StateFlow<TailnetStatus> = status.asStateFlow()
+    override val state: StateFlow<TailnetStatus> = status.asStateFlow()
+
+    override val hasHomeHost: Boolean
+        get() = homeHost.isNotBlank()
 
     private var monitor: Job? = null
     private var pairingReady = false
+    @Volatile
+    private var homeForwardPort: Int? = null
 
-    private suspend fun requireReady() {
-        if (host.isBlank()) throw IOException(TAILNET_UNAVAILABLE)
-        lock.withLock {
-            if (monitor?.isActive != true) {
+    override val currentHomeForwardPort: Int?
+        get() = homeForwardPort
+
+    override fun ensureStarted(retryOnError: Boolean) {
+        if (host.isBlank() && homeHost.isBlank()) return
+        synchronized(startLock) {
+            val blockedByError = !retryOnError && status.value.error != null
+            if (monitor?.isActive != true && !blockedByError) {
                 status.value = TailnetStatus(state = "Starting")
-                monitor = scope.launch(Dispatchers.IO) {
+                monitor = scope.launch(ioDispatcher) {
                     if (startNode()) monitorNode()
                 }
             }
         }
+    }
+
+    private suspend fun requireStreamReady() {
+        if (host.isBlank()) throw IOException(TAILNET_UNAVAILABLE)
+        ensureStarted(retryOnError = true)
         val current = withTimeoutOrNull(START_TIMEOUT_MS) {
             state.first { it.state == "Running" || it.loginUrl.isNotBlank() || it.error != null }
         }
@@ -71,10 +137,79 @@ internal class TailnetNode(
         if (failure != null) throw failure
     }
 
+    override fun awaitHomeForwardPort(timeoutMs: Long): HomeForwardResolution {
+        if (!hasHomeHost) return HomeForwardResolution.Unavailable(TAILNET_UNAVAILABLE)
+        val effectiveTimeoutMs = timeoutMs.coerceAtLeast(0L)
+        val initial = status.value
+        if (initial.state == "Stopped" && initial.error == null) {
+            ensureStarted(retryOnError = false)
+        }
+        val readyState = resolveHomeNodeState(effectiveTimeoutMs)
+        return when {
+            readyState == null -> HomeForwardResolution.Unavailable(STARTING_TIMEOUT_MESSAGE)
+            readyState.state == "Running" -> openOrReuseHomeForward()
+            readyState.state == "NeedsLogin" || readyState.loginUrl.isNotBlank() ->
+                HomeForwardResolution.Unavailable(NEEDS_LOGIN_MESSAGE)
+            readyState.error != null ->
+                HomeForwardResolution.Unavailable(readyState.error.message ?: NODE_ERROR_MESSAGE)
+            else -> HomeForwardResolution.Unavailable(STARTING_TIMEOUT_MESSAGE)
+        }
+    }
+
+    private fun resolveHomeNodeState(timeoutMs: Long): TailnetStatus? {
+        val current = status.value
+        val terminal = current.state == "Running" ||
+            current.state == "NeedsLogin" ||
+            current.loginUrl.isNotBlank() ||
+            current.error != null
+        return when {
+            terminal -> current
+            timeoutMs == 0L -> null
+            else -> try {
+                runBlocking {
+                    withTimeoutOrNull(timeoutMs) {
+                        state.first {
+                            it.state == "Running" ||
+                                it.state == "NeedsLogin" ||
+                                it.loginUrl.isNotBlank() ||
+                                it.error != null
+                        }
+                    }
+                }
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw InterruptedIOException("Interrupted while waiting for Tailscale.").apply { initCause(e) }
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // Gomobile maps Go errors to Exception.
+    private fun openOrReuseHomeForward(): HomeForwardResolution = synchronized(homeForwardLock) {
+        homeForwardPort?.let { return HomeForwardResolution.Ready(it) }
+        try {
+            val port = backend.forward("tcp", 0, homeHost, homePort)
+            homeForwardPort = port
+            HomeForwardResolution.Ready(port)
+        } catch (e: Exception) {
+            HomeForwardResolution.Unavailable(
+                "Could not open the Tailscale relay to the home host: ${e.message ?: e.javaClass.simpleName}",
+            )
+        }
+    }
+
+    override fun onNetworkChanged() {
+        runCatching { backend.notifyNetworkChange() }
+        synchronized(homeForwardLock) {
+            val port = homeForwardPort ?: return
+            homeForwardPort = null
+            runCatching { backend.stopForward("tcp", port) }
+        }
+    }
+
     // Gomobile exposes errors returned by Go as java.lang.Exception.
     @Suppress("TooGenericExceptionCaught")
     private fun startNode(): Boolean = try {
-        Helixtsnet.start(stateDir.path, "helix-android")
+        backend.start(stateDir.path, "helix-android")
         true
     } catch (e: Exception) {
         status.value = TailnetStatus(error = IOException("Could not start the embedded Tailscale node.", e))
@@ -87,20 +222,23 @@ internal class TailnetNode(
     private suspend fun monitorNode() {
         try {
             while (true) {
-                val current = Helixtsnet.state()
-                val login = if (current == "NeedsLogin") Helixtsnet.loginURL() else ""
+                val current = backend.state()
+                val login = if (current == "NeedsLogin") backend.loginUrl() else ""
                 status.update { it.copy(state = current, loginUrl = login) }
-                delay(POLL_INTERVAL_MS)
+                delay(pollIntervalMs)
             }
         } finally {
-            Helixtsnet.stop()
+            backend.stop()
             pairingReady = false
+            synchronized(homeForwardLock) {
+                homeForwardPort = null
+            }
         }
     }
 
     override suspend fun prepareStream() {
-        requireReady()
-        lock.withLock {
+        requireStreamReady()
+        streamLock.withLock {
             if (pairingReady) return
             openStreamForward("tcp", NvHttp.DEFAULT_HTTP_PORT)
             try {
@@ -114,18 +252,25 @@ internal class TailnetNode(
 
     @Suppress("TooGenericExceptionCaught") // Gomobile maps Go errors to Exception.
     override fun openStreamForward(protocol: String, port: Int) {
+        if (host.isBlank()) throw IOException(TAILNET_UNAVAILABLE)
         try {
-            Helixtsnet.forward(protocol, port.toLong(), host, port.toLong())
+            backend.forward(protocol, port, host, port)
         } catch (e: Exception) {
             throw IOException("Could not bind the Tailscale $protocol relay on port $port.", e)
         }
     }
 
     override fun closeStreamForward(protocol: String, port: Int) {
-        Helixtsnet.stopForward(protocol, port.toLong())
+        backend.stopForward(protocol, port)
     }
-    private companion object {
+
+    companion object {
+        const val DEFAULT_HOME_PORT = 443
         const val POLL_INTERVAL_MS = 1_000L
         const val START_TIMEOUT_MS = 12_000L
+        const val HOME_WAIT_TIMEOUT_MS = 3_500L
+        const val NEEDS_LOGIN_MESSAGE = "Sign in to Tailscale to access monitoring off-LAN."
+        const val STARTING_TIMEOUT_MESSAGE = "Tailscale is still starting. Retry shortly to load off-LAN monitoring."
+        const val NODE_ERROR_MESSAGE = "Embedded Tailscale node is unavailable."
     }
 }

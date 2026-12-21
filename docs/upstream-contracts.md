@@ -128,13 +128,18 @@ TLS rules (the reasons are in the comments in `NvHttp.kt`):
 4. Copy text both ways and confirm it arrives.
 5. Restart the host and confirm Helix still sees the pairing.
 
-## 4. Embedded Tailscale (off-LAN streaming)
+## 4. Embedded Tailscale (off-LAN home services and streaming)
 
 ### What Helix relies on
 
-`tsnet/node.go` starts an embedded Tailscale node. `tailnet/TailnetNode.kt` forwards GameStream
-traffic from loopback to the peer named by `HELIX_TAILNET_STREAM_HOST`. `stream/StreamRoutes.kt`
-selects the route for pairing and native streaming. Termix still uses its configured HTTPS and WSS endpoints.
+`tsnet/node.go` starts one process-scoped embedded Tailscale node and exposes `NotifyNetworkChange()` for
+OS network transitions. `tailnet/TailnetNode.kt` forwards GameStream traffic from loopback to
+`HELIX_TAILNET_STREAM_HOST` and opens an ephemeral loopback TCP forward to `<HELIX_TAILNET_HOME_HOST>:443`
+for off-LAN home traffic (Termix REST/files/WSS, Authentik API, Prometheus, Grafana).
+`tailnet/HomeRoutingNetwork.kt` keeps the real HTTPS/WSS URLs, Host header, TLS SNI and certificate
+verification while redirecting only the TCP dial through the loopback relay; `tailnet/HomeRoutePolicy.kt`
+holds the single off-LAN public-HTTPS fallback table (Termix and Authentik for now).
+`stream/StreamRoutes.kt` selects the route for pairing and native streaming. Media stays direct.
 
 ### Check after an upgrade
 

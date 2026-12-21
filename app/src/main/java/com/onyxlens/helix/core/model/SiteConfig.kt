@@ -17,6 +17,9 @@ object SiteConfig {
     /** IP of the default Sunshine/Vibepollo stream host. */
     const val STREAM_HOST: String = BuildConfig.HELIX_STREAM_HOST
 
+    /** Tailnet hostname of the reverse proxy for off-LAN home services (blank disables tsnet home routing). */
+    const val TAILNET_HOME_HOST: String = BuildConfig.HELIX_TAILNET_HOME_HOST
+
     /** Termix host name to highlight as the recommended stream target. */
     const val STREAM_HOST_NAME: String = BuildConfig.HELIX_STREAM_HOST_NAME
 

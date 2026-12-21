@@ -125,6 +125,47 @@ class BuildDebugOpTests(unittest.TestCase):
             self.assertNotIn(self.sentinel, filled_proc.stdout)
             self.assertNotIn(self.sentinel, filled_proc.stderr)
 
+    def test_optional_tailnet_home_host_allows_blank_and_accepts_caller_env(self):
+        opt_var = "HELIX_TAILNET_HOME_HOST"
+        self.assertIn(opt_var, self.site_vars)
+        items = [item for item in self._base_items() if item["name"] != opt_var]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "tools"))
+            os.makedirs(os.path.join(tmp, "app"))
+            tmp_script = os.path.join(tmp, "tools", "build-debug-op.sh")
+            shutil.copy2(SCRIPT_PATH, tmp_script)
+            shutil.copy2(GRADLE_PATH, os.path.join(tmp, "app", "build.gradle.kts"))
+
+            # Missing in both 1Password and caller env -> still passes env validation.
+            missing_proc = subprocess.run(
+                ["bash", tmp_script],
+                cwd=tmp,
+                env=make_clean_env(items),
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(missing_proc.returncode, 0)
+            self.assertNotIn("Missing or blank required Helix build variable", missing_proc.stderr)
+            self.assertIn("helixtsnet.aar", missing_proc.stderr)
+            self.assertNotIn(self.sentinel, missing_proc.stdout)
+            self.assertNotIn(self.sentinel, missing_proc.stderr)
+
+            # Supplied via caller env -> accepted without printing its value.
+            home_value = "proxy.example.ts.net"
+            filled_proc = subprocess.run(
+                ["bash", tmp_script],
+                cwd=tmp,
+                env=make_clean_env(items, {opt_var: home_value}),
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(filled_proc.returncode, 0)
+            self.assertNotIn("Missing or blank required Helix build variable", filled_proc.stderr)
+            self.assertIn("helixtsnet.aar", filled_proc.stderr)
+            self.assertNotIn(home_value, filled_proc.stdout)
+            self.assertNotIn(home_value, filled_proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

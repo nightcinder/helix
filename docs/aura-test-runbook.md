@@ -75,17 +75,28 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 
 ### G. Off-LAN via embedded Tailscale
 
-Use a local debug build with `HELIX_TAILNET_STREAM_HOST` set to the Vibepollo peer. Keep the stream path on **Auto**.
+Use a local debug build with `HELIX_TAILNET_HOME_HOST` set to the reverse-proxy tailnet peer and
+`HELIX_TAILNET_STREAM_HOST` set to the Vibepollo peer. Keep the stream path on **Auto**.
 
-20. On the LAN, select the host and start a stream. Enter the Vibepollo PIN if prompted. **Pass:** the cockpit reports **Direct UDP**.
-21. Disconnect the stream, leave the home LAN, and start the same stream over cellular. Keep Google VPN
-    enabled on the device running Helix. On first use, verify **Sign in to Tailscale** shows the URL.
-    Tap **Open sign-in**, finish in the browser, return to Helix, and retry the stream.
-    **Pass:** the cockpit reports **Tailscale** and video, audio, and pointer input work.
-22. While off-LAN, run `pwd` in a Termix terminal. Use **Clipboard → Send to PC** with a short test string,
-    then change the clipboard on the PC and use **Clipboard → Copy from PC**. Check the text at each destination.
-    **Pass:** the terminal responds through the usual Termix URL. The stream host clipboard works both ways through Tailscale. In a debug build the video well shows
-    **Drops**, **Output**, **Rendered**, and **Network missing**. Rejoin the LAN and restart to confirm **Direct UDP** again.
+20. On the LAN, verify the network chip shows **LAN**, hosts and monitoring load, and a stream reports
+    **Direct UDP** (enter the Vibepollo PIN if prompted).
+21. Disconnect the stream and leave the home LAN (cellular data or hotspot, WireGuard off; keep Google VPN
+    enabled if used). Confirm the chip switches to **WAN** and Helix starts its embedded Tailscale node
+    without starting a stream. On first use, verify **Sign in to Tailscale** shows the URL, tap
+    **Open sign-in**, finish in the browser, and return to Helix.
+22. While off-LAN with Tailscale running, test home services through tsnet:
+    - Sign in with the passkey (or refresh session) and confirm hosts, Docker, and SFTP files load.
+    - Open a Termix SSH terminal, run `pwd`, then toggle Wi-Fi / cellular (or VPN on/off) and verify the
+      terminal automatically reconnects with a fresh ticket and accepts input again.
+    - Open **Metrics** and **Alerts** and confirm Prometheus metrics and Grafana alerts load off-LAN.
+    - Verify media playback (Jellyfin / YouTube / Spotify) still works directly.
+23. Start the stream off-LAN and test clipboard sync:
+    - **Pass:** the cockpit reports **Tailscale** and video, audio, and pointer input work.
+    - Use **Clipboard → Send to PC** with a short test string, then change the clipboard on the PC and use
+      **Clipboard → Copy from PC**. Check the text at each destination.
+    - In a debug build the video well shows **Drops**, **Output**, **Rendered**, and **Network missing**.
+    - Rejoin the LAN and confirm the chip returns to **LAN**, terminals reconnect, and a new stream uses
+      **Direct UDP** again.
 
 ### H. Native media browse
 SpatialFin embedding was removed. The native browse checks are in section 8 of `docs/media-native-design.md`.
