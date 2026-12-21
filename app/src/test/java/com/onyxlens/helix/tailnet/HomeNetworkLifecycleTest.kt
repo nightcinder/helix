@@ -246,4 +246,86 @@ class HomeNetworkLifecycleTest {
         assertTrue(res is HomeForwardResolution.Unavailable)
         assertTrue((res as HomeForwardResolution.Unavailable).reason.contains("Tailscale", ignoreCase = true))
     }
+
+    @Test
+    fun coldStartFailure_retriesAfterCooldown_andIsNotBlockedUntilNetworkEvent() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeBackend(failStart = true)
+        var nowMs = 0L
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { nowMs },
+            startRetryCooldownMs = 30_000L,
+        )
+
+        node.ensureStarted(retryOnError = false)
+        testScheduler.runCurrent()
+        assertEquals(1, backend.starts.get())
+        assertTrue(node.state.value.error != null)
+
+        // Transient failure clears. A call inside the cooldown must not start a retry storm.
+        backend.failStart = false
+        nowMs = 10_000L
+        node.ensureStarted(retryOnError = false)
+        testScheduler.runCurrent()
+        assertEquals(1, backend.starts.get())
+
+        // After the cooldown, an ordinary (non-network-event) call retries once and recovers.
+        nowMs = 31_000L
+        node.ensureStarted(retryOnError = false)
+        testScheduler.runCurrent()
+        assertEquals(2, backend.starts.get())
+        assertEquals("Running", node.state.value.state)
+        assertNull(node.state.value.error)
+    }
+
+    @Test
+    fun foregroundRefresh_retriesFailedNodeStart_afterCooldown() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeBackend(failStart = true)
+        var nowMs = 0L
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { nowMs },
+            startRetryCooldownMs = 30_000L,
+        )
+        val monitor = HomeNetworkMonitor(
+            classifierProvider = {
+                NetworkLocationClassifier(
+                    hosts = listOf("termix.example.com"),
+                    resolver = { throw java.net.UnknownHostException("nxdomain") },
+                    dispatcher = dispatcher,
+                )
+            },
+            networkChanges = MutableSharedFlow<NetworkChangeEvent>(extraBufferCapacity = 8),
+            tailnet = node,
+            scope = backgroundScope,
+            ioDispatcher = dispatcher,
+            debounceMs = 0L,
+        )
+
+        monitor.start()
+        testScheduler.runCurrent()
+        assertEquals(1, backend.starts.get())
+        assertTrue(node.state.value.error != null)
+
+        backend.failStart = false
+        nowMs = 31_000L
+        monitor.refreshNow()
+        testScheduler.runCurrent()
+        assertEquals(2, backend.starts.get())
+        assertEquals("Running", node.state.value.state)
+    }
 }

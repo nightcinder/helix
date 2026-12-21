@@ -89,6 +89,8 @@ internal class TailnetNode(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val homeWaitTimeoutMs: Long = HOME_WAIT_TIMEOUT_MS,
     private val pollIntervalMs: Long = POLL_INTERVAL_MS,
+    private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS },
+    private val startRetryCooldownMs: Long = START_RETRY_COOLDOWN_MS,
 ) : TailnetAccess, HomeTailnetAccess {
     private val streamLock = Mutex()
     private val startLock = Any()
@@ -103,14 +105,22 @@ internal class TailnetNode(
     private var pairingReady = false
     @Volatile
     private var homeForwardPort: Int? = null
+    @Volatile
+    private var lastStartFailureMs: Long = 0L
 
     override val currentHomeForwardPort: Int?
         get() = homeForwardPort
 
+    /**
+     * Starts the node unless it is already starting. After a failed start, [retryOnError] (network change,
+     * stream start) retries at once. Other callers (foreground refresh, home requests) retry only after
+     * [startRetryCooldownMs], so a permanent start error cannot turn polling callers into a retry storm.
+     */
     override fun ensureStarted(retryOnError: Boolean) {
         if (host.isBlank() && homeHost.isBlank()) return
         synchronized(startLock) {
-            val blockedByError = !retryOnError && status.value.error != null
+            val cooldownElapsed = clockMs() - lastStartFailureMs >= startRetryCooldownMs
+            val blockedByError = status.value.error != null && !retryOnError && !cooldownElapsed
             if (monitor?.isActive != true && !blockedByError) {
                 status.value = TailnetStatus(state = "Starting")
                 monitor = scope.launch(ioDispatcher) {
@@ -141,7 +151,7 @@ internal class TailnetNode(
         if (!hasHomeHost) return HomeForwardResolution.Unavailable(TAILNET_UNAVAILABLE)
         val effectiveTimeoutMs = timeoutMs.coerceAtLeast(0L)
         val initial = status.value
-        if (initial.state == "Stopped" && initial.error == null) {
+        if (initial.state == "Stopped") {
             ensureStarted(retryOnError = false)
         }
         val readyState = resolveHomeNodeState(effectiveTimeoutMs)
@@ -208,15 +218,18 @@ internal class TailnetNode(
 
     // Gomobile exposes errors returned by Go as java.lang.Exception.
     @Suppress("TooGenericExceptionCaught")
-    private fun startNode(): Boolean = try {
-        backend.start(stateDir.path, "helix-android")
-        true
-    } catch (e: Exception) {
-        status.value = TailnetStatus(error = IOException("Could not start the embedded Tailscale node.", e))
-        false
-    } catch (e: LinkageError) {
-        status.value = TailnetStatus(error = IOException("This device could not load the embedded Tailscale node.", e))
-        false
+    private fun startNode(): Boolean {
+        val failure = try {
+            backend.start(stateDir.path, "helix-android")
+            return true
+        } catch (e: Exception) {
+            IOException("Could not start the embedded Tailscale node.", e)
+        } catch (e: LinkageError) {
+            IOException("This device could not load the embedded Tailscale node.", e)
+        }
+        lastStartFailureMs = clockMs()
+        status.value = TailnetStatus(error = failure)
+        return false
     }
 
     private suspend fun monitorNode() {
@@ -272,5 +285,7 @@ internal class TailnetNode(
         const val NEEDS_LOGIN_MESSAGE = "Sign in to Tailscale to access monitoring off-LAN."
         const val STARTING_TIMEOUT_MESSAGE = "Tailscale is still starting. Retry shortly to load off-LAN monitoring."
         const val NODE_ERROR_MESSAGE = "Embedded Tailscale node is unavailable."
+        const val START_RETRY_COOLDOWN_MS = 30_000L
+        private const val NANOS_PER_MS = 1_000_000L
     }
 }
