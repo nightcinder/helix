@@ -171,27 +171,17 @@ internal object AndroidNetworkChangeSource {
             return@callbackFlow
         }
         val stateLock = Any()
-        var lastFingerprint: NetworkFingerprint? = null
-        var initialized = false
+        // Seed from the network active now, before the callback registers. Null means offline. Seeding
+        // from the first callback instead swallowed the first real change after an offline start,
+        // because that callback only stored the state.
+        var lastFingerprint: NetworkFingerprint? = cm.activeNetwork?.let { fingerprintOf(cm, it) }
 
         fun updateFingerprint(
             network: Network,
             caps: NetworkCapabilities? = null,
             lp: LinkProperties? = null,
         ): Boolean = synchronized(stateLock) {
-            val handle = network.networkHandle
-            val resolvedCaps = caps ?: runCatching { cm.getNetworkCapabilities(network) }.getOrNull()
-            val resolvedLp = lp ?: runCatching { cm.getLinkProperties(network) }.getOrNull()
-            val next = NetworkFingerprint(
-                handle = handle,
-                transports = transportMask(resolvedCaps),
-                dnsServers = resolvedLp?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty().sorted(),
-            )
-            if (!initialized) {
-                initialized = true
-                lastFingerprint = next
-                return@synchronized false
-            }
+            val next = fingerprintOf(cm, network, caps, lp)
             if (next == lastFingerprint) return@synchronized false
             lastFingerprint = next
             true
@@ -206,7 +196,6 @@ internal object AndroidNetworkChangeSource {
 
             override fun onLost(network: Network) {
                 val shouldEmit = synchronized(stateLock) {
-                    if (!initialized) return@synchronized false
                     val changed = lastFingerprint?.handle == network.networkHandle
                     if (changed) lastFingerprint = null
                     changed
@@ -255,6 +244,21 @@ internal object AndroidNetworkChangeSource {
     private const val BIT_CELLULAR = 1 shl 1
     private const val BIT_ETHERNET = 1 shl 2
     private const val BIT_VPN = 1 shl 3
+
+    private fun fingerprintOf(
+        cm: ConnectivityManager,
+        network: Network,
+        caps: NetworkCapabilities? = null,
+        lp: LinkProperties? = null,
+    ): NetworkFingerprint {
+        val resolvedCaps = caps ?: runCatching { cm.getNetworkCapabilities(network) }.getOrNull()
+        val resolvedLp = lp ?: runCatching { cm.getLinkProperties(network) }.getOrNull()
+        return NetworkFingerprint(
+            handle = network.networkHandle,
+            transports = transportMask(resolvedCaps),
+            dnsServers = resolvedLp?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty().sorted(),
+        )
+    }
 
     private fun transportMask(caps: NetworkCapabilities?): Int {
         if (caps == null) return 0
