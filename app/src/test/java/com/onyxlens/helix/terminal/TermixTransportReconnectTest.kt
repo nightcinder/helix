@@ -253,4 +253,93 @@ class TermixTransportReconnectTest {
         runCurrent()
         assertEquals(1, factory.sockets.size)
     }
+
+    @Test
+    fun networkChange_reconnectsActiveTabsWithFreshTicketAndPreservesResize_leavingDisconnectedClosed() = runTest {
+        val factory = FakeFactory()
+        val transport = newTransport(factory)
+        val events = collect(transport)
+
+        transport.connect(sshConfig("active", tmux = "ops"))
+        transport.connect(sshConfig("closed"))
+        transport.resize("active", cols = 140, rows = 42)
+        transport.disconnect("closed")
+        assertEquals(2, factory.sockets.size)
+        val oldActive = factory.sockets[0]
+        events.clear()
+
+        transport.onNetworkChanged()
+        runCurrent()
+
+        assertEquals(3, factory.sockets.size)
+        val newActive = factory.sockets.last()
+        assertEquals("termix.jwt.ticket-3", newActive.request.header("Sec-WebSocket-Protocol"))
+        assertEquals(1000, oldActive.closedWith?.first)
+        assertTrue(
+            events.any {
+                it is TerminalEvent.StateChanged &&
+                    it.tabId == "active" &&
+                    it.state == TerminalConnectionState.Reconnecting
+            },
+        )
+
+        // Old socket callbacks after network change are silently ignored.
+        events.clear()
+        oldActive.listener.onFailure(oldActive, RuntimeException("old network lost"), null)
+        runCurrent()
+        assertTrue(events.isEmpty())
+
+        // Opening the new socket re-sends handshake with tmux session and resized dimensions.
+        newActive.listener.onOpen(newActive, response(newActive))
+        runCurrent()
+        assertTrue(
+            newActive.sent.any {
+                it.contains("\"cols\":140") && it.contains("\"rows\":42") && it.contains("ops")
+            },
+        )
+    }
+
+    @Test
+    fun networkChange_whenTicketMintFails_usesExistingExponentialBackoff() = runTest {
+        val factory = FakeFactory()
+        var failTickets = false
+        val api = Proxy.newProxyInstance(
+            TermixApi::class.java.classLoader,
+            arrayOf(TermixApi::class.java),
+        ) { _, method, _ ->
+            if (method.name == "createWsTicket") {
+                if (failTickets) throw java.io.IOException("network transitioning")
+                WsTicket(ticket = "ticket-${ticketCounter.incrementAndGet()}")
+            } else {
+                throw UnsupportedOperationException(method.name)
+            }
+        } as TermixApi
+
+        val transport = TermixWebSocketTerminalTransport(
+            client = factory,
+            termixApi = api,
+            baseUrlProvider = { "https://termix.test" },
+            scope = backgroundScope,
+            clockMs = { currentTime },
+        )
+
+        transport.connect(sshConfig("tab"))
+        assertEquals(1, factory.sockets.size)
+
+        // Immediately after network switch, ticket mint fails; backoff retries after 1 s, then succeeds at 2 s.
+        failTickets = true
+        transport.onNetworkChanged()
+        runCurrent()
+        assertEquals(1, factory.sockets.size)
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(1, factory.sockets.size)
+
+        failTickets = false
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(2, factory.sockets.size)
+        assertEquals("termix.jwt.ticket-2", factory.sockets.last().request.header("Sec-WebSocket-Protocol"))
+    }
 }

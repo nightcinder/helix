@@ -102,6 +102,7 @@ class TermixWebSocketTerminalTransport(
     }
 
     private val sessions = ConcurrentHashMap<String, ActiveSocketSession>()
+    private val activeConfigs = ConcurrentHashMap<String, TerminalSessionConfig>()
     private val tabGenerations = ConcurrentHashMap<String, AtomicLong>()
     private val retryJobs = ConcurrentHashMap<String, Job>()
     private val reconnectAttempts = ConcurrentHashMap<String, Int>()
@@ -194,6 +195,7 @@ class TermixWebSocketTerminalTransport(
         // A new connect() supersedes any pending auto-reconnect for this tab
         cancelRetry(tabId)
         reconnectAttempts.remove(tabId)
+        activeConfigs[tabId] = config
         lastSizes[tabId] = config.size
         val generation = nextTabGeneration(tabId)
         // Close any existing socket for this tabId first (it becomes stale and stays silent)
@@ -447,6 +449,7 @@ class TermixWebSocketTerminalTransport(
     override suspend fun disconnect(tabId: String) {
         cancelRetry(tabId)
         reconnectAttempts.remove(tabId)
+        activeConfigs.remove(tabId)
         lastSizes.remove(tabId)
         nextTabGeneration(tabId)
         closeAndDiscardSession(tabId, "Client disconnected")
@@ -459,9 +462,41 @@ class TermixWebSocketTerminalTransport(
     }
 
     override suspend fun disconnectAll() {
-        val keys = (sessions.keys + retryJobs.keys).toSet()
+        val keys = (sessions.keys + retryJobs.keys + activeConfigs.keys).toSet()
         for (tabId in keys) {
             disconnect(tabId)
+        }
+    }
+
+    override fun onNetworkChanged() {
+        val tabIds = (sessions.keys + retryJobs.entries.filter { it.value.isActive }.map { it.key }).toSet()
+        for (tabId in tabIds) {
+            val baseConfig = sessions[tabId]?.config ?: activeConfigs[tabId] ?: continue
+            val reconnectConfig = baseConfig.copy(size = lastSizes[tabId] ?: baseConfig.size)
+            cancelRetry(tabId)
+            reconnectAttempts.remove(tabId)
+            val generation = nextTabGeneration(tabId)
+            sessions.remove(tabId)?.let { old ->
+                old.discard()
+                old.webSocket.close(WS_CLOSE_NORMAL, "Network changed")
+                old.webSocket.cancel()
+            }
+            emitLifecycleEvent(
+                TerminalEvent.StateChanged(
+                    tabId = tabId,
+                    state = TerminalConnectionState.Reconnecting,
+                    message = "Network changed; reconnecting",
+                )
+            )
+            val job = scope.launch {
+                if (currentTabGeneration(tabId) != generation) return@launch
+                when (val result = openSocket(reconnectConfig, generation)) {
+                    is OpenResult.Opened -> Unit
+                    is OpenResult.Expired -> handleDataExpired(reconnectConfig, result.code, result.reason)
+                    is OpenResult.Failed -> scheduleReconnect(reconnectConfig)
+                }
+            }
+            retryJobs.put(tabId, job)?.cancel()
         }
     }
 

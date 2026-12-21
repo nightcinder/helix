@@ -42,6 +42,7 @@ import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.ui.auth.BiometricLockHost
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
+import com.onyxlens.helix.ui.panels.LocalNetworkLocation
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
@@ -171,6 +172,7 @@ class DetachedPanelActivity : FragmentActivity() {
 
                 CompositionLocalProvider(
                     LocalCockpitLayoutManager provides container.cockpitLayoutManager,
+                    LocalNetworkLocation provides container.networkLocation,
                 ) {
                     BiometricLockHost(
                         activity = this@DetachedPanelActivity,

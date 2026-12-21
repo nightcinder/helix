@@ -16,6 +16,10 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.spatial.UrxrPresentationManager
+import com.onyxlens.helix.ui.panels.NetworkLocation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * [AppContainer] for test mode: the real repositories run on top of fake Termix, Docker, SFTP and terminal
@@ -52,4 +56,9 @@ class TestAppContainer(
     override val urxrPresentationManager: UrxrPresentationManager by lazy {
         UrxrPresentationManager(context = application, backendDetector = displayBackendDetector)
     }
+
+    override val networkLocation: StateFlow<NetworkLocation> =
+        MutableStateFlow(NetworkLocation.LAN).asStateFlow()
+
+    override fun refreshNetworkLocation() = Unit
 }

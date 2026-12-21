@@ -5,7 +5,7 @@ Helix has no built-in servers. Every value below is optional and blank by defaul
 You can set them in two ways:
 
 - On the sign-in screen, use **Edit** to set the Authentik, Termix, Prometheus, and Grafana URLs.
-  Set the Tailscale streaming host at build time.
+  Set the Tailscale streaming and home proxy hosts at build time.
 - **At build time:** set environment variables (or Gradle properties, `-PNAME=value` or
   `~/.gradle/gradle.properties`) when you build. They become the app's defaults. No deployment value lives in
   the repo or in GitHub variables, so set them in your own shell for the build. For a local private
@@ -19,12 +19,13 @@ variable `vars.HELIX_SPOTIFY_CLIENT_ID`.
 | Variable | Example | Used for |
 | --- | --- | --- |
 | `HELIX_AUTHENTIK_URL` | `https://auth.example.com` | Passkey sign-in and `assetlinks.json` host. |
-| `HELIX_TERMIX_URL` | `https://termix.example.com` | Termix API and terminals. Its host is also resolved to tell LAN from WAN (see below). |
+| `HELIX_TERMIX_URL` | `https://termix.example.com` | Termix API and terminals. Home hosts are also resolved to tell LAN from WAN (see below). |
 | `HELIX_PROMETHEUS_URL` | `https://prometheus.example.com` | Host metrics and Uptime Kuma alerts. |
 | `HELIX_GRAFANA_URL` | `https://grafana.example.com` | Grafana alerts. |
 | `HELIX_JELLYFIN_URL` | `https://jellyfin.example.com` | Default Jellyfin server. |
 | `HELIX_STREAM_HOST` | `192.0.2.20` | Default Sunshine/Vibepollo host IP. See "Cleartext" below. |
-| `HELIX_TAILNET_STREAM_HOST` | `host.example.ts.net` | Tailnet hostname of the Sunshine/Vibepollo host for off-LAN streaming. A blank value disables the Tailscale route. |
+| `HELIX_TAILNET_STREAM_HOST` | `host.example.ts.net` | Tailnet hostname of the Sunshine/Vibepollo host for off-LAN streaming. A blank value disables the Tailscale streaming route. |
+| `HELIX_TAILNET_HOME_HOST` | `proxy.example.ts.net` | Tailnet hostname of the reverse proxy serving Termix, Authentik, Prometheus and Grafana on TCP :443 off-LAN. A blank value keeps direct/public HTTPS routing everywhere. |
 | `HELIX_STREAM_HOST_NAME` | `desktop` | Termix host name to highlight as the recommended stream target. |
 | `HELIX_WOL_HOST` | `workstation` | Termix host name for the quick Wake-on-LAN action. |
 | `HELIX_WOL_MAC` | `aa:bb:cc:dd:ee:ff` | MAC address for that host, if Termix has none. |
@@ -49,9 +50,22 @@ server=docker-host,nvidia-gpu-exporter,192.0.2.10;desktop=192.0.2.20;nas=esxi,vc
 
 ## LAN or WAN
 
-Helix resolves the Termix host name. If DNS answers with a private address (10.0.0.0/8, 172.16.0.0/12 or
-192.168.0.0/16), Helix treats the network as LAN; otherwise as WAN. This works with split-horizon DNS or a VPN
-that pushes your home DNS.
+Helix resolves the configured home host names (Termix, Prometheus, Grafana, Authentik) through the active
+network's DNS. If any host answers with a private RFC 1918 address (10.0.0.0/8, 172.16.0.0/12 or
+192.168.0.0/16), Helix treats the network as LAN; otherwise (public IPs or NXDOMAIN when a public record is
+absent) as WAN. This works with split-horizon DNS or a VPN that pushes your home DNS, and keeps working if
+the public Termix DNS record is removed.
+
+- **LAN:** all home services connect directly.
+- **Off-LAN with `HELIX_TAILNET_HOME_HOST` set:** Helix starts its embedded Tailscale node automatically
+  and routes Termix (REST, files, terminal WebSockets), Authentik API calls, Prometheus and Grafana through
+  tsnet to `<HELIX_TAILNET_HOME_HOST>:443`, keeping the original HTTPS/WSS URLs, Host headers, TLS SNI and
+  certificate verification. Media hosts (Jellyfin, YouTube, Spotify, SponsorBlock) always connect directly.
+  If the Tailscale node is unavailable (not signed in or error), Termix and Authentik fall back to public
+  HTTPS while Prometheus and Grafana report an unavailable state with no crash.
+- **Off-LAN with `HELIX_TAILNET_HOME_HOST` blank:** keeps direct/public HTTPS behavior everywhere.
+- **Network changes:** switching Wi-Fi, cellular or VPN re-runs LAN detection, evicts pooled sockets,
+  notifies tsnet, and reconnects active terminal sessions with fresh tickets.
 
 Streaming in **Auto** mode checks whether the selected stream host is reachable directly. If the check fails,
 Helix uses the embedded Tailscale route. See [server setup](server-setup.md#streaming).
@@ -64,7 +78,8 @@ allows it:
 - With `HELIX_STREAM_HOST` set, the build allows plain HTTP to that address. If you also set
   `HELIX_TAILNET_STREAM_HOST`, it allows plain HTTP to the loopback address for Tailscale pairing.
 - Without it, the stream host is chosen at runtime and can be any address, so the build allows plain HTTP
-  app-wide. All of Helix's own server traffic still uses `https://` and `wss://`.
+  app-wide. All of Helix's own server traffic still uses `https://` and `wss://`, and off-LAN home traffic
+  over `HELIX_TAILNET_HOME_HOST` rejects cleartext (`http://` / `ws://`).
 
 ## Release signing
 

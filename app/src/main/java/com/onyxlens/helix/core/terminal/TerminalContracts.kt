@@ -55,4 +55,7 @@ interface TerminalTransport {
     suspend fun disconnect(tabId: String)
 
     suspend fun disconnectAll() {}
+
+    /** Reconnects active terminal sessions with fresh tickets after a network or route transition. */
+    fun onNetworkChanged() {}
 }

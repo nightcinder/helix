@@ -124,7 +124,10 @@ import com.onyxlens.helix.ui.theme.ShapeFull
 import com.onyxlens.helix.ui.theme.ShapeTabIndicator
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
 import kotlin.math.roundToInt
+import androidx.compose.runtime.compositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -133,12 +136,22 @@ import kotlinx.coroutines.flow.map
 // Header (the status strip is gone: the dock's status chip is the one connection status)
 // ---------------------------------------------------------------------------------------------
 
-/** Re-checks LAN/WAN every [intervalMs] so moving between Wi-Fi and mobile data is reflected. */
+/** Shared process-level LAN/WAN state backed by [com.onyxlens.helix.tailnet.HomeNetworkMonitor]. */
+val LocalNetworkLocation = compositionLocalOf<StateFlow<NetworkLocation>?> { null }
+
+/**
+ * Observes the shared [LocalNetworkLocation] when provided (reacting immediately to network changes),
+ * falling back to periodic DNS polling in isolated previews or UI tests.
+ */
 @Composable
 fun rememberNetworkLocation(
     intervalMs: Long = 30_000L,
     probeHost: String = NetworkLocationClassifier.DEFAULT_HOST,
 ): NetworkLocation {
+    val shared = LocalNetworkLocation.current
+    if (shared != null) {
+        return shared.collectAsStateWithLifecycle().value
+    }
     val classifier = remember(probeHost) { NetworkLocationClassifier(host = probeHost) }
     val state = produceState(NetworkLocation.CHECKING, classifier) {
         while (true) {

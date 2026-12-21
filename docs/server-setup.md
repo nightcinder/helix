@@ -105,6 +105,25 @@ Hosts, Wake-on-LAN devices and Docker access all come from Termix, so add your h
   When Helix prompts you to sign in to Tailscale, finish sign-in in your browser, then retry the stream.
   See the [off-LAN test steps](aura-test-runbook.md#g-off-lan-via-embedded-tailscale).
 
+## Off-LAN home access (embedded Tailscale)
+
+To send Termix, Authentik API calls, Prometheus and Grafana through Helix's embedded Tailscale node when
+off-LAN:
+
+- Put the host running your reverse proxy (for example Traefik) on your tailnet and ensure TCP port 443
+  is reachable over the tailnet interface.
+- Set `HELIX_TAILNET_HOME_HOST` to that host's tailnet name (for example `proxy.example.ts.net` or its
+  MagicDNS short name) at build time.
+- Helix keeps the real service hostnames, TLS SNI and certificate checks on the tailnet path, so your
+  reverse proxy routes requests using the same host rules and TLS certificates as on the LAN.
+- If your reverse proxy restricts Prometheus and Grafana by client IP allowlist, include the Tailscale
+  CGNAT range (`100.64.0.0/10`) alongside your LAN subnets so requests arriving from the tailnet node are
+  accepted.
+- Keep Authentik publicly reachable. Android Credential Manager (`/.well-known/assetlinks.json`) and any
+  browser-based sign-in flow use the operating system's network stack, not Helix's embedded node, so they
+  cannot use tsnet and stay on public HTTPS. The Authentik API calls Helix makes itself use tsnet when the
+  node is running and fall back to public HTTPS otherwise.
+
 ## Monitoring (optional)
 
 - **Prometheus:** Helix reads node_exporter (Linux), windows_exporter, a vSphere exporter (ESXi), an NVIDIA

@@ -13,6 +13,7 @@ trap cleanup EXIT INT TERM
 
 json_file="$tmp_dir/helix-env.json"
 env_nul="$tmp_dir/env.nul"
+flags_nul="$tmp_dir/flags.nul"
 expected_json="$tmp_dir/expected.json"
 
 fetch_op_json() {
@@ -45,13 +46,15 @@ PS
 
 fetch_op_json
 
-python3 - "$repo_root/app/build.gradle.kts" "$json_file" "$env_nul" "$expected_json" <<'PY'
+python3 - "$repo_root/app/build.gradle.kts" "$json_file" "$env_nul" "$flags_nul" "$expected_json" <<'PY'
 import json
 import os
 import re
 import sys
 
-gradle_path, json_path, env_nul_path, expected_path = sys.argv[1:5]
+gradle_path, json_path, env_nul_path, flags_nul_path, expected_path = sys.argv[1:6]
+
+OPTIONAL_SITE_VARS = {"HELIX_TAILNET_HOME_HOST"}
 
 with open(gradle_path, "r", encoding="utf-8") as fh:
     gradle_text = fh.read()
@@ -106,6 +109,9 @@ for var_name in required_vars:
         if isinstance(env_val, str) and env_val.strip():
             val = env_val.strip()
             source = "caller env"
+        elif var_name in OPTIONAL_SITE_VARS:
+            val = ""
+            source = "unset (optional)"
         else:
             missing.append(var_name)
             continue
@@ -135,7 +141,13 @@ if missing:
 
 with open(env_nul_path, "wb") as fh:
     for var_name, _, val, _, _ in resolved:
-        fh.write(var_name.encode("utf-8") + b"\0" + val.encode("utf-8") + b"\0")
+        if val:
+            fh.write(var_name.encode("utf-8") + b"\0" + val.encode("utf-8") + b"\0")
+
+with open(flags_nul_path, "wb") as fh:
+    for var_name, _, val, _, _ in resolved:
+        if not val:
+            fh.write(f"-P{var_name}=".encode("utf-8") + b"\0")
 
 expected_meta = [
     {
@@ -143,6 +155,7 @@ expected_meta = [
         "field": field_name,
         "expected_len": expected_len,
         "source": source,
+        "optional": var_name in OPTIONAL_SITE_VARS,
     }
     for var_name, field_name, _, expected_len, source in resolved
 ]
@@ -153,7 +166,12 @@ PY
 while IFS= read -r -d '' key && IFS= read -r -d '' val; do
     export "$key=$val"
 done < "$env_nul"
-rm -f "$env_nul" "$json_file"
+
+blank_flags=()
+while IFS= read -r -d '' flag; do
+    blank_flags+=("$flag")
+done < "$flags_nul"
+rm -f "$env_nul" "$flags_nul" "$json_file"
 
 prereq_failed=0
 tsnet_aar="$repo_root/app/libs/helixtsnet.aar"
@@ -182,7 +200,7 @@ if [[ ! -d "$ANDROID_HOME" ]]; then
 fi
 
 cd "$repo_root"
-./gradlew --no-daemon --max-workers=4 :app:assembleDebug
+./gradlew --no-daemon --max-workers=4 "${blank_flags[@]}" :app:assembleDebug
 
 build_config="$repo_root/app/build/generated/source/buildConfig/debug/com/onyxlens/helix/BuildConfig.java"
 apk_path="$repo_root/app/build/outputs/apk/debug/app-debug.apk"
@@ -259,6 +277,7 @@ for entry in expected:
     field_name = entry["field"]
     expected_len = entry["expected_len"]
     source = entry["source"]
+    optional = entry.get("optional", False)
     label = field_name if field_name == var_name else f"{field_name} (from {var_name})"
 
     if field_name not in fields:
@@ -269,7 +288,7 @@ for entry in expected:
     else:
         actual_len = fields[field_name]
         state = "set" if actual_len > 0 else "blank"
-        if actual_len > 0 and actual_len == expected_len:
+        if actual_len == expected_len and (actual_len > 0 or optional):
             match = "yes"
         else:
             match = "NO"

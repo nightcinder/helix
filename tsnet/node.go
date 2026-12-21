@@ -143,6 +143,23 @@ func StopForwards() {
 	stopForwards()
 }
 
+// NotifyNetworkChange nudges Tailscale's network monitor after an OS network transition
+// (Wi-Fi <-> cellular, VPN up/down) so magicsock and DERP rebind promptly on Android
+// where netlink route notifications are restricted.
+func NotifyNetworkChange() {
+	active.Lock()
+	srv := active.server
+	active.Unlock()
+	if srv == nil {
+		return
+	}
+	if sys := srv.Sys(); sys != nil {
+		if mon, ok := sys.NetMon.GetOK(); ok && mon != nil {
+			mon.InjectEvent()
+		}
+	}
+}
+
 func stopForwards() {
 	for _, f := range active.forwards {
 		f.close()

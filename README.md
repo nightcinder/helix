@@ -44,7 +44,7 @@ Helix signs in with an Authentik passkey. It then uses the OIDC login of Termix 
 | [Authentik](https://goauthentik.io) | Sign-in | A passkey-only authentication flow, a proxy outpost in front of Termix, and a small patch that accepts the passkey origin of the Android app. See [docs/server-setup.md](docs/server-setup.md). |
 | [Termix](https://github.com/Termix-SSH/Termix) | Hosts, terminals, files, Docker, Wake-on-LAN | OIDC login through Authentik. |
 | [Sunshine](https://github.com/LizardByte/Sunshine) or Vibepollo | Streaming | Pair from Helix with a PIN. |
-| Tailscale | Streaming away from home (optional) | Connect the streaming PC to your tailnet and configure `HELIX_TAILNET_STREAM_HOST` at build time. See [server setup](docs/server-setup.md#streaming). |
+| Tailscale | Off-LAN home services and streaming (optional) | Put the reverse proxy and streaming PC on your tailnet and set `HELIX_TAILNET_HOME_HOST` and `HELIX_TAILNET_STREAM_HOST` at build time. See [server setup](docs/server-setup.md#off-lan-home-access-embedded-tailscale). |
 | Prometheus, Grafana | Metrics and alerts (optional) | Behind Authentik as well. |
 | Plex or Jellyfin, Spotify | Media (optional) | Plex and Jellyfin use the embedded Plezy client. Spotify needs your own client ID. |
 
@@ -91,7 +91,7 @@ HELIX_TAILNET_STREAM_HOST=host.example.ts.net \
 ./gradlew assembleDebug
 ```
 
-To build a repeatable debug APK backed by the 1Password `Helix` environment, run `tools/build-debug-op.sh`. It fetches the `Helix` environment (using local `op`, `ssh ixhel` when `op` is absent, or `OP_JSON_CMD`), requires every variable in `SITE_VARIABLES` plus `HELIX_SPOTIFY_CLIENT_ID` to be non-blank (allowing caller environment variables to fill gaps), verifies the tsnet and Plezy AAR prerequisites, runs `:app:assembleDebug`, and prints a lengths-only `BuildConfig` check plus APK checksum.
+To build a repeatable debug APK backed by the 1Password `Helix` environment, run `tools/build-debug-op.sh`. It fetches the `Helix` environment (using local `op`, `ssh ixhel` when `op` is absent, or `OP_JSON_CMD`), requires every variable in `SITE_VARIABLES` plus `HELIX_SPOTIFY_CLIENT_ID` to be non-blank except the optional `HELIX_TAILNET_HOME_HOST` (allowing caller environment variables to fill gaps), verifies the tsnet and Plezy AAR prerequisites, runs `:app:assembleDebug`, and prints a lengths-only `BuildConfig` check plus APK checksum.
 
 To build a local private `arm64-v8a`-only APK from `HELIX_*` variables already exported in the local process environment (without 1Password or credential stores) under bounded memory and concurrency limits, run:
 

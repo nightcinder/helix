@@ -256,3 +256,73 @@ func TestStopForwardLeavesOtherListenersOpen(t *testing.T) {
 	}
 	pairing.Close()
 }
+
+func TestNotifyNetworkChangeWhenStoppedIsNoOp(t *testing.T) {
+	// Must not panic or block when the node has not started.
+	NotifyNetworkChange()
+}
+
+func TestTCPForwardEphemeralPortSupportsConcurrentStreams(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				body, err := io.ReadAll(c)
+				if err == nil {
+					c.Write(body)
+				}
+			}(conn)
+		}
+	}()
+
+	f, port, err := startForwarder(loopbackDialer{}, "tcp", "127.0.0.1:0", listener.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.close)
+	if port <= 0 {
+		t.Fatalf("expected positive ephemeral port, got %d", port)
+	}
+
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := range 8 {
+		wg.Go(func() {
+			conn, err := net.DialTimeout("tcp4", addr, time.Second)
+			if err != nil {
+				errs <- err
+				return
+			}
+			defer conn.Close()
+			conn.SetDeadline(time.Now().Add(time.Second))
+			payload := []byte(fmt.Sprintf("stream-%d", i))
+			if _, err := conn.Write(payload); err != nil {
+				errs <- err
+				return
+			}
+			if err := conn.(*net.TCPConn).CloseWrite(); err != nil {
+				errs <- err
+				return
+			}
+			reply, err := io.ReadAll(conn)
+			if err != nil || !bytes.Equal(reply, payload) {
+				errs <- fmt.Errorf("stream %d: got %q (%v), want %q", i, reply, err, payload)
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+}

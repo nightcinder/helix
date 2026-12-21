@@ -40,6 +40,7 @@ import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.dashboard.DashboardDestination
 import com.onyxlens.helix.ui.dashboard.DashboardScreen
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
+import com.onyxlens.helix.ui.panels.LocalNetworkLocation
 import kotlinx.coroutines.launch
 import com.onyxlens.helix.ui.spatial.LocalUrxrCursorController
 import com.onyxlens.helix.ui.spatial.LocalUrxrScreenshot
@@ -103,6 +104,8 @@ class MainActivity : FragmentActivity() {
 
         // Attach Activity to ActivityProvider for CredentialManager Passkey assertions
         appContainer.activityProvider.attachActivity(this)
+        // Start network monitoring on app launch so off-LAN tsnet starts immediately when configured.
+        appContainer.refreshNetworkLocation()
 
         val dashboardFactory = DashboardViewModel.provideFactory(
             authManager = appContainer.authManager,
@@ -229,6 +232,7 @@ class MainActivity : FragmentActivity() {
 
                 CompositionLocalProvider(
                     LocalCockpitLayoutManager provides appContainer.cockpitLayoutManager,
+                    LocalNetworkLocation provides appContainer.networkLocation,
                     LocalSpotifyViewModel provides spotifyViewModel,
                     LocalEmbeddedMediaHost provides mediaChooserHost,
                     LocalUrxrCursorController provides cursorController,
@@ -339,6 +343,7 @@ class MainActivity : FragmentActivity() {
             backend = spatialViewModel.uiState.value.displayBackend,
         )
         detectDisplayBackend()
+        appContainer.refreshNetworkLocation()
         // Back in the foreground (often the next day): renew the Authentik outpost cookies if they are older than
         // the refresh interval, so the first Termix call does not have to bounce. With implicit-consent authorization
         // on the proxy providers (docs/server-setup.md) this needs no passkey prompt.

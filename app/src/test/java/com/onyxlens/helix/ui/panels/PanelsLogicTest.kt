@@ -92,6 +92,42 @@ class NetworkLocationClassifierTest {
         assertFalse(NetworkLocationClassifier.isLanAddress("fe80::1"))
         assertFalse(NetworkLocationClassifier.isLanAddress(""))
     }
+
+    @Test
+    fun missingPublicTermixRecordOffLan_isWanWithoutError() = runBlocking {
+        val queried = mutableListOf<String>()
+        val c = NetworkLocationClassifier(
+            hosts = listOf("termix.example.com", "prometheus.example.com", "auth.example.com"),
+            resolver = { host ->
+                queried += host
+                when (host) {
+                    "termix.example.com", "prometheus.example.com" ->
+                        throw java.net.UnknownHostException("NXDOMAIN: $host")
+                    "auth.example.com" -> listOf("203.0.113.25")
+                    else -> emptyList()
+                }
+            },
+            dispatcher = Dispatchers.Unconfined,
+        )
+        assertEquals(NetworkLocation.WAN, c.check())
+        assertEquals(listOf("termix.example.com", "prometheus.example.com", "auth.example.com"), queried)
+    }
+
+    @Test
+    fun multiHostCheck_detectsLanWhenSecondaryHomeHostResolvesPrivate() = runBlocking {
+        val c = NetworkLocationClassifier(
+            hosts = listOf("termix.example.com", "prometheus.example.com"),
+            resolver = { host ->
+                when (host) {
+                    "termix.example.com" -> listOf("203.0.113.10")
+                    "prometheus.example.com" -> listOf(ipv4(192, 168, 10, 20))
+                    else -> emptyList()
+                }
+            },
+            dispatcher = Dispatchers.Unconfined,
+        )
+        assertEquals(NetworkLocation.LAN, c.check())
+    }
 }
 
 class PanelNavStateTest {
