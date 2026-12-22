@@ -59,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -404,8 +403,6 @@ fun HelixTreeApp(
     val terminalTabs by remember(terminalViewModel) {
         terminalViewModel.uiState.map { it.tabs }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    // Spent once Tree has shown a tab: from then on the user's own tab choice stands, stream or not.
-    var streamFocusPending by rememberSaveable { mutableStateOf(true) }
 
     // Sign-in stays the entry gate.
     if (!dashboardUiState.authState.isAuthenticated) {
@@ -438,7 +435,7 @@ fun HelixTreeApp(
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     // Synchronous frame-1 active-stream auto-focus (PANELS -> TREE) so SurfaceView attachSurface
     // runs without a 1-frame null detach. Only for the switch itself, or no other tab could be opened.
-    val effectiveTabs = if (streamFocusPending) {
+    val effectiveTabs = if (treeUiState.streamFocusPending) {
         resolveEffectiveTreeTabs(
             tabs = treeUiState.tabs,
             streamState = streamViewport.streamState,
@@ -452,7 +449,8 @@ fun HelixTreeApp(
         if (effectiveTabs != treeUiState.tabs) {
             effectiveTabs.active?.let { treeViewModel.openTab(it) }
         } else {
-            streamFocusPending = false
+            // From here on the user's own tab choice stands, stream or not.
+            treeViewModel.setStreamFocusPending(false)
         }
     }
 

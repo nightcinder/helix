@@ -1,13 +1,17 @@
 package com.onyxlens.helix.ui.tree
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
+import com.onyxlens.helix.core.spatial.ExternalDisplayDescriptor
 import com.onyxlens.helix.terminal.TerminalBufferRegistry
 import com.onyxlens.helix.ui.FakeAuthManager
 import com.onyxlens.helix.ui.FakeClipboardBridge
@@ -16,11 +20,17 @@ import com.onyxlens.helix.ui.FakeMoonlightStreamClient
 import com.onyxlens.helix.ui.FakeSpatialProbe
 import com.onyxlens.helix.ui.FakeTerminalTransport
 import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
+import com.onyxlens.helix.ui.dashboard.DashboardScreen
+import com.onyxlens.helix.ui.layout.CockpitLayoutManager
+import com.onyxlens.helix.ui.layout.CockpitLayoutMode
+import com.onyxlens.helix.ui.layout.CockpitLayoutStore
+import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
+import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +56,10 @@ class TreeStreamFocusTest {
     private val metrics = contentTab(TabKind.METRICS, hostId = 20L, hostName = "desktop")
     private val streamClient = FakeMoonlightStreamClient()
     private val tree = TreeViewModel(FakeWorkspaceTreeRepository())
+    private val probe = FakeSpatialProbe()
+    private val detector = DisplayBackendDetector(probe)
+    private val spatial = SpatialViewModel(detector)
+    private val layout = CockpitLayoutManager(TreeLayoutStore, scope)
 
     @After
     fun tearDown() = scope.cancel()
@@ -76,6 +90,34 @@ class TreeStreamFocusTest {
         assertShown("a new stream does not take over", TabKind.METRICS)
     }
 
+    @Test
+    fun trackpadRoundTripDuringAStream_keepsTheTab_untilTheLayoutLeavesTree() {
+        setStream(StreamConnectionStatus.Connecting)
+        showTree()
+        assertShown("the first look at Tree lands on the stream", TabKind.STREAM)
+        tree.openTab(metrics)
+        composeRule.waitForIdle()
+
+        probe.externalDisplays = listOf(ExternalDisplayDescriptor(2, "URXR ONE"))
+        spatial.detectDisplayBackend()
+        composeRule.onNodeWithText("Back to cockpit").performClick()
+        composeRule.waitForIdle()
+        assertShown("back from the trackpad", TabKind.METRICS)
+
+        spatial.setTrackpadDismissed(null)
+        composeRule.onNodeWithText("Back to cockpit").assertExists()
+        probe.externalDisplays = emptyList()
+        spatial.detectDisplayBackend()
+        composeRule.waitForIdle()
+        assertShown("glasses unplugged", TabKind.METRICS)
+
+        layout.setMode(CockpitLayoutMode.PANELS)
+        composeRule.waitForIdle()
+        layout.setMode(CockpitLayoutMode.TREE)
+        composeRule.waitForIdle()
+        assertShown("a new switch to Tree lands on the stream again", TabKind.STREAM)
+    }
+
     /** Checks both the selected tab and what is drawn: the screen used to draw the stream over another tab. */
     private fun assertShown(message: String, kind: TabKind) {
         assertEquals(message, kind, tree.uiState.value.tabs.active?.kind)
@@ -92,7 +134,6 @@ class TreeStreamFocusTest {
     }
 
     private fun showTree() {
-        val detector = DisplayBackendDetector(FakeSpatialProbe())
         val dashboard = DashboardViewModel(
             authManager = FakeAuthManager().apply { _sessionState.value = AuthSessionState(isAuthenticated = true) },
             repository = FakeHomelabRepository().apply { _hosts.value = listOf(desktop) },
@@ -104,21 +145,26 @@ class TreeStreamFocusTest {
             TerminalBufferRegistry(scope),
         )
         val stream = StreamViewModel(streamClient, FakeClipboardBridge())
-        val spatial = SpatialViewModel(detector)
+        val workspace = WorkspaceViewModel(FakeWorkspaceTreeRepository())
         composeRule.setContent {
             HelixTheme {
-                HelixTreeApp(
-                    dashboardViewModel = dashboard,
-                    terminalViewModel = terminal,
-                    streamViewModel = stream,
-                    spatialViewModel = spatial,
-                    treeViewModel = tree,
-                    onDetachWindow = {},
-                    onRequestFullSpace = {},
-                    onRequestHomeSpace = {},
-                )
+                CompositionLocalProvider(LocalCockpitLayoutManager provides layout) {
+                    DashboardScreen(
+                        viewModel = dashboard,
+                        terminalViewModel = terminal,
+                        workspaceViewModel = workspace,
+                        streamViewModel = stream,
+                        spatialViewModel = spatial,
+                        treeViewModel = tree,
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
+    }
+
+    private object TreeLayoutStore : CockpitLayoutStore {
+        override suspend fun read(): CockpitLayoutMode = CockpitLayoutMode.TREE
+        override suspend fun write(mode: CockpitLayoutMode) = Unit
     }
 }
