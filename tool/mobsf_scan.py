@@ -195,10 +195,11 @@ def render_diff(diff: InventoryDiff, baseline_tag: str, tag: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _curl(args: list[str]) -> bytes:
+def _curl(args: list[str], stdin: bytes | None = None) -> bytes:
     """Run curl and return stdout, keeping large bodies off the Python heap."""
     completed = subprocess.run(
         ["curl", "--silent", "--show-error", "--fail-with-body", *args],
+        input=stdin,
         capture_output=True,
         check=False,
     )
@@ -221,13 +222,17 @@ class MobSF:
         self.url = url.rstrip("/")
         self.api_key = api_key
 
-    def _auth(self) -> list[str]:
-        return ["--header", f"Authorization: {self.api_key}"]
+    def _authed_curl(self, args: list[str]) -> bytes:
+        """Run curl with the Authorization header read from stdin (``--header @-``).
+
+        The key never goes in argv: every local user can read the process list.
+        """
+        header = f"Authorization: {self.api_key}\n".encode("utf-8")
+        return _curl(["--header", "@-", *args], stdin=header)
 
     def upload(self, apk: Path, timeout: int = 600) -> str:
-        body = _curl(
+        body = self._authed_curl(
             [
-                *self._auth(),
                 "--max-time",
                 str(timeout),
                 "--form",
@@ -241,9 +246,8 @@ class MobSF:
         return payload["hash"]
 
     def scan(self, checksum: str, timeout: int = 1800) -> dict:
-        body = _curl(
+        body = self._authed_curl(
             [
-                *self._auth(),
                 "--max-time",
                 str(timeout),
                 "--data-urlencode",
@@ -259,9 +263,8 @@ class MobSF:
         return payload
 
     def report_json(self, checksum: str, timeout: int = 600) -> bytes:
-        return _curl(
+        return self._authed_curl(
             [
-                *self._auth(),
                 "--max-time",
                 str(timeout),
                 "--data-urlencode",
@@ -271,9 +274,8 @@ class MobSF:
         )
 
     def pdf(self, checksum: str, timeout: int = 600) -> bytes:
-        return _curl(
+        return self._authed_curl(
             [
-                *self._auth(),
                 "--max-time",
                 str(timeout),
                 "--data-urlencode",
