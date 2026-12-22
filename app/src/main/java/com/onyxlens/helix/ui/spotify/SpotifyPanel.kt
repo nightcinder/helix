@@ -737,7 +737,8 @@ private fun CollectionDetailView(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(collection.tracks, key = { it.uri }) { track ->
+                // A playlist may hold the same song more than once, so the URI alone is not a unique key.
+                itemsIndexed(collection.tracks, key = { idx, t -> "$idx-${t.uri}" }) { _, track ->
                     TrackRow(
                         track = track,
                         isLiked = track.uri in likedUris,
