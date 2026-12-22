@@ -61,6 +61,11 @@ data class TreeUiState(
     val pendingNodeConfirmation: PendingNodeConfirmation? = null,
     val message: String? = null,
     val hostFilter: String = "",
+    /**
+     * True until Tree has shown a tab since the layout last switched to it. Kept here and not in the composition,
+     * because the trackpad deck takes Tree off the screen.
+     */
+    val streamFocusPending: Boolean = true,
 )
 
 /**
@@ -231,6 +236,10 @@ class TreeViewModel(
     }
 
     // --- misc -------------------------------------------------------------------------------
+
+    fun setStreamFocusPending(pending: Boolean) {
+        _uiState.update { it.copy(streamFocusPending = pending) }
+    }
 
     fun setStreamPoppedOut(poppedOut: Boolean) {
         _uiState.update { it.copy(streamPoppedOut = poppedOut) }

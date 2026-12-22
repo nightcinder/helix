@@ -49,6 +49,23 @@ class Vt100ScreenBufferTest {
         assertEquals('!', buffer.getCell(1, 4).char)
     }
 
+    /** Text that fills the last column leaves the cursor one past it until the next character wraps. */
+    @Test
+    fun insertDeleteAndEraseCharacters_afterAFullLine_actOnTheLastColumn() {
+        for (command in listOf("@", "P", "X")) {
+            val buffer = Vt100ScreenBuffer(initialCols = 5, initialRows = 3)
+            buffer.write("abcde")
+            assertEquals(5, buffer.cursorCol)
+
+            buffer.write("\u001B[$command")
+            assertEquals("CSI $command", "abcd", buffer.getLineText(0))
+
+            // The pending wrap is untouched: the next character starts the next line.
+            buffer.write("f")
+            assertEquals("CSI $command", "f", buffer.getLineText(1))
+        }
+    }
+
     @Test
     fun csiErase_inLineAndDisplay() {
         val buffer = Vt100ScreenBuffer(initialCols = 20, initialRows = 4)

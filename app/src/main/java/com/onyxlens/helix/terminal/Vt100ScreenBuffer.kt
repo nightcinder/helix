@@ -920,21 +920,26 @@ class Vt100ScreenBuffer(
         scrollBottom = rows - 1
     }
 
+    /** After a full line the cursor waits past the last column; character edits then act on that last column. */
+    private fun cursorCell(): Int = cursorCol.coerceAtMost(cols - 1)
+
     private fun insertCharacters(count: Int) {
-        val n = count.coerceIn(1, cols - cursorCol)
+        val col = cursorCell()
+        val n = count.coerceIn(1, cols - col)
         val row = grid[cursorRow]
-        for (c in (cols - 1) downTo (cursorCol + n)) {
+        for (c in (cols - 1) downTo (col + n)) {
             row[c] = row[c - n]
         }
-        for (c in cursorCol until (cursorCol + n)) {
+        for (c in col until (col + n)) {
             row[c] = currentBlankCell()
         }
     }
 
     private fun deleteCharacters(count: Int) {
-        val n = count.coerceIn(1, cols - cursorCol)
+        val col = cursorCell()
+        val n = count.coerceIn(1, cols - col)
         val row = grid[cursorRow]
-        for (c in cursorCol until (cols - n)) {
+        for (c in col until (cols - n)) {
             row[c] = row[c + n]
         }
         for (c in (cols - n) until cols) {
@@ -943,9 +948,10 @@ class Vt100ScreenBuffer(
     }
 
     private fun eraseCharacters(count: Int) {
-        val n = count.coerceIn(1, cols - cursorCol)
+        val col = cursorCell()
+        val n = count.coerceIn(1, cols - col)
         val row = grid[cursorRow]
-        for (c in cursorCol until (cursorCol + n)) {
+        for (c in col until (col + n)) {
             row[c] = currentBlankCell()
         }
     }

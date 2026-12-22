@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -59,6 +60,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -183,6 +185,13 @@ fun DashboardScreen(
 
     val spatialUiState by activeSpatialVm.uiState.collectAsStateWithLifecycle()
 
+    val layoutMode = LocalCockpitLayoutManager.current?.mode?.collectAsStateWithLifecycle()?.value
+        ?: CockpitLayoutMode.PANELS
+    // Above the trackpad deck, which only covers the layout: a round trip through it is not a switch to Tree.
+    LaunchedEffect(layoutMode, treeViewModel) {
+        if (layoutMode != CockpitLayoutMode.TREE) treeViewModel?.setStreamFocusPending(true)
+    }
+
     // Glasses attached (USB or a DP Alt Mode presentation display): the phone screen is the trackpad, not an
     // opt-in screen. Backing out is remembered against the current glasses session, so the cockpit stays put
     // until the glasses are re-attached or the presentation comes up again.
@@ -197,7 +206,7 @@ fun DashboardScreen(
             )
             OutlinedButton(
                 onClick = { activeSpatialVm.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) },
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp),
             ) {
                 Text("Back to cockpit")
             }
@@ -205,8 +214,6 @@ fun DashboardScreen(
         return
     }
 
-    val layoutMode = LocalCockpitLayoutManager.current?.mode?.collectAsStateWithLifecycle()?.value
-        ?: CockpitLayoutMode.PANELS
     val panelsInitialArea = remember(initialDestination) {
         resolvePanelsInitialArea(
             initialDestination = initialDestination,

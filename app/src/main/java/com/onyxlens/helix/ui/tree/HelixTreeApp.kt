@@ -59,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,6 +117,7 @@ import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.theme.AmberAccent
 import com.onyxlens.helix.ui.theme.CockpitBackground
@@ -399,9 +399,7 @@ fun HelixTreeApp(
     val treeUiState by treeViewModel.uiState.collectAsStateWithLifecycle()
     val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value
         ?: MonitoringUiState()
-    val streamViewport by remember(streamViewModel) {
-        streamViewModel.uiState.map { it.toViewportState() }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = StreamViewportState())
+    val streamViewport by streamViewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
     val terminalTabs by remember(terminalViewModel) {
         terminalViewModel.uiState.map { it.tabs }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -436,16 +434,23 @@ fun HelixTreeApp(
 
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     // Synchronous frame-1 active-stream auto-focus (PANELS -> TREE) so SurfaceView attachSurface
-    // runs without a 1-frame null detach.
-    val effectiveTabs = resolveEffectiveTreeTabs(
-        tabs = treeUiState.tabs,
-        streamState = streamViewport.streamState,
-        targetHostIp = streamViewport.config.hostIp,
-        hosts = dashboardUiState.hosts,
-    )
-    LaunchedEffect(effectiveTabs) {
+    // runs without a 1-frame null detach. Only for the switch itself, or no other tab could be opened.
+    val effectiveTabs = if (treeUiState.streamFocusPending) {
+        resolveEffectiveTreeTabs(
+            tabs = treeUiState.tabs,
+            streamState = streamViewport.streamState,
+            targetHostIp = streamViewport.config.hostIp,
+            hosts = dashboardUiState.hosts,
+        )
+    } else {
+        treeUiState.tabs
+    }
+    LaunchedEffect(effectiveTabs, treeUiState.tabs) {
         if (effectiveTabs != treeUiState.tabs) {
             effectiveTabs.active?.let { treeViewModel.openTab(it) }
+        } else {
+            // From here on the user's own tab choice stands, stream or not.
+            treeViewModel.setStreamFocusPending(false)
         }
     }
 

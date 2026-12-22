@@ -31,6 +31,7 @@ import com.onyxlens.helix.core.spatial.UrxrUsbBulkSpec
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
+import com.onyxlens.helix.spatial.ExternalDisplayWatcher
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.spotify.shouldAutoPauseSpotify
@@ -176,6 +177,7 @@ class MainActivity : FragmentActivity() {
         // Off the main thread: the probe is binder IPC to UsbManager/DisplayManager and used to stall the frame
         // on cold start and on every USB attach.
         detectDisplayBackend()
+        lifecycle.addObserver(ExternalDisplayWatcher(this, ::detectDisplayBackend))
         handleUrxrAttachIntent(intent)
 
         val initialPanelId = intent?.getStringExtra("helix_panel_id")
