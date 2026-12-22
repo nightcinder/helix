@@ -1,5 +1,7 @@
 package com.onyxlens.helix.ui.workspace
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerStack
+import com.onyxlens.helix.core.model.SftpEntry
+import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.ui.FakeAuthManager
@@ -96,6 +100,27 @@ class WorkspaceHostNameTest {
             assertHeadingMatchesStack()
         }
         composeRule.onNodeWithText("nas-stack").assertIsDisplayed()
+    }
+
+    @Test
+    fun failedSave_isShownOverTheEditor_andCanBeClosed() {
+        val repo = FakeWorkspaceTreeRepository()
+        val workspace = WorkspaceViewModel(repo)
+        composeRule.setContent {
+            HelixTheme {
+                val uiState by workspace.uiState.collectAsState()
+                WorkspaceDialogs(viewModel = workspace, uiState = uiState)
+            }
+        }
+        workspace.selectHost(core.id)
+        workspace.openFile(SftpEntry(name = "test.txt", path = "/test.txt"))
+        repo.failures = mapOf(core.id to TermixApiException.HttpError(httpStatus = 500, message = "disk full"))
+        composeRule.onNodeWithText("Save").performClick()
+
+        composeRule.onNodeWithText("disk full", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.onAllNodesWithText("disk full", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithText("Edit: test.txt").assertIsDisplayed()
     }
 
     /** Each host has a card, so the host named in the heading is the one whose name shows twice. */

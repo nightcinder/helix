@@ -279,6 +279,17 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
         }
         null -> {}
     }
+    // Drawn over the editor, which stays open so the edits are not lost.
+    uiState.saveError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissSaveError() },
+            title = { Text("File not saved") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissSaveError() }) { Text("OK") }
+            },
+        )
+    }
 }
 
 @Composable

@@ -34,7 +34,10 @@ data class WorkspaceUiState(
     val sftpEntries: List<SftpEntry> = emptyList(),
     val openFileContent: SftpFileContent? = null,
     val isLoading: Boolean = false,
+    /** A failure of [selectedHostId]; a failure of any other host is never put here. */
     val errorMessage: String? = null,
+    /** A failed save. It is kept apart from [errorMessage] because the file may belong to a host left since. */
+    val saveError: String? = null,
     val activeDialog: WorkspaceDialog? = null,
 )
 
@@ -63,6 +66,10 @@ private fun WorkspaceUiState.withListsOf(hostId: Long?, repo: WorkspaceTreeRepos
     sftpEntries = repo.sftpEntriesByHost.value[hostId].orEmpty(),
     sftpCurrentPath = repo.sftpCurrentPathByHost.value[hostId] ?: "/",
 )
+
+/** Shows [error] only while [hostId], the host it came from, is still the selected one. */
+private fun WorkspaceUiState.withErrorFrom(hostId: Long, error: Throwable): WorkspaceUiState =
+    if (selectedHostId == hostId) copy(errorMessage = userFacingErrorMessage(error)) else this
 
 @Stable
 class WorkspaceViewModel(
@@ -97,13 +104,6 @@ class WorkspaceViewModel(
                 _uiState.update { it.copy(isLoading = loading) }
             }
         }
-        viewModelScope.launch {
-            workspaceRepo.lastError.collect { error ->
-                if (error != null) {
-                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
-                }
-            }
-        }
     }
 
     /** Applies a reply for [hostId] only while that host is still the selected one. */
@@ -112,15 +112,19 @@ class WorkspaceViewModel(
     }
 
     fun selectHost(hostId: Long) {
-        _uiState.update { it.withListsOf(hostId, workspaceRepo) }
+        _uiState.update { it.withListsOf(hostId, workspaceRepo).copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            workspaceRepo.connectHostWorkspace(hostId)
-            val refresh = workspaceRepo.refreshDockerTree(hostId)
-            workspaceRepo.browseSftpDirectory(hostId, "/")
-            // Set the failure explicitly: the shared lastError flow is reset by the SFTP call right after
-            // and a conflated collector would never see it.
-            _uiState.update { it.copy(isLoading = false, errorMessage = userFacingErrorMessage(refresh.exceptionOrNull()) ?: it.errorMessage) }
+            // Each failure comes from its own reply: the repository's lastError does not say which host it is for.
+            workspaceRepo.connectHostWorkspace(hostId).onFailure { error ->
+                _uiState.update { it.withErrorFrom(hostId, error) }
+            }
+            val refresh = workspaceRepo.refreshDockerTree(hostId).onFailure { error ->
+                _uiState.update { it.withErrorFrom(hostId, error) }
+            }
+            val browse = workspaceRepo.browseSftpDirectory(hostId, "/")
+            // A Docker failure explains the empty container list, so a file failure does not replace it.
+            if (refresh.isSuccess) browse.onFailure { error -> _uiState.update { it.withErrorFrom(hostId, error) } }
+            _uiState.update { it.copy(isLoading = false) }
         }
     }
 
@@ -131,7 +135,7 @@ class WorkspaceViewModel(
             val result = workspaceRepo.performContainerAction(hostId, containerId, action)
             _uiState.update { it.copy(isLoading = false) }
             result.onFailure { error ->
-                _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
+                _uiState.update { it.withErrorFrom(hostId, error) }
             }
         }
     }
@@ -152,7 +156,7 @@ class WorkspaceViewModel(
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
+                    _uiState.update { it.withErrorFrom(hostId, error) }
                 }
             )
         }
@@ -165,7 +169,7 @@ class WorkspaceViewModel(
             val result = workspaceRepo.performStackAction(hostId, stackName, action)
             _uiState.update { it.copy(isLoading = false) }
             result.onFailure { error ->
-                _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
+                _uiState.update { it.withErrorFrom(hostId, error) }
             }
         }
     }
@@ -177,7 +181,7 @@ class WorkspaceViewModel(
             val result = workspaceRepo.browseSftpDirectory(hostId, path)
             _uiState.update { it.copy(isLoading = false) }
             result.onFailure { error ->
-                _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
+                _uiState.update { it.withErrorFrom(hostId, error) }
             }
         }
     }
@@ -198,7 +202,7 @@ class WorkspaceViewModel(
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
+                    _uiState.update { it.withErrorFrom(hostId, error) }
                 }
             )
         }
@@ -206,7 +210,7 @@ class WorkspaceViewModel(
 
     fun saveFile(file: WorkspaceDialog.EditFile, content: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, saveError = null) }
             val result = workspaceRepo.writeSftpFile(file.hostId, file.entry.path, content)
             _uiState.update { it.copy(isLoading = false) }
             result.fold(
@@ -214,7 +218,10 @@ class WorkspaceViewModel(
                     dismissDialog()
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = userFacingErrorMessage(error)) }
+                    val reason = userFacingErrorMessage(error)
+                    _uiState.update {
+                        it.copy(saveError = "Could not save ${file.entry.path} to the host it was opened from: $reason")
+                    }
                 }
             )
         }
@@ -224,8 +231,8 @@ class WorkspaceViewModel(
         _uiState.update { it.copy(activeDialog = null) }
     }
 
-    fun clearError() {
-        _uiState.update { it.copy(errorMessage = null) }
+    fun dismissSaveError() {
+        _uiState.update { it.copy(saveError = null) }
     }
 
     companion object {
