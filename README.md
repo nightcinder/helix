@@ -44,7 +44,7 @@ Helix signs in with an Authentik passkey. It then uses the OIDC login of Termix 
 | [Authentik](https://goauthentik.io) | Sign-in | A passkey-only authentication flow, a proxy outpost in front of Termix, and a small patch that accepts the passkey origin of the Android app. See [docs/server-setup.md](docs/server-setup.md). |
 | [Termix](https://github.com/Termix-SSH/Termix) | Hosts, terminals, files, Docker, Wake-on-LAN | OIDC login through Authentik. |
 | [Sunshine](https://github.com/LizardByte/Sunshine) or Vibepollo | Streaming | Pair from Helix with a PIN. |
-| Tailscale | Off-LAN home services and streaming (optional) | Put the reverse proxy and streaming PC on your tailnet and set `HELIX_TAILNET_HOME_HOST` and `HELIX_TAILNET_STREAM_HOST` at build time. See [server setup](docs/server-setup.md#off-lan-home-access-embedded-tailscale). |
+| Tailscale | Off-LAN home services and streaming (optional) | Put the reverse proxy and streaming PC on your tailnet and set `HELIX_TAILNET_HOME_HOST`, `HELIX_STREAM_HOST` and `HELIX_TAILNET_STREAM_HOST` at build time. See [server setup](docs/server-setup.md#off-lan-home-access-embedded-tailscale). |
 | Prometheus, Grafana | Metrics and alerts (optional) | Behind Authentik as well. |
 | Plex or Jellyfin, Spotify | Media (optional) | Plex and Jellyfin use the embedded Plezy client. Spotify needs your own client ID. |
 
@@ -87,6 +87,7 @@ Server URLs are blank by default. Use **Edit** on the sign-in screen to set the 
 ```sh
 HELIX_AUTHENTIK_URL=https://auth.example.com \
 HELIX_TERMIX_URL=https://termix.example.com \
+HELIX_STREAM_HOST=192.0.2.20 \
 HELIX_TAILNET_STREAM_HOST=host.example.ts.net \
 ./gradlew assembleDebug
 ```
@@ -96,7 +97,7 @@ To build a repeatable debug APK backed by the 1Password `Helix` environment, run
 To build a local private `arm64-v8a`-only APK from `HELIX_*` variables already exported in the local process environment (without 1Password or credential stores) under bounded memory and concurrency limits, run:
 
 ```sh
-HELIX_TAILNET_STREAM_HOST=host.example.ts.net tools/build-private-apk.sh
+HELIX_STREAM_HOST=192.0.2.20 HELIX_TAILNET_STREAM_HOST=host.example.ts.net tools/build-private-apk.sh
 ```
 
 `tools/build-private-apk.sh` reuses current `tsnet` and Plezy AARs in private `build/private-arm64/` paths (building `arm64`-only on a cache miss and confirming scoped Plezy Gradle/Kotlin daemons exit before app Gradle starts, without touching `app/libs/helixtsnet.aar` or `media-plezy/build/host/outputs/repo`), selects `arm64-v8a` across `:app`, `:plezy_native`, and `:plezy_libass` via `-Phelix.abiFilters=arm64-v8a`, bounds Gradle (`--no-daemon --max-workers=2`) and native/Go concurrency (`-Phelix.cmakeCompileJobs=2 -Phelix.cmakeLinkJobs=1`), verifies `BuildConfig` field lengths and `arm64-v8a`-only native libraries, and accepts `--variant debug|release`, `--output <path>`, `--from-build-config <BuildConfig.java>`, and `--force-plezy`. Default `./gradlew` and CI builds remain dual-ABI (`arm64-v8a` and `x86_64`) when `helix.abiFilters` is unset.

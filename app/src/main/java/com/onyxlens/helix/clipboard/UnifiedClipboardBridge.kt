@@ -125,7 +125,7 @@ internal class UnifiedClipboardBridge(
         _state.update { it.copy(isSyncing = true, lastError = null) }
         try {
             val config = streamConfigProvider()
-            val remoteText = routes.gateway(routes.resolve(config)).getClipboard(config.hostIp)
+            val remoteText = routes.gateway(routes.resolve(config), config.hostIp).getClipboard(config.hostIp)
 
             if (remoteText.isNotEmpty()) {
                 val hash = remoteText.hashCode()
@@ -179,7 +179,7 @@ internal class UnifiedClipboardBridge(
         _state.update { it.copy(isSyncing = true, lastError = null) }
         try {
             val config = streamConfigProvider()
-            routes.gateway(routes.resolve(config)).setClipboard(config.hostIp, text)
+            routes.gateway(routes.resolve(config), config.hostIp).setClipboard(config.hostIp, text)
 
             val hash = text.hashCode()
             _state.update {

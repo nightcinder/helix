@@ -126,7 +126,7 @@ internal class DualPathMoonlightClient(
     private suspend fun connectNative(config: StreamConfig, mode: StreamTransportMode) {
         try {
             if (mode == StreamTransportMode.TAILNET) setStage("Connecting to Tailscale")
-            val gateway = routes.gateway(mode)
+            val gateway = routes.gateway(mode, config.hostIp)
             if (!nativeAvailable()) {
                 failStream(NATIVE_UNAVAILABLE_MESSAGE)
                 return
@@ -348,7 +348,7 @@ internal class DualPathMoonlightClient(
         _state.update { it.copy(status = StreamConnectionStatus.NotPaired) }
 
         try {
-            routes.gateway(routes.resolve(config)).unpair(config.hostIp)
+            routes.gateway(routes.resolve(config), config.hostIp).unpair(config.hostIp)
         } catch (_: IOException) {
             // The local pin is already gone if route setup or the host request fails.
         }
@@ -444,7 +444,7 @@ internal class DualPathMoonlightClient(
     }
 
     override suspend fun discoverApps(config: StreamConfig): AppDiscovery =
-        routes.gateway(routes.resolve(config)).discoverApps(config.hostIp)
+        routes.gateway(routes.resolve(config), config.hostIp).discoverApps(config.hostIp)
 
     override suspend fun updateConfig(config: StreamConfig) {
         currentConfig = config

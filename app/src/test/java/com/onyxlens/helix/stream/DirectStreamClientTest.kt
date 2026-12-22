@@ -14,6 +14,7 @@ import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
+import com.onyxlens.helix.tailnet.TAILNET_UNAVAILABLE
 import com.onyxlens.helix.tailnet.TailnetAccess
 import com.onyxlens.helix.tailnet.TailnetNode
 import java.io.File
@@ -169,6 +170,11 @@ class DirectStreamClientTest {
             directGateway = gateway,
             tailnetGateway = remoteGateway,
             tailnet = if (blankTailnet) TailnetNode("", File("."), scope) else tailnet,
+            tailnetTarget = TailnetStreamTarget(
+                hostIp = "192.0.2.20",
+                tailnetHost = if (blankTailnet) "" else "desktop.example.ts.net",
+                name = "desktop",
+            ),
             directProbe = { host, port -> lan && host == "192.0.2.20" && port == 47989 },
         )
         val client = DualPathMoonlightClient(
@@ -312,6 +318,44 @@ class DirectStreamClientTest {
         } finally {
             h.close()
         }
+    }
+
+    /** The relay ends at one PC, so any other picked PC must never reach it: not to pair, launch, list or unpair. */
+    @Test
+    fun offLanWithAnotherPickedHost_neverReachesTheRelaysHost() = runTest {
+        val h = Harness(this, lan = false)
+        val other = h.config.copy(hostIp = "192.0.2.40")
+        try {
+            h.remoteGateway.pairing = PairingCheck.NotPaired
+            for (mode in listOf(StreamTransportMode.AUTO, StreamTransportMode.TAILNET)) {
+                h.client.connect(other.copy(transportMode = mode))
+                assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
+                assertEquals(
+                    "Only desktop can stream away from home. At home, check that this PC is on.",
+                    h.client.state.value.errorMessage,
+                )
+                assertNull(h.remoteGateway.pairedPin)
+                assertEquals(0, h.remoteGateway.launches)
+            }
+
+            assertTrue(runCatching { h.client.discoverApps(other) }.exceptionOrNull() is IOException)
+            h.client.forgetPairing()
+            assertTrue(h.remoteGateway.unpairedHosts.isEmpty())
+            // Refused before the node starts, so there is no Tailscale sign-in prompt either.
+            assertEquals(0, h.tailnet.prepCount)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun relayTarget_acceptsOnlyItsOwnPc() {
+        val target = TailnetStreamTarget("192.0.2.20", "desktop.example.ts.net")
+        assertNull(target.refusal("192.0.2.20"))
+        assertNull(target.refusal("Desktop.example.ts.net"))
+        assertTrue(target.refusal("192.0.2.40")!!.startsWith("Only 192.0.2.20 can stream"))
+        assertTrue(target.copy(hostIp = "").refusal("192.0.2.40")!!.contains("HELIX_STREAM_HOST"))
+        assertEquals(TAILNET_UNAVAILABLE, target.copy(tailnetHost = "").refusal("192.0.2.20"))
     }
 
     @Test

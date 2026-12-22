@@ -6,6 +6,7 @@ import com.onyxlens.helix.core.model.TerminalSessionConfig
 import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.stream.StreamRoutes
+import com.onyxlens.helix.stream.TailnetStreamTarget
 import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.tailnet.TailnetAccess
 import com.onyxlens.helix.stream.nv.NvLaunch
@@ -122,7 +123,13 @@ class UnifiedClipboardBridgeTest {
                 clipboardAdapter = liveAdapter,
                 terminalTransport = fakeTerminalTransport,
                 activeTabProvider = { activeTabId },
-                routes = StreamRoutes(directGateway, fakeGateway, tailnet, directProbe = { _, _ -> false }),
+                routes = StreamRoutes(
+                    directGateway,
+                    fakeGateway,
+                    tailnet,
+                    TailnetStreamTarget("192.0.2.20", "desktop.example.ts.net"),
+                    directProbe = { _, _ -> false },
+                ),
                 streamConfigProvider = { StreamConfig(hostIp = "192.0.2.20") },
                 canAutoPushProvider = { true },
                 bridgeScope = testScope,
