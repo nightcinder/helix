@@ -27,6 +27,7 @@ import com.onyxlens.helix.ui.state.WorkspaceDialog
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.state.dockerEmptyStateMessage
 import com.onyxlens.helix.terminal.TerminalBufferRegistry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,6 +44,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -144,7 +146,11 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
         return Result.success(DockerActionResult(success = true))
     }
 
+    /** Runs inside the log and file reads, so a test can hold the reply back. */
+    var beforeReply: suspend () -> Unit = {}
+
     override suspend fun fetchContainerLogs(hostId: Long, containerId: String, tail: Int): Result<DockerLogsResult> {
+        beforeReply()
         val result = DockerLogsResult(containerId = containerId, logs = "Container log sample line\n")
         return Result.success(result)
     }
@@ -169,6 +175,7 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
     }
 
     override suspend fun readSftpFile(hostId: Long, path: String): Result<SftpFileContent> {
+        beforeReply()
         val content = SftpFileContent(path = path, content = "Hello Helix SFTP")
         _openFileContent.value = content
         return Result.success(content)
@@ -317,5 +324,83 @@ class Phase2ViewModelsTest {
         val dialog = workspaceViewModel.uiState.value.activeDialog as? WorkspaceDialog.EditFile
         assertNotNull(dialog)
         assertEquals("Hello Helix SFTP", dialog?.content)
+    }
+
+    @Test
+    fun workspaceViewModel_selectHost_showsOnlyThatHostsStacksAndContainers() = runTest(testDispatcher) {
+        workspaceRepo._containersByHost.value = mapOf(
+            1L to listOf(DockerContainer(id = "a", name = "on-core", hostId = 1L)),
+            2L to listOf(DockerContainer(id = "b", name = "on-nas", hostId = 2L)),
+        )
+        workspaceRepo._stacksByHost.value = mapOf(
+            1L to listOf(DockerStack(name = "core-stack")),
+            2L to listOf(DockerStack(name = "nas-stack")),
+        )
+        advanceUntilIdle()
+
+        // Host 3 has no Docker data. Coming back to a host must bring its own lists back.
+        val expected = listOf(
+            1L to ("on-core" to "core-stack"),
+            2L to ("on-nas" to "nas-stack"),
+            1L to ("on-core" to "core-stack"),
+            3L to null,
+            1L to ("on-core" to "core-stack"),
+        )
+        for ((hostId, names) in expected) {
+            workspaceViewModel.selectHost(hostId)
+            // Before and after the reload: the lists change together with the host.
+            repeat(2) {
+                val state = workspaceViewModel.uiState.value
+                assertEquals(hostId, state.selectedHostId)
+                assertEquals(listOfNotNull(names?.first), state.containers.map { it.name })
+                assertEquals(listOfNotNull(names?.second), state.stacks.map { it.name })
+                advanceUntilIdle()
+            }
+        }
+    }
+
+    @Test
+    fun workspaceViewModel_selectHost_showsOnlyThatHostsFiles() = runTest(testDispatcher) {
+        workspaceViewModel.selectHost(1L)
+        advanceUntilIdle()
+        workspaceViewModel.browseDirectory("/srv")
+        advanceUntilIdle()
+        assertEquals("/srv", workspaceViewModel.uiState.value.sftpCurrentPath)
+
+        workspaceViewModel.selectHost(2L)
+        assertEquals("/", workspaceViewModel.uiState.value.sftpCurrentPath)
+        assertTrue(workspaceViewModel.uiState.value.sftpEntries.isEmpty())
+    }
+
+    @Test
+    fun workspaceViewModel_logsThatArriveAfterAHostChange_areNotShown() = runTest(testDispatcher) {
+        workspaceViewModel.selectHost(1L)
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        workspaceRepo.beforeReply = { reply.await() }
+        workspaceViewModel.viewContainerLogs(DockerContainer(id = "a", name = "on-core", hostId = 1L))
+        advanceUntilIdle()
+
+        workspaceViewModel.selectHost(2L)
+        reply.complete(Unit)
+        advanceUntilIdle()
+
+        assertNull(workspaceViewModel.uiState.value.activeDialog)
+    }
+
+    @Test
+    fun workspaceViewModel_fileThatArrivesAfterAHostChange_isNotOpened() = runTest(testDispatcher) {
+        workspaceViewModel.selectHost(1L)
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        workspaceRepo.beforeReply = { reply.await() }
+        workspaceViewModel.openFile(SftpEntry(name = "test.txt", path = "/test.txt"))
+        advanceUntilIdle()
+
+        workspaceViewModel.selectHost(2L)
+        reply.complete(Unit)
+        advanceUntilIdle()
+
+        assertNull(workspaceViewModel.uiState.value.activeDialog)
     }
 }

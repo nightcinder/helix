@@ -19,6 +19,7 @@ import com.onyxlens.helix.core.model.TermixHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -52,6 +53,15 @@ sealed class WorkspaceDialog {
     data class EditFile(val entry: SftpEntry, val content: String) : WorkspaceDialog()
 }
 
+/** Selects [hostId] together with its own lists, so the state never pairs one host with another host's data. */
+private fun WorkspaceUiState.withListsOf(hostId: Long?, repo: WorkspaceTreeRepository): WorkspaceUiState = copy(
+    selectedHostId = hostId,
+    stacks = repo.stacksByHost.value[hostId].orEmpty(),
+    containers = repo.containersByHost.value[hostId].orEmpty(),
+    sftpEntries = repo.sftpEntriesByHost.value[hostId].orEmpty(),
+    sftpCurrentPath = repo.sftpCurrentPathByHost.value[hostId] ?: "/",
+)
+
 @Stable
 class WorkspaceViewModel(
     private val workspaceRepo: WorkspaceTreeRepository,
@@ -66,35 +76,13 @@ class WorkspaceViewModel(
 
     private fun observeWorkspaceData() {
         viewModelScope.launch {
-            workspaceRepo.stacksByHost.collect { stacksMap ->
-                val currentHostId = _uiState.value.selectedHostId
-                _uiState.update { current ->
-                    current.copy(stacks = currentHostId?.let { stacksMap[it] } ?: emptyList())
-                }
-            }
-        }
-        viewModelScope.launch {
-            workspaceRepo.containersByHost.collect { containersMap ->
-                val currentHostId = _uiState.value.selectedHostId
-                _uiState.update { current ->
-                    current.copy(containers = currentHostId?.let { containersMap[it] } ?: emptyList())
-                }
-            }
-        }
-        viewModelScope.launch {
-            workspaceRepo.sftpEntriesByHost.collect { entriesMap ->
-                val currentHostId = _uiState.value.selectedHostId
-                _uiState.update { current ->
-                    current.copy(sftpEntries = currentHostId?.let { entriesMap[it] } ?: emptyList())
-                }
-            }
-        }
-        viewModelScope.launch {
-            workspaceRepo.sftpCurrentPathByHost.collect { pathMap ->
-                val currentHostId = _uiState.value.selectedHostId
-                _uiState.update { current ->
-                    current.copy(sftpCurrentPath = currentHostId?.let { pathMap[it] } ?: "/")
-                }
+            combine(
+                workspaceRepo.stacksByHost,
+                workspaceRepo.containersByHost,
+                workspaceRepo.sftpEntriesByHost,
+                workspaceRepo.sftpCurrentPathByHost,
+            ) { _, _, _, _ -> }.collect {
+                _uiState.update { it.withListsOf(it.selectedHostId, workspaceRepo) }
             }
         }
         viewModelScope.launch {
@@ -116,8 +104,13 @@ class WorkspaceViewModel(
         }
     }
 
+    /** Applies a reply for [hostId] only while that host is still the selected one. */
+    private fun updateIfSelected(hostId: Long, transform: (WorkspaceUiState) -> WorkspaceUiState) {
+        _uiState.update { if (it.selectedHostId == hostId) transform(it) else it }
+    }
+
     fun selectHost(hostId: Long) {
-        _uiState.update { it.copy(selectedHostId = hostId) }
+        _uiState.update { it.withListsOf(hostId, workspaceRepo) }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             workspaceRepo.connectHostWorkspace(hostId)
@@ -149,7 +142,7 @@ class WorkspaceViewModel(
             _uiState.update { it.copy(isLoading = false) }
             result.fold(
                 onSuccess = { logs ->
-                    _uiState.update {
+                    updateIfSelected(hostId) {
                         it.copy(
                             selectedContainerLogs = logs,
                             activeDialog = WorkspaceDialog.ContainerLogs(container)
@@ -195,7 +188,7 @@ class WorkspaceViewModel(
             _uiState.update { it.copy(isLoading = false) }
             result.fold(
                 onSuccess = { content ->
-                    _uiState.update {
+                    updateIfSelected(hostId) {
                         it.copy(
                             openFileContent = content,
                             activeDialog = WorkspaceDialog.EditFile(entry, content.content)

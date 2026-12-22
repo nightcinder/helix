@@ -93,7 +93,8 @@ fun WorkspaceTreeScreen(
 ) {
     var hostDropdownExpanded by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableIntStateOf(0) } // 0: Docker Tree, 1: SFTP Files
-    val currentHost = hosts.firstOrNull { it.id == uiState.selectedHostId } ?: hosts.firstOrNull()
+    // The first host stands in only while nothing is selected: the lists below belong to the selected host.
+    val currentHost = hosts.firstOrNull { uiState.selectedHostId == null || it.id == uiState.selectedHostId }
 
     Column(
         modifier = modifier
