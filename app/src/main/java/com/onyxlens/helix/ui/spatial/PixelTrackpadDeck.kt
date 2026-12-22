@@ -10,8 +10,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.MaterialTheme
@@ -412,7 +415,8 @@ fun PixelTrackpadDeck(
 
     val edgeBandPx = with(density) { EdgeBandSize.toPx() }
     val topEndClearWidthPx = with(density) { TopEndClearWidth.toPx() }
-    val topEndClearHeightPx = with(density) { TopEndClearHeight.toPx() }
+    // The exit button starts below the status bar, so the edge zone it must stay clear of moves down with it.
+    val topEndClearHeightPx = with(density) { TopEndClearHeight.toPx() } + WindowInsets.statusBars.getTop(density)
 
     val currentController = rememberUpdatedState(cursorController)
     val screenshot = LocalUrxrScreenshot.current
@@ -570,7 +574,7 @@ fun PixelTrackpadDeck(
             HelixButton(
                 label = stringResource(R.string.urxr_capture_action),
                 onClick = screenshot::capture,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
                 variant = HelixButtonVariant.Secondary,
                 size = HelixButtonSize.Large,
                 icon = Icons.Default.PhotoCamera,
