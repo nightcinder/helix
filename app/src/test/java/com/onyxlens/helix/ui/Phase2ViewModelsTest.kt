@@ -403,4 +403,20 @@ class Phase2ViewModelsTest {
 
         assertNull(workspaceViewModel.uiState.value.activeDialog)
     }
+
+    @Test
+    fun workspaceViewModel_saveFile_writesToTheHostTheFileWasOpenedFrom() = runTest(testDispatcher) {
+        workspaceViewModel.selectHost(1L)
+        advanceUntilIdle()
+        workspaceViewModel.openFile(SftpEntry(name = "test.txt", path = "/test.txt"))
+        advanceUntilIdle()
+
+        val file = workspaceViewModel.uiState.value.activeDialog as WorkspaceDialog.EditFile
+        workspaceViewModel.selectHost(2L)
+        advanceUntilIdle()
+        workspaceViewModel.saveFile(file, "edited")
+        advanceUntilIdle()
+
+        assertEquals(Triple(1L, "/test.txt", "edited"), workspaceRepo.lastWrittenFile)
+    }
 }

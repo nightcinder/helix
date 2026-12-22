@@ -251,7 +251,7 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
                 },
                 confirmButton = {
                     Button(
-                        onClick = { viewModel.saveFile(dialog.entry.path, fileContent) },
+                        onClick = { viewModel.saveFile(dialog, fileContent) },
                         colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
                     ) {
                         Text("Save")

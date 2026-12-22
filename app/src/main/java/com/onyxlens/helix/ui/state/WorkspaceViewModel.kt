@@ -50,7 +50,9 @@ fun dockerEmptyStateMessage(errorMessage: String?): String =
 sealed class WorkspaceDialog {
     data class ContainerLogs(val container: DockerContainer) : WorkspaceDialog()
     data class EditCompose(val stackName: String, val content: String) : WorkspaceDialog()
-    data class EditFile(val entry: SftpEntry, val content: String) : WorkspaceDialog()
+
+    /** [hostId] is the host the file was read from; Save writes back there whatever is selected by then. */
+    data class EditFile(val hostId: Long, val entry: SftpEntry, val content: String) : WorkspaceDialog()
 }
 
 /** Selects [hostId] together with its own lists, so the state never pairs one host with another host's data. */
@@ -191,7 +193,7 @@ class WorkspaceViewModel(
                     updateIfSelected(hostId) {
                         it.copy(
                             openFileContent = content,
-                            activeDialog = WorkspaceDialog.EditFile(entry, content.content)
+                            activeDialog = WorkspaceDialog.EditFile(hostId, entry, content.content)
                         )
                     }
                 },
@@ -202,11 +204,10 @@ class WorkspaceViewModel(
         }
     }
 
-    fun saveFile(path: String, content: String) {
-        val hostId = _uiState.value.selectedHostId ?: return
+    fun saveFile(file: WorkspaceDialog.EditFile, content: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = workspaceRepo.writeSftpFile(hostId, path, content)
+            val result = workspaceRepo.writeSftpFile(file.hostId, file.entry.path, content)
             _uiState.update { it.copy(isLoading = false) }
             result.fold(
                 onSuccess = {
