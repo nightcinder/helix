@@ -32,6 +32,7 @@ import com.onyxlens.helix.core.auth.ActivityProvider
 import com.onyxlens.helix.core.auth.AuthManager
 import com.onyxlens.helix.core.auth.TokenProvider
 import com.onyxlens.helix.core.auth.WeakReferenceActivityProvider
+import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.StreamConnectionStatus
@@ -56,6 +57,7 @@ import com.onyxlens.helix.spotify.SpotifyWebApi
 import com.onyxlens.helix.stream.DualPathMoonlightClient
 import com.onyxlens.helix.stream.MoonlightNativeBridge
 import com.onyxlens.helix.stream.StreamRoutes
+import com.onyxlens.helix.stream.TailnetStreamTarget
 import com.onyxlens.helix.tailnet.AndroidNetworkChangeSource
 import com.onyxlens.helix.tailnet.HomeNetworkMonitor
 import com.onyxlens.helix.tailnet.HomeRouteRouter
@@ -386,6 +388,11 @@ class DefaultAppContainer(
             directGateway = DefaultNvGateway(streamIdentities),
             tailnetGateway = DefaultNvGateway(streamIdentities, connectHost = LOOPBACK),
             tailnet = tailnet,
+            tailnetTarget = TailnetStreamTarget(
+                hostIp = SiteConfig.STREAM_HOST,
+                tailnetHost = BuildConfig.HELIX_TAILNET_STREAM_HOST,
+                name = SiteConfig.STREAM_HOST_NAME,
+            ),
         )
     }
 

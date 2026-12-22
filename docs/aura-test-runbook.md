@@ -76,7 +76,7 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 ### G. Off-LAN via embedded Tailscale
 
 Use a local debug build with `HELIX_TAILNET_HOME_HOST` set to the reverse-proxy tailnet peer and
-`HELIX_TAILNET_STREAM_HOST` set to the Vibepollo peer. Keep the stream path on **Auto**.
+`HELIX_TAILNET_STREAM_HOST` set to the Vibepollo peer (and `HELIX_STREAM_HOST` to its address in Termix). Keep the stream path on **Auto**.
 
 20. On the LAN, verify the network chip shows **LAN**, hosts and monitoring load, and a stream reports
     **Direct UDP** (enter the Vibepollo PIN if prompted).

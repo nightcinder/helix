@@ -93,7 +93,8 @@ fun WorkspaceTreeScreen(
 ) {
     var hostDropdownExpanded by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableIntStateOf(0) } // 0: Docker Tree, 1: SFTP Files
-    val currentHost = hosts.firstOrNull { it.id == uiState.selectedHostId } ?: hosts.firstOrNull()
+    // The first host stands in only while nothing is selected: the lists below belong to the selected host.
+    val currentHost = hosts.firstOrNull { uiState.selectedHostId == null || it.id == uiState.selectedHostId }
 
     Column(
         modifier = modifier
@@ -250,7 +251,7 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
                 },
                 confirmButton = {
                     Button(
-                        onClick = { viewModel.saveFile(dialog.entry.path, fileContent) },
+                        onClick = { viewModel.saveFile(dialog, fileContent) },
                         colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
                     ) {
                         Text("Save")
@@ -277,6 +278,17 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
             )
         }
         null -> {}
+    }
+    // Drawn over the editor, which stays open so the edits are not lost.
+    uiState.saveError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissSaveError() },
+            title = { Text("File not saved") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissSaveError() }) { Text("OK") }
+            },
+        )
     }
 }
 

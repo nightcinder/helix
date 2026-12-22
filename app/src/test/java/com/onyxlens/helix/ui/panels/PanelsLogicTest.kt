@@ -204,10 +204,13 @@ class PanelNavStateTest {
     }
 
     @Test
-    fun snippetsRunOnActiveTabHost() {
-        assertEquals(5L, PanelNavState.snippetTargetHostId(activeTabHostId = 5L, selectedHostId = 9L))
-        assertEquals(9L, PanelNavState.snippetTargetHostId(activeTabHostId = null, selectedHostId = 9L))
-        assertNull(PanelNavState.snippetTargetHostId(activeTabHostId = null, selectedHostId = null))
+    fun snippetsRunOnThePickedHost_elseTheActiveTabs_elseTheSelected() {
+        fun target(picked: Long?, activeTab: Long?, selected: Long?) =
+            PanelNavState.snippetTargetHostId(picked, activeTabHostId = activeTab, selectedHostId = selected)
+        assertEquals(7L, target(picked = 7L, activeTab = 5L, selected = 9L))
+        assertEquals(5L, target(picked = null, activeTab = 5L, selected = 9L))
+        assertEquals(9L, target(picked = null, activeTab = null, selected = 9L))
+        assertNull(target(picked = null, activeTab = null, selected = null))
     }
 
     @Test

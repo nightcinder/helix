@@ -10,10 +10,25 @@ import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 
+/**
+ * The one PC the Tailscale relay ends at. [hostIp] is that PC's address in the host list and [tailnetHost] its
+ * tailnet name. Pairing pins are kept per picked host, so the relay may only be used for this PC.
+ */
+internal data class TailnetStreamTarget(val hostIp: String, val tailnetHost: String, val name: String = "") {
+    /** Why [host] cannot be reached over the relay, or null when it is the relay's PC. */
+    fun refusal(host: String): String? = when {
+        tailnetHost.isBlank() -> TAILNET_UNAVAILABLE
+        host.equals(hostIp, ignoreCase = true) || host.equals(tailnetHost, ignoreCase = true) -> null
+        hostIp.isBlank() -> "Streaming away from home is not set up. This build needs HELIX_STREAM_HOST."
+        else -> "Only ${name.ifBlank { hostIp }} can stream away from home. At home, check that this PC is on."
+    }
+}
+
 internal class StreamRoutes(
     private val directGateway: NvGateway,
     private val tailnetGateway: NvGateway? = null,
     private val tailnet: TailnetAccess? = null,
+    private val tailnetTarget: TailnetStreamTarget? = null,
     private val directProbe: suspend (String, Int) -> Boolean = DualPathMoonlightClient.Companion::probeHostReachable,
 ) {
     suspend fun resolve(config: StreamConfig): StreamTransportMode = when {
@@ -22,10 +37,13 @@ internal class StreamRoutes(
         else -> StreamTransportMode.TAILNET
     }
 
-    suspend fun gateway(mode: StreamTransportMode): NvGateway {
+    /** The gateway that reaches [hostIp] over [mode]. Throws when the relay would end at a different PC. */
+    suspend fun gateway(mode: StreamTransportMode, hostIp: String): NvGateway {
         if (mode != StreamTransportMode.TAILNET) return directGateway
-        val access = tailnet ?: throw IOException(TAILNET_UNAVAILABLE)
-        val gateway = tailnetGateway ?: throw IOException(TAILNET_UNAVAILABLE)
+        val access = tailnet
+        val gateway = tailnetGateway
+        val refusal = if (tailnetTarget == null) TAILNET_UNAVAILABLE else tailnetTarget.refusal(hostIp)
+        if (access == null || gateway == null || refusal != null) throw IOException(refusal ?: TAILNET_UNAVAILABLE)
         access.prepareStream()
         return gateway
     }

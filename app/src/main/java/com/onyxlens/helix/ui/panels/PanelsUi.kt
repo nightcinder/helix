@@ -409,8 +409,10 @@ fun TerminalPanel(
     Column(modifier = modifier.fillMaxSize()) {
         if (snippetsOpen) {
             val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-            // Snippets run on the ACTIVE terminal tab's host, not the dashboard selection.
+            // The active terminal tab's host is only the starting value. A pick lasts while Snippets is open.
+            var pickedHostId by rememberSaveable { mutableStateOf<Long?>(null) }
             val targetHostId = PanelNavState.snippetTargetHostId(
+                pickedHostId = pickedHostId,
                 activeTabHostId = activeTabHostId,
                 selectedHostId = dashboardUiState.selectedHost?.id,
             )
@@ -429,7 +431,10 @@ fun TerminalPanel(
                 selectedHostId = targetHostId,
                 lastOutput = dashboardUiState.lastSnippetOutput,
                 isLoading = dashboardUiState.isLoading,
-                onSelectHost = dashboardViewModel::selectHost,
+                onSelectHost = {
+                    pickedHostId = it
+                    dashboardViewModel.selectHost(it)
+                },
                 onExecuteSnippet = dashboardViewModel::executeSnippet,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
