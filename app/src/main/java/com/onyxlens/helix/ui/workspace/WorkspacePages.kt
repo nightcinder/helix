@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.ui.parts.PanelPage
+import com.onyxlens.helix.ui.parts.aboveKeyboard
 import com.onyxlens.helix.ui.state.EditorStatus
 import com.onyxlens.helix.ui.state.WorkspacePage
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
@@ -62,7 +62,7 @@ private val CodeStyle = TextStyle(
 
 @Composable
 internal fun WorkspacePageContent(page: WorkspacePage, viewModel: WorkspaceViewModel) {
-    PanelPage(title = page.title, onBack = viewModel.pages::close, modifier = Modifier.imePadding()) {
+    PanelPage(title = page.title, onBack = viewModel.pages::close, modifier = Modifier.aboveKeyboard()) {
         when (page) {
             is WorkspacePage.Logs -> LogsPage(page, viewModel.pages::retry)
             is WorkspacePage.Editor -> EditorPage(page, viewModel)
