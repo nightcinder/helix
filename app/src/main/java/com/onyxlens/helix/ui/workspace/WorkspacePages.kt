@@ -116,11 +116,14 @@ private fun ColumnScope.EditorPage(page: WorkspacePage.Editor, viewModel: Worksp
     }
     // The field owns the text while it is typed in; the view model keeps a copy that outlives the field.
     var text by remember { mutableStateOf(page.draft) }
+    val field = remember { Any() }
+    // Typed in another window. Its own text comes back later than it is typed, so that is never copied.
+    LaunchedEffect(page.draft, page.typedIn) { if (page.typedIn !== field) text = page.draft }
     BasicTextField(
         value = text,
         onValueChange = {
             text = it
-            viewModel.pages.edit(it)
+            viewModel.pages.edit(it, field)
         },
         readOnly = page.readOnly,
         textStyle = CodeStyle,
@@ -186,7 +189,10 @@ private fun BarButton(label: String, onClick: () -> Unit, variant: HelixButtonVa
 /** The words beside the buttons under an open file. */
 internal fun editorLine(page: WorkspacePage.Editor): Line = when {
     page.askDiscard -> Line("Discard your changes?")
-    page.readOnly -> Line("This file is too long to edit here. Only the start is shown.", Tone.WARNING)
+    page.locked == WorkspacePage.Locked.CUT_SHORT ->
+        Line("This file is too long to edit here. Only the start is shown.", Tone.WARNING)
+    page.locked == WorkspacePage.Locked.NOT_TEXT ->
+        Line("This file is not plain text, so it can only be read here.", Tone.WARNING)
     else -> when (val status = page.status) {
         is EditorStatus.Failed -> Line(status.message, Tone.ERROR)
         EditorStatus.Saving -> Line("Saving")

@@ -82,6 +82,8 @@ data class DockerStack(
     val runningCount: Int = 0,
     val containers: List<DockerContainer> = emptyList(),
     val hostId: Long? = null,
+    /** False when Termix found the project but does not keep its compose file; null when it does not say. */
+    val managed: Boolean? = null,
 )
 
 @Serializable
@@ -127,6 +129,8 @@ data class DockerComposeFile(
     val content: String = "",
     val path: String? = null,
     val updatedAtEpochMs: Long? = null,
+    /** False when Termix does not keep this file; [content] is empty then. */
+    val managed: Boolean? = null,
 )
 
 @Serializable

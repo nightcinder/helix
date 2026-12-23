@@ -45,6 +45,8 @@ data class DashboardUiState(
     val liveMetrics: Map<Long, LiveHostMetrics> = emptyMap(),
     /** The last [METRIC_HISTORY] samples of each host, oldest first, for the graphs. Kept in memory only. */
     val metricHistory: Map<Long, List<LiveHostMetrics>> = emptyMap(),
+    /** Hosts that were asked for metrics and answered or failed, so a missing number is not on its way. */
+    val metricsAnswered: Set<Long> = emptySet(),
     val healthSummary: HealthSummary? = null,
     val wolDevices: List<WolDevice> = emptyList(),
     val snippets: List<TermixSnippet> = emptyList(),
@@ -226,7 +228,7 @@ class DashboardViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             repository.refreshDashboard()
             (_uiState.value.selectedHostId ?: repository.hosts.value.firstOrNull()?.id)?.let { hostId ->
-                repository.refreshHostLiveMetrics(hostId)
+                askForMetrics(hostId)
             }
             monitoringRepository?.refresh(
                 hosts = repository.hosts.value,
@@ -245,9 +247,12 @@ class DashboardViewModel(
     }
 
     fun refreshMetricsForHost(hostId: Long) {
-        viewModelScope.launch {
-            repository.refreshHostLiveMetrics(hostId)
-        }
+        viewModelScope.launch { askForMetrics(hostId) }
+    }
+
+    private suspend fun askForMetrics(hostId: Long) {
+        repository.refreshHostLiveMetrics(hostId)
+        _uiState.update { it.copy(metricsAnswered = it.metricsAnswered + hostId) }
     }
 
     /**

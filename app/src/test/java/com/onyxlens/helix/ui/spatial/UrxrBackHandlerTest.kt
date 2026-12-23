@@ -14,13 +14,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.onyxlens.helix.auth.BiometricLockState
 import com.onyxlens.helix.core.model.AuthSessionState
+import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.terminal.TerminalBufferRegistry
 import com.onyxlens.helix.ui.FakeAuthManager
@@ -79,13 +86,25 @@ class UrxrBackHandlerTest {
         assertTrue(window.isShowing)
     }
 
+    @Test
+    fun dock_opensTheAlertsAndTheSession() {
+        composeRule.runOnUiThread { cockpitWindow(AuthSessionState(isAuthenticated = true)).show() }
+        composeRule.onNodeWithContentDescription("Alerts", substring = true).performClick()
+        composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertExists()
+
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Session").performClick()
+        composeRule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
+        composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertDoesNotExist()
+    }
+
     private fun Dialog.press(keyCode: Int) {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
-    /** Signed out, so it shows one line of text. */
-    private fun cockpitWindow(): UrxrCockpitPresentation {
+    /** Signed out it shows one line of text. */
+    private fun cockpitWindow(session: AuthSessionState = AuthSessionState()): UrxrCockpitPresentation {
         val activity = composeRule.activity
         val displays = activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val repo = FakeWorkspaceTreeRepository()
@@ -96,7 +115,7 @@ class UrxrBackHandlerTest {
         return UrxrCockpitPresentation(
             outerContext = activity,
             display = displays.getDisplay(ShadowDisplayManager.addDisplay("w1920dp-h1080dp")),
-            authSession = MutableStateFlow(AuthSessionState()),
+            authSession = MutableStateFlow(session),
             lockState = MutableStateFlow(BiometricLockState()),
             streamViewModel = stream,
             streamUiState = stream.uiState,
@@ -106,7 +125,9 @@ class UrxrBackHandlerTest {
             workspaceUiState = workspace.uiState,
             dashboardViewModel = DashboardViewModel(
                 authManager = FakeAuthManager(),
-                repository = FakeHomelabRepository(),
+                repository = FakeHomelabRepository().apply {
+                    _hosts.value = listOf(TermixHost(id = 1L, name = "core", ip = "192.0.2.10"))
+                },
                 displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
             ),
         )

@@ -492,7 +492,7 @@ fun UrxrExternalCockpit(
                                         }
                                     },
                                     // The stream is in the next column, so picking the PC is enough.
-                                    stream = streamViewModel::selectHost,
+                                    stream = if (streamingControlsVisible) null else streamViewModel::selectHost,
                                 ),
                             )
                         }
@@ -1008,8 +1008,8 @@ internal class UrxrPresentationOwner :
     override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
 
     /**
-     * Back handling for the Presentation window: Compose screens register `BackHandler` callbacks here (the
-     * workspace host dropdown does), and back from the glasses runs them before falling back to the window.
+     * Back handling for the Presentation window: open menus and pages register a `BackHandler` here, and back from
+     * the glasses runs the latest one. With none registered, back does nothing and the window stays.
      */
     override val onBackPressedDispatcher = OnBackPressedDispatcher()
 

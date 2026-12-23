@@ -86,8 +86,9 @@ spatial moves become 150ms crossfades; press keeps a color step.
 | URXR trackpad deck (eyes-free) | 56x56 | mouse buttons 72 tall | 12 |
 
 ## Menus, questions and pages
-Nothing in the cockpit opens a window of its own. On the glasses a popup crashes the app or gets no clicks, because the
-cursor only reaches the main window.
+Nothing on the glasses opens a window of its own: a popup there crashes the app or gets no clicks, because the cursor
+only reaches the main window. The phone and Home Space draw the same menus in place. Without a `HelixMenuHost`, which is
+the case in the Full Space panels, detached windows and Tree, `HelixMenu` falls back to the system popup.
 - **Menu**: `HelixMenu` inside a `HelixMenuHost`. Control fill, radius 16, rows 56dp, 8dp from its button, always inside
   the window. Back or a press beside it closes it.
 - **Question**: in place. The row or footer that was pressed becomes "Cancel" and the action, in error text on a control

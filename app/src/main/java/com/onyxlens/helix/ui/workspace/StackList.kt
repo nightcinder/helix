@@ -103,6 +103,8 @@ internal fun LazyListScope.stacks(
                     onConsole = { links.openConsole(host.id, host.displayName, container.id, container.displayName) },
                 )
             }
+            // These containers have nothing to do with each other, so there is no button for all of them.
+            if (stack.isStandalone()) return@StackTile
             StackFooter(
                 stack = stack,
                 action = workspace.actions[RowKey(host.id, RowKey.Kind.STACK, stack.name)],
@@ -311,18 +313,12 @@ private fun RowScope.StackButtons(
     val start = stack.allDown()
     val verb = if (start) RowVerb.START else RowVerb.RESTART
     RowButton(stackButtonLabel(verb, action), stack.name, enabled = !busy, flushStart = true) {
-        if (stack.isStandalone()) {
-            // No compose file ties these together, so each one gets the action itself.
-            stack.containers.forEach { viewModel.performContainerAction(it.id, verb.containerAction()) }
-        } else {
-            viewModel.performStackAction(stack.name, if (start) DockerStackAction.UP else DockerStackAction.RESTART)
-        }
+        viewModel.performStackAction(stack.name, if (start) DockerStackAction.UP else DockerStackAction.RESTART)
     }
-    if (stack.isStandalone()) return
     RowButton(stackButtonLabel(RowVerb.PULL, action), stack.name, enabled = !busy) {
         viewModel.performStackAction(stack.name, DockerStackAction.PULL)
     }
-    RowButton("Edit compose", stack.name) { viewModel.openCompose(stack.name) }
+    if (stack.managed != false) RowButton("Edit compose", stack.name) { viewModel.openCompose(stack.name) }
     Spacer(modifier = Modifier.weight(1f))
     val takeDown = stackButtonLabel(RowVerb.TAKE_DOWN, action)
     RowButton(takeDown, stack.name, HelixError, enabled = !busy, onClick = onTakeDown)

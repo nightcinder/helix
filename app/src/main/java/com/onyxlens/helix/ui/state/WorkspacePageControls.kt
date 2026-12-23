@@ -2,7 +2,10 @@ package com.onyxlens.helix.ui.state
 
 import androidx.compose.runtime.Stable
 import com.onyxlens.helix.core.api.WorkspaceTreeRepository
+import com.onyxlens.helix.core.model.DockerComposeFile
 import com.onyxlens.helix.core.model.DockerStackAction
+import com.onyxlens.helix.core.model.SftpFileContent
+import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,10 +48,12 @@ class WorkspacePageControls internal constructor(
         }
     }
 
-    fun edit(text: String) = state.updateEditor {
+    /** [typedIn] tells a field its own text apart from what was typed in another window. */
+    fun edit(text: String, typedIn: Any? = null) = state.updateEditor {
         if (it.readOnly || it.draft == text) return@updateEditor it
         // A save under way keeps its status; "Saved" and an old failure go away with the next change.
-        it.copy(draft = text, askDiscard = false, status = if (it.saving) it.status else EditorStatus.Idle)
+        val status = if (it.saving) it.status else EditorStatus.Idle
+        it.copy(draft = text, typedIn = typedIn, askDiscard = false, status = status)
     }
 
     /** Writes the draft back. [apply] also brings a compose stack up with the new file. */
@@ -97,13 +102,31 @@ class WorkspacePageControls internal constructor(
 
 private suspend fun WorkspaceTreeRepository.read(page: WorkspacePage.Editor): WorkspacePage.Editor =
     when (val target = page.target) {
-        is WorkspacePage.Target.File -> readSftpFile(page.hostId, target.entry.path).map {
-            page.copy(savedText = it.content, draft = it.content, readOnly = it.isTruncated)
-        }
-        is WorkspacePage.Target.Compose -> getStackCompose(page.hostId, target.stackName).map {
-            page.copy(savedText = it.content, draft = it.content)
-        }
+        is WorkspacePage.Target.File -> readSftpFile(page.hostId, target.entry.path).map(page::opened)
+        is WorkspacePage.Target.Compose -> getStackCompose(page.hostId, target.stackName).map(page::opened)
     }.getOrElse { page.copy(status = EditorStatus.Failed(reasonOf(it))) }
+
+private fun WorkspacePage.Editor.opened(file: SftpFileContent): WorkspacePage.Editor {
+    // Termix sends a file with control bytes as base64. Saved as it is, that would replace the file.
+    val encoded = file.encoding.equals("base64", ignoreCase = true)
+    val text = if (encoded) decodeBase64(file.content) else file.content
+    val locked = when {
+        encoded -> WorkspacePage.Locked.NOT_TEXT
+        file.isTruncated -> WorkspacePage.Locked.CUT_SHORT
+        else -> null
+    }
+    return copy(savedText = text, draft = text, locked = locked)
+}
+
+private fun decodeBase64(content: String): String =
+    runCatching { String(Base64.getMimeDecoder().decode(content), Charsets.UTF_8) }.getOrDefault(content)
+
+private fun WorkspacePage.Editor.opened(file: DockerComposeFile): WorkspacePage.Editor =
+    if (file.managed == false && file.content.isBlank()) {
+        copy(status = EditorStatus.Failed("Termix does not keep the compose file of this stack."))
+    } else {
+        copy(savedText = file.content, draft = file.content)
+    }
 
 private suspend fun WorkspaceTreeRepository.write(page: WorkspacePage.Editor, text: String): Result<Any> =
     when (val target = page.target) {

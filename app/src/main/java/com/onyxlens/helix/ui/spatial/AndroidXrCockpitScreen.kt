@@ -349,9 +349,13 @@ fun AndroidXrCockpitScreen(
                             }
                         },
                         // The stream panel is beside this one, so picking the PC is enough.
-                        stream = { host ->
-                            spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
-                            streamViewModel.selectHost(host)
+                        stream = if (streamingNow) {
+                            null
+                        } else {
+                            { host ->
+                                spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
+                                streamViewModel.selectHost(host)
+                            }
                         },
                     ),
                 )

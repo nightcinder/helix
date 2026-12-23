@@ -66,6 +66,7 @@ internal sealed interface WorkspaceTarget {
 class WorkspaceLinks(
     val openConsole: (hostId: Long, hostName: String, containerId: String, containerName: String) -> Unit,
     val openTerminal: ((TermixHost) -> Unit)? = null,
+    /** Null while a stream runs too: picking another PC then would only relabel the picture. */
     val stream: ((TermixHost) -> Unit)? = null,
 )
 
@@ -117,7 +118,11 @@ fun WorkspacePanel(
             selected = if (alertsOpen) WorkspaceTarget.Alerts else host?.let { WorkspaceTarget.Host(it.id) },
             onSelect = { target ->
                 onAlertsOpenChange(target == WorkspaceTarget.Alerts)
-                if (target is WorkspaceTarget.Host) dashboardViewModel.selectHost(target.id)
+                if (target is WorkspaceTarget.Host) {
+                    // Pressing the host that is already open reads it again. A detached window has no other way.
+                    if (target.id == workspace.selectedHostId && !alertsOpen) workspaceViewModel.refresh()
+                    dashboardViewModel.selectHost(target.id)
+                }
             },
             detailOpen = detailOpen,
             onDetailOpenChange = { open ->

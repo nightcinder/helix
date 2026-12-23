@@ -9,14 +9,12 @@ import com.onyxlens.helix.core.model.DataStatus
 import com.onyxlens.helix.core.model.HealthSummary
 import com.onyxlens.helix.core.model.HomelabDefaults
 import com.onyxlens.helix.core.model.SiteConfig
-import com.onyxlens.helix.core.model.HostHealthItem
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.MetricsCollectionStatus
 import com.onyxlens.helix.core.model.MetricsSummary
 import com.onyxlens.helix.core.model.MonitoringSnapshot
 import com.onyxlens.helix.core.model.PrometheusHostMetrics
-import com.onyxlens.helix.core.model.SnippetExecutionRequest
 import com.onyxlens.helix.core.model.SnippetExecutionResult
 import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
@@ -135,11 +133,20 @@ class FakeHomelabRepository : HomelabRepository {
     var wakeDeviceCalledWith: Triple<String?, String?, Long?>? = null
     var executeSnippetCalledWith: Pair<Long, Long>? = null
 
-    override suspend fun refreshDashboard(): Result<Unit> = Result.success(Unit)
+    var dashboardRefreshes = 0
+
+    /** False is a host that answers without any numbers, or not at all. */
+    var hasMetrics = true
+
+    override suspend fun refreshDashboard(): Result<Unit> {
+        dashboardRefreshes++
+        return Result.success(Unit)
+    }
 
     override suspend fun refreshHosts(): Result<List<TermixHost>> = Result.success(_hosts.value)
 
     override suspend fun refreshHostLiveMetrics(hostId: Long, ensureStarted: Boolean): Result<LiveHostMetrics> {
+        if (!hasMetrics) return Result.failure(TermixApiException.HttpError(httpStatus = 404, message = "metrics off"))
         val metrics = LiveHostMetrics(hostId = hostId, cpuPercent = 15.0, memoryPercent = 42.0)
         _liveMetricsByHost.value = _liveMetricsByHost.value + (hostId to metrics)
         return Result.success(metrics)

@@ -29,6 +29,7 @@ data class WorkspaceUiState(
     val sftpCurrentPath: String = "/",
     val sftpEntries: List<SftpEntry> = emptyList(),
     val isLoading: Boolean = false,
+    val filesLoading: Boolean = false,
     /** Why [selectedHostId] has no containers to show; a failure of any other host is never put here. */
     val errorMessage: String? = null,
     /** Why the folder of [selectedHostId] could not be listed. */
@@ -94,11 +95,14 @@ sealed interface WorkspacePage {
         /** The text on the host as far as Helix knows; null until it is read. */
         val savedText: String? = null,
         val draft: String = "",
-        /** Only the start of the file was sent, so saving it would cut the rest off. */
-        val readOnly: Boolean = false,
+        /** Why the text cannot be saved back without damage; null when it can. */
+        val locked: Locked? = null,
         val status: EditorStatus = EditorStatus.Idle,
         val askDiscard: Boolean = false,
+        /** The field that typed [draft]. The phone and the glasses can show the same editor. */
+        val typedIn: Any? = null,
     ) : WorkspacePage {
+        val readOnly: Boolean get() = locked != null
         val dirty: Boolean get() = savedText != null && draft != savedText
         val saving: Boolean get() = status == EditorStatus.Saving || status == EditorStatus.Applying
         override val title: String
@@ -110,6 +114,14 @@ sealed interface WorkspacePage {
         /** The same file on the same host, whatever was typed or saved since. */
         fun sameTarget(other: WorkspacePage?): Boolean =
             other is Editor && other.hostId == hostId && other.target == target
+    }
+
+    enum class Locked {
+        /** Only the start of the file was sent. */
+        CUT_SHORT,
+
+        /** The file has bytes that are not text. */
+        NOT_TEXT,
     }
 
     sealed interface Target {
@@ -145,6 +157,12 @@ private fun WorkspaceUiState.withListsOf(hostId: Long?, repo: WorkspaceTreeRepos
     sftpCurrentPath = repo.sftpCurrentPathByHost.value[hostId] ?: "/",
 )
 
+/** Applies a reply for [hostId] only while that host is still the selected one. */
+private fun MutableStateFlow<WorkspaceUiState>.updateIfSelected(
+    hostId: Long,
+    transform: (WorkspaceUiState) -> WorkspaceUiState,
+) = update { if (it.selectedHostId == hostId) transform(it) else it }
+
 internal fun reasonOf(error: Throwable): String = userFacingErrorMessage(error) ?: "No reason given"
 
 /** How long "running again" stays on a row before it goes back to its name. */
@@ -178,11 +196,6 @@ class WorkspaceViewModel(
         }
     }
 
-    /** Applies a reply for [hostId] only while that host is still the selected one. */
-    private fun updateIfSelected(hostId: Long, transform: (WorkspaceUiState) -> WorkspaceUiState) {
-        _uiState.update { if (it.selectedHostId == hostId) transform(it) else it }
-    }
-
     fun selectHost(hostId: Long) {
         _uiState.update {
             // A page that is still loading, or that only shows logs, belongs to the host that is being left.
@@ -210,14 +223,13 @@ class WorkspaceViewModel(
     }
 
     private fun load(hostId: Long, path: String) {
-        updateIfSelected(hostId) { it.copy(isLoading = true) }
+        _uiState.updateIfSelected(hostId) { it.copy(isLoading = true, filesLoading = true) }
         viewModelScope.launch {
             // Each failure comes from its own reply: the repository's lastError does not say which host it is for.
             workspaceRepo.connectHostWorkspace(hostId)
             val dockerError = workspaceRepo.refreshDockerTree(hostId).exceptionOrNull()?.let(::reasonOf)
-            updateIfSelected(hostId) { it.copy(errorMessage = dockerError, isLoading = false) }
-            val files = workspaceRepo.browseSftpDirectory(hostId, path)
-            updateIfSelected(hostId) { it.copy(filesError = files.exceptionOrNull()?.let(::reasonOf)) }
+            _uiState.updateIfSelected(hostId) { it.copy(errorMessage = dockerError, isLoading = false) }
+            listFiles(hostId, path)
         }
     }
 
@@ -260,10 +272,13 @@ class WorkspaceViewModel(
 
     fun browseDirectory(path: String) {
         val hostId = _uiState.value.selectedHostId ?: return
-        viewModelScope.launch {
-            val result = workspaceRepo.browseSftpDirectory(hostId, path)
-            updateIfSelected(hostId) { it.copy(filesError = result.exceptionOrNull()?.let(::reasonOf)) }
-        }
+        _uiState.updateIfSelected(hostId) { it.copy(filesLoading = true) }
+        viewModelScope.launch { listFiles(hostId, path) }
+    }
+
+    private suspend fun listFiles(hostId: Long, path: String) {
+        val error = workspaceRepo.browseSftpDirectory(hostId, path).exceptionOrNull()?.let(::reasonOf)
+        _uiState.updateIfSelected(hostId) { it.copy(filesError = error, filesLoading = false) }
     }
 
     fun openFile(entry: SftpEntry) {

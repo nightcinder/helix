@@ -1,11 +1,14 @@
 package com.onyxlens.helix.ui.state
 
+import com.onyxlens.helix.core.model.DockerComposeFile
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.SftpEntry
+import com.onyxlens.helix.core.model.SftpFileContent
 import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
+import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -159,6 +162,43 @@ class WorkspaceActionsTest {
         advanceUntilIdle()
         assertNull(repo.lastWrittenFile)
         assertEquals(false, editor?.dirty)
+    }
+
+    @Test
+    fun `a file that is not text can be read but never saved as base64`() = runTest(dispatcher) {
+        val log = "\u001b[32mok\u001b[0m"
+        val encoded = Base64.getEncoder().encodeToString(log.toByteArray())
+        repo.file = SftpFileContent(path = file.path, content = encoded, encoding = "base64")
+        workspace.openFile(file)
+        advanceUntilIdle()
+        assertEquals(WorkspacePage.Locked.NOT_TEXT, editor?.locked)
+        assertEquals(log, editor?.draft)
+        workspace.pages.edit("changed")
+        workspace.pages.save()
+        advanceUntilIdle()
+        assertNull(repo.lastWrittenFile)
+    }
+
+    @Test
+    fun `a stack whose file Termix does not keep opens no empty editor`() = runTest(dispatcher) {
+        repo.compose = DockerComposeFile(stackName = "core", managed = false)
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        assertNull(editor?.savedText)
+        assertTrue(editor?.status is EditorStatus.Failed)
+    }
+
+    @Test
+    fun `the folder is loading until its own reply is here`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.browseDirectory("/etc")
+        runCurrent()
+        assertTrue(workspace.uiState.value.filesLoading)
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(false, workspace.uiState.value.filesLoading)
     }
 
     @Test

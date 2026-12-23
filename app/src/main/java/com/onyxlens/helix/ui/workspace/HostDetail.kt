@@ -48,6 +48,7 @@ import com.onyxlens.helix.ui.state.dockerEmptyStateMessage
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
@@ -84,6 +85,7 @@ internal fun HostDetail(
     // Monitoring can be wrong about a host. Containers that did load are the better witness.
     val down = status.isDown() && groups.isEmpty()
     val metrics = dashboard.liveMetrics[host.id]
+    val answered = host.id in dashboard.metricsAnswered
     val loading = !loaded || workspace.isLoading
     RefreshOnceAwake(host.id, status, workspaceViewModel)
 
@@ -101,7 +103,7 @@ internal fun HostDetail(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            item(key = "meters") { Meters(metrics) }
+            item(key = "meters") { Meters(metrics, answered) }
             item(key = "tabs") {
                 HelixTabs(
                     labels = HostTab.entries.map { it.title },
@@ -112,12 +114,12 @@ internal fun HostDetail(
             when (tab) {
                 HostTab.STACKS ->
                     if (groups.isEmpty()) {
-                        noStacks(loading, workspace.errorMessage)
+                        noStacks(loading, workspace.errorMessage, workspaceViewModel::refresh)
                     } else {
                         stacks(host, groups, workspace, state, workspaceViewModel, links)
                     }
                 HostTab.FILES -> files(workspace.takeIf { loaded }, workspaceViewModel)
-                HostTab.METRICS -> metrics(metrics, dashboard.metricHistory[host.id].orEmpty())
+                HostTab.METRICS -> metrics(metrics, dashboard.metricHistory[host.id].orEmpty(), answered)
             }
         }
     }
@@ -133,8 +135,21 @@ private fun RefreshOnceAwake(hostId: Long, status: HostStatus, viewModel: Worksp
     }
 }
 
-private fun LazyListScope.noStacks(loading: Boolean, error: String?) = item(key = "no-stacks") {
-    if (loading) LoadingRows() else Quiet(dockerEmptyStateMessage(error), error != null)
+private fun LazyListScope.noStacks(loading: Boolean, error: String?, onRetry: () -> Unit) = item(key = "no-stacks") {
+    val text = dockerEmptyStateMessage(error)
+    when {
+        loading -> LoadingRows()
+        error != null -> LoadFailed(text, onRetry)
+        else -> Quiet(text)
+    }
+}
+
+@Composable
+internal fun LoadFailed(text: String, onRetry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Quiet(text, error = true)
+        HelixButton("Try again", onRetry, variant = HelixButtonVariant.Secondary)
+    }
 }
 
 @Composable
@@ -225,20 +240,22 @@ private fun HostDown(
 }
 
 @Composable
-private fun Meters(metrics: LiveHostMetrics?) {
+private fun Meters(metrics: LiveHostMetrics?, answered: Boolean) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Meter("CPU", metrics?.cpuPercent, Modifier.weight(1f))
-        Meter("Memory", metrics?.memoryPercent, Modifier.weight(1f))
-        Meter("Disk", metrics?.diskPercent, Modifier.weight(1f))
+        Meter("CPU", metrics?.cpuPercent, answered, Modifier.weight(1f))
+        Meter("Memory", metrics?.memoryPercent, answered, Modifier.weight(1f))
+        Meter("Disk", metrics?.diskPercent, answered, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun Meter(label: String, value: Double?, modifier: Modifier) {
+private fun Meter(label: String, value: Double?, answered: Boolean, modifier: Modifier) {
     Column(modifier = modifier.semantics(mergeDescendants = true) {}) {
         if (value == null) {
             // As tall as the number, so that nothing moves when it arrives.
-            Box(modifier = Modifier.height(40.dp), contentAlignment = Alignment.CenterStart) { Placeholder(56.dp) }
+            Box(modifier = Modifier.height(40.dp), contentAlignment = Alignment.CenterStart) {
+                if (answered) Quiet("No data") else Placeholder(56.dp)
+            }
         } else {
             Text(
                 percent(value),

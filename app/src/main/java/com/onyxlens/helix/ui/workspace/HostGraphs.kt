@@ -39,9 +39,11 @@ import com.onyxlens.helix.ui.theme.HelixTextSecondary
 private const val BUSIEST = 5
 private const val FULL_PERCENT = 100.0
 
-internal fun LazyListScope.metrics(now: LiveHostMetrics?, history: List<LiveHostMetrics>) {
+internal fun LazyListScope.metrics(now: LiveHostMetrics?, history: List<LiveHostMetrics>, answered: Boolean) {
     if (now == null) {
-        item(key = "metrics-empty") { Quiet("Waiting for the first numbers from this host.") }
+        item(key = "metrics-empty") {
+            Quiet(if (answered) "This host sent no numbers." else "Waiting for the first numbers from this host.")
+        }
         return
     }
     item(key = "graphs") {

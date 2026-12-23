@@ -12,6 +12,7 @@ import com.onyxlens.helix.ui.state.RowVerb
 import com.onyxlens.helix.ui.state.WorkspacePage
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -123,7 +124,9 @@ class WorkspaceTextTest {
         val failed = clean.copy(status = EditorStatus.Failed("Not saved. full"))
         assertEquals(Line("Not saved. full", Tone.ERROR), editorLine(failed))
         val file = WorkspacePage.Target.File(SftpEntry(name = "big.log"))
-        assertEquals(Tone.WARNING, editorLine(WorkspacePage.Editor(1, file, "a", "a", readOnly = true)).tone)
+        val cut = WorkspacePage.Editor(1, file, "a", "a", locked = WorkspacePage.Locked.CUT_SHORT)
+        assertEquals(Tone.WARNING, editorLine(cut).tone)
+        assertNotEquals(editorLine(cut), editorLine(cut.copy(locked = WorkspacePage.Locked.NOT_TEXT)))
     }
 
     @Test

@@ -30,6 +30,7 @@ import com.onyxlens.helix.ui.FakeHomelabRepository
 import com.onyxlens.helix.ui.FakeSpatialProbe
 import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.WorkspacePage
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.Assert.assertEquals
@@ -202,6 +203,77 @@ class WorkspacePanelTest {
     }
 
     @Test
+    fun wake_asksAgainUntilTheHostIsUp_andThenLoadsIt() {
+        show()
+        rail("desk").performClick()
+        composeRule.onNodeWithText("Wake").assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Wake").performClick()
+        val before = homelab.dashboardRefreshes
+        composeRule.mainClock.advanceTimeBy(6_000L)
+        composeRule.onNodeWithText("Waking").assertIsDisplayed()
+        assertEquals(desk.id, homelab.wakeDeviceCalledWith?.third)
+        assertTrue("the status is asked for while it wakes", homelab.dashboardRefreshes > before)
+
+        composeRule.mainClock.autoAdvance = true
+        val loads = dockerLoads(desk.id)
+        homelab._hosts.value = listOf(core, nas, desk.copy(status = HostStatus.ONLINE))
+        composeRule.onNodeWithText("Stacks").assertIsDisplayed()
+        assertEquals("its containers are read once it is up", loads + 1, dockerLoads(desk.id))
+    }
+
+    @Test
+    fun pressingTheOpenHost_readsItAgain() {
+        show()
+        val loads = dockerLoads(core.id)
+        rail("core").performClick()
+        composeRule.waitForIdle()
+        assertEquals(loads + 1, dockerLoads(core.id))
+    }
+
+    @Test
+    fun containersWithoutAStack_haveNoButtonForAllOfThem() {
+        val loose = DockerContainer(id = "b1", name = "loose", state = "running")
+        repo._containersByHost.value = mapOf(core.id to listOf(loose))
+        show()
+        composeRule.onNodeWithText(STANDALONE).performClick()
+        composeRule.onNodeWithContentDescription("Logs, loose").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("Restart, $STANDALONE").assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription("Take down, $STANDALONE").assertCountEquals(0)
+    }
+
+    @Test
+    fun stackTermixDoesNotManage_offersNoComposeFile() {
+        repo._stacksByHost.value = mapOf(core.id to listOf(DockerStack(name = "found", managed = false)))
+        show()
+        composeRule.onNodeWithText("found").performClick()
+        composeRule.onNodeWithContentDescription("Pull, found").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("Edit compose, found").assertCountEquals(0)
+    }
+
+    @Test
+    fun hostWithoutMetrics_saysSoOnceItAnswered() {
+        homelab.hasMetrics = false
+        show()
+        composeRule.onAllNodesWithText("No data").assertCountEquals(METERS)
+    }
+
+    @Test
+    fun editor_followsWhatWasTypedInTheOtherWindow() {
+        show()
+        composeRule.onNodeWithText("Files").performClick()
+        composeRule.onNodeWithText("test.txt").performClick()
+        val field = composeRule.onNodeWithContentDescription("Contents of test.txt")
+        field.performTextReplacement("typed here")
+        workspace.pages.edit("typed there")
+        composeRule.onNodeWithText("typed there").assertIsDisplayed()
+        field.performTextReplacement("typed there, then here")
+        assertEquals("typed there, then here", (workspace.uiState.value.page as WorkspacePage.Editor).draft)
+    }
+
+    private fun dockerLoads(hostId: Long): Int = repo.dockerLoads.count { it == hostId }
+
+    @Test
     fun alerts_areTheFirstItemOfTheRail() {
         show()
         rail("Alerts").performClick()
@@ -237,5 +309,6 @@ class WorkspacePanelTest {
 
     private companion object {
         const val FRAMES = 6
+        const val METERS = 3
     }
 }

@@ -57,8 +57,10 @@ internal fun LazyListScope.files(workspace: WorkspaceUiState?, viewModel: Worksp
     }
     val error = workspace.filesError
     when {
-        error != null -> item(key = "files-error") { Quiet("Could not open the folder. $error", error = true) }
-        workspace.sftpEntries.isEmpty() && workspace.isLoading -> item(key = "files-loading") { LoadingRows() }
+        workspace.sftpEntries.isEmpty() && workspace.filesLoading -> item(key = "files-loading") { LoadingRows() }
+        error != null -> item(key = "files-error") {
+            LoadFailed("Could not open the folder. $error", viewModel::refresh)
+        }
         workspace.sftpEntries.isEmpty() -> item(key = "files-empty") { Quiet("This folder is empty.") }
     }
     items(workspace.sftpEntries, key = { "file-" + it.path }) { entry ->

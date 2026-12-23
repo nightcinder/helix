@@ -153,7 +153,10 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
     /** False lets the Docker half of a load succeed, so only its file listing fails. */
     var dockerLoadFails = true
 
+    val dockerLoads = mutableListOf<Long>()
+
     override suspend fun refreshDockerTree(hostId: Long): Result<Unit> {
+        dockerLoads += hostId
         beforeReply(hostId)
         refreshFailure?.let {
             _lastError.value = it
@@ -187,9 +190,14 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
     var savedCompose: Triple<Long, String, String>? = null
     var fileIsTruncated = false
 
+    /** What the next opened file is; null is a short text. */
+    var file: SftpFileContent? = null
+    var compose: DockerComposeFile? = null
+
     override suspend fun getStackCompose(hostId: Long, stackName: String): Result<DockerComposeFile> {
         beforeReply(hostId)
-        return reply(hostId, DockerComposeFile(stackName = stackName, content = "services:\n  app:\n    image: nginx"))
+        val text = "services:\n  app:\n    image: nginx"
+        return reply(hostId, compose ?: DockerComposeFile(stackName = stackName, content = text))
     }
 
     override suspend fun updateStackCompose(hostId: Long, stackName: String, content: String): Result<DockerComposeFile> {
@@ -209,7 +217,8 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
     override suspend fun readSftpFile(hostId: Long, path: String): Result<SftpFileContent> {
         beforeReply(hostId)
         if (hostId in failures) return reply(hostId, SftpFileContent(path = path, content = ""))
-        val content = SftpFileContent(path = path, content = "Hello Helix SFTP", isTruncated = fileIsTruncated)
+        val content = file
+            ?: SftpFileContent(path = path, content = "Hello Helix SFTP", isTruncated = fileIsTruncated)
         _openFileContent.value = content
         return Result.success(content)
     }

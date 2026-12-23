@@ -331,9 +331,13 @@ fun HelixPanelsHost(
                         nav = nav.showTerminal()
                     }
                 },
-                stream = { host ->
-                    streamViewModel.selectHost(host)
-                    nav = nav.selectArea(CockpitArea.STREAM)
+                stream = if (streaming) {
+                    null
+                } else {
+                    { host ->
+                        streamViewModel.selectHost(host)
+                        nav = nav.selectArea(CockpitArea.STREAM)
+                    }
                 },
             ),
             modifier = m,
@@ -385,8 +389,8 @@ fun HelixPanelsHost(
             navigationRailContainerColor = HelixHeader,
         ),
     ) {
-        Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = !hideChrome,
                 enter = if (reducedMotion) {
@@ -407,7 +411,7 @@ fun HelixPanelsHost(
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth >= WIDE_BREAKPOINT
                 if (wide && nav.isSplitArea) {
-                    Row(modifier = modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.fillMaxSize()) {
                         terminal(Modifier.weight(1f))
                         rightWing(Modifier.weight(1f))
                     }
