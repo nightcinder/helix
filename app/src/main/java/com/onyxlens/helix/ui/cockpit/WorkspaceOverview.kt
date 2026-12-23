@@ -1,7 +1,5 @@
 package com.onyxlens.helix.ui.cockpit
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,19 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -62,17 +50,25 @@ import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.filterHosts
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.state.dockerEmptyStateMessage
-import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
-import com.onyxlens.helix.ui.theme.ShapeFull
+import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixFilterChip
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixMeter
+import com.onyxlens.helix.ui.theme.HelixStatus
+import com.onyxlens.helix.ui.theme.HelixStatusDot
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.helixItemColors
+import com.onyxlens.helix.ui.toHelixStatus
 import com.onyxlens.helix.ui.workspace.DockerContainerRow
 import com.onyxlens.helix.ui.workspace.SftpFileManagerPanel
 import com.onyxlens.helix.ui.workspace.WorkspaceDialogs
@@ -116,14 +112,14 @@ fun WorkspaceOverviewPanel(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 "Workspace",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.weight(1f),
             )
             IconButton(
                 onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" },
                 modifier = Modifier.size(DockTouchTarget),
             ) {
-                Icon(Icons.Default.Search, contentDescription = "Search hosts")
+                Icon(HelixIcons.Search, contentDescription = "Search hosts")
             }
         }
         if (searchOpen) {
@@ -132,7 +128,7 @@ fun WorkspaceOverviewPanel(
                 onValueChange = { query = it },
                 placeholder = { Text("Filter hosts") },
                 singleLine = true,
-                shape = RoundedCornerShape(PanelCorner),
+                shape = RoundedCornerShape(CornerLarge),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -195,20 +191,24 @@ fun WorkspaceOverviewPanel(
                             },
                             modifier = Modifier.size(DockTouchTarget),
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh homelab", modifier = Modifier.size(20.dp))
+                            Icon(
+                                HelixIcons.Refresh,
+                                contentDescription = "Refresh homelab",
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
                 if (attention.isEmpty()) {
                     item(key = "attention-clear") {
-                        Text("All clear", color = EmeraldAccent, style = MaterialTheme.typography.bodyMedium)
+                        Text("All clear", color = HelixHealthy, style = MaterialTheme.typography.bodyMedium)
                     }
                 } else {
                     items(attention, key = { "att-" + it.id }) { AttentionRow(it, onOpenAlerts) }
                 }
                 item(key = "attention-all") {
                     TextButton(onClick = onOpenAlerts, modifier = Modifier.height(DockTouchTarget)) {
-                        Text("All ${monitoringUiState.activeAlertCount} alerts", color = CyanPrimary)
+                        Text("All ${monitoringUiState.activeAlertCount} alerts", color = HelixText)
                     }
                 }
 
@@ -271,11 +271,10 @@ private val HOST_CARD_MIN_WIDTH = 160.dp
 private fun ViewToggle(current: WorkspaceView, onSelect: (WorkspaceView) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
         WorkspaceView.entries.forEach { v ->
-            FilterChip(
+            HelixFilterChip(
                 selected = v == current,
                 onClick = { onSelect(v) },
-                label = { Text(v.title, fontSize = 12.sp) },
-                shape = RoundedCornerShape(PanelCorner),
+                label = { Text(v.title, fontSize = 14.sp) },
             )
         }
     }
@@ -293,32 +292,21 @@ private fun HostCard(
     onWake: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dot = when (status) {
-        HostStatus.ONLINE -> EmeraldAccent
-        HostStatus.DEGRADED, HostStatus.SLEEPING -> AmberAccent
-        HostStatus.OFFLINE -> RoseError
-        HostStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
-    }
+    val colors = helixItemColors(selected, idleContainer = HelixTile)
     Surface(
-        shape = RoundedCornerShape(PanelCorner),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            if (selected) 2.dp else 1.dp,
-            if (selected) CyanPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-        ),
+        shape = RoundedCornerShape(CornerLarge),
+        color = colors.container,
+        border = colors.edge,
         modifier = modifier
-            .clip(RoundedCornerShape(PanelCorner))
+            .clip(RoundedCornerShape(CornerLarge))
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dot))
-                if (selected) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(14.dp))
-                }
+                HelixStatusDot(status.toHelixStatus())
                 Text(
                     host.displayName,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -326,22 +314,25 @@ private fun HostCard(
                 )
                 if (canWake) {
                     IconButton(onClick = onWake, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.FlashOn, contentDescription = "Wake ${host.displayName}", tint = AmberAccent, modifier = Modifier.size(18.dp))
+                        Icon(
+                            HelixIcons.Power,
+                            contentDescription = "Wake ${host.displayName}",
+                            tint = HelixWarning,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
             Text(
                 statusLine,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            LinearProgressIndicator(
-                progress = { usage ?: 0f },
-                modifier = Modifier.fillMaxWidth().height(3.dp).clip(ShapeFull),
-                color = if ((usage ?: 0f) > 0.85f) RoseError else CyanPrimary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            HelixMeter(
+                fraction = { usage ?: 0f },
+                color = if ((usage ?: 0f) > 0.85f) HelixError else HelixTextSecondary,
             )
         }
     }
@@ -349,22 +340,23 @@ private fun HostCard(
 
 @Composable
 private fun AttentionRow(item: AttentionItem, onClick: () -> Unit) {
-    val color = when (item.severity) {
-        AlertSeverity.CRITICAL -> RoseError
-        AlertSeverity.WARNING -> AmberAccent
-        AlertSeverity.INFO -> CyanPrimary
+    val status = when (item.severity) {
+        AlertSeverity.CRITICAL -> HelixStatus.Error
+        AlertSeverity.WARNING -> HelixStatus.Warning
+        AlertSeverity.INFO -> HelixStatus.Info
     }
     Surface(
-        shape = RoundedCornerShape(PanelCorner),
-        color = color.copy(alpha = 0.12f),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(PanelCorner)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(CornerLarge),
+        color = HelixTile,
+        border = HelixEdge.Tile,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(CornerLarge)).clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+            HelixStatusDot(status)
             Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             item.detail?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
@@ -381,8 +373,13 @@ private fun StackRow(
     onOpenConsole: (DockerContainer) -> Unit,
 ) {
     val summary = stackSummary(stack)
-    val color = if (summary.allUp) EmeraldAccent else if (summary.total == 0) MaterialTheme.colorScheme.onSurfaceVariant else AmberAccent
-    Surface(shape = RoundedCornerShape(PanelCorner), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+    val color = if (summary.allUp || summary.total == 0) HelixTextSecondary else HelixWarning
+    Surface(
+        shape = RoundedCornerShape(CornerLarge),
+        color = HelixTile,
+        border = HelixEdge.Tile,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column {
             Row(
                 modifier = Modifier
@@ -394,12 +391,16 @@ private fun StackRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    if (open) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    if (open) HelixIcons.ChevronDown else HelixIcons.ChevronRight,
                     contentDescription = if (open) "Collapse ${stack.name}" else "Expand ${stack.name}",
                     modifier = Modifier.size(20.dp),
                 )
                 Text(stack.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(summary.label, color = color, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    summary.label,
+                    color = color,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                )
             }
             if (open) {
                 Column(

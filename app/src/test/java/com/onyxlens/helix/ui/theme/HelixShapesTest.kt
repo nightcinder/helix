@@ -7,14 +7,14 @@ class HelixShapesTest {
     @Test
     fun cornerScaleIsTheDesignMdScale() {
         assertEquals(
-            listOf(8f, 12f, 16f, 24f, 28f),
-            listOf(CornerSmall, CornerMedium, CornerLarge, CornerXLarge, CornerDockShell).map { it.value },
+            listOf(8f, 12f, 16f, 24f),
+            listOf(CornerSmall, CornerMedium, CornerLarge, CornerXLarge).map { it.value },
         )
     }
 
     @Test
     fun dockShellIsItsItemRadiusPlusItsPadding() {
-        assertEquals(CornerXLarge.value + 4f, CornerDockShell.value)
+        assertEquals(CornerXLarge, CornerLarge + DockShellPadding)
     }
 
     @Test

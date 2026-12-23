@@ -59,15 +59,15 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import kotlinx.coroutines.flow.StateFlow
-import com.onyxlens.helix.ui.theme.CockpitSurfaceBright
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.HelixControl
 import com.onyxlens.helix.ui.theme.HelixFormFactor
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.LocalHelixFormFactor
 import com.onyxlens.helix.ui.theme.cardCorner
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.flow.StateFlow
 
 /** Scrim drawn over anything behind a card or sheet in the video well. */
 private val WellScrim = Color.Black.copy(alpha = 0.72f)
@@ -339,7 +339,7 @@ private fun StreamDebugTelemetryBadge(
 private fun ForgetPairingDialog(host: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = CockpitSurfaceBright,
+        containerColor = HelixControl,
         title = { Text("Forget pairing with ${host ?: "this host"}?") },
         text = { Text("Starting a stream will ask for a new PIN on the host.") },
         confirmButton = {

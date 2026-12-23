@@ -35,8 +35,8 @@ import com.onyxlens.helix.stream.KeyboardTranslator
 import com.onyxlens.helix.ui.state.SpecialTerminalKey
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSlice
-import com.onyxlens.helix.ui.theme.CockpitBackground
-import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixPanel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -915,12 +915,12 @@ fun UrxrCursorOverlay(
         ) {
             drawPath(
                 path = arrowPath,
-                color = CockpitBackground,
+                color = HelixPanel,
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
-            drawPath(path = arrowPath, color = CyanPrimary)
+            drawPath(path = arrowPath, color = HelixAction)
             drawCircle(
-                color = CyanPrimary.copy(alpha = 0.28f),
+                color = HelixAction.copy(alpha = 0.28f),
                 radius = haloRadius,
                 center = Offset(padPx, padPx),
             )
@@ -950,12 +950,12 @@ fun UrxrCursorOverlay(
         }
         drawPath(
             path = path,
-            color = CockpitBackground,
+            color = HelixPanel,
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-        drawPath(path = path, color = CyanPrimary)
+        drawPath(path = path, color = HelixAction)
         drawCircle(
-            color = CyanPrimary.copy(alpha = 0.28f),
+            color = HelixAction.copy(alpha = 0.28f),
             radius = 6.dp.toPx(),
             center = Offset(tipX, tipY),
         )

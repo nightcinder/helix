@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.model.HealthSummary
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.monitoring.HostKeyMatcher
+import com.onyxlens.helix.ui.theme.HelixStatus
 
 /**
  * Resolves a host's effective status across Termix health checks, merged host status, and Prometheus/TCP
@@ -32,4 +33,12 @@ fun resolveHostStatus(
         }
     }
     return host.status
+}
+
+/** How a host status looks. Every layout uses this one, so a host never looks up in one and unknown in another. */
+fun HostStatus.toHelixStatus(): HelixStatus = when (this) {
+    HostStatus.ONLINE -> HelixStatus.Healthy
+    HostStatus.DEGRADED, HostStatus.SLEEPING -> HelixStatus.Warning
+    HostStatus.OFFLINE -> HelixStatus.Error
+    HostStatus.UNKNOWN -> HelixStatus.Unknown
 }

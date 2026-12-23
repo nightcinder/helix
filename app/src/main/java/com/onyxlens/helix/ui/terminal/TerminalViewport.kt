@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -61,16 +60,24 @@ import com.onyxlens.helix.terminal.TerminalScreenSnapshot
 import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import com.onyxlens.helix.ui.theme.CockpitInset
 import com.onyxlens.helix.ui.theme.CornerMedium
+import com.onyxlens.helix.ui.theme.HelixFormFactor
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.LocalHelixFormFactor
+import kotlin.math.ceil
 import kotlinx.coroutines.flow.StateFlow
 
-private val VIEWPORT_FG = Color(0xFFE2E8F0)
-private val VIEWPORT_BG = CockpitInset
+private val VIEWPORT_FG = HelixText
+private val VIEWPORT_BG = HelixPanel
 private const val MIN_TERMINAL_COLS = 40
 private const val MIN_TERMINAL_ROWS = 10
-private const val APPROX_CHAR_WIDTH_SP = 8
-private const val APPROX_CHAR_HEIGHT_SP = 16
+/** Advance of the platform monospace font per sp of size (0.60), rounded up so a full row never wraps. */
+private const val MONO_ADVANCE = 0.61f
+private const val PHONE_TEXT_SP = 12
+private const val XR_TEXT_SP = 14
+private const val TERMINAL_LINE_HEIGHT = 1.3f
+private val ViewportPadding = 12.dp
 
 private fun hasClipboardContent(context: Context): Boolean =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.hasPrimaryClip() == true
@@ -83,20 +90,30 @@ private fun readClipboardText(context: Context): String? =
         ?.coerceToText(context)
         ?.toString()
 
+/** 14sp is the floor on the glasses; a phone keeps 12sp, or an 80-column tool would not fit. */
+internal fun terminalTextSp(formFactor: HelixFormFactor): Int =
+    if (formFactor == HelixFormFactor.Phone) PHONE_TEXT_SP else XR_TEXT_SP
+
+/**
+ * Columns and rows that fit inside the viewport padding for text of [textPx]. The shell is told this size, so it must
+ * match what is drawn. Compose rounds each line up to a whole pixel, so the rows count does too.
+ */
+internal fun terminalGrid(widthPx: Int, heightPx: Int, paddingPx: Float, textPx: Float): Pair<Int, Int> {
+    val cols = ((widthPx - 2 * paddingPx) / (textPx * MONO_ADVANCE)).toInt()
+    val rows = ((heightPx - 2 * paddingPx) / ceil(textPx * TERMINAL_LINE_HEIGHT)).toInt()
+    return cols.coerceAtLeast(MIN_TERMINAL_COLS) to rows.coerceAtLeast(MIN_TERMINAL_ROWS)
+}
+
 private fun notifyTerminalGridResize(
     widthPx: Int,
     heightPx: Int,
     density: androidx.compose.ui.unit.Density,
+    textSp: Int,
     onResize: (Int, Int) -> Unit,
 ) {
     with(density) {
-        val approxCharWidth = APPROX_CHAR_WIDTH_SP.sp.toPx()
-        val approxCharHeight = APPROX_CHAR_HEIGHT_SP.sp.toPx()
-        if (approxCharWidth > 0 && approxCharHeight > 0) {
-            val cols = (widthPx / approxCharWidth).toInt().coerceAtLeast(MIN_TERMINAL_COLS)
-            val rows = (heightPx / approxCharHeight).toInt().coerceAtLeast(MIN_TERMINAL_ROWS)
-            onResize(cols, rows)
-        }
+        val (cols, rows) = terminalGrid(widthPx, heightPx, ViewportPadding.toPx(), textSp.sp.toPx())
+        onResize(cols, rows)
     }
 }
 
@@ -135,6 +152,7 @@ internal fun TerminalViewport(
         }
     }
 
+    val textSp = terminalTextSp(LocalHelixFormFactor.current)
     Card(
         modifier = modifier
             // Isolate terminal output & scroll repaints into their own render layer (RepaintBoundary equivalent).
@@ -147,7 +165,7 @@ internal fun TerminalViewport(
                 if (encoded != null) onHardwareKey(keyEvent, encoded)
                 encoded != null
             }
-            .onSizeChanged { size -> notifyTerminalGridResize(size.width, size.height, density, onResize) },
+            .onSizeChanged { size -> notifyTerminalGridResize(size.width, size.height, density, textSp, onResize) },
         colors = CardDefaults.cardColors(containerColor = VIEWPORT_BG),
         shape = RoundedCornerShape(CornerMedium),
     ) {
@@ -185,16 +203,17 @@ private fun TerminalViewportBody(
 ) {
     val density = LocalDensity.current
     var viewportContentHeightPx by remember { mutableIntStateOf(0) }
+    val textSize = terminalTextSp(LocalHelixFormFactor.current)
     val terminalTextStyle = MaterialTheme.typography.bodySmall.copy(
         fontFamily = FontFamily.Monospace,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = textSize.sp,
+        lineHeight = (textSize * TERMINAL_LINE_HEIGHT).sp,
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp)
+            .padding(ViewportPadding)
             .onSizeChanged { viewportContentHeightPx = it.height }
             .pointerInput(hasActiveTab) {
                 if (!hasActiveTab) return@pointerInput

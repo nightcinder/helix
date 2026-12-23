@@ -5,29 +5,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
@@ -59,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -73,13 +60,20 @@ import com.onyxlens.helix.ui.state.dockerEmptyStateMessage
 import com.onyxlens.helix.ui.state.WorkspaceDialog
 import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CockpitInset
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixStatus
+import com.onyxlens.helix.ui.theme.HelixStatusDot
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTextStrong
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,7 +124,7 @@ fun WorkspaceTreeScreen(
                 ) {
                     hosts.forEach { host ->
                         DropdownMenuItem(
-                            text = { Text(host.displayName, fontWeight = FontWeight.Bold) },
+                            text = { Text(host.displayName, fontWeight = FontWeight.SemiBold) },
                             onClick = {
                                 viewModel.selectHost(host.id)
                                 hostDropdownExpanded = false
@@ -141,7 +135,7 @@ fun WorkspaceTreeScreen(
             }
 
             if (uiState.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = CyanPrimary)
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = HelixAction)
             }
         }
 
@@ -149,19 +143,19 @@ fun WorkspaceTreeScreen(
         PrimaryTabRow(
             selectedTabIndex = selectedTabIndex,
             containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = CyanPrimary,
+            contentColor = HelixText,
         ) {
             Tab(
                 selected = selectedTabIndex == 0,
                 onClick = { selectedTabIndex = 0 },
                 text = { Text("Docker Infrastructure") },
-                icon = { Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                icon = { Icon(HelixIcons.Stack, contentDescription = null, modifier = Modifier.size(18.dp)) },
             )
             Tab(
                 selected = selectedTabIndex == 1,
                 onClick = { selectedTabIndex = 1 },
                 text = { Text("SFTP File Manager") },
-                icon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                icon = { Icon(HelixIcons.Folder, contentDescription = null, modifier = Modifier.size(18.dp)) },
             )
         }
 
@@ -202,24 +196,24 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
         is WorkspaceDialog.ContainerLogs -> {
             AlertDialog(
                 onDismissRequest = { viewModel.dismissDialog() },
-                title = { Text("Logs: ${dialog.container.name}", color = CyanPrimary) },
+                title = { Text("Logs: ${dialog.container.name}", color = HelixText) },
                 text = {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(350.dp)
                             .clip(RoundedCornerShape(CornerSmall))
-                            .background(CockpitInset)
+                            .background(HelixPanel)
                             .padding(10.dp)
                             .verticalScroll(rememberScrollState()),
                     ) {
                         Text(
                             text = uiState.selectedContainerLogs?.combinedText?.ifBlank { "No logs available" }
                                 ?: "Loading...",
-                            color = Color(0xFFE2E8F0),
+                            color = HelixText,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
+                                fontSize = 14.sp,
                             ),
                         )
                     }
@@ -235,7 +229,7 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
             var fileContent by remember(dialog.content) { mutableStateOf(dialog.content) }
             AlertDialog(
                 onDismissRequest = { viewModel.dismissDialog() },
-                title = { Text("Edit: ${dialog.entry.name}", color = CyanPrimary) },
+                title = { Text("Edit: ${dialog.entry.name}", color = HelixText) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(dialog.entry.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -252,7 +246,10 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
                 confirmButton = {
                     Button(
                         onClick = { viewModel.saveFile(dialog, fileContent) },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HelixAction,
+                            contentColor = HelixOnAction,
+                        ),
                     ) {
                         Text("Save")
                     }
@@ -268,7 +265,7 @@ fun WorkspaceDialogs(viewModel: WorkspaceViewModel, uiState: WorkspaceUiState) {
             // Dismissible compose dialog
             AlertDialog(
                 onDismissRequest = { viewModel.dismissDialog() },
-                title = { Text("Docker Compose: ${dialog.stackName}", color = CyanPrimary) },
+                title = { Text("Docker Compose: ${dialog.stackName}", color = HelixText) },
                 text = {
                     Text(dialog.content, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                 },
@@ -317,7 +314,8 @@ fun DockerTreePanel(
             items(stacks, key = { it.name }) { stack ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    border = HelixEdge.Tile,
                     shape = RoundedCornerShape(CornerMedium),
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -327,13 +325,22 @@ fun DockerTreePanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.Layers, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp))
-                                Text(stack.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Icon(
+                                    HelixIcons.Stack,
+                                    contentDescription = null,
+                                    tint = HelixTextStrong,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    stack.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
                             }
                             Text(
                                 "${stack.runningCount}/${stack.serviceCount} running",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldAccent,
+                                color = HelixHealthy,
                             )
                         }
 
@@ -354,12 +361,19 @@ fun DockerTreePanel(
             val standaloneContainers = containers.filter { it.stackName.isNullOrBlank() }
             if (standaloneContainers.isNotEmpty()) {
                 item {
-                    Text("Standalone Containers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Standalone Containers",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 items(standaloneContainers, key = { it.id }) { container ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                        border = HelixEdge.Tile,
                         shape = RoundedCornerShape(CornerMedium),
                     ) {
                         DockerContainerRow(
@@ -384,7 +398,6 @@ fun DockerContainerRow(
     onOpenConsole: (DockerContainer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val statusColor = if (container.isRunning) EmeraldAccent else RoseError
     var confirmStop by remember(container.id) { mutableStateOf(false) }
 
     Row(
@@ -398,12 +411,7 @@ fun DockerContainerRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(statusColor)
-                )
+                HelixStatusDot(if (container.isRunning) HelixStatus.Healthy else HelixStatus.Error)
                 Text(container.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             }
             Text(container.image, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -412,10 +420,20 @@ fun DockerContainerRow(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (container.isRunning) {
                 IconButton(onClick = { onOpenConsole(container) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Terminal, contentDescription = "Console", tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                    Icon(
+                        HelixIcons.Terminal,
+                        contentDescription = "Console",
+                        tint = HelixTextStrong,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
                 IconButton(onClick = { confirmStop = true }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Stop, contentDescription = "Stop", tint = RoseError, modifier = Modifier.size(18.dp))
+                    Icon(
+                        HelixIcons.Stop,
+                        contentDescription = "Stop",
+                        tint = HelixError,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
                 if (confirmStop) {
                     AlertDialog(
@@ -427,7 +445,7 @@ fun DockerContainerRow(
                                 confirmStop = false
                                 onContainerAction(container.id, DockerContainerAction.STOP)
                             }) {
-                                Text("Stop", color = RoseError)
+                                Text("Stop", color = HelixError)
                             }
                         },
                         dismissButton = {
@@ -437,15 +455,21 @@ fun DockerContainerRow(
                 }
             } else {
                 IconButton(onClick = { onContainerAction(container.id, DockerContainerAction.START) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "Start", tint = EmeraldAccent, modifier = Modifier.size(18.dp))
+                    Icon(
+                        HelixIcons.Play,
+                        contentDescription = "Start",
+                        tint = HelixTextStrong,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
             OutlinedButton(
                 onClick = { onViewLogs(container) },
                 shape = RoundedCornerShape(CornerSmall),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                 modifier = Modifier.height(30.dp),
             ) {
-                Text("Logs", fontSize = 11.sp)
+                Text("Logs", fontSize = 14.sp)
             }
         }
     }
@@ -476,13 +500,16 @@ fun SftpFileManagerPanel(
                     },
                     modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up", modifier = Modifier.size(18.dp))
+                    Icon(HelixIcons.Back, contentDescription = "Up", modifier = Modifier.size(18.dp))
                 }
             }
             Text(
                 text = currentPath,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-                color = CyanPrimary,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = HelixText,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -492,7 +519,8 @@ fun SftpFileManagerPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            border = HelixEdge.Tile,
             shape = RoundedCornerShape(CornerMedium),
         ) {
             if (entries.isEmpty()) {
@@ -521,9 +549,9 @@ fun SftpFileManagerPanel(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(
-                                    imageVector = if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
+                                    imageVector = if (entry.isDirectory) HelixIcons.Folder else HelixIcons.File,
                                     contentDescription = null,
-                                    tint = if (entry.isDirectory) AmberAccent else CyanPrimary,
+                                    tint = if (entry.isDirectory) HelixTextStrong else HelixTextSecondary,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(entry.name, style = MaterialTheme.typography.bodyMedium)

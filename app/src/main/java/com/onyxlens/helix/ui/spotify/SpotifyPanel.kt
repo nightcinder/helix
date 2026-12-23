@@ -25,20 +25,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -93,24 +79,26 @@ import com.onyxlens.helix.spotify.SpotifyUiState
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.spotify.formatSpotifyDuration
 import com.onyxlens.helix.spotify.resolveNowPlaying
-import com.onyxlens.helix.ui.theme.CockpitBackground
+import com.onyxlens.helix.ui.state.TrackRecomposition
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
-import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonSize
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixFilterChip
-import com.onyxlens.helix.ui.theme.OnCyanPrimary
-import com.onyxlens.helix.ui.state.TrackRecomposition
-import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.pressScale
 
 /** Provided by MainActivity; null when Spotify is unavailable (e.g. detached panel windows). */
 val LocalSpotifyViewModel = staticCompositionLocalOf<SpotifyViewModel?> { null }
 
-private val PanelBackground = CockpitBackground
+private val PanelBackground = HelixPanel
 private val TouchMin = 48.dp
 private val TouchPrimary = 56.dp
 
@@ -170,7 +158,7 @@ fun SpotifyPanel(
                 )
             }
             SpotifyIconAction(
-                icon = Icons.Default.Close,
+                icon = HelixIcons.Close,
                 contentDescription = "Close Spotify",
                 onClick = { currentClose() },
             )
@@ -349,9 +337,9 @@ private fun NowPlayingHeader(nowPlaying: SpotifyDisplayNowPlaying) {
                     .background(MaterialTheme.colorScheme.surfaceBright),
             ) {
                 Icon(
-                    imageVector = Icons.Default.MusicNote,
+                    imageVector = HelixIcons.Music,
                     contentDescription = null,
-                    tint = CyanPrimary,
+                    tint = HelixTextStrong,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -484,7 +472,7 @@ private fun NowPlayingControls(
             modifier = Modifier.fillMaxWidth(),
         ) {
             SpotifyIconAction(
-                icon = Icons.Default.SkipPrevious,
+                icon = HelixIcons.Previous,
                 contentDescription = "Previous track",
                 onClick = onPrevious,
             )
@@ -493,7 +481,7 @@ private fun NowPlayingControls(
                 onClick = onTogglePlayPause,
             )
             SpotifyIconAction(
-                icon = Icons.Default.SkipNext,
+                icon = HelixIcons.Next,
                 contentDescription = "Next track",
                 onClick = onNext,
             )
@@ -550,8 +538,8 @@ private fun NowPlayingProgressRow(
                 onSeek((sliderState.value * durationMs).toLong())
             },
             colors = SliderDefaults.colors(
-                thumbColor = CyanPrimary,
-                activeTrackColor = CyanPrimary,
+                thumbColor = HelixAction,
+                activeTrackColor = HelixAction,
                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceBright,
             ),
             modifier = Modifier.weight(1f),
@@ -571,8 +559,8 @@ private fun PrimaryPlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         interactionSource = interaction,
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = CyanPrimary,
-            contentColor = OnCyanPrimary,
+            containerColor = HelixAction,
+            contentColor = HelixOnAction,
         ),
         modifier = Modifier
             .size(TouchPrimary)
@@ -580,7 +568,7 @@ private fun PrimaryPlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
             .pressScale(interaction),
     ) {
         Icon(
-            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+            imageVector = if (isPlaying) HelixIcons.Pause else HelixIcons.Play,
             contentDescription = if (isPlaying) "Pause" else "Play",
             modifier = Modifier.size(24.dp),
         )
@@ -622,7 +610,7 @@ private fun LibraryTabContent(state: SpotifyUiState, viewModel: SpotifyViewModel
             )
             Spacer(modifier = Modifier.weight(1f))
             SpotifyIconAction(
-                icon = Icons.Default.Refresh,
+                icon = HelixIcons.Refresh,
                 contentDescription = "Refresh library",
                 onClick = viewModel::loadBrowse,
             )
@@ -702,7 +690,7 @@ private fun CollectionDetailView(
             modifier = Modifier.fillMaxWidth(),
         ) {
             SpotifyIconAction(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                icon = HelixIcons.Back,
                 contentDescription = "Back to library",
                 onClick = onBack,
             )
@@ -719,7 +707,7 @@ private fun CollectionDetailView(
             if (collection.tracks.isNotEmpty()) {
                 HelixButton(
                     label = "Play all",
-                    icon = Icons.Default.PlayArrow,
+                    icon = HelixIcons.Play,
                     variant = HelixButtonVariant.Secondary,
                     size = HelixButtonSize.Medium,
                     onClick = onPlayAll,
@@ -797,11 +785,11 @@ private fun SearchTabContent(state: SpotifyUiState, viewModel: SpotifyViewModel)
                 value = state.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
                 placeholder = { Text("Songs, albums, playlists") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                leadingIcon = { Icon(HelixIcons.Search, contentDescription = null) },
                 trailingIcon = if (state.searchQuery.isNotEmpty()) {
                     {
                         IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            Icon(HelixIcons.Close, contentDescription = "Clear search")
                         }
                     }
                 } else {
@@ -915,7 +903,7 @@ private fun QueueTabContent(state: SpotifyUiState, viewModel: SpotifyViewModel) 
                 modifier = Modifier.weight(1f),
             )
             SpotifyIconAction(
-                icon = Icons.Default.Refresh,
+                icon = HelixIcons.Refresh,
                 contentDescription = "Refresh queue",
                 onClick = viewModel::refreshQueue,
             )
@@ -961,7 +949,7 @@ private fun PlaylistRow(
         playlist.trackCount?.let { add("$it songs") }
     }.joinToString(" · ")
     CollectionRow(
-        icon = Icons.Default.MusicNote,
+        icon = HelixIcons.Music,
         title = playlist.name,
         meta = meta,
         onOpen = onOpen,
@@ -980,7 +968,7 @@ private fun AlbumRow(
         album.trackCount?.let { add("$it songs") }
     }.joinToString(" · ")
     CollectionRow(
-        icon = Icons.Default.Album,
+        icon = HelixIcons.Disc,
         title = album.name,
         meta = meta,
         onOpen = onOpen,
@@ -1016,7 +1004,7 @@ private fun CollectionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = CyanPrimary,
+            tint = HelixTextStrong,
             modifier = Modifier.size(20.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -1040,7 +1028,7 @@ private fun CollectionRow(
             }
         }
         SpotifyIconAction(
-            icon = Icons.Default.PlayArrow,
+            icon = HelixIcons.Play,
             contentDescription = "Play $title",
             onClick = onPlay,
         )
@@ -1104,13 +1092,13 @@ private fun TrackRow(
         )
         if (onQueue != null) {
             SpotifyIconAction(
-                icon = Icons.Default.Add,
+                icon = HelixIcons.Add,
                 contentDescription = "Add ${track.name} to queue",
                 onClick = onQueue,
             )
         }
         SpotifyIconAction(
-            icon = Icons.Default.PlayArrow,
+            icon = HelixIcons.Play,
             contentDescription = "Play ${track.name}",
             onClick = onPlay,
         )
@@ -1129,9 +1117,9 @@ private fun LikeToggleButton(isLiked: Boolean, enabled: Boolean, onClick: () -> 
             .pressScale(interaction),
     ) {
         Icon(
-            imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            imageVector = if (isLiked) HelixIcons.HeartFilled else HelixIcons.Heart,
             contentDescription = if (isLiked) "Remove from liked songs" else "Save to liked songs",
-            tint = if (isLiked) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (isLiked) HelixAction else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -1255,7 +1243,7 @@ private fun LoadingRow(label: String) {
         CircularProgressIndicator(
             modifier = Modifier.size(20.dp),
             strokeWidth = 2.dp,
-            color = CyanPrimary,
+            color = HelixAction,
         )
         Text(
             text = label,

@@ -1,6 +1,5 @@
 package com.onyxlens.helix.ui.monitoring
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,16 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,29 +29,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
 import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.AmberContainer
-import com.onyxlens.helix.ui.theme.CockpitSurface
-import com.onyxlens.helix.ui.theme.CockpitSurfaceVariant
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.CyanPrimaryContainer
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
-import com.onyxlens.helix.ui.theme.RoseErrorContainer
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.HelixControl
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixErrorContainer
+import com.onyxlens.helix.ui.theme.HelixFilterChip
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.HelixWarningContainer
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -103,7 +94,7 @@ fun AlertsFeedPanel(
                     Text(
                         text = "Alerts & Updates",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -120,10 +111,7 @@ fun AlertsFeedPanel(
                     uiState.snapshot.lastUpdatedEpochMs?.let { updatedMs ->
                         Text(
                             text = formatEpochTimestamp(updatedMs),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                            ),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -136,13 +124,13 @@ fun AlertsFeedPanel(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = CyanPrimary,
+                                color = HelixTextStrong,
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
+                                imageVector = HelixIcons.Refresh,
                                 contentDescription = "Refresh alerts",
-                                tint = CyanPrimary,
+                                tint = HelixTextStrong,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -246,31 +234,7 @@ private fun SourceFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                ),
-            )
-        },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = CyanPrimaryContainer,
-            selectedLabelColor = CyanPrimary,
-            containerColor = CockpitSurfaceVariant,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            selectedBorderColor = CyanPrimary,
-            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-        ),
-    )
+    HelixFilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 }
 
 @Composable
@@ -280,9 +244,9 @@ private fun SourceErrorsBanner(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = AmberContainer.copy(alpha = 0.45f),
+            containerColor = HelixWarningContainer,
         ),
-        border = BorderStroke(1.dp, AmberAccent.copy(alpha = 0.8f)),
+        border = HelixEdge.Tile,
         shape = RoundedCornerShape(CornerMedium),
     ) {
         Column(
@@ -294,26 +258,23 @@ private fun SourceErrorsBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Default.Warning,
+                    imageVector = HelixIcons.Warning,
                     contentDescription = "Monitoring source warning",
-                    tint = AmberAccent,
+                    tint = HelixWarning,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = "Partial telemetry — one or more alert sources reported an error",
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                     ),
-                    color = AmberAccent,
+                    color = HelixWarning,
                 )
             }
             sourceErrors.forEach { (source, message) ->
                 Text(
                     text = "• ${sourceDisplayLabel(source)}: $message",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -330,7 +291,8 @@ private fun AlertsEmptyStateCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CockpitSurface),
+        colors = CardDefaults.cardColors(containerColor = HelixTile),
+        border = HelixEdge.Tile,
         shape = RoundedCornerShape(CornerMedium),
     ) {
         Box(
@@ -352,7 +314,7 @@ private fun AlertsEmptyStateCard(
                         text = "No alerts returned for ${selectedFilter?.let(::sourceDisplayLabel) ?: "selected sources"}, " +
                             "but source errors occurred above — health cannot be confirmed until sources respond.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AmberAccent,
+                        color = HelixWarning,
                     )
                 }
                 !hasLoadedOnce -> {
@@ -368,9 +330,9 @@ private fun AlertsEmptyStateCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = HelixIcons.CheckCircle,
                             contentDescription = null,
-                            tint = EmeraldAccent,
+                            tint = HelixHealthy,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -396,10 +358,10 @@ private fun AlertFeedItemCard(
     onOpenHostTerminal: (TermixHost) -> Unit,
 ) {
     val terminalHost = matchedHost?.takeIf { it.enableTerminal }
-    val (severityBg, severityFg, borderAccent) = when (alert.severity) {
-        AlertSeverity.CRITICAL -> Triple(RoseErrorContainer, RoseError, RoseError.copy(alpha = 0.7f))
-        AlertSeverity.WARNING -> Triple(AmberContainer, AmberAccent, AmberAccent.copy(alpha = 0.65f))
-        AlertSeverity.INFO -> Triple(CyanPrimaryContainer, CyanPrimary, CyanPrimary.copy(alpha = 0.45f))
+    val (severityBg, severityFg) = when (alert.severity) {
+        AlertSeverity.CRITICAL -> HelixErrorContainer to HelixError
+        AlertSeverity.WARNING -> HelixWarningContainer to HelixWarning
+        AlertSeverity.INFO -> HelixControl to HelixTextStrong
     }
 
     Card(
@@ -412,8 +374,8 @@ private fun AlertFeedItemCard(
                     Modifier
                 },
             ),
-        colors = CardDefaults.cardColors(containerColor = CockpitSurface),
-        border = BorderStroke(1.dp, borderAccent),
+        colors = CardDefaults.cardColors(containerColor = HelixTile),
+        border = HelixEdge.Tile,
         shape = RoundedCornerShape(CornerMedium),
     ) {
         Column(
@@ -436,12 +398,10 @@ private fun AlertFeedItemCard(
                         shape = RoundedCornerShape(CornerSmall),
                     ) {
                         Text(
-                            text = alert.severity.name,
+                            text = alert.severity.name.lowercase().replaceFirstChar(Char::uppercase),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
                             ),
                             color = severityFg,
                             maxLines = 1,
@@ -449,16 +409,13 @@ private fun AlertFeedItemCard(
                     }
 
                     Surface(
-                        color = CockpitSurfaceVariant,
+                        color = HelixControl,
                         shape = RoundedCornerShape(CornerSmall),
                     ) {
                         Text(
                             text = sourceDisplayLabel(alert.source),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                            ),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
@@ -469,18 +426,16 @@ private fun AlertFeedItemCard(
                         ?: alert.instance?.takeIf { it.isNotBlank() }
                     if (hostBadgeText != null) {
                         Surface(
-                            color = CockpitSurfaceVariant,
+                            color = HelixControl,
                             shape = RoundedCornerShape(CornerSmall),
                         ) {
                             Text(
                                 text = hostBadgeText,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = CyanPrimary,
+                                color = HelixTextStrong,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -492,10 +447,7 @@ private fun AlertFeedItemCard(
                     Text(
                         text = formatEpochTimestamp(ts),
                         modifier = Modifier.padding(start = 8.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                        ),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
@@ -514,10 +466,7 @@ private fun AlertFeedItemCard(
             if (alert.summary.isNotBlank() && alert.summary != alert.title) {
                 Text(
                     text = alert.summary,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -531,18 +480,17 @@ private fun AlertFeedItemCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Terminal,
+                        imageVector = HelixIcons.Terminal,
                         contentDescription = null,
-                        tint = CyanPrimary,
+                        tint = HelixTextStrong,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = "Tap to open SSH terminal on ${terminalHost.displayName}",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = CyanPrimary,
+                        color = HelixTextStrong,
                     )
                 }
             } else {
@@ -556,9 +504,7 @@ private fun AlertFeedItemCard(
                         } else {
                             "No matching Termix host"
                         },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                     )
                 }

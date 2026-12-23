@@ -10,11 +10,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import com.onyxlens.helix.terminal.TerminalCell
 import com.onyxlens.helix.terminal.TerminalLine
 import com.onyxlens.helix.terminal.TerminalScreenSnapshot
-import com.onyxlens.helix.ui.theme.CockpitInset
-import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixText
 
-private val DEFAULT_TERMINAL_FG = Color(0xFFE2E8F0)
-private val DEFAULT_TERMINAL_BG = CockpitInset
+private val DEFAULT_TERMINAL_FG = HelixText
+private val DEFAULT_TERMINAL_BG = HelixPanel
 private const val DIM_ALPHA = 0.6f
 private const val BRIGHT_OFFSET = 8
 private const val STANDARD_ANSI_MAX = 7
@@ -132,7 +133,7 @@ private fun buildCellSpanStyle(cell: TerminalCell, isCursorCell: Boolean): SpanS
     when {
         isCursorCell -> {
             effectiveFg = DEFAULT_TERMINAL_BG
-            effectiveBg = CyanPrimary
+            effectiveBg = HelixAction
         }
         cell.inverse -> {
             effectiveFg = if (resolvedBg == Color.Unspecified) DEFAULT_TERMINAL_BG else resolvedBg

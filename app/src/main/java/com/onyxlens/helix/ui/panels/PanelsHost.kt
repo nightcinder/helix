@@ -18,35 +18,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.xr.compose.platform.LocalSpatialCapabilities
-import androidx.compose.material.icons.filled.Close
 import com.onyxlens.helix.ui.cockpit.CockpitDock
 import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
@@ -55,9 +45,7 @@ import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
-import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
-import com.onyxlens.helix.ui.spotify.SpotifyPanel
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
@@ -66,13 +54,13 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
-import com.onyxlens.helix.ui.theme.CockpitBackground
-import com.onyxlens.helix.ui.theme.HelixMotion
-import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import com.onyxlens.helix.ui.theme.HelixHeader
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixMotion
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.rememberReducedMotion
 
 /** Width at which phone/tablet layouts switch to the terminal + right-wing two-pane split. */
 private val WIDE_BREAKPOINT = 840.dp
@@ -119,8 +107,9 @@ fun HelixPanelsHost(
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Surface(
-                color = CockpitBackground,
+                color = HelixPanel,
                 shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
                 modifier = Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.85f),
             ) {
                 mediaHost.Content(
@@ -142,14 +131,15 @@ fun HelixPanelsHost(
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Surface(
-                color = CockpitBackground,
+                color = HelixPanel,
                 shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
                 modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.88f),
             ) {
                 androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         IconButton(onClick = { showAlerts = false }, modifier = Modifier.size(DockTouchTarget)) {
-                            Icon(Icons.Default.Close, contentDescription = "Close alerts")
+                            Icon(HelixIcons.Close, contentDescription = "Close alerts")
                         }
                         androidx.compose.material3.Text(
                             "Alerts",
@@ -376,7 +366,7 @@ fun HelixPanelsHost(
             // Media is not an area: it opens the media dialog, so it is selected while that dialog shows.
             if (mediaAvailable) {
                 item(
-                    icon = { Icon(Icons.Default.PlayCircle, contentDescription = "Media") },
+                    icon = { Icon(HelixIcons.Media, contentDescription = "Media") },
                     label = { androidx.compose.material3.Text("Media") },
                     selected = showMedia,
                     onClick = { showMedia = !showMedia },
@@ -385,6 +375,10 @@ fun HelixPanelsHost(
         },
         modifier = modifier.fillMaxSize(),
         state = navState,
+        navigationSuiteColors = NavigationSuiteDefaults.colors(
+            navigationBarContainerColor = HelixHeader,
+            navigationRailContainerColor = HelixHeader,
+        ),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {

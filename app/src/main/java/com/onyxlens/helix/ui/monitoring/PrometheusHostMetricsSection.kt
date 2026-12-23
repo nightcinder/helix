@@ -1,50 +1,44 @@
 package com.onyxlens.helix.ui.monitoring
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.PrometheusHostMetrics
 import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CockpitSurface
-import com.onyxlens.helix.ui.theme.CockpitSurfaceVariant
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.CyanPrimaryContainer
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.EmeraldContainer
-import com.onyxlens.helix.ui.theme.RoseError
-import com.onyxlens.helix.ui.theme.RoseErrorContainer
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
-import com.onyxlens.helix.ui.theme.ShapeFull
+import com.onyxlens.helix.ui.theme.HelixControl
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixErrorContainer
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixMeter
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.HelixWarning
 import java.util.Locale
 
 private const val BYTES_PER_GIB = 1024.0 * 1024.0 * 1024.0
@@ -98,7 +92,7 @@ fun PrometheusHostMetricsSection(
             Text(
                 text = "${host.displayName} Telemetry",
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -109,35 +103,33 @@ fun PrometheusHostMetricsSection(
             ) {
                 metrics?.isUp?.let { isUp ->
                     Surface(
-                        color = if (isUp) EmeraldContainer else RoseErrorContainer,
+                        color = if (isUp) HelixPanel else HelixErrorContainer,
                         shape = RoundedCornerShape(CornerSmall),
                     ) {
                         Text(
-                            text = if (isUp) "UP" else "DOWN",
+                            text = if (isUp) "Up" else "Down",
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
                             ),
-                            color = if (isUp) EmeraldAccent else RoseError,
+                            color = if (isUp) HelixHealthy else HelixError,
                         )
                     }
                 }
 
                 if (sourceBadgeLabel != null) {
                     Surface(
-                        color = CyanPrimaryContainer.copy(alpha = 0.65f),
+                        color = HelixControl,
                         shape = RoundedCornerShape(CornerSmall),
                     ) {
                         Text(
                             text = sourceBadgeLabel,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                fontSize = 14.sp,
                             ),
-                            color = CyanPrimary,
+                            color = HelixTextStrong,
                         )
                     }
                 }
@@ -147,8 +139,8 @@ fun PrometheusHostMetricsSection(
         // Compute, Memory, Disk, Network & Uptime Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = CockpitSurface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+            colors = CardDefaults.cardColors(containerColor = HelixTile),
+            border = HelixEdge.Tile,
             shape = RoundedCornerShape(CornerMedium),
         ) {
             Column(
@@ -156,21 +148,21 @@ fun PrometheusHostMetricsSection(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TelemetryGaugeRow(
-                    icon = Icons.Default.Speed,
+                    icon = HelixIcons.Metrics,
                     label = "CPU",
                     percent = cpuPercent,
                     detailText = cpuPercent?.let { formatPercent(it) } ?: "—",
                 )
 
                 TelemetryGaugeRow(
-                    icon = Icons.Default.Memory,
+                    icon = HelixIcons.Chip,
                     label = "Memory",
                     percent = memPercent,
                     detailText = formatCapacitySummary(memPercent, memUsedBytes, memTotalBytes),
                 )
 
                 TelemetryGaugeRow(
-                    icon = Icons.Default.Storage,
+                    icon = HelixIcons.Server,
                     label = "Disk",
                     percent = diskPercent,
                     detailText = formatCapacitySummary(diskPercent, diskUsedBytes, diskTotalBytes),
@@ -179,7 +171,7 @@ fun PrometheusHostMetricsSection(
                 // Network Rx / Tx + Uptime summary strip
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = CockpitSurfaceVariant,
+                    color = HelixControl,
                     shape = RoundedCornerShape(CornerSmall),
                 ) {
                     Row(
@@ -190,17 +182,17 @@ fun PrometheusHostMetricsSection(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TelemetryStatColumn(
-                            title = "NET RX",
+                            title = "Received",
                             value = "↓ ${formatBytesPerSec(netRxRate)}",
-                            valueColor = EmeraldAccent,
+                            valueColor = HelixText,
                         )
                         TelemetryStatColumn(
-                            title = "NET TX",
+                            title = "Sent",
                             value = "↑ ${formatBytesPerSec(netTxRate)}",
-                            valueColor = CyanPrimary,
+                            valueColor = HelixText,
                         )
                         TelemetryStatColumn(
-                            title = "UPTIME",
+                            title = "Uptime",
                             value = formatUptimeDaysHours(uptimeSec),
                             valueColor = MaterialTheme.colorScheme.onSurface,
                         )
@@ -213,8 +205,8 @@ fun PrometheusHostMetricsSection(
         if (hasGpuTelemetry) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = CockpitSurface),
-                border = BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(containerColor = HelixTile),
+                border = HelixEdge.Tile,
                 shape = RoundedCornerShape(CornerMedium),
             ) {
                 Column(
@@ -229,29 +221,27 @@ fun PrometheusHostMetricsSection(
                         Text(
                             text = firstLiveGpu?.name?.takeIf { it.isNotBlank() } ?: "NVIDIA GPU",
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             ),
-                            color = CyanPrimary,
+                            color = HelixTextStrong,
                         )
                         gpuTemp?.let { temp ->
                             Text(
                                 text = String.format(Locale.US, "%.0f°C", temp),
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                 ),
                                 color = when {
-                                    temp >= 85.0 -> RoseError
-                                    temp >= 75.0 -> AmberAccent
-                                    else -> EmeraldAccent
+                                    temp >= 85.0 -> HelixError
+                                    temp >= 75.0 -> HelixWarning
+                                    else -> HelixTextSecondary
                                 },
                             )
                         }
                     }
 
                     TelemetryGaugeRow(
-                        icon = Icons.Default.Speed,
+                        icon = HelixIcons.Metrics,
                         label = "GPU Load",
                         percent = gpuUtil,
                         detailText = gpuUtil?.let { formatPercent(it) } ?: "—",
@@ -279,9 +269,9 @@ fun PrometheusHostMetricsSection(
                             valueColor = MaterialTheme.colorScheme.onSurface,
                         )
                         TelemetryStatColumn(
-                            title = "POWER",
+                            title = "Power",
                             value = gpuPowerWatts?.let { String.format(Locale.US, "%.1f W", it) } ?: "—",
-                            valueColor = AmberAccent,
+                            valueColor = HelixText,
                         )
                     }
                 }
@@ -300,9 +290,9 @@ private fun TelemetryGaugeRow(
     val clampedFraction = ((percent ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
     val gaugeColor = when {
         percent == null -> MaterialTheme.colorScheme.outline
-        percent >= 90.0 -> RoseError
-        percent >= 75.0 -> AmberAccent
-        else -> EmeraldAccent
+        percent >= 90.0 -> HelixError
+        percent >= 75.0 -> HelixWarning
+        else -> HelixTextSecondary
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -318,7 +308,7 @@ private fun TelemetryGaugeRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = CyanPrimary,
+                    tint = HelixTextStrong,
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
@@ -331,22 +321,12 @@ private fun TelemetryGaugeRow(
             }
             Text(
                 text = detailText,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = if (percent != null) gaugeColor else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
-        LinearProgressIndicator(
-            progress = { clampedFraction },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(ShapeFull),
-            color = gaugeColor,
-            trackColor = CockpitSurfaceVariant,
-        )
+        HelixMeter(fraction = { clampedFraction }, color = gaugeColor)
     }
 }
 
@@ -360,15 +340,13 @@ private fun TelemetryStatColumn(
         Text(
             text = title,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
+                fontSize = 14.sp,
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = valueColor,

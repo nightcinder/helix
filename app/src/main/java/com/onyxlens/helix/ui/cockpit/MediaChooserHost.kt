@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.R
-import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.theme.HelixText
 
 /** Media sources the chooser can open. */
 enum class MediaChoice { YOUTUBE, PLEZY, SPOTIFY }
@@ -112,9 +112,14 @@ private fun SourceBar(name: String, onChange: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
     ) {
-        Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            name,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         TextButton(onClick = onChange) {
-            Text(stringResource(R.string.media_change_source), fontSize = 12.sp, color = CyanPrimary)
+            Text(stringResource(R.string.media_change_source), fontSize = 14.sp, color = HelixText)
         }
     }
 }
@@ -160,7 +165,7 @@ private fun ChooserTile(label: String, onClick: (() -> Unit)?, modifier: Modifie
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
-            color = if (enabled) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (enabled) HelixText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

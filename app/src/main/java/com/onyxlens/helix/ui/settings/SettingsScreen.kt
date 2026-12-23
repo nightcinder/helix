@@ -2,7 +2,6 @@ package com.onyxlens.helix.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,18 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,48 +30,35 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.onyxlens.helix.BuildConfig
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
-import com.onyxlens.helix.core.model.SiteConfig
-import com.onyxlens.helix.spotify.SpotifyAuthState
 import com.onyxlens.helix.spotify.SpotifyViewModel
-import com.onyxlens.helix.ui.auth.CockpitLayoutCard
-import com.onyxlens.helix.ui.auth.DekStatusRow
-import com.onyxlens.helix.ui.auth.HostStatusRow
-import com.onyxlens.helix.ui.layout.CockpitLayoutMode
-import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
-import com.onyxlens.helix.ui.spotify.NotConfiguredCard
-import com.onyxlens.helix.ui.spotify.openBrowser
-import com.onyxlens.helix.ui.spotify.openNotificationAccessSettings
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.OnCyanPrimary
-import com.onyxlens.helix.ui.theme.RoseError
 import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixControl
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
 
 private val CardShape = RoundedCornerShape(CornerLarge)
 private val RowHeight = 48.dp
@@ -94,12 +67,12 @@ private val NavWidth = 236.dp
 private val CompactWidth = 600.dp
 
 private fun SettingsSection.icon(): ImageVector = when (this) {
-    SettingsSection.MEDIA -> Icons.Default.PlayCircle
-    SettingsSection.STREAM -> Icons.Default.Cast
-    SettingsSection.TERMINAL -> Icons.Default.Terminal
-    SettingsSection.SERVERS -> Icons.Default.Dns
-    SettingsSection.ACCOUNT -> Icons.Default.AccountCircle
-    SettingsSection.ABOUT -> Icons.Default.Info
+    SettingsSection.MEDIA -> HelixIcons.Media
+    SettingsSection.STREAM -> HelixIcons.Cast
+    SettingsSection.TERMINAL -> HelixIcons.Terminal
+    SettingsSection.SERVERS -> HelixIcons.Server
+    SettingsSection.ACCOUNT -> HelixIcons.Account
+    SettingsSection.ABOUT -> HelixIcons.Info
 }
 
 /**
@@ -144,11 +117,16 @@ fun SettingsScreen(
                 ) {
                     if (compact) {
                         IconButton(onClick = { pageOpen = false }, modifier = Modifier.size(RowHeight)) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings sections")
+                            Icon(HelixIcons.Back, contentDescription = "Back to settings sections")
                         }
                     }
-                    Text(selected.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    errorMessage?.let { Text(it, fontSize = 14.sp, color = RoseError) }
+                    Text(
+                        selected.label,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    errorMessage?.let { Text(it, fontSize = 14.sp, color = HelixError) }
                     when (selected) {
                         SettingsSection.MEDIA -> MediaPage(
                             spotifyViewModel,
@@ -181,23 +159,23 @@ private fun SettingsNav(
     Column(
         modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(NavWidth))
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(HelixPanel)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose, modifier = Modifier.size(RowHeight)) {
-                Icon(Icons.Default.Close, contentDescription = "Close settings")
+                Icon(HelixIcons.Close, contentDescription = "Close settings")
             }
         }
         SettingsSection.entries.forEach { section ->
             val isSelected = section == selected
+            val colors = helixItemColors(isSelected)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(RowHeight)
-                    .clip(RoundedCornerShape(CornerLarge))
-                    .background(if (isSelected) CyanPrimary.copy(alpha = 0.16f) else Color.Transparent)
+                    .helixItem(colors, RoundedCornerShape(CornerLarge))
                     .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(section) })
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -206,14 +184,14 @@ private fun SettingsNav(
                 Icon(
                     section.icon(),
                     contentDescription = null,
-                    tint = if (isSelected) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.secondary,
                     modifier = Modifier.size(22.dp),
                 )
                 Text(
                     section.label,
                     fontSize = 16.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) CyanPrimary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.content,
                 )
             }
         }
@@ -228,15 +206,17 @@ private fun SettingsNav(
 internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         shape = CardShape,
+        border = HelixEdge.Tile,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
 @Composable
-internal fun CardTitle(text: String) = Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+internal fun CardTitle(text: String) =
+    Text(text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
 
 @Composable
 internal fun BodyText(text: String, modifier: Modifier = Modifier) =
@@ -256,9 +236,9 @@ internal fun SourceCard(
     SettingsCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
-                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(CornerLarge)).background(CyanPrimary.copy(alpha = 0.16f)),
+                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(CornerLarge)).background(HelixControl),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(28.dp)) }
+            ) { Icon(icon, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(28.dp)) }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 CardTitle(name)
                 BodyText(card.status)
@@ -276,7 +256,7 @@ internal fun SourceCard(
                     onClick = onAction,
                     enabled = actionEnabled,
                     shape = RoundedCornerShape(CornerLarge),
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = OnCyanPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
                     modifier = Modifier.defaultMinSize(minHeight = RowHeight),
                 ) { Text(card.action.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }

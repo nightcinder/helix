@@ -1,7 +1,6 @@
 package com.onyxlens.helix.ui.snippets
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,16 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -47,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,15 +47,19 @@ import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.SnippetExecutionResult
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.TermixSnippet
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CockpitBackground
-import com.onyxlens.helix.ui.theme.CockpitInset
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixWarning
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,7 +125,7 @@ fun SnippetsScreen(
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text(host.displayName, fontWeight = FontWeight.Bold)
+                                    Text(host.displayName, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         host.displayAddress,
                                         style = MaterialTheme.typography.bodySmall,
@@ -152,7 +148,7 @@ fun SnippetsScreen(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search snippets or commands...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = { Icon(HelixIcons.Search, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(CornerMedium),
             singleLine = true,
@@ -170,7 +166,8 @@ fun SnippetsScreen(
                 modifier = Modifier
                     .weight(1.1f)
                     .fillMaxSize(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                border = HelixEdge.Tile,
                 shape = RoundedCornerShape(CornerLarge),
             ) {
                 if (filteredSnippets.isEmpty()) {
@@ -208,7 +205,7 @@ fun SnippetsScreen(
                 modifier = Modifier
                     .weight(1.3f)
                     .fillMaxSize(),
-                colors = CardDefaults.cardColors(containerColor = CockpitBackground),
+                colors = CardDefaults.cardColors(containerColor = HelixPanel),
                 shape = RoundedCornerShape(CornerLarge),
             ) {
                 Column(
@@ -226,26 +223,23 @@ fun SnippetsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                Icons.Default.Terminal,
+                                HelixIcons.Terminal,
                                 contentDescription = null,
-                                tint = CyanPrimary,
+                                tint = HelixTextStrong,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "CONSOLE OUTPUT",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp,
-                                ),
-                                color = CyanPrimary,
+                                text = "Output",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = HelixText,
                             )
                         }
                         if (lastOutput != null) {
-                            val statusColor = if (lastOutput.success) EmeraldAccent else RoseError
+                            val statusColor = if (lastOutput.success) HelixHealthy else HelixError
                             val statusText = if (lastOutput.success) "EXIT 0" else "EXIT ${lastOutput.exitCode ?: -1}"
                             Text(
                                 text = statusText,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = statusColor,
                             )
                         }
@@ -258,7 +252,7 @@ fun SnippetsScreen(
                             .fillMaxWidth()
                             .weight(1f)
                             .clip(RoundedCornerShape(CornerSmall))
-                            .background(CockpitInset)
+                            .background(HelixPanel)
                             .padding(10.dp)
                             .verticalScroll(rememberScrollState()),
                     ) {
@@ -271,11 +265,11 @@ fun SnippetsScreen(
                         } else {
                             Text(
                                 text = lastOutput.combinedOutput.ifBlank { "[Process finished with no output]" },
-                                color = if (lastOutput.success) EmeraldAccent else AmberAccent,
+                                color = if (lastOutput.success) HelixText else HelixWarning,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
                                 ),
                             )
                         }
@@ -296,6 +290,7 @@ fun SnippetItemRow(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(CornerMedium),
         color = MaterialTheme.colorScheme.surfaceVariant,
+        border = HelixEdge.Tile,
     ) {
         Row(
             modifier = Modifier
@@ -307,7 +302,7 @@ fun SnippetItemRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = snippet.name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (!snippet.description.isNullOrBlank()) {
@@ -321,7 +316,7 @@ fun SnippetItemRow(
                 Text(
                     text = snippet.command,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = CyanPrimary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
@@ -332,12 +327,12 @@ fun SnippetItemRow(
                 onClick = onExecute,
                 enabled = !isLoading,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = CyanPrimary,
-                    contentColor = Color.Black,
+                    containerColor = HelixAction,
+                    contentColor = HelixOnAction,
                 ),
                 shape = RoundedCornerShape(CornerSmall),
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(HelixIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Run")
             }

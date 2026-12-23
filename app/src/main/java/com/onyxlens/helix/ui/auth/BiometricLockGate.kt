@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -31,19 +28,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.auth.BiometricLockManager
 import com.onyxlens.helix.auth.launchBiometricPrompt
-import com.onyxlens.helix.ui.theme.CyanPrimary
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixTextStrong
 
 /** Provides the active [BiometricLockManager] to nested Session screens across all layouts. */
 val LocalBiometricLockManager = staticCompositionLocalOf<BiometricLockManager?> { null }
@@ -123,8 +122,9 @@ fun BiometricLockOverlay(
                     .fillMaxWidth()
                     .widthIn(max = 420.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
+                border = HelixEdge.Tile,
                 shape = RoundedCornerShape(CornerLarge),
             ) {
                 Column(
@@ -133,16 +133,15 @@ fun BiometricLockOverlay(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        imageVector = HelixIcons.Lock,
                         contentDescription = "Locked",
-                        tint = CyanPrimary,
+                        tint = HelixTextStrong,
                         modifier = Modifier.size(44.dp),
                     )
                     Text(
                         text = "Helix Locked",
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -169,8 +168,8 @@ fun BiometricLockOverlay(
                     Button(
                         onClick = onUnlock,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = CyanPrimary,
-                            contentColor = Color.Black,
+                            containerColor = HelixAction,
+                            contentColor = HelixOnAction,
                         ),
                         shape = RoundedCornerShape(CornerMedium),
                         modifier = Modifier
@@ -178,12 +177,12 @@ fun BiometricLockOverlay(
                             .height(48.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Fingerprint,
+                            imageVector = HelixIcons.Key,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Unlock", fontWeight = FontWeight.Bold)
+                        Text(text = "Unlock", fontWeight = FontWeight.SemiBold)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

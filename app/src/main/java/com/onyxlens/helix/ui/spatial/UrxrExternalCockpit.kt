@@ -16,7 +16,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,8 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,7 +47,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,18 +106,23 @@ import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.terminal.TerminalScreen
-import com.onyxlens.helix.ui.theme.CockpitOutlineSubtle
-import com.onyxlens.helix.ui.theme.CockpitSurfaceBright
 import com.onyxlens.helix.ui.theme.CornerLarge
-import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerXLarge
-import com.onyxlens.helix.ui.theme.CyanPrimary
+import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonSize
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.HelixControl
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixItemColors
 import com.onyxlens.helix.ui.theme.HelixMotion
+import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixTheme
-import com.onyxlens.helix.ui.theme.OnCyanPrimary
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
@@ -354,6 +355,7 @@ fun UrxrExternalCockpit(
                             },
                         color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(PanelCorner),
+                        border = HelixEdge.Panel,
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             UrxrPanelHeader(title = "Terminal")
@@ -374,6 +376,7 @@ fun UrxrExternalCockpit(
                                 },
                             color = Color.Black,
                             shape = RoundedCornerShape(if (isActivelyStreaming) 0.dp else PanelCorner),
+                            border = if (isActivelyStreaming) null else HelixEdge.Panel,
                         ) {
                             StreamScreen(
                                 viewModel = streamViewModel,
@@ -389,6 +392,7 @@ fun UrxrExternalCockpit(
                                 .fillMaxHeight(),
                             color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(PanelCorner),
+                            border = HelixEdge.Panel,
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 if (!hasVideo) {
@@ -428,6 +432,7 @@ fun UrxrExternalCockpit(
                                 .fillMaxHeight(),
                             color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(PanelCorner),
+                            border = HelixEdge.Panel,
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 UrxrPanelHeader(
@@ -456,6 +461,7 @@ fun UrxrExternalCockpit(
                                 },
                             color = Color.Black,
                             shape = RoundedCornerShape(PanelCorner),
+                            border = HelixEdge.Panel,
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 StreamScreen(
@@ -470,7 +476,7 @@ fun UrxrExternalCockpit(
                                         onClick = { mediaExpanded = false },
                                         variant = HelixButtonVariant.Primary,
                                         size = HelixButtonSize.Medium,
-                                        icon = Icons.Default.SwapHoriz,
+                                        icon = HelixIcons.Swap,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(12.dp),
@@ -510,6 +516,7 @@ private fun UrxrWorkspacePane(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(PanelCorner),
+        border = HelixEdge.Panel,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             UrxrPanelHeader(title = "Workspace")
@@ -612,9 +619,9 @@ private fun UrxrGestureCheatSheet() {
         modifier = Modifier
             .widthIn(max = 520.dp)
             .padding(24.dp),
-        color = CockpitSurfaceBright,
+        color = HelixControl,
         shape = RoundedCornerShape(CornerLarge),
-        border = BorderStroke(1.dp, CockpitOutlineSubtle),
+        border = HelixEdge.Panel,
     ) {
         Column(
             modifier = Modifier.padding(24.dp),
@@ -684,9 +691,9 @@ private fun UrxrOnGlassesKeyboard(
 
     Surface(
         modifier = Modifier.widthIn(max = 860.dp),
-        color = CockpitSurfaceBright,
+        color = HelixControl,
         shape = RoundedCornerShape(CornerXLarge),
-        border = BorderStroke(1.dp, CockpitOutlineSubtle),
+        border = HelixEdge.Panel,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -826,24 +833,17 @@ private fun KeyboardKey(
     primary: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val scheme = MaterialTheme.colorScheme
-    val container = when {
-        primary -> CyanPrimary
-        selected -> scheme.primaryContainer
-        else -> scheme.surfaceContainerHigh
-    }
-    val content = when {
-        primary -> OnCyanPrimary
-        selected -> scheme.onPrimaryContainer
-        else -> scheme.onSurface
+    val colors = if (primary) {
+        HelixItemColors(HelixAction, HelixOnAction, HelixOnAction, edge = null)
+    } else {
+        helixItemColors(selected, idleContainer = HelixTile)
     }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .pressScale(interaction)
             .defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget)
-            .clip(RoundedCornerShape(CornerSmall))
-            .background(container)
+            .helixItem(colors, RoundedCornerShape(CornerMedium))
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -859,7 +859,7 @@ private fun KeyboardKey(
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
             ),
-            color = content,
+            color = colors.content,
         )
     }
 }

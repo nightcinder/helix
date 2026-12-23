@@ -1,6 +1,5 @@
 package com.onyxlens.helix.ui.tree
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,19 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,7 +23,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -52,12 +37,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.theme.CornerMedium
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.helixItemColors
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -86,13 +83,6 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CockpitInset
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
-import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.CornerSmall
 import com.onyxlens.helix.ui.workspace.SftpFileManagerPanel
 import kotlinx.coroutines.delay
 
@@ -125,14 +115,14 @@ enum class TabPivotAction(val label: String) {
 }
 
 fun TabKind.icon(): ImageVector = when (this) {
-    TabKind.TERMINAL -> Icons.Default.Terminal
-    TabKind.FILES -> Icons.Default.Folder
-    TabKind.LOGS -> Icons.Default.Description
-    TabKind.STREAM -> Icons.Default.Tv
-    TabKind.METRICS -> Icons.Default.Speed
-    TabKind.ALERTS -> Icons.Default.Notifications
-    TabKind.SESSION -> Icons.Default.Security
-    TabKind.SNIPPETS -> Icons.Default.Code
+    TabKind.TERMINAL -> HelixIcons.Terminal
+    TabKind.FILES -> HelixIcons.Folder
+    TabKind.LOGS -> HelixIcons.File
+    TabKind.STREAM -> HelixIcons.Screen
+    TabKind.METRICS -> HelixIcons.Metrics
+    TabKind.ALERTS -> HelixIcons.Bell
+    TabKind.SESSION -> HelixIcons.Shield
+    TabKind.SNIPPETS -> HelixIcons.Code
 }
 
 /**
@@ -162,22 +152,28 @@ fun OpenTabsStrip(
         ) {
             tabs.tabs.forEach { tab ->
                 val selected = tab.id == tabs.activeId
+                val colors = helixItemColors(selected, idleContainer = HelixTile)
                 Surface(
-                    modifier = Modifier.clip(RoundedCornerShape(CornerSmall)).clickable {
+                    modifier = Modifier.clip(RoundedCornerShape(CornerMedium)).clickable {
                         onSelect(tab)
                         onOpen()
                     },
-                    color = if (selected) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(CornerSmall),
-                    border = if (selected) BorderStroke(1.dp, CyanPrimary) else null,
+                    color = colors.container,
+                    shape = RoundedCornerShape(CornerMedium),
+                    border = colors.edge,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(tab.kind.icon(), null, Modifier.size(14.dp), tint = if (selected) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(tab.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Icon(tab.kind.icon(), null, Modifier.size(14.dp), tint = colors.secondary)
+                        Text(
+                            tab.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.content,
+                            maxLines = 1,
+                        )
                         if (tab.kind == TabKind.ALERTS) {
                             AlertCountBadge(count = alertCount, hasCritical = hasCriticalAlerts)
                         }
@@ -213,7 +209,7 @@ fun TabbedContent(
         ) {
             if (onBack != null) {
                 IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to tree")
+                    Icon(HelixIcons.Back, contentDescription = "Back to tree")
                 }
             }
             Row(
@@ -261,20 +257,19 @@ fun TabbedContent(
                         (action == TabPivotAction.METRICS && active.kind == TabKind.METRICS) ||
                         (action == TabPivotAction.STREAM && active.kind == TabKind.STREAM) ||
                         (action == TabPivotAction.LOGS && active.kind == TabKind.LOGS)
+                    val colors = helixItemColors(isCurrent, idleContainer = HelixTile)
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(CornerSmall))
+                            .clip(RoundedCornerShape(CornerMedium))
                             .clickable { onPivot(active, action) },
-                        color = if (isCurrent) CyanPrimary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(CornerSmall),
-                        border = if (isCurrent) BorderStroke(1.dp, CyanPrimary) else null,
+                        color = colors.container,
+                        shape = RoundedCornerShape(CornerMedium),
+                        border = colors.edge,
                     ) {
                         Text(
                             text = action.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                            ),
-                            color = if (isCurrent) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.content,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -310,11 +305,12 @@ private fun ContentTabChip(
     onSelect: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val colors = helixItemColors(selected, idleContainer = HelixTile)
     Surface(
-        modifier = Modifier.clip(RoundedCornerShape(CornerSmall)).clickable(onClick = onSelect),
-        color = if (selected) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(CornerSmall),
-        border = if (selected) BorderStroke(1.dp, CyanPrimary) else null,
+        modifier = Modifier.clip(RoundedCornerShape(CornerMedium)).clickable(onClick = onSelect),
+        color = colors.container,
+        shape = RoundedCornerShape(CornerMedium),
+        border = colors.edge,
     ) {
         Row(
             modifier = Modifier.padding(start = 10.dp, end = 4.dp),
@@ -325,19 +321,19 @@ private fun ContentTabChip(
                 tab.kind.icon(),
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = if (selected) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = colors.secondary,
             )
             Text(
                 tab.title,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
-                color = if (selected) CyanPrimary else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.content,
                 maxLines = 1,
             )
             if (alertCount > 0) {
                 AlertCountBadge(count = alertCount, hasCritical = hasCriticalAlerts)
             }
             IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Close ${tab.title}", modifier = Modifier.size(14.dp))
+                Icon(HelixIcons.Close, contentDescription = "Close ${tab.title}", modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -402,7 +398,7 @@ private fun StreamTabContent(env: TabEnv) {
             Text("Stream is open in its own panel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = popOut,
-                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
             ) { Text("Dock back into tab") }
         }
     } else {
@@ -416,7 +412,7 @@ private fun StreamTabContent(env: TabEnv) {
                     onClick = popOut,
                     modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Pop out stream", tint = CyanPrimary)
+                    Icon(HelixIcons.PopOut, contentDescription = "Pop out stream", tint = HelixTextStrong)
                 }
             }
         }
@@ -444,7 +440,7 @@ private fun FilesTabContent(tab: ContentTab, env: TabEnv) {
         var text by remember(edit.path, edit.content) { mutableStateOf(edit.content) }
         AlertDialog(
             onDismissRequest = { env.tree.dismissFile() },
-            title = { Text("Edit: ${edit.name}", color = CyanPrimary) },
+            title = { Text("Edit: ${edit.name}", color = HelixText) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(edit.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -459,7 +455,7 @@ private fun FilesTabContent(tab: ContentTab, env: TabEnv) {
             confirmButton = {
                 Button(
                     onClick = { env.tree.saveFile(edit, text) },
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { env.tree.dismissFile() }) { Text("Cancel") } },
@@ -477,12 +473,12 @@ private fun LogsTabContent(tab: ContentTab, env: TabEnv) {
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(tab.title, style = MaterialTheme.typography.titleSmall, color = CyanPrimary)
+            Text(tab.title, style = MaterialTheme.typography.titleSmall, color = HelixText)
             if (logs?.isLoading == true) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CyanPrimary)
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = HelixAction)
             } else {
                 IconButton(onClick = { env.tree.refreshLogs(tab.id, hostId, containerId) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh logs", modifier = Modifier.size(18.dp))
+                    Icon(HelixIcons.Refresh, contentDescription = "Refresh logs", modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -493,7 +489,7 @@ private fun LogsTabContent(tab: ContentTab, env: TabEnv) {
                 .fillMaxWidth()
                 .weight(1f)
                 .clip(RoundedCornerShape(CornerMedium))
-                .background(CockpitInset)
+                .background(HelixPanel)
                 .padding(10.dp)
                 .verticalScroll(scroll),
         ) {
@@ -505,8 +501,8 @@ private fun LogsTabContent(tab: ContentTab, env: TabEnv) {
             }
             Text(
                 body,
-                color = if (logs?.error != null) RoseError else Color(0xFFE2E8F0),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                color = if (logs?.error != null) HelixError else HelixText,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
             )
         }
     }
@@ -560,7 +556,7 @@ private fun MetricsTabContent(tab: ContentTab, env: TabEnv) {
                 cpuPercent?.let { "${it.toInt()}%" } ?: "N/A",
                 metrics?.cpuCores?.let { "$it cores" } ?: "Load",
                 (cpuPercent ?: 0.0) / 100.0,
-                CyanPrimary,
+                HelixText,
                 Modifier.weight(1f),
             )
             MetricGaugeCard(
@@ -568,7 +564,7 @@ private fun MetricsTabContent(tab: ContentTab, env: TabEnv) {
                 memoryPercent?.let { "${it.toInt()}%" } ?: "N/A",
                 memoryUsedBytes?.let { "${it / (1024 * 1024 * 1024)} GB" } ?: "RAM",
                 (memoryPercent ?: 0.0) / 100.0,
-                EmeraldAccent,
+                HelixText,
                 Modifier.weight(1f),
             )
         }
@@ -578,7 +574,7 @@ private fun MetricsTabContent(tab: ContentTab, env: TabEnv) {
                 diskPercent?.let { "${it.toInt()}%" } ?: "N/A",
                 diskUsedBytes?.let { "${it / (1024 * 1024 * 1024)} GB" } ?: "Storage",
                 (diskPercent ?: 0.0) / 100.0,
-                AmberAccent,
+                HelixText,
                 Modifier.weight(1f),
             )
             MetricGaugeCard(
@@ -586,7 +582,7 @@ private fun MetricsTabContent(tab: ContentTab, env: TabEnv) {
                 netRxBytesPerSec?.let { "${it / 1024} KB/s" } ?: "0 KB/s",
                 netTxBytesPerSec?.let { "Tx: ${it / 1024} KB/s" } ?: "Rx / Tx",
                 0.5,
-                CyanPrimary,
+                HelixText,
                 Modifier.weight(1f),
             )
         }
@@ -598,10 +594,11 @@ private fun MetricsTabContent(tab: ContentTab, env: TabEnv) {
             )
         }
         if (!metrics?.topProcesses.isNullOrEmpty()) {
-            Text("Top processes", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+            Text("Top processes", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
             Card(
                 Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                border = HelixEdge.Tile,
                 shape = RoundedCornerShape(CornerMedium),
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -630,9 +627,9 @@ private fun MetricsTabContent(tab: ContentTab, env: TabEnv) {
 private fun HostInfoCard(host: TermixHost, status: HostStatus = host.status) {
     val profile = host.effectiveHomelabProfile
     val statusColor = when (status) {
-        HostStatus.ONLINE -> EmeraldAccent
-        HostStatus.OFFLINE -> RoseError
-        HostStatus.DEGRADED, HostStatus.SLEEPING -> AmberAccent
+        HostStatus.ONLINE -> HelixHealthy
+        HostStatus.OFFLINE -> HelixError
+        HostStatus.DEGRADED, HostStatus.SLEEPING -> HelixWarning
         HostStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val rows = listOfNotNull(
@@ -649,11 +646,16 @@ private fun HostInfoCard(host: TermixHost, status: HostStatus = host.status) {
     )
     Card(
         Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = HelixEdge.Tile,
         shape = RoundedCornerShape(CornerMedium),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(host.displayName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = CyanPrimary)
+            Text(
+                host.displayName,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = HelixText,
+            )
             rows.forEach { (label, value) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
