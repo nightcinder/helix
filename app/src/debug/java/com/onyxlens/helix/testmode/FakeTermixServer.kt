@@ -79,7 +79,8 @@ internal class FakeTermixServer(private val pause: (Long) -> Unit = Thread::slee
         return if (path.first() == "ssh") {
             TermixDockerReplies.keepalive()
         } else {
-            TermixDockerReplies.answer(hostId, request.method, listOf(path.first()) + path.drop(2), body)
+            val running = request.url.queryParameter("all") == "false"
+            TermixDockerReplies.answer(hostId, request.method, listOf(path.first()) + path.drop(2), body, running)
         }
     }
 

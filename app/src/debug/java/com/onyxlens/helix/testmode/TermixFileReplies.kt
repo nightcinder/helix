@@ -11,6 +11,8 @@ import kotlinx.serialization.json.putJsonObject
 private const val MAX_READ_SIZE = 500L * 1024 * 1024
 private const val SAMPLE_SIZE = 8192
 private const val FIRST_PRINTABLE = 32
+private const val PERCENT = 100
+private const val NUL: Byte = 0
 private const val SECONDS = 1000
 private val TEXT_CONTROLS = setOf<Byte>(9, 10, 13)
 
@@ -30,6 +32,8 @@ internal object TermixFileReplies {
         "/opt/app" to listOf(
             // Colour codes are control bytes, and two of them make Termix send the file as base64.
             FakeFile("/opt/app/build.log", "\u001b[32mok\u001b[0m compiled\n\u001b[31mfailed\u001b[0m tests\n"),
+            // One control byte in a file this short is over 1%.
+            FakeFile("/opt/app/bell.txt", "ding\u0007\n"),
             FakeFile("/opt/app/disk.img", size = 2 * MAX_READ_SIZE),
             FakeFile("/opt/app/notes.txt", "Fake contents of /opt/app/notes.txt\n"),
         ),
@@ -68,7 +72,13 @@ internal object TermixFileReplies {
                 },
             )
         }
-        val files = tree[path] ?: return failed(SERVER_ERROR, "ls: cannot access '$path': No such file or directory")
+        val files = tree[path] ?: return Reply(
+            NOT_FOUND,
+            buildJsonObject {
+                put("error", "Could not read this folder: ls: cannot access '$path': No such file or directory")
+                put("listFailed", true)
+            },
+        )
         return Reply(
             OK,
             buildJsonObject {
@@ -128,9 +138,16 @@ internal object TermixFileReplies {
         }
     }
 
-    /** `detectBinary` in the plugin: a second control byte in the first 8 KB is enough. */
-    private fun detectBinary(bytes: ByteArray): Boolean =
-        bytes.take(SAMPLE_SIZE).count { it in 0 until FIRST_PRINTABLE && it !in TEXT_CONTROLS } > 1
+    /**
+     * `detectBinary` in the plugin. In the first 8 KB two control bytes are enough, or one when that is over 1% of
+     * them. A NUL counts twice.
+     */
+    private fun detectBinary(bytes: ByteArray): Boolean {
+        val sample = bytes.take(SAMPLE_SIZE)
+        val controls = sample.count { it in 0 until FIRST_PRINTABLE && it !in TEXT_CONTROLS }
+        val nuls = sample.count { it == NUL }
+        return controls + nuls > 1 || controls * PERCENT > sample.size
+    }
 
     private fun done(message: String, toast: String, path: String) = Reply(
         OK,

@@ -68,19 +68,53 @@ class FakeTermixServerTest {
     }
 
     @Test
-    fun aSlowPull_timesOutOnlyForAClientThatDoesNotWait() = runTest {
+    fun aSlowPullAndStop_timeOutOnlyForAClientThatDoesNotWait() = runTest {
         val session = docker.connectSsh(1).sessionId
-        val body = """{"action":"pull"}""".toRequestBody("application/json".toMediaType())
-        val url = "${FakeTermixServer.BASE_URL}/plugin-api/docker/stacks/$session/media/action"
-        val pull = Request.Builder().url(url).post(body).build()
+        val slow = mapOf(
+            "stacks/$session/media/action" to SLOW_PULL_MS,
+            "containers/$session/c1media01/stop" to SLOW_STOP_MS,
+        )
+        slow.forEach { (path, needed) ->
+            val body = """{"action":"pull"}""".toRequestBody("application/json".toMediaType())
+            val call = Request.Builder().url("${FakeTermixServer.BASE_URL}/plugin-api/docker/$path").post(body).build()
 
-        assertThrows(IOException::class.java) { http.newCall(pull).execute() }
-        assertEquals(listOf(http.readTimeoutMillis.toLong()), waits)
+            waits.clear()
+            assertThrows(IOException::class.java) { http.newCall(call).execute() }
+            assertEquals(listOf(http.readTimeoutMillis.toLong()), waits)
 
-        waits.clear()
-        val patient = http.newBuilder().readTimeout(1, TimeUnit.MINUTES).build()
-        patient.newCall(pull).execute().use { assertEquals(200, it.code) }
-        assertEquals(listOf(SLOW_PULL_MS), waits)
+            waits.clear()
+            val patient = http.newBuilder().readTimeout(1, TimeUnit.MINUTES).build()
+            patient.newCall(call).execute().use { assertEquals(200, it.code) }
+            assertEquals(listOf(needed), waits)
+        }
+    }
+
+    @Test
+    fun ordinaryDockerCalls_work() = runTest {
+        val session = docker.connectSsh(1).sessionId
+        assertTrue(docker.keepaliveSsh(session))
+        assertTrue(docker.getContainerLogs(session, "c1mon0001", tail = 200).logs.contains("prometheus started"))
+        docker.updateStackCompose(session, "media", "services: {}")
+        assertEquals(400, httpError { docker.updateStackCompose(session, "media", " ") }.httpStatus)
+        val running = docker.listContainers(session, all = false)
+        assertEquals(5, running.size)
+        assertTrue(running.all { it.state == "running" })
+    }
+
+    @Test
+    fun ordinaryFileCalls_work() = runTest {
+        val session = files.connect(1).sessionId
+        assertTrue(files.writeFile(session, "/etc/motd", "Hello").success)
+        assertTrue(files.transferToHost(session, "/etc/motd", targetHostId = 2, targetPath = "/etc/motd").success)
+    }
+
+    @Test
+    fun aFolderOrFileThatIsGone_isNotFound() = runTest {
+        val session = files.connect(1).sessionId
+        val folder = httpError { files.listFiles(session, "/gone") }
+        assertEquals(404, folder.httpStatus)
+        assertTrue(folder.responseBody.orEmpty().contains("\"listFailed\":true"))
+        assertEquals(404, httpError { files.readFile(session, "/etc/gone") }.httpStatus)
     }
 
     @Test
@@ -89,6 +123,7 @@ class FakeTermixServerTest {
         val log = files.readFile(session, "/opt/app/build.log")
         assertEquals("base64", log.encoding)
         assertTrue(String(Base64.getDecoder().decode(log.content)).startsWith("\u001b[32mok"))
+        assertEquals("base64", files.readFile(session, "/opt/app/bell.txt").encoding)
         assertEquals("utf8", files.readFile(session, "/opt/app/notes.txt").encoding)
     }
 

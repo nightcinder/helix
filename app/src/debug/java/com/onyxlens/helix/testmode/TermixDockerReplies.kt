@@ -83,12 +83,12 @@ internal object TermixDockerReplies {
     fun keepalive(): Reply = success { put("connected", true) }
 
     /** [path] without the session: `containers`, `containers/{id}/{action}`, `stacks/{name}` and so on. */
-    fun answer(hostId: Long, method: String, path: List<String>, body: JsonObject): Reply {
+    fun answer(hostId: Long, method: String, path: List<String>, body: JsonObject, onlyRunning: Boolean): Reply {
         val engine = engines[hostId] ?: return notFound()
         val name = path.getOrNull(1)
         val call = path.getOrNull(2)
         return when {
-            path.first() == "containers" && name == null -> Reply(OK, containerList(engine))
+            path.first() == "containers" && name == null -> Reply(OK, containerList(engine, onlyRunning))
             path.first() == "containers" -> container(engine.containers.firstOrNull { it.id == name }, call)
             path.first() != "stacks" -> notFound()
             name == null -> Reply(OK, stackList(engine))
@@ -104,8 +104,8 @@ internal object TermixDockerReplies {
         }
     }
 
-    private fun containerList(engine: FakeEngine): JsonArray = buildJsonArray {
-        engine.containers.forEach {
+    private fun containerList(engine: FakeEngine, onlyRunning: Boolean): JsonArray = buildJsonArray {
+        engine.containers.filter { it.running || !onlyRunning }.forEach {
             addJsonObject {
                 put("id", it.id)
                 put("name", it.name)

@@ -46,12 +46,13 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | Where | What happens |
 |---|---|
 | `core`, stack `legacy` | Termix lists it but does not manage it, so it has no compose file. |
-| `core`, stack `media`, Pull | Takes 25 seconds. |
-| `core`, container `media-plex-1`, Stop | Takes 11 seconds, longer than the default read timeout. |
+| `core`, stack `media`, Pull | Takes 25 seconds. A client that keeps the default read timeout reports a timeout after 10. |
+| `core`, container `media-plex-1`, Stop | Takes 11 seconds, just over the default read timeout. |
 | `core`, `monitoring-grafana-1`, Start, or start its stack | Fails: the port is in use. |
 | `core`, container `prometheus` | Has its own name, so only the service list of `monitoring` ties it to that stack. |
 | `core`, `watcher` and `backup` | Belong to no stack. `backup` is stopped. |
 | `/opt/app/build.log` | Has colour codes, so Termix sends it as base64. |
+| `/opt/app/bell.txt` | Has one control byte. The file is so short that this is enough for base64 too. |
 | `/opt/app/disk.img` | Is too large to open. |
 | `/lost+found` | Is refused: permission denied. |
 | `lab` | Is up, but Docker and live metrics are turned off in Termix. |
