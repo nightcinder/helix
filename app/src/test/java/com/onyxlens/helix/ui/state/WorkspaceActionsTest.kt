@@ -1,0 +1,217 @@
+package com.onyxlens.helix.ui.state
+
+import com.onyxlens.helix.core.model.DockerContainer
+import com.onyxlens.helix.core.model.DockerContainerAction
+import com.onyxlens.helix.core.model.DockerStackAction
+import com.onyxlens.helix.core.model.SftpEntry
+import com.onyxlens.helix.core.model.TermixApiException
+import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** What a row and an open page say while something happens to them. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class WorkspaceActionsTest {
+
+    private val dispatcher = StandardTestDispatcher()
+    private val repo = FakeWorkspaceTreeRepository()
+    private lateinit var workspace: WorkspaceViewModel
+    private val row = RowKey(HOST, RowKey.Kind.CONTAINER, "a")
+    private val refused = TermixApiException.HttpError(httpStatus = 500, message = "port is taken")
+    private val file = SftpEntry(name = "notes.md", path = "/notes.md")
+
+    private val action get() = workspace.uiState.value.actions[row]
+    private val editor get() = workspace.uiState.value.page as? WorkspacePage.Editor
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        workspace = WorkspaceViewModel(repo)
+        workspace.selectHost(HOST)
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a row is busy, then done for a moment, then back to normal`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.performContainerAction("a", DockerContainerAction.RESTART)
+        runCurrent()
+        assertEquals(RowAction(RowVerb.RESTART, ActionPhase.BUSY), action)
+
+        reply.complete(Unit)
+        runCurrent()
+        assertEquals(ActionPhase.DONE, action?.phase)
+        advanceTimeBy(DONE_NOTE_MS + 1)
+        assertNull(action)
+    }
+
+    @Test
+    fun `a second press while a row is busy does nothing`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        repeat(2) { workspace.performStackAction("core", DockerStackAction.RESTART) }
+        runCurrent()
+        assertEquals(1, repo.stackActions.size)
+        reply.complete(Unit)
+    }
+
+    @Test
+    fun `a failure stays on its row with the reason until the next refresh`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        repo.failures = mapOf(HOST to refused)
+        workspace.performContainerAction("a", DockerContainerAction.START)
+        advanceUntilIdle()
+        assertEquals(RowAction(RowVerb.START, ActionPhase.FAILED, "port is taken"), action)
+
+        repo.failures = emptyMap()
+        workspace.refresh()
+        advanceUntilIdle()
+        assertNull(action)
+    }
+
+    @Test
+    fun `a reply after sign-out brings no row back`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        repo.failures = mapOf(HOST to refused)
+        workspace.performContainerAction("a", DockerContainerAction.START)
+        runCurrent()
+        repo.clearWorkspace()
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(workspace.uiState.value.actions.isEmpty())
+    }
+
+    @Test
+    fun `back on changed text asks first, and back again keeps the text`() = runTest(dispatcher) {
+        workspace.openFile(file)
+        advanceUntilIdle()
+        workspace.editDraft("changed")
+        workspace.closePage()
+        assertEquals(true, editor?.askDiscard)
+        workspace.closePage()
+        assertEquals(false, editor?.askDiscard)
+        assertEquals("changed", editor?.draft)
+
+        workspace.closePage()
+        workspace.discardPage()
+        assertNull(workspace.uiState.value.page)
+        assertNull("nothing was written", repo.lastWrittenFile)
+    }
+
+    @Test
+    fun `back on unchanged text closes at once`() = runTest(dispatcher) {
+        workspace.openFile(file)
+        advanceUntilIdle()
+        workspace.closePage()
+        assertNull(workspace.uiState.value.page)
+    }
+
+    @Test
+    fun `back does not close a page while it saves`() = runTest(dispatcher) {
+        workspace.openFile(file)
+        advanceUntilIdle()
+        workspace.editDraft("changed")
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.savePage()
+        runCurrent()
+        workspace.closePage()
+        assertEquals(EditorStatus.Saving, editor?.status)
+
+        // Typed after the save started, so it is not part of what was saved.
+        workspace.editDraft("changed more")
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("changed", editor?.savedText)
+        assertEquals(true, editor?.dirty)
+    }
+
+    @Test
+    fun `a file that did not arrive whole cannot be saved over`() = runTest(dispatcher) {
+        repo.fileIsTruncated = true
+        workspace.openFile(file)
+        advanceUntilIdle()
+        assertEquals(true, editor?.readOnly)
+        workspace.editDraft("changed")
+        workspace.savePage()
+        advanceUntilIdle()
+        assertNull(repo.lastWrittenFile)
+        assertEquals(false, editor?.dirty)
+    }
+
+    @Test
+    fun `save and apply writes the compose file and then brings the stack up`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        workspace.editDraft("services: {}")
+        workspace.savePage(apply = true)
+        advanceUntilIdle()
+        assertEquals(Triple(HOST, "core", "services: {}"), repo.savedCompose)
+        assertEquals(listOf(Triple(HOST, "core", DockerStackAction.UP)), repo.stackActions)
+        assertEquals(EditorStatus.Applied, editor?.status)
+    }
+
+    @Test
+    fun `a plain save does not touch the stack`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        workspace.editDraft("services: {}")
+        workspace.savePage()
+        advanceUntilIdle()
+        assertEquals(EditorStatus.Saved, editor?.status)
+        assertTrue(repo.stackActions.isEmpty())
+    }
+
+    @Test
+    fun `a compose file that cannot be read can be asked for again`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        repo.failures = mapOf(HOST to refused)
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        assertEquals(EditorStatus.Failed("port is taken"), editor?.status)
+        repo.failures = emptyMap()
+        workspace.retryPage()
+        advanceUntilIdle()
+        assertNotNull(editor?.savedText)
+        assertEquals(EditorStatus.Idle, editor?.status)
+    }
+
+    @Test
+    fun `a page closed while it loads stays closed`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.viewContainerLogs(DockerContainer(id = "a", name = "grafana"))
+        runCurrent()
+        workspace.closePage()
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertNull(workspace.uiState.value.page)
+    }
+
+    private companion object {
+        const val HOST = 1L
+    }
+}

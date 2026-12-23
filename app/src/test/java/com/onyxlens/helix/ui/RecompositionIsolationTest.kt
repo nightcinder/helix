@@ -18,6 +18,7 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.spotify.LocalPlaybackSnapshot
 import com.onyxlens.helix.spotify.LocalSessionSource
@@ -40,7 +41,7 @@ import com.onyxlens.helix.ui.spatial.UrxrCursorOverlay
 import com.onyxlens.helix.ui.spatial.UrxrExternalCockpit
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.spotify.SpotifyPanel
-import com.onyxlens.helix.ui.state.DashboardUiState
+import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.LocalRecompositionObserver
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
@@ -52,7 +53,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -152,7 +152,11 @@ class RecompositionIsolationTest {
         val terminalViewModel = TerminalViewModel(FakeTerminalTransport(), workspaceRepo, registry)
         val streamViewModel = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge())
         val workspaceViewModel = WorkspaceViewModel(workspaceRepo)
-        val dashboardFlow = MutableStateFlow(DashboardUiState())
+        val dashboardViewModel = DashboardViewModel(
+            authManager = FakeAuthManager(),
+            repository = FakeHomelabRepository(),
+            displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
+        )
         val cursorController = createTestCursorController()
         val counts = newCounter()
         var mediaSlotRecompositions = 0
@@ -170,7 +174,7 @@ class RecompositionIsolationTest {
                             streamViewModel = streamViewModel,
                             terminalViewModel = terminalViewModel,
                             workspaceViewModel = workspaceViewModel,
-                            dashboardUiState = dashboardFlow,
+                            dashboardViewModel = dashboardViewModel,
                             initialMediaOpen = true,
                             mediaHost = countingMediaHost,
                             cursorController = cursorController,

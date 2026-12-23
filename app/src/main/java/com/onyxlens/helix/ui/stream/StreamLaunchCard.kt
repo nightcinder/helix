@@ -229,9 +229,8 @@ private fun AppSection(viewModel: StreamViewModel, uiState: StreamViewportState)
                 onSelect = viewModel::selectApp,
                 enabled = picker.apps.isNotEmpty(),
                 modifier = Modifier.weight(1f),
-            ) { app ->
-                Text(if (app.id == catalog?.currentGame) "${app.title} (running)" else app.title)
-            }
+                optionLabel = { app -> if (app.id == catalog?.currentGame) "${app.title} (running)" else app.title },
+            )
             IconButton(
                 onClick = viewModel::refreshApps,
                 enabled = picker.status != AppListStatus.Loading,

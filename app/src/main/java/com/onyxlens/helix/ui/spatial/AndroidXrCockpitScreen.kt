@@ -23,18 +23,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.panels.AlertsTab
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.xr.compose.spatial.Orbiter
@@ -49,8 +48,6 @@ import androidx.xr.compose.subspace.layout.offset
 import androidx.xr.compose.subspace.layout.resizable
 import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
-import com.onyxlens.helix.core.model.StreamConnectionStatus
-import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.spatial.SpatialPanelId
 import com.onyxlens.helix.ui.cockpit.CockpitDock
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
@@ -72,7 +69,6 @@ import com.onyxlens.helix.ui.panels.OverflowAction
 import com.onyxlens.helix.ui.panels.OverflowEntry
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
 import com.onyxlens.helix.ui.panels.PanelNavState
-import com.onyxlens.helix.ui.panels.RightTab
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
 import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.panels.SessionPanel
@@ -92,6 +88,7 @@ import com.onyxlens.helix.ui.theme.HelixEdge
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 
 /** Small media slot below the centre panel: music card, mini video, or the stream while watching. */
 private const val SLOT_WIDTH_DP = 640
@@ -206,7 +203,10 @@ fun AndroidXrCockpitScreen(
                 currentOnShowSession(true)
                 showAlertsPanel = false
             }
-            OverflowAction.REFRESH -> dashboardViewModel.refreshHomelabData()
+            OverflowAction.REFRESH -> {
+                dashboardViewModel.refreshHomelabData()
+                workspaceViewModel.refresh()
+            }
             OverflowAction.SIGN_OUT -> dashboardViewModel.signOut()
             OverflowAction.DETACH, OverflowAction.TRACKPAD -> Unit
         }
@@ -335,21 +335,25 @@ fun AndroidXrCockpitScreen(
                     dashboardViewModel = dashboardViewModel,
                     workspaceViewModel = workspaceViewModel,
                     monitoringViewModel = monitoringViewModel,
-                    onOpenAlerts = {
-                        showAlertsPanel = true
-                        currentOnShowSession(false)
-                    },
-                    onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                        terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
-                        spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                        currentOnNavChange(currentNav.showTerminal())
-                    },
-                    onOpenHostTerminal = { host ->
-                        if (!host.enableTerminal) return@RightWingPanel
-                        terminalViewModel.openHostSshTab(host)
-                        spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                        currentOnNavChange(currentNav.showTerminal())
-                    },
+                    links = WorkspaceLinks(
+                        openConsole = { hostId, hostName, containerId, containerName ->
+                            terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
+                            spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
+                            currentOnNavChange(currentNav.showTerminal())
+                        },
+                        openTerminal = { host ->
+                            if (host.enableTerminal) {
+                                terminalViewModel.openHostSshTab(host)
+                                spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
+                                currentOnNavChange(currentNav.showTerminal())
+                            }
+                        },
+                        // The stream panel is beside this one, so picking the PC is enough.
+                        stream = { host ->
+                            spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
+                            streamViewModel.selectHost(host)
+                        },
+                    ),
                 )
             }
         }
@@ -386,24 +390,16 @@ fun AndroidXrCockpitScreen(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
-                    RightWingPanel(
-                        nav = currentNav.copy(rightTab = RightTab.ALERTS),
-                        onNavChange = { updated -> currentOnNavChange(updated) },
+                    AlertsTab(
                         dashboardViewModel = dashboardViewModel,
-                        workspaceViewModel = workspaceViewModel,
                         monitoringViewModel = monitoringViewModel,
-                        onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                            terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
-                            spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                            currentOnNavChange(currentNav.showTerminal())
-                            showAlertsPanel = false
-                        },
                         onOpenHostTerminal = { host ->
-                            if (!host.enableTerminal) return@RightWingPanel
-                            terminalViewModel.openHostSshTab(host)
-                            spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                            currentOnNavChange(currentNav.showTerminal())
-                            showAlertsPanel = false
+                            if (host.enableTerminal) {
+                                terminalViewModel.openHostSshTab(host)
+                                spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
+                                currentOnNavChange(currentNav.showTerminal())
+                                showAlertsPanel = false
+                            }
                         },
                         modifier = Modifier.weight(1f),
                     )

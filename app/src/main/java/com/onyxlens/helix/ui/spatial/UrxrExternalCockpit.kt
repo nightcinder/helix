@@ -10,6 +10,7 @@ import android.view.Display
 import android.view.WindowManager
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
@@ -62,6 +63,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.ui.panels.CenterPanel
+import com.onyxlens.helix.ui.panels.OverflowAction
+import com.onyxlens.helix.ui.panels.OverflowMenuButton
+import com.onyxlens.helix.ui.panels.PanelNavState
+import com.onyxlens.helix.ui.panels.RightTab
+import com.onyxlens.helix.ui.panels.RightWingPanel
+import com.onyxlens.helix.ui.panels.SessionPanel
+import com.onyxlens.helix.ui.panels.TerminalPanel
+import com.onyxlens.helix.ui.panels.overflowMenuEntries
+import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSlice
 import androidx.lifecycle.Lifecycle
@@ -94,8 +105,8 @@ import com.onyxlens.helix.ui.cockpit.MediaChooserHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
-import com.onyxlens.helix.ui.state.DashboardUiState
-import com.onyxlens.helix.ui.state.MonitoringUiState
+import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -104,10 +115,8 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
-import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
-import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerXLarge
@@ -127,7 +136,7 @@ import com.onyxlens.helix.ui.theme.helixItem
 import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
-import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
+import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 import kotlinx.coroutines.flow.StateFlow
 
 enum class UrxrCenterSlot {
@@ -140,6 +149,7 @@ enum class UrxrRightSlot {
     WORKSPACE,
     MEDIA_COMPACT,
     MOONLIGHT_COMPACT,
+    SETTINGS,
 }
 
 @Immutable
@@ -154,6 +164,7 @@ data class UrxrCockpitLayout(
  * - Compact Media replaces Workspace in the right column (`weight 1.1`).
  * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column.
  * - Terminal steps aside while active video occupies the centre column.
+ * - Settings take the right column from Workspace, and give it back when they close.
  */
 fun urxrCockpitLayout(
     terminalRequested: Boolean,
@@ -161,6 +172,7 @@ fun urxrCockpitLayout(
     mediaOpen: Boolean,
     mediaExpanded: Boolean,
     hasVideo: Boolean,
+    settingsOpen: Boolean = false,
 ): UrxrCockpitLayout {
     if (mediaOpen && (mediaExpanded || hasVideo)) {
         return UrxrCockpitLayout(
@@ -179,7 +191,11 @@ fun urxrCockpitLayout(
     return UrxrCockpitLayout(
         showLeftTerminal = terminalRequested,
         center = UrxrCenterSlot.MOONLIGHT,
-        right = if (workspaceRequested) UrxrRightSlot.WORKSPACE else UrxrRightSlot.NONE,
+        right = when {
+            settingsOpen -> UrxrRightSlot.SETTINGS
+            workspaceRequested -> UrxrRightSlot.WORKSPACE
+            else -> UrxrRightSlot.NONE
+        },
     )
 }
 
@@ -195,9 +211,9 @@ fun UrxrExternalCockpit(
     streamViewModel: StreamViewModel,
     terminalViewModel: TerminalViewModel,
     workspaceViewModel: WorkspaceViewModel,
-    dashboardUiState: StateFlow<DashboardUiState>,
+    dashboardViewModel: DashboardViewModel,
     modifier: Modifier = Modifier,
-    monitoringUiState: StateFlow<MonitoringUiState>? = null,
+    monitoringViewModel: MonitoringViewModel? = null,
     showTerminal: Boolean = true,
     showWorkspace: Boolean = true,
     initialMediaOpen: Boolean = false,
@@ -209,6 +225,13 @@ fun UrxrExternalCockpit(
     var workspaceRequested by remember(showWorkspace) { mutableStateOf(showWorkspace) }
     var mediaOpen by remember(initialMediaOpen) { mutableStateOf(initialMediaOpen) }
     var mediaExpanded by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    // Only the tabs inside the two wings are used here: all columns show at once, so there is no area to pick.
+    var nav by remember { mutableStateOf(PanelNavState()) }
+    val showTerminalTab = {
+        terminalRequested = true
+        nav = nav.showTerminal()
+    }
 
     val mediaAvailable = mediaHost.isAvailable()
     val hasVideo = mediaHost.hasVideo()
@@ -219,9 +242,16 @@ fun UrxrExternalCockpit(
     val currentMediaOpen by rememberUpdatedState(mediaOpen)
     val currentMediaExpanded by rememberUpdatedState(mediaExpanded)
     val currentMediaHost by rememberUpdatedState(mediaHost)
+    val currentBackDispatcher by rememberUpdatedState(LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher)
     DisposableEffect(cursorController) {
         cursorController?.setBackHandler {
+            val dispatcher = currentBackDispatcher
             when {
+                // An open menu or page lies on top of the columns, so it closes before any column does.
+                dispatcher?.hasEnabledCallbacks() == true -> {
+                    dispatcher.onBackPressed()
+                    true
+                }
                 currentMediaOpen && currentMediaExpanded -> {
                     mediaExpanded = false
                     true
@@ -246,6 +276,7 @@ fun UrxrExternalCockpit(
         mediaOpen = mediaOpen && mediaAvailable,
         mediaExpanded = mediaExpanded,
         hasVideo = hasVideo,
+        settingsOpen = settingsOpen,
     )
 
     val streamSlice by streamViewModel.uiState.collectSlice {
@@ -258,7 +289,7 @@ fun UrxrExternalCockpit(
     val isActivelyStreaming = streamSlice.first
     val streamingControlsVisible = streamSlice.second
     val resolution = streamSlice.third
-    val alertSummary = monitoringUiState?.collectSlice {
+    val alertSummary = monitoringViewModel?.uiState?.collectSlice {
         it.activeAlertCount to it.hasCriticalAlerts
     }?.value ?: (0 to false)
     val reducedMotion = rememberReducedMotion()
@@ -297,6 +328,7 @@ fun UrxrExternalCockpit(
                 cursorController?.setViewportSize(size.width.toFloat(), size.height.toFloat())
             },
     ) {
+        HelixMenuHost(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -315,12 +347,10 @@ fun UrxrExternalCockpit(
                 onToggleTerminal = { terminalRequested = !terminalRequested },
                 workspaceSelected = layout.right == UrxrRightSlot.WORKSPACE,
                 onToggleWorkspace = {
-                    if (mediaOpen) {
-                        mediaOpen = false
-                        workspaceRequested = true
-                    } else {
-                        workspaceRequested = !workspaceRequested
-                    }
+                    // Media or settings are in its column: the first press brings Workspace back.
+                    workspaceRequested = layout.right != UrxrRightSlot.WORKSPACE
+                    mediaOpen = false
+                    settingsOpen = false
                 },
                 mediaSelected = mediaOpen && mediaAvailable,
                 onToggleMedia = if (mediaAvailable) {
@@ -330,6 +360,19 @@ fun UrxrExternalCockpit(
                 },
                 alertCount = alertSummary.first,
                 hasCriticalAlerts = alertSummary.second,
+                alertsSelected = layout.right == UrxrRightSlot.WORKSPACE && nav.rightTab == RightTab.ALERTS,
+                onOpenAlerts = {
+                    nav = nav.showAlerts()
+                    workspaceRequested = true
+                    mediaOpen = false
+                    settingsOpen = false
+                },
+                overflow = {
+                    UrxrOverflowMenu(dashboardViewModel, workspaceViewModel) {
+                        settingsOpen = true
+                        mediaOpen = false
+                    }
+                },
                 streamControls = if (streamingControlsVisible) {
                     { StreamControls(viewModel = streamViewModel, compact = false) }
                 } else {
@@ -361,7 +404,13 @@ fun UrxrExternalCockpit(
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             UrxrPanelHeader(title = "Terminal")
-                            TerminalScreen(viewModel = terminalViewModel)
+                            TerminalPanel(
+                                terminalViewModel = terminalViewModel,
+                                dashboardViewModel = dashboardViewModel,
+                                monitoringViewModel = monitoringViewModel,
+                                nav = nav,
+                                onNavChange = { nav = it },
+                            )
                         }
                     }
                 }
@@ -380,9 +429,10 @@ fun UrxrExternalCockpit(
                             shape = RoundedCornerShape(if (isActivelyStreaming) 0.dp else PanelCorner),
                             border = if (isActivelyStreaming) null else HelixEdge.Panel,
                         ) {
-                            StreamScreen(
-                                viewModel = streamViewModel,
-                                controlsInHeader = true,
+                            CenterPanel(
+                                streamViewModel = streamViewModel,
+                                dashboardViewModel = dashboardViewModel,
+                                monitoringViewModel = monitoringViewModel,
                             )
                         }
                     }
@@ -417,14 +467,36 @@ fun UrxrExternalCockpit(
 
                 when (layout.right) {
                     UrxrRightSlot.WORKSPACE -> {
-                        UrxrWorkspacePane(
-                            workspaceViewModel = workspaceViewModel,
-                            dashboardUiState = dashboardUiState,
-                            terminalViewModel = terminalViewModel,
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .fillMaxHeight(),
-                        )
+                        UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
+                            RightWingPanel(
+                                nav = nav,
+                                onNavChange = { nav = it },
+                                dashboardViewModel = dashboardViewModel,
+                                workspaceViewModel = workspaceViewModel,
+                                monitoringViewModel = monitoringViewModel,
+                                links = WorkspaceLinks(
+                                    openConsole = { hostId, hostName, containerId, containerName ->
+                                        terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
+                                        showTerminalTab()
+                                    },
+                                    openTerminal = { host ->
+                                        if (host.enableTerminal) {
+                                            terminalViewModel.openHostSshTab(host)
+                                            showTerminalTab()
+                                        }
+                                    },
+                                    // The stream is in the next column, so picking the PC is enough.
+                                    stream = streamViewModel::selectHost,
+                                ),
+                            )
+                        }
+                    }
+
+                    UrxrRightSlot.SETTINGS -> {
+                        BackHandler { settingsOpen = false }
+                        UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
+                            SessionPanel(dashboardViewModel, onClose = { settingsOpen = false })
+                        }
                     }
 
                     UrxrRightSlot.MEDIA_COMPACT -> {
@@ -466,9 +538,10 @@ fun UrxrExternalCockpit(
                             border = HelixEdge.Panel,
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
-                                StreamScreen(
-                                    viewModel = streamViewModel,
-                                    controlsInHeader = true,
+                                CenterPanel(
+                                    streamViewModel = streamViewModel,
+                                    dashboardViewModel = dashboardViewModel,
+                                    monitoringViewModel = monitoringViewModel,
                                 )
                                 // While video plays, urxrCockpitLayout keeps Media in the centre column,
                                 // so clearing mediaExpanded would do nothing. Hide the button then.
@@ -492,6 +565,7 @@ fun UrxrExternalCockpit(
                 }
             }
         }
+        }
 
         // On-glasses keyboard, gesture cheat sheet, and hardware-layer cursor overlay live in their own
         // leaf scopes so 60-120 Hz cursor moves never recompose the 3-column cockpit behind them.
@@ -506,35 +580,33 @@ fun UrxrExternalCockpit(
 
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-private fun UrxrWorkspacePane(
-    workspaceViewModel: WorkspaceViewModel,
-    dashboardUiState: StateFlow<DashboardUiState>,
-    terminalViewModel: TerminalViewModel,
-    modifier: Modifier = Modifier,
-) {
-    val workspace by workspaceViewModel.uiState.collectAsState()
-    val hosts by dashboardUiState.collectSlice { it.hosts }
+private fun UrxrSidePanel(modifier: Modifier, content: @Composable () -> Unit) {
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(PanelCorner),
         border = HelixEdge.Panel,
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            UrxrPanelHeader(title = "Workspace")
-            WorkspaceTreeScreen(
-                viewModel = workspaceViewModel,
-                uiState = workspace,
-                hosts = hosts,
-                onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                    terminalViewModel.openDockerConsoleTab(
-                        hostId,
-                        hostName,
-                        containerId,
-                        containerName,
-                    )
-                },
-            )
+        content = content,
+    )
+}
+
+/** The same menu as in Panels, without the rows that only make sense in a window or on the phone. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun UrxrOverflowMenu(
+    dashboardViewModel: DashboardViewModel,
+    workspaceViewModel: WorkspaceViewModel,
+    onOpenSettings: () -> Unit,
+) {
+    OverflowMenuButton(overflowMenuEntries(canDetach = false, hasSession = true, hasTrackpad = false)) { entry ->
+        when (entry.action) {
+            OverflowAction.SESSION -> onOpenSettings()
+            OverflowAction.REFRESH -> {
+                dashboardViewModel.refreshHomelabData()
+                workspaceViewModel.refresh()
+            }
+            OverflowAction.SIGN_OUT -> dashboardViewModel.signOut()
+            OverflowAction.DETACH, OverflowAction.TRACKPAD -> Unit
         }
     }
 }
@@ -967,8 +1039,8 @@ class UrxrCockpitPresentation(
     private val terminalUiState: StateFlow<TerminalUiState>,
     private val workspaceViewModel: WorkspaceViewModel,
     private val workspaceUiState: StateFlow<WorkspaceUiState>,
-    private val dashboardUiState: StateFlow<DashboardUiState>,
-    private val monitoringUiState: StateFlow<MonitoringUiState>? = null,
+    private val dashboardViewModel: DashboardViewModel,
+    private val monitoringViewModel: MonitoringViewModel? = null,
     private val cursorController: UrxrCursorController? = null,
     private val mediaChooserHost: EmbeddedMediaHost? = null,
     private val spotifyViewModel: SpotifyViewModel? = null,
@@ -1057,8 +1129,8 @@ class UrxrCockpitPresentation(
                                     streamViewModel = streamViewModel,
                                     terminalViewModel = terminalViewModel,
                                     workspaceViewModel = workspaceViewModel,
-                                    dashboardUiState = dashboardUiState,
-                                    monitoringUiState = monitoringUiState,
+                                    dashboardViewModel = dashboardViewModel,
+                                    monitoringViewModel = monitoringViewModel,
                                     mediaHost = providedMediaHost,
                                     cursorController = cursorController,
                                 )
@@ -1157,8 +1229,8 @@ fun UrxrPresentationHostEffect(
     terminalUiState: StateFlow<TerminalUiState>,
     workspaceViewModel: WorkspaceViewModel,
     workspaceUiState: StateFlow<WorkspaceUiState>,
-    dashboardUiState: StateFlow<DashboardUiState>,
-    monitoringUiState: StateFlow<MonitoringUiState>,
+    dashboardViewModel: DashboardViewModel,
+    monitoringViewModel: MonitoringViewModel,
     spatialViewModel: SpatialViewModel,
     cursorController: UrxrCursorController,
     mediaChooserHost: EmbeddedMediaHost,
@@ -1209,8 +1281,8 @@ fun UrxrPresentationHostEffect(
                 terminalUiState = terminalUiState,
                 workspaceViewModel = workspaceViewModel,
                 workspaceUiState = workspaceUiState,
-                dashboardUiState = dashboardUiState,
-                monitoringUiState = monitoringUiState,
+                dashboardViewModel = dashboardViewModel,
+                monitoringViewModel = monitoringViewModel,
                 cursorController = latestCursor,
                 mediaChooserHost = latestMediaHost,
                 spotifyViewModel = spotifyViewModel,

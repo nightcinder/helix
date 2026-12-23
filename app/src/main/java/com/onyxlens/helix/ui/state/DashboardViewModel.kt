@@ -43,6 +43,8 @@ data class DashboardUiState(
     val hosts: List<TermixHost> = emptyList(),
     val selectedHostId: Long? = null,
     val liveMetrics: Map<Long, LiveHostMetrics> = emptyMap(),
+    /** The last [METRIC_HISTORY] samples of each host, oldest first, for the graphs. Kept in memory only. */
+    val metricHistory: Map<Long, List<LiveHostMetrics>> = emptyMap(),
     val healthSummary: HealthSummary? = null,
     val wolDevices: List<WolDevice> = emptyList(),
     val snippets: List<TermixSnippet> = emptyList(),
@@ -57,6 +59,18 @@ data class DashboardUiState(
 
     val selectedHostMetrics: LiveHostMetrics?
         get() = selectedHost?.let { liveMetrics[it.id] }
+}
+
+/** How many samples a graph has room for. */
+internal const val METRIC_HISTORY = 40
+
+/** Adds each new sample to [before]. The same sample arrives again whenever a host or an alert changes. */
+internal fun metricHistory(
+    before: Map<Long, List<LiveHostMetrics>>,
+    now: Map<Long, LiveHostMetrics>,
+): Map<Long, List<LiveHostMetrics>> = now.mapValues { (hostId, sample) ->
+    val samples = before[hostId].orEmpty()
+    if (samples.lastOrNull() == sample) samples else (samples + sample).takeLast(METRIC_HISTORY)
 }
 
 @Stable
@@ -128,6 +142,7 @@ class DashboardViewModel(
                         hosts = mergedHosts,
                         selectedHostId = nextSelected,
                         liveMetrics = mergedMetrics,
+                        metricHistory = metricHistory(current.metricHistory, mergedMetrics),
                         monitoringSnapshot = monitoring,
                     )
                 }
@@ -221,6 +236,14 @@ class DashboardViewModel(
         }
     }
 
+    /** Asks which hosts are up, without the loading bar: used while waiting for a host to wake. */
+    fun refreshHostStatus() {
+        viewModelScope.launch {
+            repository.refreshDashboard()
+            monitoringRepository?.refresh(hosts = repository.hosts.value, wolDevices = repository.wolDevices.value)
+        }
+    }
+
     fun refreshMetricsForHost(hostId: Long) {
         viewModelScope.launch {
             repository.refreshHostLiveMetrics(hostId)
@@ -246,7 +269,12 @@ class DashboardViewModel(
                     _uiState.update { it.copy(wolStatus = wakeResult) }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = "WOL failed: ${error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            errorMessage = "WOL failed: ${error.message}",
+                            wolStatus = WolWakeResult(hostId = host.id, deviceName = host.displayName, message = error.message),
+                        )
+                    }
                 }
             )
         }

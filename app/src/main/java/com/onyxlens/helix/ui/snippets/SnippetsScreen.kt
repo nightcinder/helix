@@ -21,14 +21,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.SnippetExecutionResult
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.TermixSnippet
+import com.onyxlens.helix.ui.parts.HelixMenuItem
+import com.onyxlens.helix.ui.parts.HelixPicker
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
@@ -74,7 +71,6 @@ fun SnippetsScreen(
     modifier: Modifier = Modifier,
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var hostDropdownExpanded by remember { mutableStateOf(false) }
 
     val filteredSnippets = remember(snippets, searchQuery) {
         if (searchQuery.isBlank()) snippets
@@ -100,45 +96,21 @@ fun SnippetsScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Host Selector Dropdown
-            ExposedDropdownMenuBox(
-                expanded = hostDropdownExpanded,
-                onExpandedChange = { hostDropdownExpanded = !hostDropdownExpanded },
+            HelixPicker(
+                label = "Target Host",
+                value = currentHost?.displayName ?: "No Hosts Available",
                 modifier = Modifier.weight(1f),
-            ) {
-                OutlinedTextField(
-                    value = currentHost?.displayName ?: "No Hosts Available",
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Target Host") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = hostDropdownExpanded) },
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(CornerMedium),
-                )
-                ExposedDropdownMenu(
-                    expanded = hostDropdownExpanded,
-                    onDismissRequest = { hostDropdownExpanded = false },
-                ) {
-                    hosts.forEach { host ->
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(host.displayName, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        host.displayAddress,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onSelectHost(host.id)
-                                hostDropdownExpanded = false
-                            },
-                        )
-                    }
+                enabled = hosts.isNotEmpty(),
+            ) { close ->
+                hosts.forEach { host ->
+                    HelixMenuItem(
+                        label = host.displayName,
+                        detail = host.displayAddress,
+                        onClick = {
+                            close()
+                            onSelectHost(host.id)
+                        },
+                    )
                 }
             }
         }

@@ -30,7 +30,6 @@ import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
 import com.onyxlens.helix.ui.spatial.LocalUrxrScreenshot
 import com.onyxlens.helix.ui.spatial.UrxrCockpitPresentation
 import com.onyxlens.helix.ui.spatial.UrxrScreenshotController
-import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -73,7 +72,7 @@ class TrackpadDeckInsetsTest {
         val workspace = WorkspaceViewModel(workspaceRepo)
         val screenshot = UrxrScreenshotController(composeRule.activity, composeRule.activity.lifecycleScope)
         composeRule.runOnUiThread {
-            screenshot.presentation = signedOutPresentation(stream, terminal, workspace).apply { show() }
+            screenshot.presentation = signedOutPresentation(dashboard, stream, terminal, workspace).apply { show() }
         }
 
         val insets = WindowInsetsCompat.Builder()
@@ -108,6 +107,7 @@ class TrackpadDeckInsetsTest {
 
     /** Signed out, so the glasses window shows one line of text; it only has to exist for Capture to appear. */
     private fun signedOutPresentation(
+        dashboard: DashboardViewModel,
         stream: StreamViewModel,
         terminal: TerminalViewModel,
         workspace: WorkspaceViewModel,
@@ -124,7 +124,7 @@ class TrackpadDeckInsetsTest {
             terminalUiState = terminal.uiState,
             workspaceViewModel = workspace,
             workspaceUiState = workspace.uiState,
-            dashboardUiState = MutableStateFlow(DashboardUiState()),
+            dashboardViewModel = dashboard,
         )
     }
 

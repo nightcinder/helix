@@ -84,7 +84,6 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
-import com.onyxlens.helix.ui.workspace.SftpFileManagerPanel
 import kotlinx.coroutines.delay
 
 /** Everything the tab contents need; one object so each layout wires it once. */

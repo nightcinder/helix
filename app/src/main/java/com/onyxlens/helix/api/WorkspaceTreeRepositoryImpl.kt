@@ -209,7 +209,7 @@ class WorkspaceTreeRepositoryImpl(
             publish(startedAt) {}
             refreshDockerTree(hostId)
             publish(startedAt) { _lastError.value = null }
-            Result.success(result)
+            Result.success(result.orThrow())
         } catch (t: Throwable) {
             failure(startedAt, t)
         }
@@ -244,7 +244,7 @@ class WorkspaceTreeRepositoryImpl(
             publish(startedAt) {}
             refreshDockerTree(hostId)
             publish(startedAt) { _lastError.value = null }
-            Result.success(result)
+            Result.success(result.orThrow())
         } catch (t: Throwable) {
             failure(startedAt, t)
         }
@@ -622,4 +622,11 @@ private fun TermixApiException.isDockerDisabledError(): Boolean {
     return http.errorCode == DOCKER_DISABLED_CODE ||
         http.responseBody.orEmpty().contains(DOCKER_DISABLED_CODE) ||
         http.message.contains(DOCKER_DISABLED_CODE)
+}
+
+/** Docker Manager answers 200 with `success: false` when Docker itself refused. That is a failure, not a result. */
+private fun DockerActionResult.orThrow(): DockerActionResult {
+    if (success) return this
+    val reason = listOf(message, output).firstOrNull { !it.isNullOrBlank() }?.trim() ?: "Docker refused it"
+    throw TermixApiException.HttpError(httpStatus = 200, errorCode = "DOCKER_ACTION_FAILED", message = reason)
 }

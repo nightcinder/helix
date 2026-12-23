@@ -82,7 +82,7 @@ class SignOutTest {
         tree.openFile(1L, entry)
         advanceUntilIdle()
         assertNotNull(buffers.snapshots.value[tabId])
-        assertNotNull(panels.uiState.value.activeDialog)
+        assertNotNull(panels.uiState.value.page)
         assertNotNull(tree.uiState.value.fileEdit)
 
         dashboard.signOut()
@@ -96,7 +96,7 @@ class SignOutTest {
         assertNull(terminal.uiState.value.activeTabId)
         assertTrue("containers", workspace.containersByHost.value.isEmpty())
         assertNull("open file", workspace.openFileContent.value)
-        assertNull("Panels file dialog", panels.uiState.value.activeDialog)
+        assertNull("Panels file page", panels.uiState.value.page)
         assertNull(panels.uiState.value.selectedHostId)
         assertNull("Tree file editor", tree.uiState.value.fileEdit)
     }
@@ -166,7 +166,7 @@ class SignOutTest {
         gate.complete(Unit)
         advanceUntilIdle()
 
-        assertNull(panels.uiState.value.activeDialog)
+        assertNull(panels.uiState.value.page)
         assertNull(tree.uiState.value.fileEdit)
         assertTrue(tree.uiState.value.logsByTab.isEmpty())
         assertNull(tree.uiState.value.message)

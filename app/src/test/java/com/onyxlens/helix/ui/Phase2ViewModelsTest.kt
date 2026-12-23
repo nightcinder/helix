@@ -23,7 +23,9 @@ import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.ui.state.SpecialTerminalKey
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import com.onyxlens.helix.ui.state.WorkspaceDialog
+import com.onyxlens.helix.ui.state.ActionPhase
+import com.onyxlens.helix.ui.state.EditorStatus
+import com.onyxlens.helix.ui.state.WorkspacePage
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.state.dockerEmptyStateMessage
 import com.onyxlens.helix.terminal.TerminalBufferRegistry
@@ -176,16 +178,23 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
     }
 
     override suspend fun performStackAction(hostId: Long, stackName: String, action: DockerStackAction): Result<DockerActionResult> {
+        stackActions += Triple(hostId, stackName, action)
         beforeReply(hostId)
         return reply(hostId, DockerActionResult(success = true))
     }
 
+    val stackActions = mutableListOf<Triple<Long, String, DockerStackAction>>()
+    var savedCompose: Triple<Long, String, String>? = null
+    var fileIsTruncated = false
+
     override suspend fun getStackCompose(hostId: Long, stackName: String): Result<DockerComposeFile> {
-        return Result.success(DockerComposeFile(stackName = stackName, content = "services:\n  app:\n    image: nginx"))
+        beforeReply(hostId)
+        return reply(hostId, DockerComposeFile(stackName = stackName, content = "services:\n  app:\n    image: nginx"))
     }
 
     override suspend fun updateStackCompose(hostId: Long, stackName: String, content: String): Result<DockerComposeFile> {
-        return Result.success(DockerComposeFile(stackName = stackName, content = content))
+        savedCompose = Triple(hostId, stackName, content)
+        return reply(hostId, DockerComposeFile(stackName = stackName, content = content))
     }
 
     override suspend fun browseSftpDirectory(hostId: Long, path: String): Result<List<SftpEntry>> {
@@ -200,7 +209,7 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
     override suspend fun readSftpFile(hostId: Long, path: String): Result<SftpFileContent> {
         beforeReply(hostId)
         if (hostId in failures) return reply(hostId, SftpFileContent(path = path, content = ""))
-        val content = SftpFileContent(path = path, content = "Hello Helix SFTP")
+        val content = SftpFileContent(path = path, content = "Hello Helix SFTP", isTruncated = fileIsTruncated)
         _openFileContent.value = content
         return Result.success(content)
     }
@@ -345,7 +354,7 @@ class Phase2ViewModelsTest {
     }
 
     @Test
-    fun workspaceViewModel_openFile_updatesDialogState() = runTest(testDispatcher) {
+    fun workspaceViewModel_openFile_opensAnEditor() = runTest(testDispatcher) {
         workspaceViewModel.selectHost(1L)
         advanceUntilIdle()
 
@@ -353,9 +362,9 @@ class Phase2ViewModelsTest {
         workspaceViewModel.openFile(entry)
         advanceUntilIdle()
 
-        val dialog = workspaceViewModel.uiState.value.activeDialog as? WorkspaceDialog.EditFile
-        assertNotNull(dialog)
-        assertEquals("Hello Helix SFTP", dialog?.content)
+        val page = workspaceViewModel.uiState.value.page as? WorkspacePage.Editor
+        assertEquals("Hello Helix SFTP", page?.savedText)
+        assertEquals("Hello Helix SFTP", page?.draft)
     }
 
     @Test
@@ -417,7 +426,7 @@ class Phase2ViewModelsTest {
         reply.complete(Unit)
         advanceUntilIdle()
 
-        assertNull(workspaceViewModel.uiState.value.activeDialog)
+        assertNull(workspaceViewModel.uiState.value.page)
     }
 
     @Test
@@ -433,7 +442,7 @@ class Phase2ViewModelsTest {
         reply.complete(Unit)
         advanceUntilIdle()
 
-        assertNull(workspaceViewModel.uiState.value.activeDialog)
+        assertNull(workspaceViewModel.uiState.value.page)
     }
 
     @Test
@@ -443,16 +452,28 @@ class Phase2ViewModelsTest {
         workspaceViewModel.openFile(SftpEntry(name = "test.txt", path = "/test.txt"))
         advanceUntilIdle()
 
-        val file = workspaceViewModel.uiState.value.activeDialog as WorkspaceDialog.EditFile
+        workspaceViewModel.editDraft("edited")
         workspaceViewModel.selectHost(2L)
         advanceUntilIdle()
-        workspaceViewModel.saveFile(file, "edited")
+        workspaceViewModel.savePage()
         advanceUntilIdle()
 
         assertEquals(Triple(1L, "/test.txt", "edited"), workspaceRepo.lastWrittenFile)
     }
 
     private val coreFailed = TermixApiException.HttpError(httpStatus = 500, message = "core failed")
+
+    /** What a person looking at the selected host is told went wrong: the lists, the folder, a row or an open page. */
+    private fun shownFailure(): String? {
+        val state = workspaceViewModel.uiState.value
+        return state.errorMessage
+            ?: state.filesError
+            ?: state.actions.entries.firstOrNull { (key, action) ->
+                key.hostId == state.selectedHostId && action.phase == ActionPhase.FAILED
+            }?.value?.reason
+            ?: (state.page as? WorkspacePage.Logs)?.error
+            ?: ((state.page as? WorkspacePage.Editor)?.status as? EditorStatus.Failed)?.message
+    }
 
     /** Every call that can fail for the selected host. Save is separate: it has its own message. */
     private val hostCalls: Map<String, (WorkspaceViewModel) -> Unit> = mapOf(
@@ -487,7 +508,7 @@ class Phase2ViewModelsTest {
             reply.complete(Unit)
             advanceUntilIdle()
             assertEquals(2L, workspaceViewModel.uiState.value.selectedHostId)
-            workspaceViewModel.uiState.value.errorMessage
+            shownFailure()
         }
 
         assertEquals(hostCalls.mapValues { null }, shown)
@@ -498,13 +519,15 @@ class Phase2ViewModelsTest {
         val shown = hostCalls.mapValues { (_, call) ->
             workspaceRepo.failures = emptyMap()
             workspaceRepo.dockerLoadFails = true
+            workspaceViewModel.discardPage()
             workspaceViewModel.selectHost(1L)
+            workspaceViewModel.refresh()
             advanceUntilIdle()
-            assertNull(workspaceViewModel.uiState.value.errorMessage)
+            assertNull(shownFailure())
             workspaceRepo.failures = mapOf(1L to coreFailed)
             call(workspaceViewModel)
             advanceUntilIdle()
-            workspaceViewModel.uiState.value.errorMessage
+            shownFailure()
         }
 
         assertEquals(hostCalls.mapValues { "core failed" }, shown)
@@ -516,11 +539,11 @@ class Phase2ViewModelsTest {
         advanceUntilIdle()
         workspaceViewModel.openFile(SftpEntry(name = "test.txt", path = "/test.txt"))
         advanceUntilIdle()
-        val file = workspaceViewModel.uiState.value.activeDialog as WorkspaceDialog.EditFile
+        workspaceViewModel.editDraft("edited")
         val reply = CompletableDeferred<Unit>()
         workspaceRepo.beforeReply = { reply.await() }
         workspaceRepo.failures = mapOf(1L to TermixApiException.HttpError(httpStatus = 500, message = "disk full"))
-        workspaceViewModel.saveFile(file, "edited")
+        workspaceViewModel.savePage()
         advanceUntilIdle()
 
         workspaceViewModel.selectHost(2L)
@@ -528,9 +551,8 @@ class Phase2ViewModelsTest {
         advanceUntilIdle()
 
         assertNull(workspaceViewModel.uiState.value.errorMessage)
-        assertEquals(
-            "Could not save /test.txt to the host it was opened from: disk full",
-            workspaceViewModel.uiState.value.saveError,
-        )
+        val page = workspaceViewModel.uiState.value.page as WorkspacePage.Editor
+        assertEquals(EditorStatus.Failed("Not saved. disk full"), page.status)
+        assertEquals("the text is still there to save again", "edited", page.draft)
     }
 }

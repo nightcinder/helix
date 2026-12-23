@@ -45,6 +45,7 @@ import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
+import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
@@ -61,6 +62,7 @@ import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
+import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 
 /** Width at which phone/tablet layouts switch to the terminal + right-wing two-pane split. */
 private val WIDE_BREAKPOINT = 840.dp
@@ -89,6 +91,38 @@ fun HelixPanelsHost(
     monitoringViewModel: MonitoringViewModel? = null,
     /** Non-null only while URXR glasses are connected: opens the trackpad deck from the menu. */
     onOpenTrackpad: (() -> Unit)? = null,
+) {
+    HelixMenuHost(modifier = modifier) {
+        PanelsLayouts(
+            dashboardViewModel = dashboardViewModel,
+            terminalViewModel = terminalViewModel,
+            workspaceViewModel = workspaceViewModel,
+            streamViewModel = streamViewModel,
+            spatialViewModel = spatialViewModel,
+            initialArea = initialArea,
+            onDetachWindow = onDetachWindow,
+            onRequestFullSpace = onRequestFullSpace,
+            onRequestHomeSpace = onRequestHomeSpace,
+            monitoringViewModel = monitoringViewModel,
+            onOpenTrackpad = onOpenTrackpad,
+        )
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun PanelsLayouts(
+    dashboardViewModel: DashboardViewModel,
+    terminalViewModel: TerminalViewModel,
+    workspaceViewModel: WorkspaceViewModel,
+    streamViewModel: StreamViewModel,
+    spatialViewModel: SpatialViewModel,
+    initialArea: CockpitArea,
+    onDetachWindow: (String) -> Unit,
+    onRequestFullSpace: () -> Unit,
+    onRequestHomeSpace: () -> Unit,
+    monitoringViewModel: MonitoringViewModel?,
+    onOpenTrackpad: (() -> Unit)?,
 ) {
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     // Single nav state for every layout so tabs survive Home Space <-> Full Space switches.
@@ -146,13 +180,9 @@ fun HelixPanelsHost(
                             style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                         )
                     }
-                    RightWingPanel(
-                        nav = nav.copy(rightTab = RightTab.ALERTS),
-                        onNavChange = {},
+                    AlertsTab(
                         dashboardViewModel = dashboardViewModel,
-                        workspaceViewModel = workspaceViewModel,
                         monitoringViewModel = monitoringViewModel,
-                        onOpenDockerConsole = { _, _, _, _ -> },
                         onOpenHostTerminal = { host ->
                             if (host.enableTerminal) {
                                 terminalViewModel.openHostSshTab(host)
@@ -187,7 +217,6 @@ fun HelixPanelsHost(
             onDetachWindow = onDetachWindow,
             onRequestFullSpace = onRequestFullSpace,
             onRequestHomeSpace = onRequestHomeSpace,
-            modifier = modifier,
         )
         return
     }
@@ -223,7 +252,10 @@ fun HelixPanelsHost(
         when (entry.action) {
             OverflowAction.DETACH -> entry.panelId?.let { onDetachWindow(it) }
             OverflowAction.SESSION -> showSession = true
-            OverflowAction.REFRESH -> dashboardViewModel.refreshHomelabData()
+            OverflowAction.REFRESH -> {
+                dashboardViewModel.refreshHomelabData()
+                workspaceViewModel.refresh()
+            }
             OverflowAction.TRACKPAD -> onOpenTrackpad?.invoke()
             OverflowAction.SIGN_OUT -> dashboardViewModel.signOut()
         }
@@ -321,23 +353,29 @@ fun HelixPanelsHost(
             dashboardViewModel = dashboardViewModel,
             workspaceViewModel = workspaceViewModel,
             monitoringViewModel = monitoringViewModel,
-            onOpenAlerts = { showAlerts = true },
-            onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
-                nav = nav.showTerminal()
-            },
-            onOpenHostTerminal = { host ->
-                if (!host.enableTerminal) return@RightWingPanel
-                terminalViewModel.openHostSshTab(host)
-                nav = nav.showTerminal()
-            },
+            links = WorkspaceLinks(
+                openConsole = { hostId, hostName, containerId, containerName ->
+                    terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
+                    nav = nav.showTerminal()
+                },
+                openTerminal = { host ->
+                    if (host.enableTerminal) {
+                        terminalViewModel.openHostSshTab(host)
+                        nav = nav.showTerminal()
+                    }
+                },
+                stream = { host ->
+                    streamViewModel.selectHost(host)
+                    nav = nav.selectArea(CockpitArea.STREAM)
+                },
+            ),
             modifier = m,
         )
     }
 
     if (isAndroidXr) {
         // Android XR Home Space: ONE panel, the three areas as top-level tabs.
-        Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
             header(areaTabs = true)
             when (nav.area) {
                 CockpitArea.STREAM -> center(Modifier.weight(1f))
@@ -373,7 +411,7 @@ fun HelixPanelsHost(
                 )
             }
         },
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         state = navState,
         navigationSuiteColors = NavigationSuiteDefaults.colors(
             navigationBarContainerColor = HelixHeader,

@@ -29,18 +29,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.TextButton
+import com.onyxlens.helix.ui.parts.HelixMenu
+import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.settings.SettingsScreen
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.SectionLabel
-import com.onyxlens.helix.ui.cockpit.WorkspaceOverviewPanel
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,13 +46,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,43 +68,36 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.showWakeBolt
-import com.onyxlens.helix.ui.dashboard.MetricGaugeCard
 import com.onyxlens.helix.ui.dashboard.WolStatusBanner
 import com.onyxlens.helix.ui.monitoring.AlertsFeedPanel
-import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
 import com.onyxlens.helix.ui.resolveHostStatus
-import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.HelixEdge
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixFilterChip
 import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
-import com.onyxlens.helix.ui.theme.HelixMeter
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixText
-import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.helixItem
 import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import com.onyxlens.helix.ui.toHelixStatus
-import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
+import com.onyxlens.helix.ui.workspace.WorkspaceLinks
+import com.onyxlens.helix.ui.workspace.WorkspacePanel
 import kotlin.math.roundToInt
 import androidx.compose.runtime.compositionLocalOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -311,10 +299,11 @@ fun OverflowMenuButton(entries: List<OverflowEntry>, onAction: (OverflowEntry) -
         ) {
             Icon(HelixIcons.More, contentDescription = "Menu", modifier = Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        HelixMenu(expanded = open, onDismiss = { open = false }) {
             entries.forEach { entry ->
-                DropdownMenuItem(
-                    text = { Text(entry.label) },
+                HelixMenuItem(
+                    label = entry.label,
+                    danger = entry.action == OverflowAction.SIGN_OUT,
                     onClick = {
                         open = false
                         onAction(entry)
@@ -371,7 +360,6 @@ private fun StreamLaunchHostPicker(
         dashboardViewModel = dashboardViewModel,
         selectedId = selectedId,
         onSelect = streamViewModel::selectHost,
-        compact = true,
         hostUpByKey = hostUpByKey,
     )
 }
@@ -503,34 +491,37 @@ private fun HostPickerButton(
         IconButton(onClick = { open = true }, modifier = Modifier.size(DockTouchTarget)) {
             Icon(HelixIcons.Add, contentDescription = "New terminal session", tint = HelixTextStrong)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (hosts.isEmpty()) {
-                DropdownMenuItem(text = { Text("No hosts available") }, onClick = { open = false }, enabled = false)
-            }
+        HelixMenu(expanded = open, onDismiss = { open = false }) {
+            if (hosts.isEmpty()) HelixMenuItem("No hosts available", onClick = { open = false }, enabled = false)
             hosts.forEach { host ->
-                DropdownMenuItem(
-                    text = { Text(host.displayName, maxLines = 1) },
-                    leadingIcon = { Icon(
-                        HelixIcons.Terminal,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    ) },
+                HelixMenuItem(
+                    label = host.displayName,
+                    icon = HelixIcons.Terminal,
                     // Wake only for hosts that are down, same rule as the host chips (showWakeBolt).
-                    trailingIcon = if (showWake(host)) {
+                    trailing = if (showWake(host)) {
                         {
-                            IconButton(onClick = { open = false; onWake(host) }, modifier = Modifier.size(32.dp)) {
+                            IconButton(
+                                onClick = {
+                                    open = false
+                                    onWake(host)
+                                },
+                                modifier = Modifier.size(DockTouchTarget),
+                            ) {
                                 Icon(
                                     HelixIcons.Power,
                                     contentDescription = "Wake ${host.displayName}",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
                     } else {
                         null
                     },
-                    onClick = { open = false; onOpenSsh(host) },
+                    onClick = {
+                        open = false
+                        onOpenSsh(host)
+                    },
                 )
             }
         }
@@ -585,7 +576,7 @@ private fun SnippetResultCard(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Right wing: Workspace | Alerts | Metrics
+// Right wing: Workspace, with the alerts as its first item
 // ---------------------------------------------------------------------------------------------
 
 @Composable
@@ -594,54 +585,41 @@ fun RightWingPanel(
     onNavChange: (PanelNavState) -> Unit,
     dashboardViewModel: DashboardViewModel,
     workspaceViewModel: WorkspaceViewModel,
-    onOpenDockerConsole: (Long, String, String, String) -> Unit,
+    links: WorkspaceLinks,
     modifier: Modifier = Modifier,
     monitoringViewModel: MonitoringViewModel? = null,
-    onOpenHostTerminal: (TermixHost) -> Unit = {},
-    /** Opens the single Alerts view (dock button target). Callers own the overlay, so the default does nothing. */
-    onOpenAlerts: () -> Unit = {},
 ) {
-    // No tab row any more: Alerts has exactly one entry point (the dock) and Metrics lives inside Workspace.
-    Box(modifier = modifier.fillMaxSize()) {
-        when (nav.rightTab) {
-            RightTab.ALERTS -> AlertsTab(
-                dashboardViewModel = dashboardViewModel,
-                monitoringViewModel = monitoringViewModel,
-                onOpenHostTerminal = onOpenHostTerminal,
-            )
-            else -> WorkspaceOverviewPanel(
-                dashboardViewModel = dashboardViewModel,
-                workspaceViewModel = workspaceViewModel,
-                onOpenAlerts = onOpenAlerts,
-                onOpenDockerConsole = onOpenDockerConsole,
-                monitoringViewModel = monitoringViewModel,
-            )
-        }
+    WorkspacePanel(
+        dashboardViewModel = dashboardViewModel,
+        workspaceViewModel = workspaceViewModel,
+        monitoringViewModel = monitoringViewModel,
+        links = links,
+        alertsOpen = nav.rightTab == RightTab.ALERTS,
+        onAlertsOpenChange = { open ->
+            onNavChange(nav.copy(rightTab = if (open) RightTab.ALERTS else RightTab.WORKSPACE))
+        },
+        modifier = modifier,
+    ) {
+        AlertsTab(
+            dashboardViewModel = dashboardViewModel,
+            monitoringViewModel = monitoringViewModel,
+            onOpenHostTerminal = links.openTerminal ?: {},
+        )
     }
 }
 
-/**
- * Shared host chip row: status dot, filter/search, CPU/RAM mini bars (unless [compact]) and a Wake-on-LAN
- * button on every chip. Also shows the WOL result banner. Used wherever hosts are listed.
- */
+/** Host chips with a status dot, a filter, and a Wake button on hosts that are down. Shows the result of a wake. */
 @Composable
 fun HostPicker(
     dashboardViewModel: DashboardViewModel,
     selectedId: Long?,
     onSelect: (TermixHost) -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
     hostUpByKey: Map<String, Boolean> = emptyMap(),
 ) {
     val hostsList by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
     val healthSummary by dashboardViewModel.uiState.collectSliceWithLifecycle { it.healthSummary }
     val wolStatus by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolStatus }
-    // Compact host picker (stream launch card) hides mini bars, so do not subscribe to liveMetrics ticks there.
-    val liveMetrics: Map<Long, LiveHostMetrics> = if (!compact) {
-        dashboardViewModel.uiState.collectSliceWithLifecycle { it.liveMetrics }.value
-    } else {
-        emptyMap()
-    }
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     val hosts = remember(hostsList, query) { filterHosts(hostsList, query) }
@@ -672,24 +650,13 @@ fun HostPicker(
             ) {
                 items(hosts, key = { it.id }) { host ->
                     val status = resolveHostStatus(host, healthSummary, hostUpByKey)
-                    val metrics = liveMetrics[host.id]
                     // Wake sits beside the chip (not nested inside it) so a pinch cannot hit the wrong control.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HelixFilterChip(
                             selected = host.id == selectedId,
                             onClick = { onSelect(host) },
                             leadingIcon = { HelixStatusDot(status.toHelixStatus()) },
-                            label = {
-                                Column {
-                                    Text(host.displayName, maxLines = 1)
-                                    if (!compact && metrics != null) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            MiniBar(metrics.cpuPercent)
-                                            MiniBar(metrics.memoryPercent)
-                                        }
-                                    }
-                                }
-                            },
+                            label = { Text(host.displayName, maxLines = 1) },
                         )
                         // Wake only appears on hosts that are down, in a neutral tone: amber reads as a warning.
                         if (showWakeBolt(status)) {
@@ -721,224 +688,13 @@ internal fun filterHosts(hosts: List<TermixHost>, query: String): List<TermixHos
             host.tags.any { it.contains(query, ignoreCase = true) }
     }
 
+/** The alert feed on its own: in the rail of Workspace, and behind the bell in the dock. */
 @Composable
-private fun MiniBar(percent: Double?) {
-    val fraction = ((percent ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
-    HelixMeter(
-        fraction = { fraction },
-        color = if (fraction > 0.85f) HelixError else HelixTextSecondary,
-        modifier = Modifier.width(28.dp),
-    )
-}
-
-/** Compact host detail (address, OS, status, profile notes) for the selected host. */
-@Composable
-private fun HostInfoCard(host: TermixHost, dashboardUiState: DashboardUiState, hostUpByKey: Map<String, Boolean>) {
-    val status = resolveHostStatus(host, dashboardUiState.healthSummary, hostUpByKey)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = HelixEdge.Tile,
-        shape = RoundedCornerShape(CornerMedium),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                host.displayName,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = HelixText,
-            )
-            Text(
-                "${host.displayAddress}:${host.port} - ${host.os ?: host.distro ?: "Linux"} - ${status.name.lowercase()}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            host.effectiveHomelabProfile?.let { profile ->
-                Text(profile.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorkspaceTab(
-    dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
-    workspaceViewModel: WorkspaceViewModel,
-    workspaceUiState: WorkspaceUiState,
-    onOpenDockerConsole: (Long, String, String, String) -> Unit,
-    monitoringUiState: MonitoringUiState = MonitoringUiState(),
-) {
-    val hosts = dashboardUiState.hosts
-    // ONE selected host (the dashboard's) drives Workspace, Metrics, snippets fallback and the tree.
-    val selectedId = dashboardUiState.selectedHost?.id
-    LaunchedEffect(selectedId, workspaceUiState.selectedHostId) {
-        PanelNavState.workspaceHostToSync(selectedId, workspaceUiState.selectedHostId)?.let {
-            workspaceViewModel.selectHost(it)
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        HostPicker(
-            dashboardViewModel = dashboardViewModel,
-            selectedId = selectedId,
-            onSelect = { dashboardViewModel.selectHost(it.id) },
-            hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
-        )
-        WorkspaceTreeScreen(
-            viewModel = workspaceViewModel,
-            uiState = workspaceUiState,
-            hosts = hosts,
-            onOpenDockerConsole = onOpenDockerConsole,
-            showHostPicker = false,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-internal fun MetricsTab(
-    dashboardViewModel: DashboardViewModel,
-    monitoringViewModel: MonitoringViewModel? = null,
-    showHostPicker: Boolean = true,
-) {
-    val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-    val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: MonitoringUiState()
-    val host = dashboardUiState.selectedHost
-    val metrics = dashboardUiState.selectedHostMetrics
-    val promMetrics = host?.let { monitoringUiState.metricsForHost(it) }
-    val currentHosts by rememberUpdatedState(dashboardUiState.hosts)
-    val currentWol by rememberUpdatedState(dashboardUiState.wolDevices)
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (showHostPicker) HostPicker(
-            dashboardViewModel = dashboardViewModel,
-            selectedId = host?.id,
-            onSelect = { dashboardViewModel.selectHost(it.id) },
-            hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
-        )
-        if (host == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No hosts available", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            return@Column
-        }
-
-        LaunchedEffect(host.id) {
-            var tick = 0
-            while (true) {
-                dashboardViewModel.refreshMetricsForHost(host.id)
-                if (tick % 3 == 0 && currentHosts.isNotEmpty()) {
-                    monitoringViewModel?.refresh(currentHosts, currentWol)
-                }
-                tick++
-                delay(10_000L)
-            }
-        }
-
-        val cpuPct = metrics?.cpuPercent ?: promMetrics?.cpuPercent
-        val memPct = metrics?.memoryPercent ?: promMetrics?.memoryPercent
-        val memUsed = metrics?.memoryUsedBytes ?: promMetrics?.memoryUsedBytes
-        val diskPct = metrics?.diskPercent ?: promMetrics?.diskPercent
-        val diskUsed = metrics?.diskUsedBytes ?: promMetrics?.diskUsedBytes
-        val netRx = metrics?.networkRxBytesPerSec ?: promMetrics?.networkRxBytesPerSec
-        val netTx = metrics?.networkTxBytesPerSec ?: promMetrics?.networkTxBytesPerSec
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            HostInfoCard(host = host, dashboardUiState = dashboardUiState, hostUpByKey = monitoringUiState.snapshot.hostUpByKey)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricGaugeCard(
-                    title = "CPU",
-                    value = cpuPct?.let { "${it.toInt()}%" } ?: "N/A",
-                    subtitle = metrics?.cpuCores?.let { "$it cores" } ?: "Load",
-                    progress = (cpuPct ?: 0.0) / 100.0,
-                    accentColor = HelixText,
-                    modifier = Modifier.weight(1f),
-                )
-                MetricGaugeCard(
-                    title = "Memory",
-                    value = memPct?.let { "${it.toInt()}%" } ?: "N/A",
-                    subtitle = memUsed?.let { "${it / (1024L * 1024 * 1024)} GB" } ?: "RAM",
-                    progress = (memPct ?: 0.0) / 100.0,
-                    accentColor = HelixText,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricGaugeCard(
-                    title = "Disk",
-                    value = diskPct?.let { "${it.toInt()}%" } ?: "N/A",
-                    subtitle = diskUsed?.let { "${it / (1024L * 1024 * 1024)} GB" } ?: "Storage",
-                    progress = (diskPct ?: 0.0) / 100.0,
-                    accentColor = HelixText,
-                    modifier = Modifier.weight(1f),
-                )
-                MetricGaugeCard(
-                    title = "Network",
-                    value = netRx?.let { "${it / 1024} KB/s" } ?: "N/A",
-                    subtitle = netTx?.let { "Tx: ${it / 1024} KB/s" } ?: "Rx / Tx",
-                    progress = null,
-                    accentColor = HelixText,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            PrometheusHostMetricsSection(
-                host = host,
-                metrics = promMetrics,
-                mergedLiveMetrics = metrics,
-            )
-            if (metrics == null && promMetrics == null) {
-                Text(
-                    "Waiting for live metrics from ${host.displayName}...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (!metrics?.topProcesses.isNullOrEmpty()) {
-                Text(
-                    "Top processes",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                )
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                    border = HelixEdge.Tile,
-                    shape = RoundedCornerShape(CornerMedium),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        metrics.topProcesses.take(5).forEach { proc ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(
-                                    text = proc.name.ifBlank { proc.command ?: "process" },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "CPU ${proc.cpuPercent?.toInt() ?: 0}% / RAM ${proc.memoryPercent?.toInt() ?: 0}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AlertsTab(
+internal fun AlertsTab(
     dashboardViewModel: DashboardViewModel,
     monitoringViewModel: MonitoringViewModel?,
     onOpenHostTerminal: (TermixHost) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
     val wolDevices by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolDevices }
@@ -955,7 +711,7 @@ private fun AlertsTab(
             }
         },
         onOpenHostTerminal = onOpenHostTerminal,
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     )
 }
 
