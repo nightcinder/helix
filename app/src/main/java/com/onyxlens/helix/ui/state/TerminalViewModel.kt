@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.onyxlens.helix.core.api.WorkspaceTreeRepository
 import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalSessionConfig
+import com.onyxlens.helix.core.model.TerminalSize
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.core.model.TerminalTarget
 import com.onyxlens.helix.core.model.TermixHost
@@ -179,6 +180,7 @@ class TerminalViewModel(
                             }
                             current.copy(tabs = updatedTabs)
                         }
+                        if (event.state == TerminalConnectionState.Connected) sendSizeOnConnect(event.tabId)
                     }
                     is TerminalEvent.Error -> {
                         _uiState.update { it.copy(errorMessage = event.message) }
@@ -236,6 +238,7 @@ class TerminalViewModel(
                     hostIp = host.ip,
                     hostPort = host.port,
                     hostUsername = host.username,
+                    size = connectSize(),
                 )
             )
         }
@@ -265,10 +268,23 @@ class TerminalViewModel(
                 TerminalSessionConfig(
                     tabId = tabId,
                     target = target,
+                    size = connectSize(),
                 )
             )
         }
         return tabId
+    }
+
+    private fun connectSize(): TerminalSize =
+        lastSize?.let { (cols, rows) -> TerminalSize(cols = cols, rows = rows) } ?: TerminalSize()
+
+    /**
+     * A size measured while the tab was still connecting had no socket or shell to go to, and the viewport does
+     * not report it again.
+     */
+    private fun sendSizeOnConnect(tabId: String) {
+        if (!windowFocused || tabId != _uiState.value.activeTabId) return
+        lastSize?.let { (cols, rows) -> applySize(tabId, cols, rows) }
     }
 
     fun selectTab(tabId: String) {
