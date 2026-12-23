@@ -1,7 +1,6 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
@@ -154,10 +155,12 @@ fun OpenTabsStrip(
                 val selected = tab.id == tabs.activeId
                 val colors = helixItemColors(selected, idleContainer = HelixTile)
                 Surface(
-                    modifier = Modifier.clip(RoundedCornerShape(CornerMedium)).clickable {
-                        onSelect(tab)
-                        onOpen()
-                    },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CornerMedium))
+                        .selectable(selected = selected, role = Role.Tab) {
+                            onSelect(tab)
+                            onOpen()
+                        },
                     color = colors.container,
                     shape = RoundedCornerShape(CornerMedium),
                     border = colors.edge,
@@ -261,7 +264,7 @@ fun TabbedContent(
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(CornerMedium))
-                            .clickable { onPivot(active, action) },
+                            .selectable(selected = isCurrent, role = Role.Tab) { onPivot(active, action) },
                         color = colors.container,
                         shape = RoundedCornerShape(CornerMedium),
                         border = colors.edge,
@@ -307,7 +310,9 @@ private fun ContentTabChip(
 ) {
     val colors = helixItemColors(selected, idleContainer = HelixTile)
     Surface(
-        modifier = Modifier.clip(RoundedCornerShape(CornerMedium)).clickable(onClick = onSelect),
+        modifier = Modifier
+            .clip(RoundedCornerShape(CornerMedium))
+            .selectable(selected = selected, role = Role.Tab, onClick = onSelect),
         color = colors.container,
         shape = RoundedCornerShape(CornerMedium),
         border = colors.edge,

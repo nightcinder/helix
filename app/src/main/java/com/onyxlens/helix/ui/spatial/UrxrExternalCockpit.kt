@@ -57,6 +57,8 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -829,14 +831,15 @@ private fun KeyboardKey(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
+    /** Null for a key that has no on and off. */
+    selected: Boolean? = null,
     primary: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val colors = if (primary) {
         HelixItemColors(HelixAction, HelixOnAction, HelixOnAction, edge = null)
     } else {
-        helixItemColors(selected, idleContainer = HelixTile)
+        helixItemColors(selected == true, idleContainer = HelixTile)
     }
     Box(
         contentAlignment = Alignment.Center,
@@ -850,6 +853,7 @@ private fun KeyboardKey(
                 role = Role.Button,
                 onClick = onClick,
             )
+            .semantics { if (selected != null) this.selected = selected }
             .padding(horizontal = 12.dp),
     ) {
         Text(

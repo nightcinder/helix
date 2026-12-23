@@ -90,7 +90,7 @@ private fun readClipboardText(context: Context): String? =
         ?.coerceToText(context)
         ?.toString()
 
-/** 14sp is the floor on the glasses; a phone keeps 12sp, or an 80-column tool would not fit. */
+/** 14sp is the floor on the glasses. A phone keeps 12sp: a 412dp portrait screen then fits about 49 columns, not 42. */
 internal fun terminalTextSp(formFactor: HelixFormFactor): Int =
     if (formFactor == HelixFormFactor.Phone) PHONE_TEXT_SP else XR_TEXT_SP
 

@@ -416,7 +416,7 @@ fun HelixPanelsHost(
             }
         }
         if (hideChrome) {
-            ImmersiveRevealPill(
+            ImmersiveRevealButton(
                 onShowChrome = { immersiveChromeShown = true },
                 modifier = Modifier.align(Alignment.TopCenter),
             )

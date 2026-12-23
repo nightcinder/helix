@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +45,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -275,6 +279,14 @@ fun TerminalScreen(
     }
 }
 
+/** How a terminal session looks on its tab. */
+internal fun TerminalConnectionState.toHelixStatus(): HelixStatus = when (this) {
+    TerminalConnectionState.Connected -> HelixStatus.Healthy
+    TerminalConnectionState.Connecting, TerminalConnectionState.Reconnecting -> HelixStatus.Warning
+    TerminalConnectionState.DataExpired, TerminalConnectionState.Error -> HelixStatus.Error
+    TerminalConnectionState.Disconnected -> HelixStatus.Unknown
+}
+
 @Composable
 fun TerminalTabBar(
     tabs: List<TerminalTabState>,
@@ -301,13 +313,6 @@ fun TerminalTabBar(
         }
         tabs.forEach { tab ->
             val isActive = tab.id == activeTabId
-            val status = when (tab.state) {
-                TerminalConnectionState.Connected -> HelixStatus.Healthy
-                TerminalConnectionState.Connecting, TerminalConnectionState.Reconnecting -> HelixStatus.Warning
-                TerminalConnectionState.DataExpired, TerminalConnectionState.Error -> HelixStatus.Error
-                TerminalConnectionState.Disconnected -> HelixStatus.Unknown
-            }
-
             val colors = helixItemColors(isActive)
 
             // One compact tab per OPEN session: status dot + host name + close.
@@ -315,7 +320,7 @@ fun TerminalTabBar(
                 modifier = Modifier
                     .defaultMinSize(minHeight = DockTouchTarget)
                     .clip(RoundedCornerShape(CornerLarge))
-                    .clickable { onSelectTab(tab.id) },
+                    .selectable(selected = isActive, role = Role.Tab) { onSelectTab(tab.id) },
                 color = colors.container,
                 shape = RoundedCornerShape(CornerLarge),
                 border = colors.edge,
@@ -325,7 +330,7 @@ fun TerminalTabBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    HelixStatusDot(status)
+                    HelixStatusDot(tab.state.toHelixStatus())
                     Text(
                         text = tab.title,
                         style = MaterialTheme.typography.bodySmall.copy(
@@ -390,18 +395,20 @@ fun TerminalModifierBar(
     }
 }
 
+/** [isActive] is null for a key that only sends something, so a screen reader does not call it "not selected". */
 @Composable
 fun ModifierKeyButton(
     label: String,
-    isActive: Boolean = false,
+    isActive: Boolean? = null,
     onClick: () -> Unit,
 ) {
-    val colors = helixItemColors(isActive, idleContainer = HelixTile)
+    val colors = helixItemColors(isActive == true, idleContainer = HelixTile)
     Surface(
         modifier = Modifier
             .defaultMinSize(minHeight = DockTouchTarget)
             .clip(RoundedCornerShape(CornerMedium))
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (isActive != null) selected = isActive },
         color = colors.container,
         shape = RoundedCornerShape(CornerMedium),
         border = colors.edge,
