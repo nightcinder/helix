@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,6 +123,17 @@ class TerminalViewModel(
         observeBufferSnapshots()
         observeTerminalEvents()
         observeWorkspaceTabs()
+        observeWorkspaceClears()
+    }
+
+    private fun observeWorkspaceClears() {
+        viewModelScope.launch {
+            workspaceRepo.workspaceClears.drop(1).collect {
+                _uiState.update {
+                    it.copy(activeTabId = null, isCtrlActive = false, isAltActive = false, errorMessage = null)
+                }
+            }
+        }
     }
 
     private fun observeBufferSnapshots() {

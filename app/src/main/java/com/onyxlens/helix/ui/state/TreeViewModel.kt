@@ -20,6 +20,7 @@ import com.onyxlens.helix.ui.tree.mergeMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -95,6 +96,13 @@ class TreeViewModel(
         }
         viewModelScope.launch {
             workspaceRepo.sftpCurrentPathByHost.collect { map -> _uiState.update { it.copy(sftpPathByHost = map) } }
+        }
+        viewModelScope.launch {
+            // Tabs, logs and the file editor are this model's own copies; only the window arrangement stays.
+            workspaceRepo.workspaceClears.drop(1).collect {
+                seenTerminalIds = emptySet()
+                _uiState.update { TreeUiState(treeVisible = it.treeVisible, tabsVisible = it.tabsVisible) }
+            }
         }
         viewModelScope.launch {
             workspaceRepo.lastError.collect { error ->

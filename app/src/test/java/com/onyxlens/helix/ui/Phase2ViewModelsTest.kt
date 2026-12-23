@@ -79,6 +79,12 @@ class FakeTerminalTransport : TerminalTransport {
         lastSentInput = Pair(tabId, "\u0002d")
     }
 
+    var disconnectAllCalls = 0
+
+    override suspend fun disconnectAll() {
+        disconnectAllCalls++
+    }
+
     override suspend fun disconnect(tabId: String) {
         disconnectedTabId = tabId
         _events.emit(TerminalEvent.StateChanged(tabId, TerminalConnectionState.Disconnected))
@@ -222,11 +228,18 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
         _terminalTabs.value = _terminalTabs.value.filterNot { it.id == tabId }
     }
 
+    private val _workspaceClears = MutableStateFlow(0)
+    override val workspaceClears: StateFlow<Int> = _workspaceClears.asStateFlow()
+
     override fun clearWorkspace() {
         _dockerSessionsByHost.value = emptyMap()
         _stacksByHost.value = emptyMap()
         _containersByHost.value = emptyMap()
         _sftpEntriesByHost.value = emptyMap()
+        _openFileContent.value = null
+        _terminalTabs.value = emptyList()
+        _activeTerminalTabId.value = null
+        _workspaceClears.value += 1
     }
 }
 

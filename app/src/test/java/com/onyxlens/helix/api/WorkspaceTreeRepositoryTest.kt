@@ -216,6 +216,7 @@ class WorkspaceTreeRepositoryTest {
         repository.clearWorkspace()
         assertTrue(repository.terminalTabs.value.isEmpty())
         assertNull(repository.activeTerminalTabId.value)
+        assertEquals(1, repository.workspaceClears.value)
     }
 
     @Test

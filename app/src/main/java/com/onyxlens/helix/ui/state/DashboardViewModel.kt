@@ -63,6 +63,7 @@ class DashboardViewModel(
     private val repository: HomelabRepository,
     private val displayBackendDetector: DisplayBackendDetector,
     private val monitoringRepository: MonitoringRepository? = null,
+    private val onSignOut: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -307,14 +308,18 @@ class DashboardViewModel(
 
     fun signOut() {
         viewModelScope.launch {
-            authManager.signOut()
-            repository.clearData()
-            monitoringRepository?.clearData()
-            _uiState.update {
-                DashboardUiState(
-                    displayBackend = it.displayBackend,
-                    authState = it.authState.copy(isAuthenticated = false)
-                )
+            try {
+                onSignOut()
+            } finally {
+                authManager.signOut()
+                repository.clearData()
+                monitoringRepository?.clearData()
+                _uiState.update {
+                    DashboardUiState(
+                        displayBackend = it.displayBackend,
+                        authState = it.authState.copy(isAuthenticated = false)
+                    )
+                }
             }
         }
     }
@@ -402,6 +407,7 @@ class DashboardViewModel(
             repository: HomelabRepository,
             displayBackendDetector: DisplayBackendDetector,
             monitoringRepository: MonitoringRepository? = null,
+            onSignOut: suspend () -> Unit,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -410,6 +416,7 @@ class DashboardViewModel(
                     repository = repository,
                     displayBackendDetector = displayBackendDetector,
                     monitoringRepository = monitoringRepository,
+                    onSignOut = onSignOut,
                 ) as T
             }
         }

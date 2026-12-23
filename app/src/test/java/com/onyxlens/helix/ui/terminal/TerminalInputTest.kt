@@ -354,6 +354,8 @@ class TerminalInputTest {
             _terminalTabs.value = _terminalTabs.value.filterNot { it.id == tabId }
         }
 
+        override val workspaceClears: StateFlow<Int> = MutableStateFlow(0)
+
         override fun clearWorkspace() {
             _terminalTabs.value = emptyList()
             _activeTerminalTabId.value = null

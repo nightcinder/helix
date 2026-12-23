@@ -192,4 +192,7 @@ interface WorkspaceTreeRepository {
     fun closeTerminalTab(tabId: String)
 
     fun clearWorkspace()
+
+    /** Counts [clearWorkspace] calls, so a holder of copies (an open file, logs, tabs) knows to drop them. */
+    val workspaceClears: StateFlow<Int>
 }

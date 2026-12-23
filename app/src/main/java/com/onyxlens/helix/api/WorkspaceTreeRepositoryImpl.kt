@@ -82,6 +82,9 @@ class WorkspaceTreeRepositoryImpl(
     private val _lastError = MutableStateFlow<TermixApiException?>(null)
     override val lastError: StateFlow<TermixApiException?> = _lastError.asStateFlow()
 
+    private val _workspaceClears = MutableStateFlow(0)
+    override val workspaceClears: StateFlow<Int> = _workspaceClears.asStateFlow()
+
     override suspend fun connectHostWorkspace(hostId: Long): Result<DockerSshSession> =
         withContext(ioDispatcher) {
             try {
@@ -412,6 +415,7 @@ class WorkspaceTreeRepositoryImpl(
         _activeTerminalTabId.value = null
         _isLoading.value = false
         _lastError.value = null
+        _workspaceClears.update { it + 1 }
     }
 
     // --- Internal Session & Tree Helpers ---

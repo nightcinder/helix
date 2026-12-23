@@ -37,6 +37,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.onyxlens.helix.di.AppContainer
+import com.onyxlens.helix.di.endSignedInSession
 import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.ui.auth.BiometricLockHost
@@ -112,6 +113,7 @@ class DetachedPanelActivity : FragmentActivity() {
                 repository = container.homelabRepository,
                 displayBackendDetector = container.displayBackendDetector,
                 monitoringRepository = container.monitoringRepository,
+                onSignOut = container::endSignedInSession,
             ),
         )[DashboardViewModel::class.java]
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -103,6 +104,10 @@ class WorkspaceViewModel(
             workspaceRepo.isLoading.collect { loading ->
                 _uiState.update { it.copy(isLoading = loading) }
             }
+        }
+        viewModelScope.launch {
+            // An open dialog holds its own copy of a file or log.
+            workspaceRepo.workspaceClears.drop(1).collect { _uiState.value = WorkspaceUiState() }
         }
     }
 
