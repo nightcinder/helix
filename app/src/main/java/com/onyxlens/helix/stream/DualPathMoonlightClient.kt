@@ -341,8 +341,7 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    override suspend fun forgetPairing() = operations.withLock {
-        val config = currentConfig
+    override suspend fun forgetPairing(config: StreamConfig) = operations.withLock {
         disconnectLocked()
         identityStore.clearPairing(config.hostIp)
         _state.update { it.copy(status = StreamConnectionStatus.NotPaired) }

@@ -41,8 +41,8 @@ interface MoonlightStreamClient {
     /** Cancels a pairing that is waiting for the PIN to be entered on the host. No-op otherwise. */
     fun cancelPairing() {}
 
-    /** Forgets the stored pairing with the host (the next Start Stream pairs again). */
-    suspend fun forgetPairing() {}
+    /** Forgets the stored pairing with [config]'s host (the next Start Stream pairs again). */
+    suspend fun forgetPairing(config: StreamConfig) {}
 
     /** Lists the host's apps / virtual displays for the pre-stream picker. Throws [java.io.IOException] when unreachable. */
     suspend fun discoverApps(config: StreamConfig): AppDiscovery =
