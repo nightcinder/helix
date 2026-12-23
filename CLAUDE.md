@@ -45,7 +45,7 @@ Helix is a public app that other people may install, so it gets the same securit
 - Vulnerabilities are reported privately (`SECURITY.md`), not in public issues. Do not describe an unfixed vulnerability in a PR title, commit message or comment.
 
 ## Conventions
-- Small PRs, one concern each, squash merges. Merge on green, the reviewer's verdict included. Release tags and branch deletes need the maintainer's explicit yes.
+- Small PRs, one concern each, squash merges. Merge once every check has finished and none has failed, whether or not the branch ruleset requires it, `pullfrog-approval` included. Release tags and branch deletes need the maintainer's explicit yes.
 - Never commit hostnames, IP addresses or credentials. Use `example.com` and `192.0.2.0/24` in code, tests and docs.
 - Never commit secrets, keystores or `local.properties`. Release signing reads `HELIX_RELEASE_*` from the environment. Deployment defaults come from `HELIX_*` variables (`docs/configuration.md`).
 - Do not run MobSF on pull requests; see Security. Follow `wmr-companion` for CI conventions.
