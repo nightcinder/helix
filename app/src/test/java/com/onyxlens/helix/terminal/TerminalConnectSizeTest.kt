@@ -41,7 +41,7 @@ class TerminalConnectSizeTest {
         override fun send(text: String): Boolean = sent.add(text)
         override fun send(bytes: ByteString): Boolean = true
         override fun close(code: Int, reason: String?): Boolean = true
-        override fun cancel() {}
+        override fun cancel() = Unit
 
         fun open() = listener.onOpen(
             this,
@@ -51,7 +51,10 @@ class TerminalConnectSizeTest {
         /** The size the server ends with: the last one sent from the connect frame onwards. */
         fun serverSize(): Pair<Int, Int> {
             val frames = sent.dropWhile { "connectToHost" !in it }
-            fun last(key: String) = frames.mapNotNull { Regex("\"$key\":(\\d+)").find(it) }.last().groupValues[1].toInt()
+            fun last(key: String): Int {
+                val pattern = Regex(""""$key":(\d+)""")
+                return frames.mapNotNull { pattern.find(it) }.last().groupValues[1].toInt()
+            }
             return last("cols") to last("rows")
         }
     }

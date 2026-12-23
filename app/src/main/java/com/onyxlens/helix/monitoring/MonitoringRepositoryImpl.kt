@@ -123,8 +123,7 @@ object HostKeyMatcher {
     }
 
     fun findMatchingHost(hosts: List<TermixHost>, keyOrName: String?): TermixHost? {
-        if (keyOrName == UNATTRIBUTED_HOST) return null
-        val target = canonicalKey(keyOrName) ?: return null
+        val target = canonicalKey(keyOrName?.takeUnless { it == UNATTRIBUTED_HOST }) ?: return null
         return hosts.firstOrNull { host -> canonicalKeyForHost(host) == target }
     }
 
