@@ -1,7 +1,10 @@
 package com.onyxlens.helix.testmode
 
 import android.app.Application
+import com.onyxlens.helix.api.DockerApiClient
 import com.onyxlens.helix.api.HomelabRepositoryImpl
+import com.onyxlens.helix.api.SftpApiClient
+import com.onyxlens.helix.api.TermixApiClient
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.core.model.AuthPhase
 import com.onyxlens.helix.core.model.TerminalConnectionState
@@ -100,22 +103,28 @@ class TestModeTest {
 
     @Test
     fun homelabRepository_loadsTheFakeHostsMetricsAndWolDevices() = runTest {
-        val repo = HomelabRepositoryImpl(FakeTermixApi(), StandardTestDispatcher(testScheduler))
+        val client = TermixApiClient(FakeTermixServer.client(FakeTermixServer()), FakeTermixServer.BASE_URL)
+        val repo = HomelabRepositoryImpl(FakeTermixApi(client), StandardTestDispatcher(testScheduler))
         assertTrue(repo.refreshDashboard().isSuccess)
-        assertEquals(listOf("core", "nas", "desktop", "edge"), repo.hosts.value.map { it.name })
+        assertEquals(listOf("core", "nas", "desktop", "edge", "lab"), repo.hosts.value.map { it.name })
         assertEquals(1, repo.wolDevices.value.size)
         assertEquals(2, repo.snippets.value.size)
-        assertEquals(2, repo.healthSummary.value?.healthyCount)
+        assertEquals(3, repo.healthSummary.value?.healthyCount)
     }
 
     @Test
     fun workspaceRepository_buildsTheFakeDockerTree() = runTest {
-        val repo = WorkspaceTreeRepositoryImpl(FakeDockerApi(), FakeSftpApi(), StandardTestDispatcher(testScheduler))
+        val http = FakeTermixServer.client(FakeTermixServer())
+        val repo = WorkspaceTreeRepositoryImpl(
+            DockerApiClient(http, FakeTermixServer.BASE_URL),
+            SftpApiClient(http, FakeTermixServer.BASE_URL),
+            StandardTestDispatcher(testScheduler),
+        )
         assertTrue(repo.connectHostWorkspace(1).isSuccess)
         assertTrue(repo.refreshDockerTree(1).isSuccess)
-        assertEquals(listOf("media", "monitoring"), repo.stacksByHost.value.getValue(1).map { it.name })
-        assertEquals(4, repo.containersByHost.value.getValue(1).size)
-        assertEquals(listOf("etc", "opt", "srv"), repo.browseSftpDirectory(1, "/").getOrThrow().map { it.name })
+        assertEquals(listOf("legacy", "media", "monitoring"), repo.stacksByHost.value.getValue(1).map { it.name })
+        assertEquals(7, repo.containersByHost.value.getValue(1).size)
+        assertEquals(listOf("etc", "opt", "root", "srv"), repo.browseSftpDirectory(1, "/").getOrThrow().map { it.name })
     }
 
     @Test
@@ -123,8 +132,8 @@ class TestModeTest {
         val repo = FakeMonitoringRepository()
         val snapshot = repo.refresh(TestFixtures.hosts).getOrThrow()
         assertEquals(3, snapshot.alerts.size)
-        assertEquals(4, snapshot.hostUpByKey.size)
-        assertEquals(2, snapshot.hostUpByKey.count { it.value })
+        assertEquals(5, snapshot.hostUpByKey.size)
+        assertEquals(3, snapshot.hostUpByKey.count { it.value })
         assertEquals(2, snapshot.hostMetricsByKey.size)
         assertSame(snapshot, repo.snapshot.value)
     }

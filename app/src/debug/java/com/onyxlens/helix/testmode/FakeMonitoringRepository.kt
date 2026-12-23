@@ -31,7 +31,7 @@ class FakeMonitoringRepository : MonitoringRepository {
 
     companion object {
         fun buildSnapshot(hosts: List<TermixHost>): MonitoringSnapshot {
-            val metrics = hosts.filter { it.status == HostStatus.ONLINE }.associate { host ->
+            val metrics = hosts.filter { it.isUp() && it.id in TestFixtures.hostsWithMetrics }.associate { host ->
                 val live = TestFixtures.liveMetrics(host.id)
                 val key = HostKeyMatcher.canonicalKeyForHost(host)
                 key to PrometheusHostMetrics(

@@ -1,7 +1,10 @@
 package com.onyxlens.helix.testmode
 
 import android.app.Application
+import com.onyxlens.helix.api.DockerApiClient
 import com.onyxlens.helix.api.HomelabRepositoryImpl
+import com.onyxlens.helix.api.SftpApiClient
+import com.onyxlens.helix.api.TermixApiClient
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.core.api.DockerApi
 import com.onyxlens.helix.core.api.HomelabRepository
@@ -22,8 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * [AppContainer] for test mode: the real repositories run on top of fake Termix, Docker, SFTP and terminal
- * gateways, auth is a pre-signed-in fake, and monitoring is a fixed snapshot. Everything else (layout, Spotify
+ * [AppContainer] for test mode: the real repositories and API clients run on top of canned Termix replies and a
+ * fake terminal, auth is a pre-signed-in fake, and monitoring is a fixed snapshot. Everything else (layout, Spotify
  * state, stream client) comes from [base] and makes no call until the user starts it.
  */
 class TestAppContainer(
@@ -37,9 +40,11 @@ class TestAppContainer(
     override val authManager: AuthManager get() = fakeAuth
     override val tokenProvider: TokenProvider get() = fakeAuth
 
-    override val termixApi: TermixApi by lazy { FakeTermixApi() }
-    override val dockerApi: DockerApi by lazy { FakeDockerApi() }
-    override val sftpApi: SftpApi by lazy { FakeSftpApi() }
+    private val termixClient by lazy { FakeTermixServer.client(FakeTermixServer()) }
+
+    override val termixApi: TermixApi by lazy { FakeTermixApi(TermixApiClient(termixClient, FakeTermixServer.BASE_URL)) }
+    override val dockerApi: DockerApi by lazy { DockerApiClient(termixClient, FakeTermixServer.BASE_URL) }
+    override val sftpApi: SftpApi by lazy { SftpApiClient(termixClient, FakeTermixServer.BASE_URL) }
 
     override val homelabRepository: HomelabRepository by lazy { HomelabRepositoryImpl(api = termixApi) }
     override val workspaceTreeRepository: WorkspaceTreeRepository by lazy {

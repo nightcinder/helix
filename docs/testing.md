@@ -36,10 +36,28 @@ Without `--ez helix.test.mode true` the app starts normally. Test mode is never 
 What it fakes, through the same interfaces the app uses:
 
 - Auth: a signed-in session. Signing out and in again needs no passkey.
-- Termix: four hosts (`core`, `nas`, `desktop`, `edge`), metrics, health, Wake-on-LAN devices and snippets.
-- Docker and SFTP: two stacks with containers on `core`, one on `nas`, and a small file tree.
+- Termix: five hosts (`core`, `nas`, `desktop`, `edge`, `lab`), metrics, health, Wake-on-LAN devices and snippets.
+- Docker, files and live metrics: canned Termix replies (`FakeTermixServer`), read by the real API clients. Three stacks and two loose containers on `core`, one stack on `nas`, and a small file tree. Actions and writes change nothing.
 - Monitoring: three alerts (Grafana, Uptime Kuma, Diun) and host metrics.
 - Terminal: a stub shell that answers `hostname`, `whoami`, `uptime` and `echo`.
+
+Some of the fake homelab is awkward on purpose. Use it to see how a screen behaves when things go wrong:
+
+| Where | What happens |
+|---|---|
+| `core`, stack `legacy` | Termix lists it but does not manage it, so it has no compose file. |
+| `core`, stack `media`, Pull | Takes 25 seconds. |
+| `core`, container `media-plex-1`, Stop | Takes 11 seconds, longer than the default read timeout. |
+| `core`, `monitoring-grafana-1`, Start, or start its stack | Fails: the port is in use. |
+| `core`, container `prometheus` | Has its own name, so only the service list of `monitoring` ties it to that stack. |
+| `core`, `watcher` and `backup` | Belong to no stack. `backup` is stopped. |
+| `/opt/app/build.log` | Has colour codes, so Termix sends it as base64. |
+| `/opt/app/disk.img` | Is too large to open. |
+| `/root` | Is refused: permission denied. |
+| `lab` | Is up, but Docker and live metrics are turned off in Termix. |
+| `desktop`, `edge` | Are off, so connecting to them fails. |
+
+The replies copy the source of Plugin-Docker 1.5.0, Plugin-File-Manager 1.5.0, Plugin-Host-Metrics 1.6.1 and plugin-sdk 2.13.1. After a Termix upgrade, compare them again (see `docs/upstream-contracts.md`). A delayed reply also honours the read timeout of the client that asked.
 
 The fake data is in `app/src/debug/java/com/onyxlens/helix/testmode/`. Test mode makes no call to Termix, Authentik, Prometheus or Grafana.
 
