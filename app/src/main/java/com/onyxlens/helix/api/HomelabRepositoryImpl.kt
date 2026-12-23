@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 /**
  * Production implementation of [HomelabRepository] backed by [TermixApi].
@@ -38,6 +39,12 @@ class HomelabRepositoryImpl(
     private val api: TermixApi,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : HomelabRepository {
+
+    private companion object {
+        // Termix samples metrics every 30 s and runs health checks every 300 s by default.
+        const val METRICS_MAX_AGE_MS = 5 * 60_000L
+        const val HEALTH_MAX_AGE_MS = 15 * 60_000L
+    }
 
     private val _hosts = MutableStateFlow<List<TermixHost>>(emptyList())
     override val hosts: StateFlow<List<TermixHost>> = _hosts.asStateFlow()
@@ -80,7 +87,7 @@ class HomelabRepositoryImpl(
                 val snippetsRes = snippetsDeferred.await()
 
                 metricsRes.getOrNull()?.let { _metricsSummary.value = it }
-                val healthSummary = healthRes.getOrNull()?.also { _healthSummary.value = it }
+                val healthSummary = storeHealthSummary(healthRes.getOrNull())
                 wolRes.getOrNull()?.let { _wolDevices.value = it }
                 snippetsRes.getOrNull()?.let { _snippets.value = it }
 
@@ -127,18 +134,41 @@ class HomelabRepositoryImpl(
     /**
      * Health checks win when the host has dashboard checks. Otherwise a fresh sample from the
      * host-metrics poller (it SSHes to the host) means the host is reachable, so it counts as online.
+     * Termix keeps the last sample after a host powers off, so old ones are ignored.
      */
     private fun resolveHostStatus(host: TermixHost, health: HostHealthItem?): HostStatus {
         health?.resolvedStatus?.takeIf { it != HostStatus.UNKNOWN }?.let { return it }
         if (host.status != HostStatus.UNKNOWN) return host.status
-        val sampled = _metricsSummary.value?.hosts?.any { it.hostId == host.id && it.cpuPercent != null } == true
+        val sampled = _metricsSummary.value?.hosts?.any {
+            it.hostId == host.id && it.cpuPercent != null && isCurrent(it.lastChecked, METRICS_MAX_AGE_MS)
+        } == true
         return if (sampled) HostStatus.ONLINE else HostStatus.UNKNOWN
+    }
+
+    /** A failed fetch keeps the last summary, which ages like any other. Returns only a fetched one. */
+    private fun storeHealthSummary(fetched: HealthSummary?): HealthSummary? {
+        val current = fetched?.withoutStaleReadings()
+        (current ?: _healthSummary.value?.withoutStaleReadings())?.let { _healthSummary.value = it }
+        return current
+    }
+
+    /** Termix keeps the last stored check result when a host can no longer be reached. */
+    private fun HealthSummary.withoutStaleReadings(): HealthSummary = copy(
+        hosts = hosts.filter { item ->
+            isCurrent(item.checks.mapNotNull { it.ts }.maxOrNull(), HEALTH_MAX_AGE_MS)
+        },
+    )
+
+    /** A reading without a readable time counts as current. */
+    private fun isCurrent(isoTime: String?, maxAgeMs: Long): Boolean {
+        val readAt = isoTime?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return true
+        return System.currentTimeMillis() - readAt <= maxAgeMs
     }
 
     override suspend fun refreshHosts(): Result<List<TermixHost>> = withContext(ioDispatcher) {
         try {
             val raw = api.getHosts()
-            val healthMap = _healthSummary.value?.hosts?.associateBy { it.hostId } ?: emptyMap()
+            val healthMap = _healthSummary.value?.withoutStaleReadings()?.hosts?.associateBy { it.hostId } ?: emptyMap()
             val enriched = raw.map { host ->
                 val status = resolveHostStatus(host, healthMap[host.id])
                 host.copy(

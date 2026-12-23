@@ -21,6 +21,7 @@ import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolDevice
 import com.onyxlens.helix.core.model.WolWakeResult
+import com.onyxlens.helix.ui.resolveHostStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -31,6 +32,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomelabRepositoryTest {
@@ -105,6 +107,63 @@ class HomelabRepositoryTest {
         assertEquals(1, repository.wolDevices.value.size)
         assertEquals(1, repository.snippets.value.size)
         assertNull(repository.lastError.value)
+    }
+
+    @Test
+    fun staleReadingsDoNotKeepAPoweredOffHostOnline() = runTest(testDispatcher) {
+        val old = "2020-01-01T00:00:00.000Z"
+        fakeApi.hostsList = listOf(
+            TermixHost(id = 1, name = "workstation", ip = "192.0.2.12"),
+            TermixHost(id = 2, name = "desktop", ip = "192.0.2.11"),
+        )
+        fakeApi.metricsSummaryResponse = MetricsSummary(
+            hosts = listOf(
+                DefaultTermixJson.decodeFromString<HostMetricsOverview>(
+                    """{"hostId":1,"cpu":12.5,"lastChecked":"$old"}""",
+                ),
+            ),
+        )
+        fakeApi.healthSummaryResponse = HealthSummary(
+            hosts = listOf(
+                DefaultTermixJson.decodeFromString<HostHealthItem>(
+                    """{"hostId":2,"level":"ok","checks":[{"id":"a","level":"ok","ts":"$old"}]}""",
+                ),
+            ),
+        )
+
+        repository.refreshDashboard()
+
+        val down = mapOf("workstation" to false, "desktop" to false)
+        repository.hosts.value.forEach { host ->
+            assertEquals(host.name, HostStatus.OFFLINE, resolveHostStatus(host, repository.healthSummary.value, down))
+        }
+    }
+
+    @Test
+    fun recentReadingsStillCountAsOnline() = runTest(testDispatcher) {
+        val now = Instant.now().toString()
+        fakeApi.hostsList = listOf(
+            TermixHost(id = 1, name = "workstation", ip = "192.0.2.12"),
+            TermixHost(id = 2, name = "desktop", ip = "192.0.2.11"),
+        )
+        fakeApi.metricsSummaryResponse = MetricsSummary(
+            hosts = listOf(
+                DefaultTermixJson.decodeFromString<HostMetricsOverview>(
+                    """{"hostId":1,"cpu":12.5,"lastChecked":"$now"}""",
+                ),
+            ),
+        )
+        fakeApi.healthSummaryResponse = HealthSummary(
+            hosts = listOf(
+                DefaultTermixJson.decodeFromString<HostHealthItem>(
+                    """{"hostId":2,"level":"ok","checks":[{"id":"a","level":"ok","ts":"$now"}]}""",
+                ),
+            ),
+        )
+
+        repository.refreshDashboard()
+
+        repository.hosts.value.forEach { host -> assertEquals(host.name, HostStatus.ONLINE, host.status) }
     }
 
     @Test
