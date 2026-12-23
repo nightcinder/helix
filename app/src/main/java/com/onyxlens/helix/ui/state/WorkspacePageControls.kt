@@ -4,15 +4,15 @@ import androidx.compose.runtime.Stable
 import com.onyxlens.helix.core.api.WorkspaceTreeRepository
 import com.onyxlens.helix.core.model.DockerComposeFile
 import com.onyxlens.helix.core.model.DockerStackAction
+import com.onyxlens.helix.core.model.EditableText
 import com.onyxlens.helix.core.model.SftpFileContent
-import java.util.Base64
+import com.onyxlens.helix.core.model.editable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 
 private const val LOG_LINES = 200
-private const val REPLACED = '\uFFFD'
 
 /** Opens, saves and closes the one page that can lie over the Workspace lists. */
 @Stable
@@ -65,7 +65,9 @@ class WorkspacePageControls internal constructor(
         val text = page.draft
         state.updateEditor { it.copy(status = EditorStatus.Saving, askDiscard = false) }
         scope.launch {
-            repo.write(page, text).exceptionOrNull()?.let { error ->
+            // Unchanged text is not written: the file on the host may be newer than this page.
+            val written = if (page.dirty) repo.write(page, text) else Result.success(Unit)
+            written.exceptionOrNull()?.let { error ->
                 state.updateSame(page) { it.copy(status = EditorStatus.Failed("Not saved. ${reasonOf(error)}")) }
                 return@launch
             }
@@ -91,9 +93,8 @@ class WorkspacePageControls internal constructor(
 
     /** Runs as an action of the stack's own row, which shows how it goes when the page is closed. */
     private suspend fun bringUp(hostId: Long, stackName: String): EditorStatus {
-        val action = DockerStackAction.UP
-        val running = rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), action.verb()) {
-            repo.performStackAction(hostId, stackName, action)
+        val running = rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), RowVerb.APPLY) {
+            repo.performStackAction(hostId, stackName, DockerStackAction.UP)
         } ?: return EditorStatus.Failed("Saved, but not applied. The stack is busy with another action.")
         return running.await()?.let { EditorStatus.Failed("Saved, but not applied. ${reasonOf(it)}") }
             ?: EditorStatus.Applied
@@ -125,29 +126,17 @@ private suspend fun WorkspaceTreeRepository.read(page: WorkspacePage.Editor): Wo
         is WorkspacePage.Target.Compose -> getStackCompose(page.hostId, target.stackName).map(page::opened)
     }.getOrElse { page.copy(status = EditorStatus.Failed(reasonOf(it))) }
 
-private fun WorkspacePage.Editor.opened(file: SftpFileContent): WorkspacePage.Editor {
-    // Termix sends a file with control bytes as base64. Saved as it is, that would replace the file.
-    val encoded = file.encoding.equals("base64", ignoreCase = true)
-    val text = if (encoded) decodeBase64(file.content) else file.content
-    val locked = when {
-        // Termix replaces bytes that are not UTF-8, such as the accents of a Latin-1 file. A save would keep that.
-        encoded || REPLACED in text -> WorkspacePage.Locked.NOT_TEXT
-        file.isTruncated -> WorkspacePage.Locked.CUT_SHORT
-        else -> null
-    }
-    return copy(savedText = text, draft = text, locked = locked)
-}
-
-private fun decodeBase64(content: String): String =
-    runCatching { String(Base64.getMimeDecoder().decode(content), Charsets.UTF_8) }.getOrDefault(content)
+private fun WorkspacePage.Editor.opened(file: SftpFileContent): WorkspacePage.Editor = opened(file.editable())
 
 private fun WorkspacePage.Editor.opened(file: DockerComposeFile): WorkspacePage.Editor =
     if (file.managed == false && file.content.isBlank()) {
         copy(status = EditorStatus.Failed("Termix does not keep the compose file of this stack."))
     } else {
-        val locked = if (REPLACED in file.content) WorkspacePage.Locked.NOT_TEXT else null
-        copy(savedText = file.content, draft = file.content, locked = locked)
+        opened(file.editable())
     }
+
+private fun WorkspacePage.Editor.opened(file: EditableText): WorkspacePage.Editor =
+    copy(savedText = file.text, draft = file.text, locked = file.lock)
 
 private suspend fun WorkspaceTreeRepository.write(page: WorkspacePage.Editor, text: String): Result<Any> =
     when (val target = page.target) {

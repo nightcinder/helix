@@ -76,6 +76,7 @@ import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.FileEdit
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -444,29 +445,42 @@ private fun FilesTabContent(tab: ContentTab, env: TabEnv) {
         var text by remember(edit.path, edit.content) { mutableStateOf(edit.content) }
         AlertDialog(
             onDismissRequest = { env.tree.dismissFile() },
-            title = { Text("Edit: ${edit.name}", color = HelixText) },
+            title = { Text(fileTitle(edit), color = HelixText) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(edit.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    edit.lock?.let {
+                        Text(it.reason, style = MaterialTheme.typography.bodyMedium, color = HelixWarning)
+                    }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
+                        readOnly = edit.lock != null,
                         modifier = Modifier.fillMaxWidth().height(300.dp),
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     )
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { env.tree.saveFile(edit, text) },
-                    colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
-                ) { Text("Save") }
+                if (edit.lock == null) {
+                    Button(
+                        onClick = { env.tree.saveFile(edit, text) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HelixAction,
+                            contentColor = HelixOnAction,
+                        ),
+                    ) { Text("Save") }
+                }
             },
-            dismissButton = { TextButton(onClick = { env.tree.dismissFile() }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { env.tree.dismissFile() }) { Text(closeFileLabel(edit)) } },
         )
         }
     }
 }
+
+internal fun fileTitle(edit: FileEdit): String = if (edit.lock == null) "Edit: ${edit.name}" else edit.name
+
+internal fun closeFileLabel(edit: FileEdit): String = if (edit.lock == null) "Cancel" else "Close"
 
 @Composable
 private fun LogsTabContent(tab: ContentTab, env: TabEnv) {

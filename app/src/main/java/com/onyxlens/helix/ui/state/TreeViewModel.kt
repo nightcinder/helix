@@ -11,6 +11,8 @@ import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.SftpEntry
+import com.onyxlens.helix.core.model.TextLock
+import com.onyxlens.helix.core.model.editable
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.ui.tree.ContentTab
 import com.onyxlens.helix.ui.tree.NodeAction
@@ -35,6 +37,8 @@ data class FileEdit(
     val path: String,
     val name: String,
     val content: String,
+    /** Set when a save would damage the file. It can only be read then. */
+    val lock: TextLock? = null,
 )
 
 @Immutable
@@ -221,8 +225,9 @@ class TreeViewModel(
         viewModelScope.launch {
             workspaceRepo.readSftpFile(hostId, entry.path).fold(
                 onSuccess = { content ->
+                    val file = content.editable()
                     _uiState.update {
-                        it.copy(fileEdit = FileEdit(hostId, entry.path, entry.name, content.content))
+                        it.copy(fileEdit = FileEdit(hostId, entry.path, entry.name, file.text, file.lock))
                     }
                 },
                 onFailure = { e -> postMessage("Open ${entry.name} failed: ${e.message}") },
@@ -231,6 +236,7 @@ class TreeViewModel(
     }
 
     fun saveFile(edit: FileEdit, content: String) {
+        if (edit.lock != null) return
         viewModelScope.launch {
             workspaceRepo.writeSftpFile(edit.hostId, edit.path, content).fold(
                 onSuccess = { dismissFile() },

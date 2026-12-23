@@ -5,6 +5,7 @@ import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.SftpEntry
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.model.TextLock
 import com.onyxlens.helix.ui.state.ActionPhase
 import com.onyxlens.helix.ui.state.EditorStatus
 import com.onyxlens.helix.ui.state.RowAction
@@ -12,8 +13,8 @@ import com.onyxlens.helix.ui.state.RowVerb
 import com.onyxlens.helix.ui.state.WorkspacePage
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -124,9 +125,9 @@ class WorkspaceTextTest {
         val failed = clean.copy(status = EditorStatus.Failed("Not saved. full"))
         assertEquals(Line("Not saved. full", Tone.ERROR), editorLine(failed))
         val file = WorkspacePage.Target.File(SftpEntry(name = "big.log"))
-        val cut = WorkspacePage.Editor(1, file, "a", "a", locked = WorkspacePage.Locked.CUT_SHORT)
+        val cut = WorkspacePage.Editor(1, file, "a", "a", locked = TextLock.CUT_SHORT)
         assertEquals(Tone.WARNING, editorLine(cut).tone)
-        assertNotEquals(editorLine(cut), editorLine(cut.copy(locked = WorkspacePage.Locked.NOT_TEXT)))
+        assertNotEquals(editorLine(cut), editorLine(cut.copy(locked = TextLock.NOT_TEXT)))
     }
 
     @Test

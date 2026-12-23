@@ -243,7 +243,7 @@ private fun ContainerRow(
 private fun RowVerb.containerAction(): DockerContainerAction = when (this) {
     RowVerb.STOP, RowVerb.TAKE_DOWN -> DockerContainerAction.STOP
     RowVerb.RESTART -> DockerContainerAction.RESTART
-    RowVerb.START, RowVerb.PULL -> DockerContainerAction.START
+    RowVerb.START, RowVerb.PULL, RowVerb.APPLY -> DockerContainerAction.START
 }
 
 @Composable
@@ -311,7 +311,12 @@ private fun RowScope.StackButtons(
     viewModel: WorkspaceViewModel,
 ) {
     val start = stack.allDown()
-    val verb = if (start) RowVerb.START else RowVerb.RESTART
+    val verb = when {
+        // It is started from the compose page and has no button here, so the first one says it.
+        busy && action?.verb == RowVerb.APPLY -> RowVerb.APPLY
+        start -> RowVerb.START
+        else -> RowVerb.RESTART
+    }
     RowButton(stackButtonLabel(verb, action), stack.name, enabled = !busy, flushStart = true) {
         viewModel.performStackAction(stack.name, if (start) DockerStackAction.UP else DockerStackAction.RESTART)
     }

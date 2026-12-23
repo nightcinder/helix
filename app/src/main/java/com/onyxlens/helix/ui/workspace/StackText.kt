@@ -61,4 +61,5 @@ private fun RowVerb.label(): String = when (this) {
     RowVerb.RESTART -> "Restart"
     RowVerb.PULL -> "Pull"
     RowVerb.TAKE_DOWN -> "Take down"
+    RowVerb.APPLY -> "Apply"
 }

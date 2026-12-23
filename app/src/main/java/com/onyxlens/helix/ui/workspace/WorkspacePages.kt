@@ -170,9 +170,8 @@ private fun EditorBar(page: WorkspacePage.Editor, viewModel: WorkspaceViewModel)
             else -> {
                 val compose = page.target is WorkspacePage.Target.Compose
                 if (page.dirty) BarButton("Save", { viewModel.pages.save() }, HelixButtonVariant.Secondary)
-                // After a save that was not applied, applying is still open.
-                val notApplied = page.dirty || page.status is EditorStatus.Saved || page.status is EditorStatus.Failed
-                if (compose && notApplied) {
+                // Helix cannot tell whether the stack runs the saved file, so applying is always open.
+                if (compose) {
                     val label = if (page.dirty) "Save and apply" else "Apply"
                     BarButton(label, { viewModel.pages.save(apply = true) }, HelixButtonVariant.Primary)
                 }
@@ -189,10 +188,7 @@ private fun BarButton(label: String, onClick: () -> Unit, variant: HelixButtonVa
 /** The words beside the buttons under an open file. */
 internal fun editorLine(page: WorkspacePage.Editor): Line = when {
     page.askDiscard -> Line("Discard your changes?")
-    page.locked == WorkspacePage.Locked.CUT_SHORT ->
-        Line("This file is too long to edit here. Only the start is shown.", Tone.WARNING)
-    page.locked == WorkspacePage.Locked.NOT_TEXT ->
-        Line("This file is not plain text, so it can only be read here.", Tone.WARNING)
+    page.locked != null -> Line(page.locked.reason, Tone.WARNING)
     else -> when (val status = page.status) {
         is EditorStatus.Failed -> Line(status.message, Tone.ERROR)
         EditorStatus.Saving -> Line("Saving")

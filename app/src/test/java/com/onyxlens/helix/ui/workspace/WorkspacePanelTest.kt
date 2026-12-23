@@ -33,6 +33,7 @@ import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.WorkspacePage
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,6 +63,7 @@ class WorkspacePanelTest {
 
     private val repo = FakeWorkspaceTreeRepository()
     private val homelab = FakeHomelabRepository()
+    private val running = DockerContainer(id = "c1", name = "site", state = "running", stackName = "web")
     private val streamed = mutableListOf<Long>()
     private val consoles = mutableListOf<Pair<Long, String>>()
     private lateinit var dashboard: DashboardViewModel
@@ -288,6 +290,30 @@ class WorkspacePanelTest {
         composeRule.onNodeWithText("found").performClick()
         composeRule.onNodeWithContentDescription("Pull, found").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Edit compose, found").assertCountEquals(0)
+    }
+
+    @Test
+    fun aSavedFileThatWasNotApplied_canBeAppliedLater() {
+        val stack = DockerStack(name = "web", managed = true, containers = listOf(running))
+        repo._stacksByHost.value = mapOf(core.id to listOf(stack))
+        show()
+        composeRule.onNodeWithText("web").performClick()
+        press("Edit compose, web")
+        val slow = CompletableDeferred<Unit>()
+        repo.beforeReply = { slow.await() }
+        composeRule.onNodeWithText("Apply").performClick()
+        press("Back")
+        composeRule.onNodeWithText("Applying").assertIsDisplayed()
+
+        repo.failures = mapOf(core.id to TermixApiException.HttpError(httpStatus = 500, message = "no such image"))
+        slow.complete(Unit)
+        composeRule.onNodeWithText("web did not take the saved file").assertIsDisplayed()
+
+        repo.failures = emptyMap()
+        press("Edit compose, web")
+        composeRule.onNodeWithText("Apply").performClick()
+        composeRule.onNodeWithText("Saved and applied to web").assertIsDisplayed()
+        assertEquals(List(2) { DockerStackAction.UP }, repo.stackActions.map { it.third })
     }
 
     @Test

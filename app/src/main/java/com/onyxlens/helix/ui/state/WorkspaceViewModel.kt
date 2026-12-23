@@ -11,6 +11,7 @@ import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.SftpEntry
+import com.onyxlens.helix.core.model.TextLock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +56,9 @@ enum class RowVerb(val busy: String, val done: String, val failed: String) {
     RESTART("restarting", "running again", "did not restart"),
     PULL("pulling", "up to date", "did not pull"),
     TAKE_DOWN("stopping", "taken down", "did not stop"),
+
+    /** Bringing a stack up with a compose file that was just saved. */
+    APPLY("applying", "running the saved file", "did not take the saved file"),
 }
 
 enum class ActionPhase { BUSY, DONE, FAILED }
@@ -68,7 +72,7 @@ private fun DockerContainerAction.verb(): RowVerb = when (this) {
     else -> RowVerb.STOP
 }
 
-internal fun DockerStackAction.verb(): RowVerb = when (this) {
+private fun DockerStackAction.verb(): RowVerb = when (this) {
     DockerStackAction.UP -> RowVerb.START
     DockerStackAction.DOWN -> RowVerb.TAKE_DOWN
     DockerStackAction.RESTART -> RowVerb.RESTART
@@ -98,7 +102,7 @@ sealed interface WorkspacePage {
         val savedText: String? = null,
         val draft: String = "",
         /** Why the text cannot be saved back without damage; null when it can. */
-        val locked: Locked? = null,
+        val locked: TextLock? = null,
         val status: EditorStatus = EditorStatus.Idle,
         val askDiscard: Boolean = false,
         /** The field that typed [draft]. The phone and the glasses can show the same editor. */
@@ -120,14 +124,6 @@ sealed interface WorkspacePage {
         /** The same file on the same host, whatever was typed or saved since. */
         fun sameTarget(other: WorkspacePage?): Boolean =
             other is Editor && other.hostId == hostId && other.target == target
-    }
-
-    enum class Locked {
-        /** Only the start of the file was sent. */
-        CUT_SHORT,
-
-        /** The file has bytes that are not text. */
-        NOT_TEXT,
     }
 
     sealed interface Target {

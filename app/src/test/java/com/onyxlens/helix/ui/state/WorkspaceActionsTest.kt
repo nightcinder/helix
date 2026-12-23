@@ -7,6 +7,7 @@ import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.SftpEntry
 import com.onyxlens.helix.core.model.SftpFileContent
 import com.onyxlens.helix.core.model.TermixApiException
+import com.onyxlens.helix.core.model.TextLock
 import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
 import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
@@ -172,7 +173,7 @@ class WorkspaceActionsTest {
         repo.file = SftpFileContent(path = file.path, content = encoded, encoding = "base64")
         workspace.openFile(file)
         advanceUntilIdle()
-        assertEquals(WorkspacePage.Locked.NOT_TEXT, editor?.locked)
+        assertEquals(TextLock.NOT_TEXT, editor?.locked)
         assertEquals(log, editor?.draft)
         workspace.pages.edit("changed")
         workspace.pages.save()
@@ -185,7 +186,7 @@ class WorkspaceActionsTest {
         repo.file = SftpFileContent(path = file.path, content = "caf\uFFFD=1", encoding = "utf8")
         workspace.openFile(file)
         advanceUntilIdle()
-        assertEquals(WorkspacePage.Locked.NOT_TEXT, editor?.locked)
+        assertEquals(TextLock.NOT_TEXT, editor?.locked)
         workspace.pages.save()
         advanceUntilIdle()
         assertNull(repo.lastWrittenFile)
@@ -294,7 +295,7 @@ class WorkspaceActionsTest {
         reply.complete(Unit)
         advanceUntilIdle()
         assertNull(workspace.uiState.value.page)
-        val failed = RowAction(RowVerb.START, ActionPhase.FAILED, "port is taken")
+        val failed = RowAction(RowVerb.APPLY, ActionPhase.FAILED, "port is taken")
         assertEquals(failed, workspace.uiState.value.actions[stack])
     }
 
@@ -322,6 +323,17 @@ class WorkspaceActionsTest {
         workspace.pages.save(apply = true)
         advanceUntilIdle()
         assertEquals(Triple(HOST, "core", "services: {}"), repo.savedCompose)
+        assertEquals(listOf(Triple(HOST, "core", DockerStackAction.UP)), repo.stackActions)
+        assertEquals(EditorStatus.Applied, editor?.status)
+    }
+
+    @Test
+    fun `applying unchanged text does not write it over a newer file`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        workspace.pages.save(apply = true)
+        advanceUntilIdle()
+        assertNull(repo.savedCompose)
         assertEquals(listOf(Triple(HOST, "core", DockerStackAction.UP)), repo.stackActions)
         assertEquals(EditorStatus.Applied, editor?.status)
     }

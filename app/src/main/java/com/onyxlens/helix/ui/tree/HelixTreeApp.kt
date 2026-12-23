@@ -1103,7 +1103,7 @@ private fun FullSpaceLayout(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "Edit: ${edit.name}",
+                            text = fileTitle(edit),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = HelixText,
                         )
@@ -1112,9 +1112,13 @@ private fun FullSpaceLayout(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        edit.lock?.let {
+                            Text(it.reason, style = MaterialTheme.typography.bodyMedium, color = HelixWarning)
+                        }
                         OutlinedTextField(
                             value = text,
                             onValueChange = { text = it },
+                            readOnly = edit.lock != null,
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
@@ -1123,16 +1127,18 @@ private fun FullSpaceLayout(
                             horizontalArrangement = Arrangement.End,
                         ) {
                             TextButton(onClick = { treeViewModel.dismissFile() }) {
-                                Text("Cancel")
+                                Text(closeFileLabel(edit))
                             }
-                            Button(
-                                onClick = { treeViewModel.saveFile(edit, text) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = HelixAction,
-                                    contentColor = HelixOnAction,
-                                ),
-                            ) {
-                                Text("Save")
+                            if (edit.lock == null) {
+                                Button(
+                                    onClick = { treeViewModel.saveFile(edit, text) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = HelixAction,
+                                        contentColor = HelixOnAction,
+                                    ),
+                                ) {
+                                    Text("Save")
+                                }
                             }
                         }
                     }
