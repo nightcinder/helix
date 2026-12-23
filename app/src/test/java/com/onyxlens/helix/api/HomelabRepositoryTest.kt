@@ -112,6 +112,7 @@ class HomelabRepositoryTest {
     @Test
     fun staleReadingsDoNotKeepAPoweredOffHostOnline() = runTest(testDispatcher) {
         val old = "2020-01-01T00:00:00.000Z"
+        val oldCheck = "2020-01-01 00:00:00"
         fakeApi.hostsList = listOf(
             TermixHost(id = 1, name = "workstation", ip = "192.0.2.12"),
             TermixHost(id = 2, name = "desktop", ip = "192.0.2.11"),
@@ -126,7 +127,7 @@ class HomelabRepositoryTest {
         fakeApi.healthSummaryResponse = HealthSummary(
             hosts = listOf(
                 DefaultTermixJson.decodeFromString<HostHealthItem>(
-                    """{"hostId":2,"level":"ok","checks":[{"id":"a","level":"ok","ts":"$old"}]}""",
+                    """{"hostId":2,"level":"ok","checks":[{"id":"a","level":"ok","ts":"$oldCheck"}]}""",
                 ),
             ),
         )
@@ -142,6 +143,7 @@ class HomelabRepositoryTest {
     @Test
     fun recentReadingsStillCountAsOnline() = runTest(testDispatcher) {
         val now = Instant.now().toString()
+        val nowCheck = sqlTime(Instant.now())
         fakeApi.hostsList = listOf(
             TermixHost(id = 1, name = "workstation", ip = "192.0.2.12"),
             TermixHost(id = 2, name = "desktop", ip = "192.0.2.11"),
@@ -156,7 +158,7 @@ class HomelabRepositoryTest {
         fakeApi.healthSummaryResponse = HealthSummary(
             hosts = listOf(
                 DefaultTermixJson.decodeFromString<HostHealthItem>(
-                    """{"hostId":2,"level":"ok","checks":[{"id":"a","level":"ok","ts":"$now"}]}""",
+                    """{"hostId":2,"level":"ok","checks":[{"id":"a","level":"ok","ts":"$nowCheck"}]}""",
                 ),
             ),
         )
@@ -164,6 +166,30 @@ class HomelabRepositoryTest {
         repository.refreshDashboard()
 
         repository.hosts.value.forEach { host -> assertEquals(host.name, HostStatus.ONLINE, host.status) }
+    }
+
+    /** Termix stores check results as `YYYY-MM-DD HH:MM:SS` in UTC. */
+    private fun sqlTime(at: Instant): String = at.toString().take(19).replace('T', ' ')
+
+    @Test
+    fun aKeptHealthSummaryStillAgesWhenTheNextFetchFails() = runTest(testDispatcher) {
+        var now = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        val aging = HomelabRepositoryImpl(api = fakeApi, ioDispatcher = testDispatcher, nowMs = { now })
+        fakeApi.healthSummaryResponse = HealthSummary(
+            hosts = listOf(
+                DefaultTermixJson.decodeFromString<HostHealthItem>(
+                    """{"hostId":2,"level":"ok","checks":[{"id":"a","level":"ok","ts":"2026-01-01 00:00:00"}]}""",
+                ),
+            ),
+        )
+        aging.refreshDashboard()
+        assertEquals(1, aging.healthSummary.value?.hosts?.size)
+
+        now += 24 * 60 * 60 * 1000L
+        fakeApi.healthSummaryFailure = java.io.IOException("unreachable")
+        aging.refreshDashboard()
+
+        assertEquals(0, aging.healthSummary.value?.hosts?.size)
     }
 
     @Test
@@ -289,6 +315,7 @@ class HomelabRepositoryTest {
         var hostsList: List<TermixHost> = emptyList()
         var metricsSummaryResponse: MetricsSummary = MetricsSummary()
         var healthSummaryResponse: HealthSummary = HealthSummary()
+        var healthSummaryFailure: Throwable? = null
         var liveHostMetricsResponse: LiveHostMetrics = LiveHostMetrics()
         var wolDevicesList: List<WolDevice> = emptyList()
         var snippetsList: List<TermixSnippet> = emptyList()
@@ -310,7 +337,8 @@ class HomelabRepositoryTest {
 
         override suspend fun getMetricsSummary(): MetricsSummary = metricsSummaryResponse
 
-        override suspend fun getHealthSummary(): HealthSummary = healthSummaryResponse
+        override suspend fun getHealthSummary(): HealthSummary =
+            healthSummaryFailure?.let { throw it } ?: healthSummaryResponse
 
         override suspend fun getLiveHostMetrics(hostId: Long): LiveHostMetrics =
             liveHostMetricsResponse.copy(hostId = hostId)

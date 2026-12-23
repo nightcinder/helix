@@ -148,6 +148,6 @@ data class MetricsCollectionStatus(
 
 @Serializable
 data class HealthCheckReading(
-    /** ISO-8601 time of the stored check result. */
+    /** Time of the stored check result, `YYYY-MM-DD HH:MM:SS` in UTC. */
     val ts: String? = null,
 )

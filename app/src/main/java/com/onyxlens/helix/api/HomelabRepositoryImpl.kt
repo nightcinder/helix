@@ -38,6 +38,7 @@ import java.time.Instant
 class HomelabRepositoryImpl(
     private val api: TermixApi,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) : HomelabRepository {
 
     private companion object {
@@ -160,9 +161,11 @@ class HomelabRepositoryImpl(
     )
 
     /** A reading without a readable time counts as current. */
-    private fun isCurrent(isoTime: String?, maxAgeMs: Long): Boolean {
-        val readAt = isoTime?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return true
-        return System.currentTimeMillis() - readAt <= maxAgeMs
+    private fun isCurrent(time: String?, maxAgeMs: Long): Boolean {
+        // Metrics samples are ISO-8601. Stored check results are `YYYY-MM-DD HH:MM:SS` in UTC.
+        val iso = time?.let { if (' ' in it) "${it.replace(' ', 'T')}Z" else it }
+        val readAt = iso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return true
+        return nowMs() - readAt <= maxAgeMs
     }
 
     override suspend fun refreshHosts(): Result<List<TermixHost>> = withContext(ioDispatcher) {
