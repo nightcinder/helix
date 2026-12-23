@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,7 +108,6 @@ fun PrometheusHostMetricsSection(
                             text = if (isUp) "Up" else "Down",
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
                             ),
@@ -127,7 +125,6 @@ fun PrometheusHostMetricsSection(
                             text = sourceBadgeLabel,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
                                 fontSize = 14.sp,
                             ),
                             color = HelixTextStrong,
@@ -222,7 +219,6 @@ fun PrometheusHostMetricsSection(
                         Text(
                             text = firstLiveGpu?.name?.takeIf { it.isNotBlank() } ?: "NVIDIA GPU",
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             color = HelixTextStrong,
@@ -231,7 +227,6 @@ fun PrometheusHostMetricsSection(
                             Text(
                                 text = String.format(Locale.US, "%.0f°C", temp),
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 color = when {
@@ -324,9 +319,7 @@ private fun TelemetryGaugeRow(
             }
             Text(
                 text = detailText,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = if (percent != null) gaugeColor else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -345,7 +338,6 @@ private fun TelemetryStatColumn(
         Text(
             text = title,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
                 fontSize = 14.sp,
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -353,7 +345,6 @@ private fun TelemetryStatColumn(
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = valueColor,

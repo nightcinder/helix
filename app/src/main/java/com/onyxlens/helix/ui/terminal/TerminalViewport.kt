@@ -65,6 +65,7 @@ import com.onyxlens.helix.ui.theme.HelixFormFactor
 import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.LocalHelixFormFactor
+import kotlin.math.ceil
 import kotlinx.coroutines.flow.StateFlow
 
 private val VIEWPORT_FG = HelixText
@@ -95,11 +96,11 @@ internal fun terminalTextSp(formFactor: HelixFormFactor): Int =
 
 /**
  * Columns and rows that fit inside the viewport padding for text of [textPx]. The shell is told this size, so it must
- * match what is drawn.
+ * match what is drawn. Compose rounds each line up to a whole pixel, so the rows count does too.
  */
 internal fun terminalGrid(widthPx: Int, heightPx: Int, paddingPx: Float, textPx: Float): Pair<Int, Int> {
     val cols = ((widthPx - 2 * paddingPx) / (textPx * MONO_ADVANCE)).toInt()
-    val rows = ((heightPx - 2 * paddingPx) / (textPx * TERMINAL_LINE_HEIGHT)).toInt()
+    val rows = ((heightPx - 2 * paddingPx) / ceil(textPx * TERMINAL_LINE_HEIGHT)).toInt()
     return cols.coerceAtLeast(MIN_TERMINAL_COLS) to rows.coerceAtLeast(MIN_TERMINAL_ROWS)
 }
 

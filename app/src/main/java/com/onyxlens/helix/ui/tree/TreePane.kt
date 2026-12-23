@@ -258,7 +258,7 @@ private fun InlineRowQuickActions(
                 QuickActionIcon(
                     HelixIcons.Screen,
                     if (isStreamHost(node.host)) "Stream Desktop (recommended)" else "Stream Desktop",
-                    HelixTextStrong,
+                    if (isStreamHost(node.host)) HelixAction else HelixTextStrong,
                 ) {
                     onTriggerAction(NodeAction.STREAM)
                 }

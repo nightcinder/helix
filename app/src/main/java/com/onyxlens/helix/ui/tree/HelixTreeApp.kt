@@ -1071,8 +1071,8 @@ private fun FullSpaceLayout(
                             Button(
                                 onClick = { onConfirmPendingNode(pending) },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = HelixError,
-                                    contentColor = Color.White,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                 ),
                             ) {
                                 Text("Confirm")

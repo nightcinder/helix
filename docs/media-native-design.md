@@ -178,7 +178,7 @@ Rules for every browse composable:
 
 - Minimum target 48 dp (`DockTouchTarget`). Cards are at least 160 dp wide on XR, with a 12 dp gap, to absorb ray
   jitter.
-- Hover and focus share one look: a 2 dp `CyanPrimary` outline plus a slight scale (1.04). Use the clickable's
+- Hover and focus share one look: a 2 dp `HelixAction` outline plus a slight scale (1.04). Use the clickable's
   `MutableInteractionSource`, so a hand ray (hover), the trackpad cursor (hover events) and D-pad focus all light the
   same element.
 - No long-press-only actions. Secondary actions sit behind a visible "..." button, or on the Detail screen.

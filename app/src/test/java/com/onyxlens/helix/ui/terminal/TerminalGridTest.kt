@@ -4,6 +4,7 @@ import com.onyxlens.helix.ui.theme.HelixFormFactor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.ceil
 
 class TerminalGridTest {
     @Test
@@ -17,8 +18,14 @@ class TerminalGridTest {
         listOf(12f, 14f, 36f, 42f).forEach { text ->
             val (cols, rows) = terminalGrid(widthPx = 3000, heightPx = 2000, paddingPx = 24f, textPx = text)
             assertTrue("cols at $text", cols * text * 0.6001f <= 3000 - 48)
-            assertTrue("rows at $text", rows * text * 1.3f <= 2000 - 48)
+            assertTrue("rows at $text", rows * ceil(text * 1.3f) <= 2000 - 48)
         }
+    }
+
+    @Test
+    fun `rows count whole-pixel lines, so the bottom line is never cut off`() {
+        // 28px text draws 37px lines, not 36.4px: 40 rows would need 1480px of the 1457px.
+        assertEquals(39, terminalGrid(widthPx = 3000, heightPx = 1505, paddingPx = 24f, textPx = 28f).second)
     }
 
     @Test

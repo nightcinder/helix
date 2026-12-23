@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -470,6 +471,7 @@ fun DockerContainerRow(
             OutlinedButton(
                 onClick = { onViewLogs(container) },
                 shape = RoundedCornerShape(CornerSmall),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                 modifier = Modifier.height(30.dp),
             ) {
                 Text("Logs", fontSize = 14.sp)
