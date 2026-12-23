@@ -53,7 +53,7 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | `core`, `watcher` and `backup` | Belong to no stack. `backup` is stopped. |
 | `/opt/app/build.log` | Has colour codes, so Termix sends it as base64. |
 | `/opt/app/disk.img` | Is too large to open. |
-| `/root` | Is refused: permission denied. |
+| `/lost+found` | Is refused: permission denied. |
 | `lab` | Is up, but Docker and live metrics are turned off in Termix. |
 | `desktop`, `edge` | Are off, so connecting to them fails. |
 

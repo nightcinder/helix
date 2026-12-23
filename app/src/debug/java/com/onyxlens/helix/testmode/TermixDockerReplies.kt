@@ -25,7 +25,7 @@ private class FakeContainer(val id: String, val name: String, val running: Boole
 private class FakeStack(val name: String, val managed: Boolean, val containers: List<FakeContainer>) {
     val running = containers.count { it.running }
     val state = if (running == 0) "stopped" else if (running == containers.size) "running" else "partial"
-    val composeFile = if (managed) "compose.yaml" else "/home/admin/$name/docker-compose.yml"
+    val composeFile = if (managed) "compose.yaml" else "/srv/compose/$name/docker-compose.yml"
 }
 
 private class FakeEngine(val stacks: List<FakeStack>, val loose: List<FakeContainer> = emptyList()) {

@@ -21,10 +21,10 @@ private class FakeFile(val path: String, val text: String? = null, val size: Lon
 
 /** The replies of Plugin-File-Manager (`index.ts`, `list-routes.ts`, `content-routes.ts`). Writes are dropped. */
 internal object TermixFileReplies {
-    private const val LOCKED = "/root"
+    private const val LOCKED = "/lost+found"
 
     private val tree: Map<String, List<FakeFile>> = mapOf(
-        "/" to listOf("/etc", "/opt", LOCKED, "/srv").map { FakeFile(it) },
+        "/" to listOf("/etc", LOCKED, "/opt", "/srv").map { FakeFile(it) },
         "/etc" to listOf(FakeFile("/etc/hostname", "core\n"), FakeFile("/etc/motd", "Welcome to the test homelab\n")),
         "/opt" to listOf(FakeFile("/opt/app")),
         "/opt/app" to listOf(

@@ -98,7 +98,7 @@ class FakeTermixServerTest {
         val huge = httpError { files.readFile(session, "/opt/app/disk.img") }
         assertEquals(400, huge.httpStatus)
         assertTrue(huge.responseBody.orEmpty().contains("\"tooLarge\":true"))
-        assertEquals(403, httpError { files.listFiles(session, "/root") }.httpStatus)
+        assertEquals(403, httpError { files.listFiles(session, "/lost+found") }.httpStatus)
     }
 
     @Test
