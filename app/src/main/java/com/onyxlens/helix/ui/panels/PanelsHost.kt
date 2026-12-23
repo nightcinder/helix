@@ -53,6 +53,7 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.HelixHeader
@@ -137,7 +138,7 @@ fun HelixPanelsHost(
                 border = HelixEdge.Panel,
                 modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.88f),
             ) {
-                androidx.compose.foundation.layout.Column(modifier = modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         IconButton(onClick = { showAlerts = false }, modifier = Modifier.size(DockTouchTarget)) {
                             Icon(HelixIcons.Close, contentDescription = "Close alerts")
@@ -204,6 +205,7 @@ fun HelixPanelsHost(
     val streaming by streamViewModel.uiState.collectSliceWithLifecycle {
         streamControlsVisibility(it.streamState).any
     }
+    val streamUnderWay by streamViewModel.uiState.collectSliceWithLifecycle { isStreamUnderWay(it.streamState) }
     // Phone or tablet in landscape with a stream running: system bars and bottom navigation step aside.
     val immersive = landscapeImmersive(phone, screenWidthDp, screenHeightDp, streaming, nav.area)
     var immersiveChromeShown by rememberSaveable { mutableStateOf(false) }
@@ -331,7 +333,7 @@ fun HelixPanelsHost(
                         nav = nav.showTerminal()
                     }
                 },
-                stream = if (streaming) {
+                stream = if (streamUnderWay) {
                     null
                 } else {
                     { host ->

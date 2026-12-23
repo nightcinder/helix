@@ -205,9 +205,16 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
         return reply(hostId, DockerComposeFile(stackName = stackName, content = content))
     }
 
+    /** Folders that cannot be opened. */
+    var lockedFolders: Set<String> = emptySet()
+    var beforeListing: suspend (path: String) -> Unit = {}
+
     override suspend fun browseSftpDirectory(hostId: Long, path: String): Result<List<SftpEntry>> {
         beforeReply(hostId)
-        if (hostId in failures) return reply(hostId, emptyList())
+        beforeListing(path)
+        val locked = TermixApiException.HttpError(httpStatus = 403, message = "permission denied")
+            .takeIf { path in lockedFolders }
+        (locked ?: failures[hostId])?.let { return Result.failure(it) }
         val entries = listOf(SftpEntry(name = "test.txt", path = "$path/test.txt", isDirectory = false, sizeBytes = 1024))
         _sftpEntriesByHost.value = _sftpEntriesByHost.value + (hostId to entries)
         _sftpCurrentPathByHost.value = _sftpCurrentPathByHost.value + (hostId to path)

@@ -82,6 +82,7 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.isInAppStreaming
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixEdge
@@ -130,6 +131,7 @@ fun AndroidXrCockpitScreen(
     val isActivelyStreaming = streamLayout.first
     val resolution = streamLayout.second
     val streamingNow = streamLayout.third
+    val streamUnderWay by streamViewModel.uiState.collectSliceWithLifecycle { isStreamUnderWay(it.streamState) }
 
     val mediaHost = LocalEmbeddedMediaHost.current
     val hasVideo = mediaHost.hasVideo()
@@ -349,7 +351,7 @@ fun AndroidXrCockpitScreen(
                             }
                         },
                         // The stream panel is beside this one, so picking the PC is enough.
-                        stream = if (streamingNow) {
+                        stream = if (streamUnderWay) {
                             null
                         } else {
                             { host ->

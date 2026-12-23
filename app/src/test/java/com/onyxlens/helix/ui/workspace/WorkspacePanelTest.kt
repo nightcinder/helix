@@ -62,10 +62,12 @@ class WorkspacePanelTest {
 
     private val repo = FakeWorkspaceTreeRepository()
     private val homelab = FakeHomelabRepository()
+    private val streamed = mutableListOf<Long>()
     private val consoles = mutableListOf<Pair<Long, String>>()
     private lateinit var dashboard: DashboardViewModel
     private lateinit var workspace: WorkspaceViewModel
     private var alertsOpen by mutableStateOf(false)
+    private var canStream by mutableStateOf(false)
 
     @Before
     fun setUp() {
@@ -91,7 +93,10 @@ class WorkspacePanelTest {
                     dashboardViewModel = dashboard,
                     workspaceViewModel = workspace,
                     monitoringViewModel = null,
-                    links = WorkspaceLinks(openConsole = { hostId, _, id, _ -> consoles += hostId to id }),
+                    links = WorkspaceLinks(
+                        openConsole = { hostId, _, id, _ -> consoles += hostId to id },
+                        stream = if (canStream) ({ streamed += it.id }) else null,
+                    ),
                     alertsOpen = alertsOpen,
                     onAlertsOpenChange = { alertsOpen = it },
                 ) { Text("alert feed") }
@@ -192,6 +197,40 @@ class WorkspacePanelTest {
         composeRule.onNodeWithText("Discard your changes?").assertIsDisplayed()
         composeRule.onNodeWithText("Discard").performClick()
         rail("core").assertIsSelected()
+    }
+
+    @Test
+    fun folderThatDoesNotOpen_isNamedAndTriedAgain() {
+        show()
+        repo.lockedFolders = setOf("/locked")
+        workspace.browseDirectory("/locked")
+        composeRule.onNodeWithText("Files").performClick()
+        composeRule.onNodeWithText("Could not open /locked. permission denied").assertIsDisplayed()
+        repo.lockedFolders = emptySet()
+        composeRule.onNodeWithText("Try again").performClick()
+        composeRule.onNodeWithText("/locked").assertIsDisplayed()
+    }
+
+    @Test
+    fun stacksThatDoNotLoad_canBeTriedAgain() {
+        repo._stacksByHost.value = emptyMap()
+        repo.refreshFailure = TermixApiException.HttpError(httpStatus = 500, message = "no answer")
+        show()
+        val loads = dockerLoads(core.id)
+        composeRule.onNodeWithText("Try again").performClick()
+        composeRule.waitForIdle()
+        assertEquals(loads + 1, dockerLoads(core.id))
+    }
+
+    @Test
+    fun streamButton_isOnlyThereWhileAnotherPcCanBePicked() {
+        homelab._hosts.value = listOf(desk.copy(status = HostStatus.ONLINE, os = "windows"))
+        canStream = true
+        show()
+        press("Stream this PC")
+        assertEquals(listOf(desk.id), streamed)
+        canStream = false
+        composeRule.onAllNodesWithContentDescription("Stream this PC").assertCountEquals(0)
     }
 
     @Test

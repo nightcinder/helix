@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 
 private const val LOG_LINES = 200
+private const val REPLACED = '\uFFFD'
 
 /** Opens, saves and closes the one page that can lie over the Workspace lists. */
 @Stable
@@ -19,6 +20,7 @@ class WorkspacePageControls internal constructor(
     private val repo: WorkspaceTreeRepository,
     private val state: MutableStateFlow<WorkspaceUiState>,
     private val scope: CoroutineScope,
+    private val rows: RowActionRunner,
 ) {
     internal fun showLogs(page: WorkspacePage.Logs) {
         state.update { it.copy(page = page) }
@@ -69,25 +71,42 @@ class WorkspacePageControls internal constructor(
             }
             val stackName = (page.target as? WorkspacePage.Target.Compose)?.stackName
             if (!apply || stackName == null) {
-                state.updateSame(page) { it.copy(savedText = text, status = EditorStatus.Saved) }
+                state.updateSame(page) { it.copy(savedText = text).finished(EditorStatus.Saved) }
                 return@launch
             }
+            // Only signing out takes the page away during a save. Then nothing is applied any more.
+            if (!page.sameTarget(state.value.page)) return@launch
             state.updateSame(page) { it.copy(savedText = text, status = EditorStatus.Applying) }
-            val error = repo.performStackAction(page.hostId, stackName, DockerStackAction.UP).exceptionOrNull()
-            val status = if (error == null) {
-                EditorStatus.Applied
-            } else {
-                EditorStatus.Failed("Saved, but not applied. ${reasonOf(error)}")
+            val end = bringUp(page.hostId, stackName)
+            state.updateSame(page) {
+                when {
+                    // Opened again since, with a status of its own.
+                    it.status != EditorStatus.Applying -> it
+                    end == EditorStatus.Applied -> it.finished(end)
+                    else -> it.copy(status = end)
+                }
             }
-            state.updateSame(page) { it.copy(status = status) }
         }
     }
 
-    /** Back on a page. Text that is not saved is asked about first, and a save under way is waited for. */
+    /** Runs as an action of the stack's own row, which shows how it goes when the page is closed. */
+    private suspend fun bringUp(hostId: Long, stackName: String): EditorStatus {
+        val action = DockerStackAction.UP
+        val running = rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), action.verb()) {
+            repo.performStackAction(hostId, stackName, action)
+        } ?: return EditorStatus.Failed("Saved, but not applied. The stack is busy with another action.")
+        return running.await()?.let { EditorStatus.Failed("Saved, but not applied. ${reasonOf(it)}") }
+            ?: EditorStatus.Applied
+    }
+
+    /**
+     * Back on a page. Text that is not saved is asked about first, and a save under way is waited for.
+     * Applying can take minutes and the text is on the host by then, so that does not hold the page.
+     */
     fun close() {
         val editor = state.value.page as? WorkspacePage.Editor
         when {
-            editor?.saving == true -> Unit
+            editor?.status == EditorStatus.Saving -> Unit
             editor?.dirty == true && !editor.askDiscard -> state.updateEditor { it.copy(askDiscard = true) }
             // Back a second time means "no, stay": it must never be the way to lose the text.
             editor?.dirty == true -> keepEditing()
@@ -111,7 +130,8 @@ private fun WorkspacePage.Editor.opened(file: SftpFileContent): WorkspacePage.Ed
     val encoded = file.encoding.equals("base64", ignoreCase = true)
     val text = if (encoded) decodeBase64(file.content) else file.content
     val locked = when {
-        encoded -> WorkspacePage.Locked.NOT_TEXT
+        // Termix replaces bytes that are not UTF-8, such as the accents of a Latin-1 file. A save would keep that.
+        encoded || REPLACED in text -> WorkspacePage.Locked.NOT_TEXT
         file.isTruncated -> WorkspacePage.Locked.CUT_SHORT
         else -> null
     }
@@ -125,7 +145,8 @@ private fun WorkspacePage.Editor.opened(file: DockerComposeFile): WorkspacePage.
     if (file.managed == false && file.content.isBlank()) {
         copy(status = EditorStatus.Failed("Termix does not keep the compose file of this stack."))
     } else {
-        copy(savedText = file.content, draft = file.content)
+        val locked = if (REPLACED in file.content) WorkspacePage.Locked.NOT_TEXT else null
+        copy(savedText = file.content, draft = file.content, locked = locked)
     }
 
 private suspend fun WorkspaceTreeRepository.write(page: WorkspacePage.Editor, text: String): Result<Any> =

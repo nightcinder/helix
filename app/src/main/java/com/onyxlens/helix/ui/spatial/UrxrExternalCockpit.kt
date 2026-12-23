@@ -120,6 +120,7 @@ import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.isInAppStreaming
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
@@ -293,6 +294,7 @@ fun UrxrExternalCockpit(
     }
     val isActivelyStreaming = streamSlice.first
     val streamingControlsVisible = streamSlice.second
+    val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
     val resolution = streamSlice.third
     val alertSummary = monitoringViewModel?.uiState?.collectSlice {
         it.activeAlertCount to it.hasCriticalAlerts
@@ -492,7 +494,7 @@ fun UrxrExternalCockpit(
                                         }
                                     },
                                     // The stream is in the next column, so picking the PC is enough.
-                                    stream = if (streamingControlsVisible) null else streamViewModel::selectHost,
+                                    stream = if (streamUnderWay) null else streamViewModel::selectHost,
                                 ),
                             )
                         }

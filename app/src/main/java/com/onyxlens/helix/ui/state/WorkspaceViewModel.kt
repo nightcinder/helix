@@ -6,13 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.onyxlens.helix.core.api.WorkspaceTreeRepository
-import com.onyxlens.helix.core.model.DockerActionResult
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.SftpEntry
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +27,8 @@ data class WorkspaceUiState(
     val stacks: List<DockerStack> = emptyList(),
     val containers: List<DockerContainer> = emptyList(),
     val sftpCurrentPath: String = "/",
+    /** The folder asked for last. It is not [sftpCurrentPath] while it loads, or when it did not open. */
+    val askedPath: String = "/",
     val sftpEntries: List<SftpEntry> = emptyList(),
     val isLoading: Boolean = false,
     val filesLoading: Boolean = false,
@@ -66,7 +68,7 @@ private fun DockerContainerAction.verb(): RowVerb = when (this) {
     else -> RowVerb.STOP
 }
 
-private fun DockerStackAction.verb(): RowVerb = when (this) {
+internal fun DockerStackAction.verb(): RowVerb = when (this) {
     DockerStackAction.UP -> RowVerb.START
     DockerStackAction.DOWN -> RowVerb.TAKE_DOWN
     DockerStackAction.RESTART -> RowVerb.RESTART
@@ -105,6 +107,10 @@ sealed interface WorkspacePage {
         val readOnly: Boolean get() = locked != null
         val dirty: Boolean get() = savedText != null && draft != savedText
         val saving: Boolean get() = status == EditorStatus.Saving || status == EditorStatus.Applying
+
+        /** "Saved" is not said of text that was typed while the save ran. */
+        fun finished(end: EditorStatus): Editor = copy(status = if (dirty) EditorStatus.Idle else end)
+
         override val title: String
             get() = when (target) {
                 is Target.File -> target.entry.name
@@ -176,8 +182,13 @@ class WorkspaceViewModel(
     private val _uiState = MutableStateFlow(WorkspaceUiState())
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
 
+    private val rows = RowActionRunner(_uiState, viewModelScope)
+
     /** The page over the lists: logs, a file or a compose file. */
-    val pages = WorkspacePageControls(workspaceRepo, _uiState, viewModelScope)
+    val pages = WorkspacePageControls(workspaceRepo, _uiState, viewModelScope, rows)
+
+    /** Only the folder asked for last is listed, so a slow reply cannot take its place. */
+    private var listing: Job? = null
 
     init {
         viewModelScope.launch {
@@ -204,13 +215,14 @@ class WorkspaceViewModel(
             it.withListsOf(hostId, workspaceRepo).copy(
                 errorMessage = null,
                 filesError = null,
+                askedPath = "/",
                 page = it.page?.takeIf { page -> page.hostId == hostId || holdsText },
             )
         }
-        load(hostId, path = "/")
+        load(hostId)
     }
 
-    /** Reads the containers and the open folder again. */
+    /** Reads the containers and the folder again, also a folder that could not be opened. */
     fun refresh() {
         val state = _uiState.value
         // What is on screen after this is the state now, so an old failure no longer says anything.
@@ -219,49 +231,33 @@ class WorkspaceViewModel(
                 key.hostId == state.selectedHostId && action.phase == ActionPhase.FAILED
             })
         }
-        load(state.selectedHostId ?: return, state.sftpCurrentPath)
+        load(state.selectedHostId ?: return)
     }
 
-    private fun load(hostId: Long, path: String) {
+    private fun load(hostId: Long) {
         _uiState.updateIfSelected(hostId) { it.copy(isLoading = true, filesLoading = true) }
         viewModelScope.launch {
             // Each failure comes from its own reply: the repository's lastError does not say which host it is for.
             workspaceRepo.connectHostWorkspace(hostId)
             val dockerError = workspaceRepo.refreshDockerTree(hostId).exceptionOrNull()?.let(::reasonOf)
             _uiState.updateIfSelected(hostId) { it.copy(errorMessage = dockerError, isLoading = false) }
-            listFiles(hostId, path)
+            // The host or the folder may have changed since.
+            val now = _uiState.value
+            if (now.selectedHostId == hostId) listFiles(hostId, now.askedPath)
         }
     }
 
     fun performContainerAction(containerId: String, action: DockerContainerAction) {
         val hostId = _uiState.value.selectedHostId ?: return
-        runAction(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), action.verb()) {
+        rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), action.verb()) {
             workspaceRepo.performContainerAction(hostId, containerId, action)
         }
     }
 
     fun performStackAction(stackName: String, action: DockerStackAction) {
         val hostId = _uiState.value.selectedHostId ?: return
-        runAction(RowKey(hostId, RowKey.Kind.STACK, stackName), action.verb()) {
+        rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), action.verb()) {
             workspaceRepo.performStackAction(hostId, stackName, action)
-        }
-    }
-
-    private fun runAction(key: RowKey, verb: RowVerb, call: suspend () -> Result<DockerActionResult>) {
-        if (_uiState.value.actions[key]?.phase == ActionPhase.BUSY) return
-        _uiState.update { it.copy(actions = it.actions + (key to RowAction(verb, ActionPhase.BUSY))) }
-        viewModelScope.launch {
-            val error = call().exceptionOrNull()
-            val end = if (error == null) {
-                RowAction(verb, ActionPhase.DONE)
-            } else {
-                RowAction(verb, ActionPhase.FAILED, reasonOf(error))
-            }
-            // Signing out clears the actions; a reply that comes later must not bring one back.
-            _uiState.update { if (key in it.actions) it.copy(actions = it.actions + (key to end)) else it }
-            if (error != null) return@launch
-            delay(DONE_NOTE_MS)
-            _uiState.update { if (it.actions[key] === end) it.copy(actions = it.actions - key) else it }
         }
     }
 
@@ -272,13 +268,18 @@ class WorkspaceViewModel(
 
     fun browseDirectory(path: String) {
         val hostId = _uiState.value.selectedHostId ?: return
-        _uiState.updateIfSelected(hostId) { it.copy(filesLoading = true) }
-        viewModelScope.launch { listFiles(hostId, path) }
+        listFiles(hostId, path)
     }
 
-    private suspend fun listFiles(hostId: Long, path: String) {
-        val error = workspaceRepo.browseSftpDirectory(hostId, path).exceptionOrNull()?.let(::reasonOf)
-        _uiState.updateIfSelected(hostId) { it.copy(filesError = error, filesLoading = false) }
+    private fun listFiles(hostId: Long, path: String) {
+        listing?.cancel()
+        _uiState.updateIfSelected(hostId) { it.copy(askedPath = path, filesError = null, filesLoading = true) }
+        listing = viewModelScope.launch {
+            val error = workspaceRepo.browseSftpDirectory(hostId, path).exceptionOrNull()?.let(::reasonOf)
+            // The repository can answer a cancelled call with a failure.
+            ensureActive()
+            _uiState.updateIfSelected(hostId) { it.copy(filesError = error, filesLoading = false) }
+        }
     }
 
     fun openFile(entry: SftpEntry) {

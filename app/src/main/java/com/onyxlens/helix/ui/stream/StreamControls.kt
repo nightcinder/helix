@@ -30,6 +30,15 @@ import com.onyxlens.helix.ui.theme.HelixIcons
 internal fun isInAppStreaming(state: StreamConnectionState): Boolean =
     state.status == StreamConnectionStatus.Connected && state.activeTransport.inApp
 
+/**
+ * True from the first press on Connect until the stream ends, also while it pairs or reconnects. Another PC cannot be
+ * picked then: the session would go on under the wrong name. An Artemis hand-off is over once Artemis has it.
+ */
+internal fun isStreamUnderWay(state: StreamConnectionState): Boolean = when (state.status) {
+    StreamConnectionStatus.Connecting, StreamConnectionStatus.Pairing, StreamConnectionStatus.Reconnecting -> true
+    else -> isInAppStreaming(state)
+}
+
 /** Which streaming controls the header shows for an active in-app stream. */
 data class StreamControlsVisibility(val keys: Boolean, val clipboard: Boolean, val disconnect: Boolean) {
     val any: Boolean get() = keys || clipboard || disconnect

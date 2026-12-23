@@ -37,6 +37,22 @@ class StreamControlsTest {
     }
 
     @Test
+    fun anotherPcCannotBePickedFromConnectUntilTheStreamEnds() {
+        val direct = StreamTransportMode.DIRECT_UDP
+        val underWay = StreamConnectionStatus.entries.filter { isStreamUnderWay(state(it, direct)) }
+        assertEquals(
+            setOf(
+                StreamConnectionStatus.Connecting,
+                StreamConnectionStatus.Pairing,
+                StreamConnectionStatus.Reconnecting,
+                StreamConnectionStatus.Connected,
+            ),
+            underWay.toSet(),
+        )
+        assertFalse(isStreamUnderWay(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)))
+    }
+
+    @Test
     fun keysMenuHasTheFourEntriesInOrder() {
         assertEquals(
             listOf("Win", "Alt+Tab", "Ctrl+Shift+Esc", "Keyboard"),
