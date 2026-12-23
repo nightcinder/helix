@@ -1154,17 +1154,13 @@ class UrxrCockpitPresentation(
     }
 
     /**
-     * Back inside the glasses window runs Compose `BackHandler` callbacks first (dropdowns, future panels), then
-     * the Dialog's own behaviour. Before this, back was registered nowhere and always dismissed the window.
+     * Back runs the Compose `BackHandler` callbacks. With none left it does nothing: a Dialog would dismiss itself, and
+     * the glasses would go dark and come back with every open tab, stack and menu forgotten.
      */
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION", "MissingSuperCall")
     override fun onBackPressed() {
-        val dispatcher = owner?.onBackPressedDispatcher
-        if (dispatcher != null && dispatcher.hasEnabledCallbacks()) {
-            dispatcher.onBackPressed()
-            return
-        }
-        super.onBackPressed()
+        val dispatcher = owner?.onBackPressedDispatcher ?: return
+        if (dispatcher.hasEnabledCallbacks()) dispatcher.onBackPressed()
     }
 
     override fun onStart() {
