@@ -46,7 +46,9 @@ server=docker-host,nvidia-gpu-exporter,192.0.2.10;desktop=192.0.2.20;nas=esxi,vc
 - An alias can be a full name or IP, a short name (`docker-host` also matches `docker-host.lan:9100`), or a
   word inside a longer name (`nas` matches `nas-backup`). An alias with a `-` also matches as a prefix or a
   `-suffix`.
-- Uptime Kuma monitors that match nothing go to the first host in the list.
+- An Uptime Kuma monitor that matches no alias is shown under its own hostname. Without one it is shown as
+  "host unknown". Helix never assigns it to another host.
+- Diun image updates are shown as "host unknown": the Diun log does not say which host uses the image.
 
 ## LAN or WAN
 

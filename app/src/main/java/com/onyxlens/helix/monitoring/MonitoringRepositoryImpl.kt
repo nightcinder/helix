@@ -1,5 +1,6 @@
 package com.onyxlens.helix.monitoring
 
+import com.onyxlens.helix.core.api.ClearFence
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
 import com.onyxlens.helix.core.model.HostAliasTable
@@ -123,7 +124,7 @@ object HostKeyMatcher {
     }
 
     fun findMatchingHost(hosts: List<TermixHost>, keyOrName: String?): TermixHost? {
-        val target = canonicalKey(keyOrName) ?: return null
+        val target = canonicalKey(keyOrName?.takeUnless { it == UNATTRIBUTED_HOST }) ?: return null
         return hosts.firstOrNull { host -> canonicalKeyForHost(host) == target }
     }
 
@@ -139,12 +140,14 @@ object HostKeyMatcher {
         if (nameLower.isNotEmpty()) {
             matchHyphenatedOrTokenAlias(nameLower)?.let { return it }
         }
-        // Unattributed monitors go to the first configured host (the core server in a typical alias table).
-        return table.fallbackHost ?: canonicalKey(monitorHostname) ?: canonicalKey(monitorUrl) ?: UNATTRIBUTED_HOST
+        // A monitor's own hostname is its target; anything else would be a guess. Uptime Kuma exports the
+        // literal "null" when a monitor has none.
+        return canonicalKey(monitorHostname?.takeUnless { it.equals("null", ignoreCase = true) })
+            ?: UNATTRIBUTED_HOST
     }
 
-    /** Bucket for monitors that match no host when no alias table is configured. */
-    const val UNATTRIBUTED_HOST = "homelab"
+    /** Shown for an alert whose host is not known. It never matches a host. */
+    const val UNATTRIBUTED_HOST = "host unknown"
 
     fun stableLabelsDigest(labels: Map<String, String>): String {
         if (labels.isEmpty()) return "0"
@@ -170,10 +173,13 @@ class MonitoringRepositoryImpl(
     private val _isLoading = MutableStateFlow(false)
     override val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val fence = ClearFence()
+
     override suspend fun refresh(
         hosts: List<TermixHost>,
         wolDevices: List<WolDevice>,
     ): Result<MonitoringSnapshot> = withContext(Dispatchers.IO) {
+        val startedAt = fence.mark()
         _isLoading.value = true
         try {
             val resultSnapshot = supervisorScope {
@@ -312,7 +318,7 @@ class MonitoringRepositoryImpl(
                 )
             }
 
-            _snapshot.value = resultSnapshot
+            fence.publish(startedAt) { _snapshot.value = resultSnapshot }
             Result.success(resultSnapshot)
         } catch (e: CancellationException) {
             throw e
@@ -323,7 +329,7 @@ class MonitoringRepositoryImpl(
         }
     }
 
-    override fun clearData() {
+    override fun clearData() = fence.clear {
         diunSource.clearSessions()
         _snapshot.value = MonitoringSnapshot()
         _isLoading.value = false

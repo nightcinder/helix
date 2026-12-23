@@ -26,6 +26,7 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.monitoring.HostKeyMatcher
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class DashboardUiState(
@@ -63,6 +65,7 @@ class DashboardViewModel(
     private val repository: HomelabRepository,
     private val displayBackendDetector: DisplayBackendDetector,
     private val monitoringRepository: MonitoringRepository? = null,
+    private val onSignOut: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -305,16 +308,26 @@ class DashboardViewModel(
         _uiState.update { it.copy(lastSnippetOutput = null) }
     }
 
+    /**
+     * The login and the signed-in data go first: the teardown in [onSignOut] can take seconds. Once started, sign out
+     * finishes even if this ViewModel is cleared.
+     */
     fun signOut() {
         viewModelScope.launch {
-            authManager.signOut()
-            repository.clearData()
-            monitoringRepository?.clearData()
-            _uiState.update {
-                DashboardUiState(
-                    displayBackend = it.displayBackend,
-                    authState = it.authState.copy(isAuthenticated = false)
-                )
+            withContext(NonCancellable) {
+                try {
+                    authManager.signOut()
+                    repository.clearData()
+                    monitoringRepository?.clearData()
+                    _uiState.update {
+                        DashboardUiState(
+                            displayBackend = it.displayBackend,
+                            authState = it.authState.copy(isAuthenticated = false)
+                        )
+                    }
+                } finally {
+                    onSignOut()
+                }
             }
         }
     }
@@ -402,6 +415,7 @@ class DashboardViewModel(
             repository: HomelabRepository,
             displayBackendDetector: DisplayBackendDetector,
             monitoringRepository: MonitoringRepository? = null,
+            onSignOut: suspend () -> Unit,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -410,6 +424,7 @@ class DashboardViewModel(
                     repository = repository,
                     displayBackendDetector = displayBackendDetector,
                     monitoringRepository = monitoringRepository,
+                    onSignOut = onSignOut,
                 ) as T
             }
         }

@@ -76,6 +76,7 @@ import com.onyxlens.helix.terminal.TermixWebSocketTerminalTransport
 import com.onyxlens.helix.testmode.TestMode
 import com.onyxlens.helix.ui.layout.CockpitLayoutManager
 import com.onyxlens.helix.ui.layout.DataStoreCockpitLayoutStore
+import com.onyxlens.helix.ui.state.endSignedInSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -145,6 +146,13 @@ interface AppContainer {
     }
 
 }
+
+/**
+ * An extension, not a member: test mode wraps the container by delegation, and a member would end the real
+ * clients instead of the ones test mode overrides.
+ */
+suspend fun AppContainer.endSignedInSession() =
+    endSignedInSession(moonlightStreamClient, terminalTransport, workspaceTreeRepository)
 
 class DefaultAppContainer(
     private val application: Application,

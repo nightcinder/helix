@@ -9,6 +9,7 @@ import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
@@ -17,16 +18,21 @@ import com.onyxlens.helix.stream.nv.PairingCheck
 import com.onyxlens.helix.tailnet.TAILNET_UNAVAILABLE
 import com.onyxlens.helix.tailnet.TailnetAccess
 import com.onyxlens.helix.tailnet.TailnetNode
+import com.onyxlens.helix.ui.FakeClipboardBridge
+import com.onyxlens.helix.ui.state.StreamViewModel
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -339,7 +345,7 @@ class DirectStreamClientTest {
             }
 
             assertTrue(runCatching { h.client.discoverApps(other) }.exceptionOrNull() is IOException)
-            h.client.forgetPairing()
+            h.client.forgetPairing(other)
             assertTrue(h.remoteGateway.unpairedHosts.isEmpty())
             // Refused before the node starts, so there is no Tailscale sign-in prompt either.
             assertEquals(0, h.tailnet.prepCount)
@@ -585,7 +591,7 @@ class DirectStreamClientTest {
             assertEquals(StreamTransportMode.TAILNET, h.client.state.value.activeTransport)
             assertNotNull(h.identities.pinnedServerCert(h.config.hostIp))
 
-            h.client.forgetPairing()
+            h.client.forgetPairing(h.config)
 
             assertNull(h.identities.pinnedServerCert(h.config.hostIp))
             assertEquals(StreamConnectionStatus.NotPaired, h.client.state.value.status)
@@ -607,7 +613,7 @@ class DirectStreamClientTest {
             assertEquals(1, h.tailnet.prepCount)
 
             h.lan = true
-            h.client.forgetPairing()
+            h.client.forgetPairing(h.config)
 
             assertEquals(listOf(h.config.hostIp), h.gateway.unpairedHosts)
             assertTrue(h.remoteGateway.unpairedHosts.isEmpty())
@@ -627,7 +633,7 @@ class DirectStreamClientTest {
             h.remoteGateway.unpairError = IOException("Host unreachable")
             h.client.connect(h.config)
 
-            h.client.forgetPairing()
+            h.client.forgetPairing(h.config)
 
             assertEquals(listOf(h.config.hostIp), h.remoteGateway.unpairedHosts)
             assertTrue(h.gateway.unpairedHosts.isEmpty())
@@ -642,8 +648,32 @@ class DirectStreamClientTest {
     @Test
     fun forgetPairing_goesBackToNotPaired() = harnessTest { h ->
         h.client.connect(h.config)
-        h.client.forgetPairing()
+        h.client.forgetPairing(h.config)
         assertEquals(StreamConnectionStatus.NotPaired, h.client.state.value.status)
         h.close()
+    }
+
+    @Test
+    fun forgetPairing_forgetsThePickedPcNotTheLastConnectedOne() = harnessTest { h ->
+        Dispatchers.setMain(h.dispatcher)
+        try {
+            val cert = h.identities.loadOrCreateIdentity().certificate
+            val lastHost = "192.0.2.30"
+            h.identities.savePinnedServerCert(lastHost, cert)
+            h.pinHostCertificate()
+            h.client.connect(h.config.copy(hostIp = lastHost, transportMode = StreamTransportMode.DIRECT_UDP))
+            h.client.disconnect()
+
+            val viewModel = StreamViewModel(h.client, FakeClipboardBridge())
+            viewModel.selectHost(TermixHost(id = 1L, name = "desktop", ip = h.config.hostIp))
+            viewModel.requestForgetPairing()
+            viewModel.confirmForgetPairing()
+
+            assertEquals(listOf(h.config.hostIp), h.gateway.unpairedHosts)
+            assertNull(h.identities.pinnedServerCert(h.config.hostIp))
+            assertNotNull(h.identities.pinnedServerCert(lastHost))
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

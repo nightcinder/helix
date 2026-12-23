@@ -30,6 +30,7 @@ import androidx.xr.compose.platform.requestHomeSpace
 import com.onyxlens.helix.core.spatial.UrxrUsbBulkSpec
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.di.AppContainer
+import com.onyxlens.helix.di.endSignedInSession
 import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
 import com.onyxlens.helix.spatial.ExternalDisplayWatcher
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
@@ -113,6 +114,7 @@ class MainActivity : FragmentActivity() {
             repository = appContainer.homelabRepository,
             displayBackendDetector = appContainer.displayBackendDetector,
             monitoringRepository = appContainer.monitoringRepository,
+            onSignOut = appContainer::endSignedInSession,
         )
         dashboardViewModel = ViewModelProvider(this, dashboardFactory)[DashboardViewModel::class.java]
 

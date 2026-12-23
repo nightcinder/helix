@@ -56,9 +56,6 @@ object SiteConfig {
 data class HostAliasTable(val aliasesByHost: Map<String, List<String>>) {
     val canonicalHosts: Set<String> get() = aliasesByHost.keys
 
-    /** The first configured host; used when a monitor cannot be attributed to any host. */
-    val fallbackHost: String? get() = aliasesByHost.keys.firstOrNull()
-
     companion object {
         val EMPTY = HostAliasTable(emptyMap())
 

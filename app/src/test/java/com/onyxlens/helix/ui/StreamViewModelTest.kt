@@ -84,7 +84,7 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
 
     var forgetPairingCalls = 0
 
-    override suspend fun forgetPairing() {
+    override suspend fun forgetPairing(config: StreamConfig) {
         forgetPairingCalls++
     }
 

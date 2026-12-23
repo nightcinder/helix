@@ -30,6 +30,8 @@ data class HostMetricsOverview(
     val uptimeSeconds: Long? = null,
     val status: String? = null,
     val lastUpdatedEpochMs: Long? = null,
+    /** ISO-8601 time of the sample. */
+    val lastChecked: String? = null,
 )
 
 @Immutable
@@ -56,6 +58,7 @@ data class HostHealthItem(
     val latencyMs: Long? = null,
     val lastCheckedEpochMs: Long? = null,
     val message: String? = null,
+    val checks: List<HealthCheckReading> = emptyList(),
 ) {
     val resolvedStatus: HostStatus
         get() = when {
@@ -141,4 +144,10 @@ data class MetricsCollectionStatus(
     val active: Boolean = false,
     val sessionId: String? = null,
     val message: String? = null,
+)
+
+@Serializable
+data class HealthCheckReading(
+    /** Time of the stored check result, `YYYY-MM-DD HH:MM:SS` in UTC. */
+    val ts: String? = null,
 )

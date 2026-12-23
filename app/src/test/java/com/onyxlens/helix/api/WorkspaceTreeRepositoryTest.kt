@@ -18,8 +18,12 @@ import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.core.model.TerminalTarget
 import com.onyxlens.helix.core.model.TermixApiException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,6 +220,7 @@ class WorkspaceTreeRepositoryTest {
         repository.clearWorkspace()
         assertTrue(repository.terminalTabs.value.isEmpty())
         assertNull(repository.activeTerminalTabId.value)
+        assertEquals(1, repository.workspaceClears.value)
     }
 
     @Test
@@ -294,9 +299,47 @@ class WorkspaceTreeRepositoryTest {
         assertEquals(2, fakeSftpApi.connectCount)
     }
 
-    private class FakeDockerApi : DockerApi {
+    @Test
+    fun requestsStillRunningWhenTheWorkspaceIsClearedChangeNothing() = runTest(testDispatcher) {
+        fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
+        repository.connectHostWorkspace(1L)
+        repository.browseSftpDirectory(1L, "/srv")
+        val gate = CompletableDeferred<Unit>()
+        fakeDockerApi.gate = gate
+        fakeSftpApi.gate = gate
+
+        val requests = listOf(
+            async { repository.connectHostWorkspace(2L) },
+            async { repository.refreshDockerTree(1L) },
+            async { repository.fetchContainerLogs(1L, "c1", 10) },
+            async { repository.performContainerAction(1L, "c1", DockerContainerAction.RESTART) },
+            async { repository.browseSftpDirectory(1L, "/srv") },
+            async { repository.readSftpFile(1L, "/srv/a") },
+            async { repository.writeSftpFile(1L, "/srv/a", "text") },
+        )
+        runCurrent()
+        repository.clearWorkspace()
+        gate.complete(Unit)
+        requests.joinAll()
+
+        assertTrue("replies reach no caller", requests.all { it.isCancelled })
+        assertEquals("no reload after the action", 0, fakeDockerApi.listContainersCalls - 1)
+        assertTrue(repository.dockerSessionsByHost.value.isEmpty())
+        assertTrue(repository.containersByHost.value.isEmpty())
+        assertTrue(repository.stacksByHost.value.isEmpty())
+        assertTrue(repository.containerLogs.value.isEmpty())
+        assertTrue(repository.sftpSessionsByHost.value.isEmpty())
+        assertTrue(repository.sftpCurrentPathByHost.value.isEmpty())
+        assertTrue(repository.sftpEntriesByHost.value.isEmpty())
+        assertNull(repository.openFileContent.value)
+        assertNull(repository.lastError.value)
+    }
+
+    internal class FakeDockerApi : DockerApi {
         var connectCount = 0
         var listContainersCalls = 0
+        /** While set, connects, listings, logs and container actions wait for it. */
+        var gate: CompletableDeferred<Unit>? = null
         var uniqueSessions = false
         var alwaysStale = false
         val invalidSessionIds = mutableSetOf<String>()
@@ -307,6 +350,7 @@ class WorkspaceTreeRepositoryTest {
 
         override suspend fun connectSsh(hostId: Long): DockerSshSession {
             connectCount++
+            gate?.await()
             connectFailure?.let { throw it }
             return DockerSshSession(
                 sessionId = if (uniqueSessions) "docker-session-$hostId-$connectCount" else "docker-session-$hostId",
@@ -329,6 +373,7 @@ class WorkspaceTreeRepositoryTest {
 
         override suspend fun listContainers(sessionId: String, all: Boolean): List<DockerContainer> {
             listContainersCalls++
+            gate?.await()
             checkSession(sessionId)
             return containers
         }
@@ -337,17 +382,17 @@ class WorkspaceTreeRepositoryTest {
             sessionId: String,
             containerId: String,
             action: DockerContainerAction,
-        ): DockerActionResult = DockerActionResult(
-            success = true,
-            action = action.wireName,
-            targetId = containerId,
-        )
+        ): DockerActionResult {
+            gate?.await()
+            return DockerActionResult(success = true, action = action.wireName, targetId = containerId)
+        }
 
         override suspend fun getContainerLogs(
             sessionId: String,
             containerId: String,
             tail: Int,
         ): DockerLogsResult {
+            gate?.await()
             checkSession(sessionId)
             return DockerLogsResult(
                 containerId = containerId,
@@ -403,9 +448,11 @@ class WorkspaceTreeRepositoryTest {
         assertTrue(entries[2].isDirectory)
     }
 
-    private class FakeSftpApi : SftpApi {
+    internal class FakeSftpApi : SftpApi {
         var connectCount = 0
         var uniqueSessions = false
+        /** While set, listings, reads and writes wait for it. */
+        var gate: CompletableDeferred<Unit>? = null
         val invalidSessionIds = mutableSetOf<String>()
         val entriesByPath = mutableMapOf<String, List<SftpEntry>>()
         val filesByPath = mutableMapOf<String, String>()
@@ -421,6 +468,7 @@ class WorkspaceTreeRepositoryTest {
         }
 
         override suspend fun listFiles(sessionId: String, path: String): List<SftpEntry> {
+            gate?.await()
             if (sessionId in invalidSessionIds) {
                 throw TermixApiException.HttpError(
                     httpStatus = 400,
@@ -431,17 +479,17 @@ class WorkspaceTreeRepositoryTest {
             return entriesByPath[path] ?: throw IllegalStateException("not a directory: $path")
         }
 
-        override suspend fun readFile(sessionId: String, path: String): SftpFileContent =
-            SftpFileContent(
-                path = path,
-                content = filesByPath[path].orEmpty(),
-            )
+        override suspend fun readFile(sessionId: String, path: String): SftpFileContent {
+            gate?.await()
+            return SftpFileContent(path = path, content = filesByPath[path].orEmpty())
+        }
 
         override suspend fun writeFile(
             sessionId: String,
             path: String,
             content: String,
         ): SftpTransferResult {
+            gate?.await()
             filesByPath[path] = content
             return SftpTransferResult(
                 success = true,

@@ -12,8 +12,11 @@ import com.onyxlens.helix.core.model.DockerSshSession
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.HostStatus
+import com.onyxlens.helix.core.model.MonitoringSnapshot
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolDevice
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -105,13 +108,47 @@ class MonitoringRepositoryImplTest {
         // Diun alert still surfaced!
         assertEquals(1, snapshot.alerts.size)
         assertEquals(AlertSource.DIUN, snapshot.alerts.first().source)
-        assertEquals(1L, snapshot.alerts.first().targetHostId)
+        assertNull(snapshot.alerts.first().targetHostId)
 
         // Reachability resolved for all UNKNOWN hosts
         assertEquals(true, snapshot.hostUpByKey["desktop"])
         assertEquals(false, snapshot.hostUpByKey["server1"])
         assertEquals(false, snapshot.hostUpByKey["workstation"])
         assertEquals(1_763_940_000_000L, snapshot.lastUpdatedEpochMs)
+    }
+
+    @Test
+    fun refreshStillRunningAtClearDataPublishesNothing(): Unit = runBlocking {
+        promServer.enqueue(MockResponse().setResponseCode(403))
+        grafanaServer.enqueue(MockResponse().setResponseCode(403))
+        val probing = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val repo = MonitoringRepositoryImpl(
+            prometheusClient = PrometheusApiClient(
+                client = OkHttpClient(),
+                baseUrlProvider = { promServer.url("/").toString().trimEnd('/') },
+            ),
+            grafanaClient = GrafanaAlertsClient(
+                client = OkHttpClient(),
+                baseUrlProvider = { grafanaServer.url("/").toString().trimEnd('/') },
+            ),
+            diunSource = DiunLogAlertSource(StubDiunDockerApi(""), diunHostName = ""),
+            tcpReachabilityProbe = { _, _, _ ->
+                probing.complete(Unit)
+                gate.await()
+                true
+            },
+        )
+
+        val hosts = listOf(TermixHost(id = 2L, name = "desktop", ip = "192.0.2.20"))
+        val refresh = async { repo.refresh(hosts, emptyList()) }
+        probing.await()
+        repo.clearData()
+        gate.complete(Unit)
+        refresh.join()
+
+        assertTrue(refresh.isCancelled)
+        assertEquals(MonitoringSnapshot(), repo.snapshot.value)
     }
 
     @Test
@@ -162,5 +199,24 @@ class MonitoringRepositoryImplTest {
         repo.clearData()
         repo.refresh(hosts)
         assertEquals(2, connectCalls)
+    }
+
+    @Test
+    fun kumaMonitorWithNoKnownHost_isNotGivenToTheFirstHost() {
+        fun infer(hostname: String?, name: String, url: String?) =
+            HostKeyMatcher.inferTargetHostFromKuma(monitorHostname = hostname, monitorName = name, monitorUrl = url)
+
+        assertEquals("host unknown", infer(null, "Public website", "https://status.example.com"))
+        // Uptime Kuma exports the literal "null" for a monitor without a hostname.
+        assertEquals("host unknown", infer("null", "Public website", "https://status.example.com"))
+        assertEquals("desktop", infer("192.0.2.20", "Sunshine", null))
+        assertEquals("core", infer("null", "docker-host web", "https://status.example.com"))
+    }
+
+    @Test
+    fun unknownHostLabel_matchesNoHost() {
+        HostKeyMatcher.configure("core=host")
+
+        assertNull(HostKeyMatcher.findMatchingHost(listOf(TermixHost(id = 1L, name = "core")), "host unknown"))
     }
 }

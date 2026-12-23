@@ -256,8 +256,9 @@ class StreamViewModel(
 
     fun confirmForgetPairing() {
         if (!_uiState.value.confirmingForgetPairing) return
+        val config = _uiState.value.config
         _uiState.update { it.copy(confirmingForgetPairing = false) }
-        viewModelScope.launch { streamClient.forgetPairing() }
+        viewModelScope.launch { streamClient.forgetPairing(config) }
     }
 
     fun setTransportMode(mode: StreamTransportMode) {

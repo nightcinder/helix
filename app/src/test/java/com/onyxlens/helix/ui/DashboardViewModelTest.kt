@@ -31,6 +31,7 @@ import com.onyxlens.helix.core.spatial.ExternalDisplayDescriptor
 import com.onyxlens.helix.core.spatial.UsbDeviceDescriptor
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ class FakeAuthManager : AuthManager {
     var silentRefreshCalled = false
     var oidcCallbackUriCalled: String? = null
     var signOutCalled = false
+    var signOutGate: CompletableDeferred<Unit>? = null
 
     override suspend fun initialize() {}
 
@@ -99,6 +101,7 @@ class FakeAuthManager : AuthManager {
     }
 
     override suspend fun signOut() {
+        signOutGate?.await()
         signOutCalled = true
         _sessionState.value = AuthSessionState()
     }
