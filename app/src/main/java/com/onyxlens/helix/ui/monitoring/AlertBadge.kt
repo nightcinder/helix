@@ -7,16 +7,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.RoseError
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixWarning
 import com.onyxlens.helix.ui.theme.ShapeFull
 
 /**
@@ -32,8 +30,8 @@ fun AlertCountBadge(
     if (count <= 0) return
 
     val label = if (count > 99) "99+" else count.toString()
-    val containerColor = if (hasCritical) RoseError else AmberAccent
-    val contentColor = if (hasCritical) MaterialTheme.colorScheme.onError else Color(0xFF1A1200)
+    val containerColor = if (hasCritical) HelixError else HelixWarning
+    val contentColor = if (hasCritical) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onTertiary
     val accessibilityText = if (hasCritical) {
         "$count active alerts, critical severity present"
     } else {
@@ -52,9 +50,8 @@ fun AlertCountBadge(
             text = label,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 16.sp,
             ),
             color = contentColor,
             textAlign = TextAlign.Center,

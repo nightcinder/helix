@@ -28,34 +28,19 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.clickable
 import com.onyxlens.helix.ui.settings.SettingsScreen
-import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.SectionLabel
 import com.onyxlens.helix.ui.cockpit.WorkspaceOverviewPanel
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.onyxlens.helix.core.model.HostStatus
-import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,7 +80,6 @@ import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.dashboard.MetricGaugeCard
 import com.onyxlens.helix.ui.dashboard.WolStatusBanner
-import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.monitoring.AlertsFeedPanel
 import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
 import com.onyxlens.helix.ui.resolveHostStatus
@@ -103,34 +87,35 @@ import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
-import com.onyxlens.helix.ui.theme.AmberAccent
+import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixFilterChip
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixMeter
 import com.onyxlens.helix.ui.theme.HelixMotion
-import com.onyxlens.helix.ui.theme.RoseError
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
-import com.onyxlens.helix.ui.theme.ShapeFull
-import com.onyxlens.helix.ui.theme.ShapeTabIndicator
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
 import kotlin.math.roundToInt
 import androidx.compose.runtime.compositionLocalOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 
 // ---------------------------------------------------------------------------------------------
 // Header (the status strip is gone: the dock's status chip is the one connection status)
@@ -165,7 +150,7 @@ fun rememberNetworkLocation(
 /** Dismissible error line shown under the header (sign-in, WOL, snippet and homelab errors). */
 @Composable
 fun ErrorBanner(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(color = RoseError.copy(alpha = 0.18f), modifier = modifier.fillMaxWidth()) {
+    Surface(color = HelixError.copy(alpha = 0.18f), modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -173,13 +158,18 @@ fun ErrorBanner(message: String, onDismiss: () -> Unit, modifier: Modifier = Mod
             Text(
                 text = message,
                 style = MaterialTheme.typography.labelMedium,
-                color = RoseError,
+                color = HelixError,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(DockTouchTarget)) {
-                Icon(Icons.Default.Close, contentDescription = "Dismiss error", tint = RoseError, modifier = Modifier.size(16.dp))
+                Icon(
+                    HelixIcons.Close,
+                    contentDescription = "Dismiss error",
+                    tint = HelixError,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
@@ -226,14 +216,14 @@ fun SessionPanel(
 
 /** Nav icon for each cockpit area, shared by the Home Space tabs and the phone bottom bar. */
 internal fun CockpitArea.icon(): ImageVector = when (this) {
-    CockpitArea.STREAM -> Icons.Default.Tv
-    CockpitArea.TERMINAL -> Icons.Default.Terminal
-    CockpitArea.WORKSPACE -> Icons.Default.Layers
+    CockpitArea.STREAM -> HelixIcons.Screen
+    CockpitArea.TERMINAL -> HelixIcons.Terminal
+    CockpitArea.WORKSPACE -> HelixIcons.Stack
 }
 
 /**
- * Home Space area tabs: 48dp tall, icon plus label. Only the indicator carries the accent: the selected label is
- * plain onSurface, the rest recede. The 3dp primary indicator slides between tabs (a snap under reduced motion).
+ * Home Space area tabs: 48dp tall, icon plus label. The selected fill is the shared one and slides between tabs
+ * (a snap under reduced motion).
  */
 @Composable
 fun AreaTabs(
@@ -251,6 +241,22 @@ fun AreaTabs(
     val indicatorX by animateDpAsState(with(density) { (span?.first ?: 0).toDp() }, spec, label = "tabIndicatorX")
     val indicatorW by animateDpAsState(with(density) { (span?.second ?: 0).toDp() }, spec, label = "tabIndicatorW")
     Box(modifier = modifier) {
+        if (span != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    // Defer animated indicator width & x offset into layout so animation frames skip composition.
+                    .layout { measurable, constraints ->
+                        val widthPx = indicatorW.roundToPx().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
+                        layout(widthPx, placeable.height) {
+                            placeable.placeRelative(indicatorX.roundToPx(), 0)
+                        }
+                    }
+                    .height(DockTouchTarget)
+                    .helixItem(helixItemColors(selected = true), RoundedCornerShape(CornerLarge)),
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             areas.forEachIndexed { index, area ->
                 val isSelected = area == selected
@@ -265,7 +271,7 @@ fun AreaTabs(
                         .pressScale(interaction)
                         .onGloballyPositioned { spans[index] = it.positionInParent().x.roundToInt() to it.size.width }
                         .heightIn(min = DockTouchTarget)
-                        .clip(RoundedCornerShape(CornerMedium))
+                        .clip(RoundedCornerShape(CornerLarge))
                         .selectable(
                             selected = isSelected,
                             interactionSource = interaction,
@@ -281,23 +287,6 @@ fun AreaTabs(
                     Text(area.title, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1)
                 }
             }
-        }
-        if (span != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    // Defer animated indicator width & x offset into layout so animation frames skip composition.
-                    .layout { measurable, constraints ->
-                        val widthPx = indicatorW.roundToPx().coerceAtLeast(0)
-                        val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
-                        layout(widthPx, placeable.height) {
-                            placeable.placeRelative(indicatorX.roundToPx(), 0)
-                        }
-                    }
-                    .height(3.dp)
-                    .clip(ShapeTabIndicator)
-                    .background(MaterialTheme.colorScheme.primary),
-            )
         }
     }
 }
@@ -321,7 +310,7 @@ fun OverflowMenuButton(entries: List<OverflowEntry>, onAction: (OverflowEntry) -
             interactionSource = interaction,
             modifier = Modifier.size(DockTouchTarget).pressScale(interaction),
         ) {
-            Icon(Icons.Default.MoreVert, contentDescription = "Menu", modifier = Modifier.size(20.dp))
+            Icon(HelixIcons.More, contentDescription = "Menu", modifier = Modifier.size(20.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             entries.forEach { entry ->
@@ -422,7 +411,7 @@ fun TerminalPanel(
             ) {
                 SectionLabel("Snippets", modifier = Modifier.weight(1f))
                 TextButton(onClick = { onNavChange(nav.copy(leftTab = LeftTab.TERMINAL)) }) {
-                    Text("Back to terminal", color = CyanPrimary)
+                    Text("Back to terminal", color = HelixText)
                 }
             }
             SnippetsScreen(
@@ -495,9 +484,9 @@ private fun TerminalTabBarActions(
             onClick = onOpenSnippets,
             modifier = Modifier.height(DockTouchTarget),
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(16.dp))
+            Icon(HelixIcons.Play, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Snippets", color = CyanPrimary, fontSize = 12.sp)
+            Text("Snippets", color = HelixText, fontSize = 14.sp)
         }
     }
 }
@@ -513,7 +502,7 @@ private fun HostPickerButton(
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(DockTouchTarget)) {
-            Icon(Icons.Default.Add, contentDescription = "New terminal session", tint = CyanPrimary)
+            Icon(HelixIcons.Add, contentDescription = "New terminal session", tint = HelixTextStrong)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (hosts.isEmpty()) {
@@ -522,12 +511,21 @@ private fun HostPickerButton(
             hosts.forEach { host ->
                 DropdownMenuItem(
                     text = { Text(host.displayName, maxLines = 1) },
-                    leadingIcon = { Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(
+                        HelixIcons.Terminal,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    ) },
                     // Wake only for hosts that are down, same rule as the host chips (showWakeBolt).
                     trailingIcon = if (showWake(host)) {
                         {
                             IconButton(onClick = { open = false; onWake(host) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.FlashOn, contentDescription = "Wake ${host.displayName}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    HelixIcons.Power,
+                                    contentDescription = "Wake ${host.displayName}",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     } else {
@@ -546,18 +544,22 @@ private fun SnippetResultCard(
     onDismissResult: () -> Unit,
 ) {
     val result = lastResult ?: return
-    val color = if (result.success) EmeraldAccent else RoseError
+    val color = if (result.success) HelixHealthy else HelixError
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (result.success) "snippet ok" else "snippet failed",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = color,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismissResult, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Dismiss snippet output", modifier = Modifier.size(14.dp))
+                    Icon(
+                        HelixIcons.Close,
+                        contentDescription = "Dismiss snippet output",
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
             // Full output, scrollable (previously only the first line was shown).
@@ -572,7 +574,10 @@ private fun SnippetResultCard(
             ) {
                 Text(
                     text = result.combinedOutput.ifBlank { "(no output)" },
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -648,7 +653,7 @@ fun HostPicker(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text("Filter hosts") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                leadingIcon = { Icon(HelixIcons.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(CornerMedium),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -659,7 +664,7 @@ fun HostPicker(
                 onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" },
                 modifier = Modifier.size(DockTouchTarget),
             ) {
-                Icon(Icons.Default.Search, contentDescription = "Filter hosts", modifier = Modifier.size(18.dp))
+                Icon(HelixIcons.Search, contentDescription = "Filter hosts", modifier = Modifier.size(18.dp))
             }
             LazyRow(
                 modifier = Modifier.weight(1f),
@@ -669,9 +674,9 @@ fun HostPicker(
                 items(hosts, key = { it.id }) { host ->
                     val status = resolveHostStatus(host, healthSummary, hostUpByKey)
                     val dotColor = when (status) {
-                        HostStatus.ONLINE -> EmeraldAccent
-                        HostStatus.DEGRADED, HostStatus.SLEEPING -> AmberAccent
-                        HostStatus.OFFLINE -> RoseError
+                        HostStatus.ONLINE -> HelixHealthy
+                        HostStatus.DEGRADED, HostStatus.SLEEPING -> HelixWarning
+                        HostStatus.OFFLINE -> HelixError
                         HostStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
                     }
                     val metrics = liveMetrics[host.id]
@@ -686,8 +691,8 @@ fun HostPicker(
                                     Text(host.displayName, maxLines = 1)
                                     if (!compact && metrics != null) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            MiniBar(metrics.cpuPercent, CyanPrimary)
-                                            MiniBar(metrics.memoryPercent, EmeraldAccent)
+                                            MiniBar(metrics.cpuPercent)
+                                            MiniBar(metrics.memoryPercent)
                                         }
                                     }
                                 }
@@ -697,7 +702,7 @@ fun HostPicker(
                         if (showWakeBolt(status)) {
                             IconButton(onClick = { dashboardViewModel.wakeHost(host) }, modifier = Modifier.size(DockTouchTarget)) {
                                 Icon(
-                                    Icons.Default.FlashOn,
+                                    HelixIcons.Power,
                                     contentDescription = "Wake ${host.displayName}",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
@@ -724,13 +729,12 @@ internal fun filterHosts(hosts: List<TermixHost>, query: String): List<TermixHos
     }
 
 @Composable
-private fun MiniBar(percent: Double?, color: androidx.compose.ui.graphics.Color) {
+private fun MiniBar(percent: Double?) {
     val fraction = ((percent ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
-    androidx.compose.material3.LinearProgressIndicator(
-        progress = { fraction },
-        modifier = Modifier.width(28.dp).height(3.dp).clip(ShapeFull),
-        color = if (fraction > 0.85f) RoseError else color,
-        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+    HelixMeter(
+        fraction = { fraction },
+        color = if (fraction > 0.85f) HelixError else HelixTextSecondary,
+        modifier = Modifier.width(28.dp),
     )
 }
 
@@ -739,12 +743,17 @@ private fun MiniBar(percent: Double?, color: androidx.compose.ui.graphics.Color)
 private fun HostInfoCard(host: TermixHost, dashboardUiState: DashboardUiState, hostUpByKey: Map<String, Boolean>) {
     val status = resolveHostStatus(host, dashboardUiState.healthSummary, hostUpByKey)
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = HelixEdge.Tile,
         shape = RoundedCornerShape(CornerMedium),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(host.displayName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = CyanPrimary)
+            Text(
+                host.displayName,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = HelixText,
+            )
             Text(
                 "${host.displayAddress}:${host.port} - ${host.os ?: host.distro ?: "Linux"} - ${status.name.lowercase()}",
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -855,7 +864,7 @@ internal fun MetricsTab(
                     value = cpuPct?.let { "${it.toInt()}%" } ?: "N/A",
                     subtitle = metrics?.cpuCores?.let { "$it cores" } ?: "Load",
                     progress = (cpuPct ?: 0.0) / 100.0,
-                    accentColor = CyanPrimary,
+                    accentColor = HelixText,
                     modifier = Modifier.weight(1f),
                 )
                 MetricGaugeCard(
@@ -863,7 +872,7 @@ internal fun MetricsTab(
                     value = memPct?.let { "${it.toInt()}%" } ?: "N/A",
                     subtitle = memUsed?.let { "${it / (1024L * 1024 * 1024)} GB" } ?: "RAM",
                     progress = (memPct ?: 0.0) / 100.0,
-                    accentColor = EmeraldAccent,
+                    accentColor = HelixText,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -873,7 +882,7 @@ internal fun MetricsTab(
                     value = diskPct?.let { "${it.toInt()}%" } ?: "N/A",
                     subtitle = diskUsed?.let { "${it / (1024L * 1024 * 1024)} GB" } ?: "Storage",
                     progress = (diskPct ?: 0.0) / 100.0,
-                    accentColor = AmberAccent,
+                    accentColor = HelixText,
                     modifier = Modifier.weight(1f),
                 )
                 MetricGaugeCard(
@@ -881,7 +890,7 @@ internal fun MetricsTab(
                     value = netRx?.let { "${it / 1024} KB/s" } ?: "N/A",
                     subtitle = netTx?.let { "Tx: ${it / 1024} KB/s" } ?: "Rx / Tx",
                     progress = null,
-                    accentColor = CyanPrimary,
+                    accentColor = HelixText,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -898,9 +907,13 @@ internal fun MetricsTab(
                 )
             }
             if (!metrics?.topProcesses.isNullOrEmpty()) {
-                Text("Top processes", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    "Top processes",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                )
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    border = HelixEdge.Tile,
                     shape = RoundedCornerShape(CornerMedium),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -956,5 +969,5 @@ private fun AlertsTab(
 /** Unused-height helper kept private to avoid import churn in callers. */
 @Composable
 internal fun PanelDivider() {
-    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))
+    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
 }

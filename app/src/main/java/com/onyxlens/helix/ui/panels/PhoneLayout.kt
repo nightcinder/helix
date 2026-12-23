@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,10 +34,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.onyxlens.helix.ui.cockpit.DockActionButton
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
-import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
-import com.onyxlens.helix.ui.theme.CornerDockShell
+import com.onyxlens.helix.ui.theme.CornerXLarge
+import com.onyxlens.helix.ui.theme.DockShellPadding
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.ShapeFull
 import com.onyxlens.helix.ui.theme.pressScale
 
@@ -115,12 +115,13 @@ internal fun PhoneStreamControlsRow(
     compact: Boolean,
 ) {
     Surface(
-        shape = RoundedCornerShape(CornerDockShell),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(CornerXLarge),
+        color = HelixPanel,
+        border = HelixEdge.Panel,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(DockShellPadding),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -145,7 +146,7 @@ internal fun ImmersiveRevealPill(onShowChrome: () -> Unit, modifier: Modifier = 
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Default.ExpandMore,
+            imageVector = HelixIcons.ChevronDown,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(20.dp),
@@ -157,7 +158,7 @@ internal fun ImmersiveRevealPill(onShowChrome: () -> Unit, modifier: Modifier = 
 @Composable
 internal fun ImmersiveCollapseButton(onHideChrome: () -> Unit, compact: Boolean) {
     DockActionButton(
-        icon = Icons.Default.ExpandLess,
+        icon = HelixIcons.ChevronUp,
         label = "Hide",
         onClick = onHideChrome,
         compact = compact,

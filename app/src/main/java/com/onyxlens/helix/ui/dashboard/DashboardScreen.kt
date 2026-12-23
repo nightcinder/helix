@@ -1,98 +1,47 @@
 package com.onyxlens.helix.ui.dashboard
 
-import com.onyxlens.helix.core.model.SiteConfig
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Computer
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.AnimatedPane
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import com.onyxlens.helix.core.model.HostHealthItem
-import com.onyxlens.helix.core.model.HostStatus
-import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
-import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
-import androidx.compose.material.icons.filled.Tv
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
-import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
@@ -104,20 +53,18 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
-import com.onyxlens.helix.ui.stream.StreamScreen
-import com.onyxlens.helix.ui.terminal.TerminalScreen
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
 import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixErrorContainer
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixMeter
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixTile
 import com.onyxlens.helix.ui.theme.LocalHelixFormFactor
 import com.onyxlens.helix.ui.theme.helixFormFactor
-import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.ShapeFull
 import com.onyxlens.helix.ui.tree.HelixTreeApp
-import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
-import kotlinx.coroutines.launch
 import com.onyxlens.helix.ui.panels.CockpitArea
 import com.onyxlens.helix.ui.panels.HelixPanelsHost
 
@@ -125,13 +72,13 @@ enum class DashboardDestination(
     val title: String,
     val icon: ImageVector,
 ) {
-    HOSTS("Hosts", Icons.Default.Computer),
-    DESKTOP("Desktop", Icons.Default.Tv),
-    SPATIAL("Spatial", Icons.Default.ViewInAr),
-    TERMINAL("Terminal", Icons.Default.Terminal),
-    WORKSPACE("Workspace", Icons.Default.Layers),
-    SNIPPETS("Snippets", Icons.Default.Code),
-    SESSION("Session", Icons.Default.Security),
+    HOSTS("Hosts", HelixIcons.Host),
+    DESKTOP("Desktop", HelixIcons.Screen),
+    SPATIAL("Spatial", HelixIcons.Cube),
+    TERMINAL("Terminal", HelixIcons.Terminal),
+    WORKSPACE("Workspace", HelixIcons.Stack),
+    SNIPPETS("Snippets", HelixIcons.Code),
+    SESSION("Session", HelixIcons.Shield),
 }
 
 /**
@@ -285,9 +232,9 @@ internal fun resolvePanelsInitialArea(
 @Composable
 fun DisplayBackendPill(backend: WorkspaceDisplayBackend) {
     val (pillBg, iconTint) = when (backend) {
-        is WorkspaceDisplayBackend.AndroidXrSpatial -> EmeraldAccent.copy(alpha = 0.2f) to EmeraldAccent
-        is WorkspaceDisplayBackend.Urxr3Dof -> CyanPrimary.copy(alpha = 0.2f) to CyanPrimary
-        is WorkspaceDisplayBackend.ExternalPresentation -> AmberAccent.copy(alpha = 0.2f) to AmberAccent
+        is WorkspaceDisplayBackend.AndroidXrSpatial -> HelixTile to HelixTextStrong
+        is WorkspaceDisplayBackend.Urxr3Dof -> HelixTile to HelixTextStrong
+        is WorkspaceDisplayBackend.ExternalPresentation -> HelixTile to HelixTextStrong
         WorkspaceDisplayBackend.Standard2D -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -300,7 +247,7 @@ fun DisplayBackendPill(backend: WorkspaceDisplayBackend) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
-            imageVector = Icons.Default.ViewInAr,
+            imageVector = HelixIcons.Cube,
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier.size(12.dp),
@@ -317,8 +264,8 @@ fun DisplayBackendPill(backend: WorkspaceDisplayBackend) {
 
 @Composable
 fun WolStatusBanner(status: WolWakeResult, onDismiss: () -> Unit) {
-    val bgColor = if (status.success) EmeraldAccent.copy(alpha = 0.15f) else RoseError.copy(alpha = 0.15f)
-    val textColor = if (status.success) EmeraldAccent else RoseError
+    val bgColor = if (status.success) HelixTile else HelixErrorContainer
+    val textColor = if (status.success) HelixTextStrong else HelixError
 
     Row(
         modifier = Modifier
@@ -332,7 +279,7 @@ fun WolStatusBanner(status: WolWakeResult, onDismiss: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Default.FlashOn, contentDescription = null, tint = textColor, modifier = Modifier.size(16.dp))
+            Icon(HelixIcons.Power, contentDescription = null, tint = textColor, modifier = Modifier.size(16.dp))
             Text(
                 text = "WOL: ${status.message ?: if (status.success) "Magic packet transmitted to ${status.deviceName ?: status.macAddress}" else "Failed to send magic packet"}",
                 color = textColor,
@@ -354,25 +301,22 @@ fun MetricGaugeCard(
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(CornerMedium),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        shape = RoundedCornerShape(CornerLarge),
+        border = HelixEdge.Tile,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(text = title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(text = value, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = accentColor)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = accentColor,
+            )
             if (progress != null) {
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0.0, 1.0).toFloat() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(ShapeFull),
-                    color = accentColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
+                HelixMeter(fraction = { progress.toFloat() }, color = HelixTextSecondary)
             } else {
                 androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
             }

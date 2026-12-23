@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,10 +49,11 @@ import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import com.onyxlens.helix.ui.theme.CockpitOutlineSubtle
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonSize
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.HelixDivider
+import com.onyxlens.helix.ui.theme.HelixIcons
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -531,19 +530,19 @@ fun PixelTrackpadDeck(
             val inset = edgeBandPx
             if (size.width > inset * 2f && size.height > inset * 2f) {
                 drawLine(
-                    color = CockpitOutlineSubtle,
+                    color = HelixDivider,
                     start = Offset(inset, inset),
                     end = Offset(inset, size.height - inset),
                     strokeWidth = stroke,
                 )
                 drawLine(
-                    color = CockpitOutlineSubtle,
+                    color = HelixDivider,
                     start = Offset(size.width - inset, topEndClearHeightPx.coerceAtLeast(inset)),
                     end = Offset(size.width - inset, size.height - inset),
                     strokeWidth = stroke,
                 )
                 drawLine(
-                    color = CockpitOutlineSubtle,
+                    color = HelixDivider,
                     start = Offset(inset, size.height - inset),
                     end = Offset(size.width - inset, size.height - inset),
                     strokeWidth = stroke,
@@ -577,7 +576,7 @@ fun PixelTrackpadDeck(
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
                 variant = HelixButtonVariant.Secondary,
                 size = HelixButtonSize.Large,
-                icon = Icons.Default.PhotoCamera,
+                icon = HelixIcons.Camera,
                 pending = screenshot.inProgress,
             )
         }

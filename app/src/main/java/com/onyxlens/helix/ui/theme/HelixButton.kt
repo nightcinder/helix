@@ -1,5 +1,6 @@
 package com.onyxlens.helix.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -32,7 +34,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * One hierarchy for actions. Primary is the single cyan fill in a region, Secondary a tonal fill, Tertiary text only,
+ * One hierarchy for actions. Primary is the single pale green fill in a region, Secondary a tonal fill, Tertiary
+ * plain text,
  * Destructive text in the error colour (always behind a confirm dialog), DestructiveConfirm the confirm button inside
  * that dialog.
  */
@@ -55,12 +58,29 @@ fun helixButtonColors(variant: HelixButtonVariant, scheme: ColorScheme): HelixBu
     return when (variant) {
         HelixButtonVariant.Primary -> HelixButtonColors(scheme.primary, scheme.onPrimary, disabledFill, disabledContent)
         HelixButtonVariant.Secondary ->
-            HelixButtonColors(scheme.surfaceContainerHigh, scheme.onSurface, disabledFill, disabledContent)
-        HelixButtonVariant.Tertiary -> HelixButtonColors(Color.Transparent, scheme.primary, Color.Transparent, disabledContent)
+            HelixButtonColors(scheme.surfaceContainerHighest, scheme.onSurface, disabledFill, disabledContent)
+        HelixButtonVariant.Tertiary -> HelixButtonColors(
+            Color.Transparent,
+            scheme.secondary,
+            Color.Transparent,
+            disabledContent,
+        )
         HelixButtonVariant.Destructive -> HelixButtonColors(Color.Transparent, scheme.error, Color.Transparent, disabledContent)
         HelixButtonVariant.DestructiveConfirm ->
             HelixButtonColors(scheme.errorContainer, scheme.onErrorContainer, disabledFill, disabledContent)
     }
+}
+
+/** Filled buttons carry an edge of light: along the top of the primary fill, all round the quieter ones. */
+private val PrimaryHighlight = BorderStroke(
+    1.dp,
+    Brush.verticalGradient(0f to Color.White.copy(alpha = 0.4f), 0.5f to Color.Transparent),
+)
+
+private fun HelixButtonVariant.edge(): BorderStroke? = when (this) {
+    HelixButtonVariant.Primary -> PrimaryHighlight
+    HelixButtonVariant.Secondary, HelixButtonVariant.DestructiveConfirm -> HelixEdge.Control
+    HelixButtonVariant.Tertiary, HelixButtonVariant.Destructive -> null
 }
 
 /** Primary actions are 56dp on XR and 48dp on a phone; everything else is the 48dp minimum. */
@@ -102,6 +122,7 @@ fun HelixButton(
             disabledContentColor = if (pending) colors.content else colors.disabledContent,
         ),
         elevation = null,
+        border = if (enabled) variant.edge() else null,
         contentPadding = PaddingValues(horizontal = 24.dp),
         modifier = modifier
             .pressScale(interaction)

@@ -19,14 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CropLandscape
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -42,6 +34,19 @@ import androidx.compose.runtime.setValue
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.CornerXLarge
+import com.onyxlens.helix.ui.theme.DockShellPadding
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixItemColors
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
+import com.onyxlens.helix.ui.theme.pressScale
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,18 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CornerDockShell
-import com.onyxlens.helix.ui.theme.CornerXLarge
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.OnCyanPrimary
-import com.onyxlens.helix.ui.theme.RoseError
-import com.onyxlens.helix.ui.theme.pressScale
-import com.onyxlens.helix.ui.theme.ShapeFull
 
-/** Shared corner radii: dock items and panels use the 24dp step of the theme scale; the dock shell is [CornerDockShell] (28 = 24 + 4 padding). */
-val DockCorner = CornerXLarge
+/** Dock items are 16 and sit in a 24 shell with 8 of padding, so the corners are concentric. Panels are 24. */
+val DockCorner = CornerLarge
 val PanelCorner = CornerXLarge
 
 /** Minimum touch target for every dock control. */
@@ -127,15 +123,16 @@ fun CockpitDock(
 ) {
     TrackRecomposition("CockpitDock")
     Surface(
-        shape = RoundedCornerShape(CornerDockShell),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(CornerXLarge),
+        color = HelixPanel,
+        border = HelixEdge.Panel,
         modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
-                .padding(4.dp)
+                .padding(DockShellPadding)
                 .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState())),
         ) {
             leading?.invoke()
@@ -145,9 +142,9 @@ fun CockpitDock(
                 chipAtStart = chipAtStart,
                 fillWidth = fillWidth,
             )
-            onToggleTerminal?.let { DockToggle(Icons.Default.Terminal, "Terminal", terminalSelected, it, compact) }
-            onToggleWorkspace?.let { DockToggle(Icons.Default.Layers, "Workspace", workspaceSelected, it, compact) }
-            onToggleMedia?.let { DockToggle(Icons.Default.PlayCircle, "Media", mediaSelected, it, compact) }
+            onToggleTerminal?.let { DockToggle(HelixIcons.Terminal, "Terminal", terminalSelected, it, compact) }
+            onToggleWorkspace?.let { DockToggle(HelixIcons.Stack, "Workspace", workspaceSelected, it, compact) }
+            onToggleMedia?.let { DockToggle(HelixIcons.Media, "Media", mediaSelected, it, compact) }
             onOpenAlerts?.let { DockAlertsButton(alertCount, hasCriticalAlerts, alertsSelected, it, compact) }
             streamControls?.invoke()
             onToggleSpace?.let { DockSpaceButton(inFullSpace = inFullSpace, onClick = it, compact = compact) }
@@ -158,13 +155,16 @@ fun CockpitDock(
 
 /** Press-scaled, clipped, 48dp-minimum clickable surface shared by every dock item. */
 @Composable
-private fun Modifier.dockItem(onClick: () -> Unit, role: Role, background: Color = Color.Transparent): Modifier {
+private fun Modifier.dockItem(
+    onClick: () -> Unit,
+    role: Role,
+    colors: HelixItemColors = helixItemColors(selected = false),
+): Modifier {
     val interaction = remember { MutableInteractionSource() }
     return this
         .pressScale(interaction)
         .defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget)
-        .clip(RoundedCornerShape(DockCorner))
-        .background(background)
+        .helixItem(colors, RoundedCornerShape(DockCorner))
         .clickable(interactionSource = interaction, indication = LocalIndication.current, role = role, onClick = onClick)
 }
 
@@ -176,11 +176,11 @@ private fun DockToggle(
     onClick: () -> Unit,
     compact: Boolean,
 ) {
-    val container = if (selected) CyanPrimary else Color.Transparent
-    val content = if (selected) OnCyanPrimary else MaterialTheme.colorScheme.onSurface
+    val colors = helixItemColors(selected)
+    val content = colors.content
     Row(
         modifier = Modifier
-            .dockItem(onClick, Role.Switch, container)
+            .dockItem(onClick, Role.Switch, colors)
             .semantics {
                 this.selected = selected
                 contentDescription = if (selected) "$label, shown" else "$label, hidden"
@@ -191,7 +191,7 @@ private fun DockToggle(
     ) {
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
         if (!compact) {
-            Text(label, color = content, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, color = content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -211,17 +211,18 @@ fun DockActionButton(
     description: String = label,
     role: Role = Role.Button,
 ) {
-    val tint = MaterialTheme.colorScheme.onSurface
+    val colors = helixItemColors(selected = false, idleContainer = containerColor)
+    val tint = colors.content
     Row(
         modifier = modifier
-            .dockItem(onClick, role, containerColor)
+            .dockItem(onClick, role, colors)
             .semantics { contentDescription = description }
             .padding(horizontal = if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        if (!compact) Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (!compact) Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -230,7 +231,7 @@ fun DockActionButton(
 private fun DockSpaceButton(inFullSpace: Boolean, onClick: () -> Unit, compact: Boolean) {
     val label = if (inFullSpace) "Home Space" else "Full Space"
     DockActionButton(
-        icon = if (inFullSpace) Icons.Default.CropLandscape else Icons.Default.Fullscreen,
+        icon = if (inFullSpace) HelixIcons.HomeSpace else HelixIcons.FullSpace,
         label = label,
         onClick = onClick,
         compact = compact,
@@ -247,29 +248,29 @@ private fun DockAlertsButton(
     compact: Boolean,
 ) {
     val tone = when {
-        critical -> RoseError
-        count > 0 -> AmberAccent
+        critical -> HelixError
+        count > 0 -> HelixWarning
         else -> MaterialTheme.colorScheme.onSurface
     }
     Row(
         modifier = Modifier
-            .dockItem(onClick, Role.Button, if (selected) tone.copy(alpha = 0.22f) else Color.Transparent)
+            .dockItem(onClick, Role.Button, helixItemColors(selected))
             .semantics { contentDescription = if (count > 0) "Alerts, $count active" else "Alerts" }
             .padding(horizontal = if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
-        Icon(Icons.Default.Notifications, contentDescription = null, tint = tone, modifier = Modifier.size(20.dp))
-        if (!compact) Text("Alerts", color = tone, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Icon(HelixIcons.Bell, contentDescription = null, tint = tone, modifier = Modifier.size(20.dp))
+        if (!compact) Text("Alerts", color = tone, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         AlertCountBadge(count = count, hasCritical = critical)
     }
 }
 
 @Composable
 fun toneColor(tone: ChipTone): Color = when (tone) {
-    ChipTone.GOOD -> EmeraldAccent
-    ChipTone.WARN -> AmberAccent
-    ChipTone.BAD -> RoseError
+    ChipTone.GOOD -> HelixHealthy
+    ChipTone.WARN -> HelixWarning
+    ChipTone.BAD -> HelixError
     ChipTone.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
@@ -320,8 +321,7 @@ private fun StreamStatusChip(chip: DockStreamChip) {
             modifier = Modifier
                 .pressScale(interaction)
                 .defaultMinSize(minHeight = DockTouchTarget)
-                .clip(ShapeFull)
-                .background(MaterialTheme.colorScheme.surfaceBright)
+                .clip(RoundedCornerShape(DockCorner))
                 .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button) { open = !open }
                 .semantics {
                     contentDescription = "Stream status, ${chip.label}. Tap for details"
@@ -353,7 +353,12 @@ private fun StatusIconView(icon: StatusIcon, color: Color) {
         StatusIcon.FILLED_DOT -> Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(color))
         StatusIcon.HOLLOW -> Box(modifier = Modifier.size(12.dp).border(2.dp, color, CircleShape))
         StatusIcon.SPINNER -> CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = color)
-        StatusIcon.TRIANGLE -> Icon(Icons.Default.Warning, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        StatusIcon.TRIANGLE -> Icon(
+            HelixIcons.Warning,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 

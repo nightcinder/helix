@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -50,6 +48,7 @@ import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.theme.CornerSmall
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.HelixIcons
 
 /** Path choices in display order with their short labels. */
 private val PATH_OPTIONS = listOf(
@@ -89,7 +88,7 @@ internal fun StreamSettingsSheet(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close stream settings")
+                    Icon(HelixIcons.Close, contentDescription = "Close stream settings")
                 }
             }
 
@@ -195,7 +194,7 @@ private fun <T> SegmentedChoice(
                 colors = SegmentedButtonDefaults.colors(
                     activeContainerColor = scheme.primaryContainer,
                     activeContentColor = scheme.onPrimaryContainer,
-                    activeBorderColor = Color.Transparent,
+                    activeBorderColor = scheme.outline,
                     inactiveContainerColor = Color.Transparent,
                     inactiveContentColor = scheme.onSurface,
                     inactiveBorderColor = scheme.outline,

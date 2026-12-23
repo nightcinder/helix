@@ -5,41 +5,41 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HelixButtonTest {
-    private val scheme = CockpitDarkColorScheme
+    private val scheme = HelixColorScheme
 
     @Test
-    fun primary_isTheCyanFillWithDarkText() {
+    fun primary_isTheActionFillWithDarkText() {
         val c = helixButtonColors(HelixButtonVariant.Primary, scheme)
-        assertEquals(CyanPrimary, c.container)
-        assertEquals(OnCyanPrimary, c.content)
+        assertEquals(HelixAction, c.container)
+        assertEquals(HelixOnAction, c.content)
     }
 
     @Test
     fun secondary_isTheTonalFillWithoutAccent() {
         val c = helixButtonColors(HelixButtonVariant.Secondary, scheme)
-        assertEquals(CockpitSurfaceVariant, c.container)
-        assertEquals(CockpitOnSurface, c.content)
+        assertEquals(HelixControl, c.container)
+        assertEquals(HelixText, c.content)
     }
 
     @Test
-    fun tertiary_isTextOnlyInPrimary() {
+    fun tertiary_isQuietTextOnly() {
         val c = helixButtonColors(HelixButtonVariant.Tertiary, scheme)
         assertEquals(Color.Transparent, c.container)
-        assertEquals(CyanPrimary, c.content)
+        assertEquals(HelixTextStrong, c.content)
     }
 
     @Test
     fun destructive_isTextOnlyInErrorColour() {
         val c = helixButtonColors(HelixButtonVariant.Destructive, scheme)
         assertEquals(Color.Transparent, c.container)
-        assertEquals(RoseError, c.content)
+        assertEquals(HelixError, c.content)
     }
 
     @Test
     fun destructiveConfirm_usesTheErrorContainerPair() {
         val c = helixButtonColors(HelixButtonVariant.DestructiveConfirm, scheme)
-        assertEquals(RoseErrorContainer, c.container)
-        assertEquals(Color(0xFFFFDAD6), c.content)
+        assertEquals(HelixErrorContainer, c.container)
+        assertEquals(scheme.onErrorContainer, c.content)
     }
 
     @Test
@@ -62,7 +62,7 @@ class HelixButtonTest {
     @Test
     fun disabledContent_isOnSurfaceAt38Percent() {
         val c = helixButtonColors(HelixButtonVariant.Primary, scheme)
-        assertEquals(CockpitOnSurface.copy(alpha = 0.38f), c.disabledContent)
+        assertEquals(HelixText.copy(alpha = 0.38f), c.disabledContent)
     }
 
     @Test

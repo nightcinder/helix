@@ -37,9 +37,9 @@ import com.onyxlens.helix.ui.auth.LocalBiometricLockManager
 import com.onyxlens.helix.ui.auth.SessionLockCard
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.OnCyanPrimary
 import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixOnAction
 
 @Composable
 private fun SaveButton(onClick: () -> Unit, enabled: Boolean) {
@@ -47,7 +47,7 @@ private fun SaveButton(onClick: () -> Unit, enabled: Boolean) {
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(CornerLarge),
-        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = OnCyanPrimary),
+        colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
     ) { Text("Save", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 }

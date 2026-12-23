@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +24,7 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.ui.cockpit.DockActionButton
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.theme.HelixIcons
 
 /** True while the in-app (Moonlight) stream is running; an Artemis hand-off has no video or input of its own here. */
 internal fun isInAppStreaming(state: StreamConnectionState): Boolean =
@@ -106,7 +103,7 @@ fun StreamControls(
         if (visible.keys) {
             var open by remember { mutableStateOf(false) }
             Box {
-                DockActionButton(Icons.Default.Keyboard, "Keys", { open = true }, compact)
+                DockActionButton(HelixIcons.Keyboard, "Keys", { open = true }, compact)
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     keysMenuEntries(slice.keyboardRequested).forEach { entry ->
                         DropdownMenuItem(
@@ -129,7 +126,7 @@ fun StreamControls(
             var open by remember { mutableStateOf(false) }
             val status = clipboardStatusLine(slice.clipboardState)
             Box {
-                DockActionButton(Icons.Default.ContentPaste, "Clipboard", { open = true }, compact)
+                DockActionButton(HelixIcons.Clipboard, "Clipboard", { open = true }, compact)
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     clipboardMenuEntries().forEach { entry ->
                         DropdownMenuItem(
@@ -156,7 +153,7 @@ fun StreamControls(
         }
         if (visible.disconnect) {
             DockActionButton(
-                icon = Icons.Default.Stop,
+                icon = HelixIcons.Stop,
                 label = "Disconnect",
                 onClick = viewModel::disconnect,
                 compact = compact,

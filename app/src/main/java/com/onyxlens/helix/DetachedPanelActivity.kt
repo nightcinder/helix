@@ -2,7 +2,9 @@ package com.onyxlens.helix
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
@@ -13,8 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +34,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.onyxlens.helix.di.AppContainer
@@ -51,9 +54,7 @@ import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.terminal.TerminalScreen
-import com.onyxlens.helix.ui.theme.CyanPrimary
 import com.onyxlens.helix.ui.tailnet.TailnetLoginPrompt
-import com.onyxlens.helix.ui.theme.HelixTheme
 import com.onyxlens.helix.ui.tree.DetachedTreeWorkspace
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +95,8 @@ class DetachedPanelActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // Helix is always dark, so the status bar icons are always light, also when the phone uses a light theme.
+        enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
         super.onCreate(savedInstanceState)
 
         val helixApp = application as HelixApp
@@ -198,13 +200,13 @@ class DetachedPanelActivity : FragmentActivity() {
                                 ) {
                                     Text(
                                         text = title,
-                                        color = CyanPrimary,
-                                        fontWeight = FontWeight.Bold,
+                                        color = HelixText,
+                                        fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.titleSmall,
                                     )
                                     IconButton(onClick = { finish() }) {
                                         Icon(
-                                            imageVector = Icons.Default.Close,
+                                            imageVector = HelixIcons.Close,
                                             contentDescription = "Close Window",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

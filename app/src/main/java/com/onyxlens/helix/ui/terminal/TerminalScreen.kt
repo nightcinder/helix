@@ -18,11 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -56,7 +50,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.terminal.Vt100KeyEncoder
@@ -66,14 +59,17 @@ import com.onyxlens.helix.ui.state.SpecialTerminalKey
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CockpitBackground
+import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.CornerSmall
-import com.onyxlens.helix.ui.theme.CornerXLarge
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.helixItemColors
 
 private const val PRINTABLE_ASCII_MIN = 0x20
 
@@ -190,7 +186,7 @@ fun TerminalScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(CockpitBackground)
+            .background(HelixPanel)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -249,7 +245,7 @@ fun TerminalScreen(
             OutlinedTextField(
                 value = commandInput,
                 onValueChange = { commandInput = it },
-                placeholder = { Text("Enter command or text...", fontSize = 12.sp) },
+                placeholder = { Text("Enter command or text...", fontSize = 14.sp) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -271,10 +267,10 @@ fun TerminalScreen(
                         commandInput = ""
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
                 shape = RoundedCornerShape(CornerMedium),
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", modifier = Modifier.size(16.dp))
+                Icon(HelixIcons.ArrowUp, contentDescription = "Send", modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -307,23 +303,25 @@ fun TerminalTabBar(
         tabs.forEach { tab ->
             val isActive = tab.id == activeTabId
             val statusColor = when (tab.state) {
-                TerminalConnectionState.Connected -> EmeraldAccent
-                TerminalConnectionState.Connecting -> AmberAccent
-                TerminalConnectionState.Reconnecting -> AmberAccent
-                TerminalConnectionState.DataExpired -> RoseError
+                TerminalConnectionState.Connected -> HelixHealthy
+                TerminalConnectionState.Connecting -> HelixWarning
+                TerminalConnectionState.Reconnecting -> HelixWarning
+                TerminalConnectionState.DataExpired -> HelixError
                 TerminalConnectionState.Disconnected -> MaterialTheme.colorScheme.outline
-                TerminalConnectionState.Error -> RoseError
+                TerminalConnectionState.Error -> HelixError
             }
+
+            val colors = helixItemColors(isActive)
 
             // One compact tab per OPEN session: status dot + host name + close.
             Surface(
                 modifier = Modifier
                     .defaultMinSize(minHeight = DockTouchTarget)
-                    .clip(RoundedCornerShape(CornerXLarge))
+                    .clip(RoundedCornerShape(CornerLarge))
                     .clickable { onSelectTab(tab.id) },
-                color = if (isActive) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(CornerXLarge),
-                border = if (isActive) androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary) else null,
+                color = colors.container,
+                shape = RoundedCornerShape(CornerLarge),
+                border = colors.edge,
             ) {
                 Row(
                     modifier = Modifier.padding(start = 12.dp, end = 2.dp),
@@ -339,17 +337,19 @@ fun TerminalTabBar(
                     Text(
                         text = tab.title,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
                         ),
-                        color = if (isActive) CyanPrimary else MaterialTheme.colorScheme.onSurface,
+                        color = colors.content,
                         maxLines = 1,
                     )
                     if (isActive && isAlternateScreen) {
                         Text(
                             text = "[ALT]",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp),
-                            color = AmberAccent,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 14.sp,
+                            ),
+                            color = HelixWarning,
                         )
                     }
                     IconButton(
@@ -357,7 +357,7 @@ fun TerminalTabBar(
                         modifier = Modifier.size(DockTouchTarget),
                     ) {
                         Icon(
-                            Icons.Default.Close,
+                            HelixIcons.Close,
                             contentDescription = "Close Tab",
                             modifier = Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -404,13 +404,15 @@ fun ModifierKeyButton(
     isActive: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = helixItemColors(isActive, idleContainer = HelixTile)
     Surface(
         modifier = Modifier
             .defaultMinSize(minHeight = DockTouchTarget)
-            .clip(RoundedCornerShape(CornerSmall))
+            .clip(RoundedCornerShape(CornerMedium))
             .clickable(onClick = onClick),
-        color = if (isActive) CyanPrimary else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(CornerSmall),
+        color = colors.container,
+        shape = RoundedCornerShape(CornerMedium),
+        border = colors.edge,
     ) {
         Box(
             modifier = Modifier.defaultMinSize(minHeight = DockTouchTarget).padding(horizontal = 12.dp),
@@ -419,10 +421,9 @@ fun ModifierKeyButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
                 ),
-                color = if (isActive) Color.Black else MaterialTheme.colorScheme.onSurface,
+                color = colors.content,
             )
         }
     }

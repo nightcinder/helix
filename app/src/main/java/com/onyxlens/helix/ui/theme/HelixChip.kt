@@ -1,22 +1,16 @@
 package com.onyxlens.helix.ui.theme
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 
 /**
- * Choice chip: full pill, so shape alone separates "pick" from the 16dp "act" buttons. Unselected is outlined with
- * the strong outline; selected is a primary container with a check, so selection never relies on colour alone.
+ * Choice chip in the shared selected state ([helixItemColors]). FilterChip reports the selection to accessibility
+ * services.
  */
 @Composable
 fun HelixFilterChip(
@@ -26,7 +20,8 @@ fun HelixFilterChip(
     modifier: Modifier = Modifier,
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val idle = helixItemColors(selected = false, idleContainer = HelixTile)
+    val picked = helixItemColors(selected = true)
     val interaction = remember { MutableInteractionSource() }
     FilterChip(
         selected = selected,
@@ -35,23 +30,15 @@ fun HelixFilterChip(
         interactionSource = interaction,
         modifier = modifier.pressScale(interaction),
         leadingIcon = leadingIcon,
-        trailingIcon = if (selected) {
-            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-        } else {
-            null
-        },
-        shape = ShapeFull,
+        shape = RoundedCornerShape(CornerMedium),
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = scheme.primaryContainer,
-            selectedLabelColor = scheme.onPrimaryContainer,
-            selectedLeadingIconColor = scheme.onPrimaryContainer,
-            selectedTrailingIconColor = scheme.onPrimaryContainer,
+            containerColor = idle.container,
+            labelColor = idle.content,
+            iconColor = idle.secondary,
+            selectedContainerColor = picked.container,
+            selectedLabelColor = picked.content,
+            selectedLeadingIconColor = picked.secondary,
         ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = scheme.outline,
-            selectedBorderColor = Color.Transparent,
-        ),
+        border = if (selected) picked.edge else idle.edge,
     )
 }

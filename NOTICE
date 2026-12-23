@@ -21,6 +21,11 @@ AndroidX (Compose, Credentials, DataStore, Lifecycle, Media3, XR), Google Tink, 
 Kotlin and kotlinx libraries
   Apache License 2.0.
 
+Hanken Grotesk
+  https://github.com/marcologous/hanken-grotesk
+  SIL Open Font License 1.1. Bundled as app/src/main/res/font/hanken_grotesk.ttf; the license text ships in the app
+  at app/src/main/assets/licenses/HankenGrotesk-OFL.txt.
+
 Bouncy Castle
   https://www.bouncycastle.org
   MIT-style Bouncy Castle License.

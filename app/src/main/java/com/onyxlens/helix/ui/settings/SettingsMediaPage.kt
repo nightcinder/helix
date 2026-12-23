@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,7 +21,8 @@ import com.onyxlens.helix.spotify.SpotifyAuthState
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.ui.spotify.openBrowser
 import com.onyxlens.helix.ui.spotify.openNotificationAccessSettings
-import com.onyxlens.helix.ui.theme.RoseError
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixIcons
 
 /** Media page: one card per source with an icon tile, a plain status line and one clear action. */
 @Composable
@@ -44,7 +43,7 @@ private fun SpotifyCard(viewModel: SpotifyViewModel, onOpenAdvanced: () -> Unit)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val card = spotifyCard(state.auth, state.local)
     SourceCard(
-        icon = Icons.Default.MusicNote,
+        icon = HelixIcons.Music,
         name = "Spotify",
         card = card,
         actionEnabled = state.auth != SpotifyAuthState.Authorizing,
@@ -86,10 +85,10 @@ private fun SpotifyCard(viewModel: SpotifyViewModel, onOpenAdvanced: () -> Unit)
                 onCheckedChange = null,
             )
         }
-        (state.auth as? SpotifyAuthState.Failed)?.let { Text(it.message, fontSize = 14.sp, color = RoseError) }
+        (state.auth as? SpotifyAuthState.Failed)?.let { Text(it.message, fontSize = 14.sp, color = HelixError) }
         state.message?.let { msg ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(msg, fontSize = 14.sp, color = RoseError, modifier = Modifier.weight(1f))
+                Text(msg, fontSize = 14.sp, color = HelixError, modifier = Modifier.weight(1f))
                 TextButton(onClick = viewModel::dismissMessage) { Text("Dismiss", fontSize = 14.sp) }
             }
         }

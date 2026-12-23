@@ -25,14 +25,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Motion tokens from DESIGN.md. Durations in ms; exits are faster than entrances. */
 object HelixMotion {
-    const val PRESS_IN_MS = 90
+    const val PRESS_IN_MS = 70
     const val FAST_MS = 150
-    const val STANDARD_MS = 250
+    const val STANDARD_MS = 260
     const val EXIT_MS = 150
     const val EMPHASIZED_MS = 400
 
-    /** Scale on press (DESIGN.md "press"): 96%, never lower. */
-    const val PRESS_SCALE = 0.96f
+    /** Scale on press (DESIGN.md "press"): 97%. */
+    const val PRESS_SCALE = 0.97f
 
     val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val ExitEasing = CubicBezierEasing(0.3f, 0f, 1f, 1f)
@@ -86,7 +86,7 @@ internal fun rememberObservedReducedMotion(): Boolean {
 fun rememberReducedMotion(): Boolean = LocalReducedMotion.current ?: rememberObservedReducedMotion()
 
 /**
- * Press feedback for buttons, chips and dock items: scale to 96% in 90ms, spring back. Feed it the same
+ * Press feedback for buttons, chips and dock items: scale to 97% in 70ms, spring back. Feed it the same
  * [InteractionSource] the control's click handler uses.
  */
 @Composable

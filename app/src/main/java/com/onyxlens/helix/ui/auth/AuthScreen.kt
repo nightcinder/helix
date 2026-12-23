@@ -16,13 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,24 +37,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.AuthComponentState
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
 import com.onyxlens.helix.core.model.HostAuthStatus
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixWarning
 
 @Composable
 fun AuthScreen(
@@ -111,20 +107,17 @@ fun AuthScreen(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Default.Security,
+                    imageVector = HelixIcons.Shield,
                     contentDescription = null,
-                    tint = CyanPrimary,
+                    tint = HelixTextStrong,
                     modifier = Modifier.size(36.dp),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "HELIX",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.sp,
-                        ),
-                        color = CyanPrimary,
+                        text = "Helix",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HelixText,
                     )
                     Text(
                         text = "Homelab Cockpit & Spatial Operations",
@@ -140,8 +133,9 @@ fun AuthScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
+                border = HelixEdge.Tile,
                 shape = RoundedCornerShape(CornerLarge),
             ) {
                 Column(
@@ -185,8 +179,8 @@ fun AuthScreen(
                             onClick = { onSignInPasskey(null) },
                             enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = CyanPrimary,
-                                contentColor = Color.Black,
+                                containerColor = HelixAction,
+                                contentColor = HelixOnAction,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -196,19 +190,19 @@ fun AuthScreen(
                             if (isLoading) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
-                                    color = Color.Black,
+                                    color = HelixOnAction,
                                     strokeWidth = 2.dp,
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Default.Fingerprint,
+                                    imageVector = HelixIcons.Key,
                                     contentDescription = null,
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Sign in with Passkey",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
@@ -222,7 +216,7 @@ fun AuthScreen(
                                 enabled = !isLoading,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(HelixIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Refresh Outpost")
                             }
@@ -244,8 +238,9 @@ fun AuthScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
+                border = HelixEdge.Tile,
                 shape = RoundedCornerShape(CornerLarge),
             ) {
                 Column(
@@ -254,7 +249,7 @@ fun AuthScreen(
                 ) {
                     Text(
                         text = "Diagnostics",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
 
@@ -274,8 +269,9 @@ fun AuthScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
+                border = HelixEdge.Tile,
                 shape = RoundedCornerShape(CornerLarge),
             ) {
                 Column(
@@ -289,13 +285,13 @@ fun AuthScreen(
                     ) {
                         Text(
                             text = "Server Endpoints",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         )
                         OutlinedButton(
                             onClick = { showConfigDialog = !showConfigDialog },
                             shape = RoundedCornerShape(CornerSmall),
                         ) {
-                            Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(HelixIcons.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(if (showConfigDialog) "Hide" else "Edit")
                         }
@@ -349,7 +345,10 @@ fun AuthScreen(
                                 )
                                 showConfigDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = HelixAction,
+                                contentColor = HelixOnAction,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("Save Endpoints")
@@ -391,8 +390,9 @@ internal fun CockpitLayoutCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
+        border = HelixEdge.Tile,
         shape = RoundedCornerShape(CornerLarge),
     ) {
         Column(
@@ -401,7 +401,7 @@ internal fun CockpitLayoutCard(
         ) {
             Text(
                 text = "Cockpit Layout",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             )
             Text(
                 text = "Switch between Panels (Default) and Tree without tearing down active streams or SSH tabs.",
@@ -431,8 +431,9 @@ internal fun SessionLockCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
+        border = HelixEdge.Tile,
         shape = RoundedCornerShape(CornerLarge),
     ) {
         Column(
@@ -441,7 +442,7 @@ internal fun SessionLockCard(
         ) {
             Text(
                 text = "Session Lock",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             )
             Text(
                 text = "Lock Helix now and require biometric or device PIN to resume.",
@@ -453,7 +454,7 @@ internal fun SessionLockCard(
                 shape = RoundedCornerShape(CornerMedium),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(HelixIcons.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Lock Now")
             }
@@ -464,12 +465,12 @@ internal fun SessionLockCard(
 @Composable
 fun HostStatusRow(hostStatus: HostAuthStatus) {
     val (statusColor, statusText) = when (hostStatus.state) {
-        AuthComponentState.VALID -> EmeraldAccent to "READY"
-        AuthComponentState.REFRESHING -> AmberAccent to "REFRESHING"
-        AuthComponentState.EXPIRED -> RoseError to "EXPIRED"
-        AuthComponentState.UNAUTHENTICATED -> MaterialTheme.colorScheme.onSurfaceVariant to "DISCONNECTED"
-        AuthComponentState.ERROR -> RoseError to "ERROR"
-        AuthComponentState.UNKNOWN -> MaterialTheme.colorScheme.outline to "UNKNOWN"
+        AuthComponentState.VALID -> HelixHealthy to "Ready"
+        AuthComponentState.REFRESHING -> HelixWarning to "Refreshing"
+        AuthComponentState.EXPIRED -> HelixError to "Expired"
+        AuthComponentState.UNAUTHENTICATED -> MaterialTheme.colorScheme.onSurfaceVariant to "Disconnected"
+        AuthComponentState.ERROR -> HelixError to "Error"
+        AuthComponentState.UNKNOWN -> MaterialTheme.colorScheme.outline to "Unknown"
     }
 
     Row(
@@ -505,7 +506,7 @@ fun HostStatusRow(hostStatus: HostAuthStatus) {
             )
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = statusColor,
             )
         }
@@ -516,8 +517,8 @@ fun HostStatusRow(hostStatus: HostAuthStatus) {
 fun DekStatusRow(state: AuthSessionState) {
     val display = dekDisplay(state)
     val statusColor = when (display.kind) {
-        DekDisplayKind.UNLOCKED -> EmeraldAccent
-        DekDisplayKind.LOCKED, DekDisplayKind.EXPIRED -> RoseError
+        DekDisplayKind.UNLOCKED -> HelixHealthy
+        DekDisplayKind.LOCKED, DekDisplayKind.EXPIRED -> HelixError
         DekDisplayKind.NOT_CHECKED, DekDisplayKind.CHECKING -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val statusText = display.label
@@ -537,9 +538,9 @@ fun DekStatusRow(state: AuthSessionState) {
         ) {
             Icon(
                 imageVector = if (display.kind == DekDisplayKind.UNLOCKED) {
-                    Icons.Default.LockOpen
+                    HelixIcons.LockOpen
                 } else {
-                    Icons.Default.Lock
+                    HelixIcons.Lock
                 },
                 contentDescription = null,
                 tint = statusColor,
@@ -560,7 +561,7 @@ fun DekStatusRow(state: AuthSessionState) {
         }
         Text(
             text = statusText,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = statusColor,
         )
     }

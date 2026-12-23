@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -90,9 +87,11 @@ import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
-import com.onyxlens.helix.ui.theme.CockpitBackground
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.OnCyanPrimary
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
 
 /** Small media slot below the centre panel: music card, mini video, or the stream while watching. */
 private const val SLOT_WIDTH_DP = 640
@@ -224,7 +223,7 @@ fun AndroidXrCockpitScreen(
                 .movable()
                 .resizable(),
         ) {
-            val panelColor = if (mode == MediaSlotMode.WATCHING) Color.Transparent else CockpitBackground
+            val panelColor = if (mode == MediaSlotMode.WATCHING) Color.Transparent else HelixPanel
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = panelColor,
@@ -300,8 +299,9 @@ fun AndroidXrCockpitScreen(
         ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = CockpitBackground,
+                color = HelixPanel,
                 shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
             ) {
                 TerminalPanel(
                     terminalViewModel = terminalViewModel,
@@ -325,8 +325,9 @@ fun AndroidXrCockpitScreen(
         ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = CockpitBackground,
+                color = HelixPanel,
                 shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
             ) {
                 RightWingPanel(
                     nav = currentNav,
@@ -363,8 +364,9 @@ fun AndroidXrCockpitScreen(
                 .resizable(),
         ) {
             Surface(
-                color = CockpitBackground,
+                color = HelixPanel,
                 shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -377,11 +379,11 @@ fun AndroidXrCockpitScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         IconButton(onClick = { showAlertsPanel = false }, modifier = Modifier.size(DockTouchTarget)) {
-                            Icon(Icons.Default.Close, contentDescription = "Close alerts")
+                            Icon(HelixIcons.Close, contentDescription = "Close alerts")
                         }
                         Text(
                             text = "Homelab Alerts & Telemetry",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
                     RightWingPanel(
@@ -421,7 +423,12 @@ fun AndroidXrCockpitScreen(
                 .movable()
                 .resizable(),
         ) {
-            Surface(color = CockpitBackground, shape = RoundedCornerShape(PanelCorner), modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = HelixPanel,
+                shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 mediaHost.Content(slotState(MediaPlacement.COMPACT), Modifier.fillMaxSize())
             }
         }
@@ -434,7 +441,12 @@ fun AndroidXrCockpitScreen(
                 .movable()
                 .resizable(),
         ) {
-            Surface(color = CockpitBackground, shape = RoundedCornerShape(PanelCorner), modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = HelixPanel,
+                shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 mediaHost.Content(slotState(MediaPlacement.COMPACT), Modifier.fillMaxSize())
             }
         }
@@ -447,7 +459,12 @@ fun AndroidXrCockpitScreen(
                 .movable()
                 .resizable(),
         ) {
-            Surface(color = CockpitBackground, shape = RoundedCornerShape(PanelCorner), modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = HelixPanel,
+                shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     CenterPanel(
                         streamViewModel = streamViewModel,
@@ -457,12 +474,15 @@ fun AndroidXrCockpitScreen(
                     )
                     Button(
                         onClick = { watching = false },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = OnCyanPrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HelixAction,
+                            contentColor = HelixOnAction,
+                        ),
                         shape = RoundedCornerShape(PanelCorner),
                         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).height(DockTouchTarget),
                     ) {
-                        Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Swap back", fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+                        Icon(HelixIcons.Swap, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Swap back", fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
@@ -479,6 +499,7 @@ fun AndroidXrCockpitScreen(
             Surface(
                 color = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(PanelCorner),
+                border = HelixEdge.Panel,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 SessionPanel(

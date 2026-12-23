@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +43,7 @@ import com.onyxlens.helix.media.youtube.buildSponsorBlockBootstrapJs
 import com.onyxlens.helix.media.youtube.isAllowedYouTubeUrl
 import com.onyxlens.helix.media.youtube.stripWebViewUaToken
 import com.onyxlens.helix.ui.theme.HelixFilterChip
+import com.onyxlens.helix.ui.theme.HelixIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -302,13 +300,13 @@ private fun YouTubeControlsBar(
             enabled = canGoBack,
             modifier = Modifier.defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget),
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "YouTube back")
+            Icon(HelixIcons.Back, contentDescription = "YouTube back")
         }
         IconButton(
             onClick = onReload,
             modifier = Modifier.defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget),
         ) {
-            Icon(Icons.Default.Refresh, contentDescription = "Reload YouTube")
+            Icon(HelixIcons.Refresh, contentDescription = "Reload YouTube")
         }
         HelixFilterChip(
             selected = sponsorBlockEnabled,

@@ -12,19 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,19 +29,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.spotify.LocalPlayerState
 import com.onyxlens.helix.spotify.SpotifyAuthState
 import com.onyxlens.helix.spotify.SpotifyUiState
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixMeter
 import kotlinx.coroutines.flow.StateFlow
 import com.onyxlens.helix.ui.spotify.NotConfiguredCard
 import com.onyxlens.helix.ui.spotify.SpotifyBrowse
 import com.onyxlens.helix.ui.spotify.openBrowser
 import com.onyxlens.helix.ui.spotify.openNotificationAccessSettings
-import com.onyxlens.helix.ui.theme.CyanPrimary
 
 /** What the Spotify slot shows. Pure so it can be unit tested. */
 enum class SpotifySlotState { NOT_CONFIGURED, SIGNED_OUT, SIGNED_IN }
@@ -96,7 +92,7 @@ fun MusicSlot(
         if (needsNotificationHint) {
             Text(
                 "Allow notification access to control Spotify on this device",
-                color = CyanPrimary,
+                color = HelixAction,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
@@ -119,12 +115,12 @@ fun MusicSlot(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Spotify is not connected.", fontWeight = FontWeight.Bold)
+                Text("Spotify is not connected.", fontWeight = FontWeight.SemiBold)
                 Button(onClick = { spotifyViewModel.signIn { url -> openBrowser(context, url) } }) {
                     Text(if (spotify.auth == SpotifyAuthState.Authorizing) "Waiting for browser..." else "Connect Spotify")
                 }
                 (spotify.auth as? SpotifyAuthState.Failed)?.let {
-                    Text(it.message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Text(it.message, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
                 }
             }
         }
@@ -155,15 +151,26 @@ private fun MusicLocalPlaybackCard(spotifyViewModel: SpotifyViewModel) {
         }
         Column(modifier = Modifier.weight(1f)) {
             if (s.title.isBlank()) {
-                Text("Nothing playing", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(
+                    "Nothing playing",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             } else {
-                Text(s.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(s.artist, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    s.artist,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         IconButton(onClick = { spotifyViewModel.togglePlayPause() }, modifier = Modifier.size(DockTouchTarget)) {
             Icon(
-                if (s.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (s.isPlaying) HelixIcons.Pause else HelixIcons.Play,
                 contentDescription = if (s.isPlaying) "Pause" else "Play",
             )
         }
@@ -179,10 +186,9 @@ private fun MusicLocalProgressLeaf(uiStateFlow: StateFlow<SpotifyUiState>) {
         val s = (ui.local as? LocalPlayerState.Active)?.snapshot
         if (s != null && s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
     }
-    LinearProgressIndicator(
-        progress = { progress },
+    HelixMeter(
+        fraction = { progress },
+        color = HelixAction,
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        color = CyanPrimary,
-        trackColor = MaterialTheme.colorScheme.surfaceVariant,
     )
 }

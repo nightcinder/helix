@@ -16,13 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,12 +51,13 @@ import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixFilterChip
 import com.onyxlens.helix.ui.theme.HelixFormFactor
+import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.LocalHelixFormFactor
 
 /** 40sp monospace with tabular figures: the pairing PIN is the largest text in the app. */
 private val PinStyle = TextStyle(
     fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Bold,
+    fontWeight = FontWeight.SemiBold,
     fontSize = 40.sp,
     lineHeight = 48.sp,
     fontFeatureSettings = "tnum",
@@ -134,7 +128,7 @@ internal fun StreamLaunchCard(
                     label = if (picker.status == AppListStatus.Unpaired) "Pair and start" else "Start stream",
                     onClick = viewModel::connect,
                     modifier = Modifier.fillMaxWidth(),
-                    icon = Icons.Default.PlayArrow,
+                    icon = HelixIcons.Play,
                     pending = true,
                 )
                 HelixButton(label = "Cancel", onClick = viewModel::disconnect, variant = HelixButtonVariant.Secondary)
@@ -163,7 +157,7 @@ internal fun StreamLaunchCard(
                         label = "Disconnect",
                         onClick = viewModel::disconnect,
                         variant = HelixButtonVariant.Secondary,
-                        icon = Icons.Default.Stop,
+                        icon = HelixIcons.Stop,
                     )
                     OpenInArtemis(viewModel)
                 } else {
@@ -182,7 +176,7 @@ private fun CardHeading(title: String, detail: String?, isError: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (isError) {
                 Icon(
-                    Icons.Default.Warning,
+                    HelixIcons.Warning,
                     contentDescription = "Error",
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(20.dp),
@@ -246,7 +240,7 @@ private fun AppSection(viewModel: StreamViewModel, uiState: StreamViewportState)
                 if (picker.status == AppListStatus.Loading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh apps")
+                    Icon(HelixIcons.Refresh, contentDescription = "Refresh apps")
                 }
             }
         }
@@ -298,7 +292,7 @@ private fun LaunchActions(
                 label = copy.primaryLabel,
                 onClick = viewModel::connect,
                 modifier = Modifier.fillMaxWidth(),
-                icon = if (ready) Icons.Default.PlayArrow else null,
+                icon = if (ready) HelixIcons.Play else null,
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -307,7 +301,7 @@ private fun LaunchActions(
                     label = "Stream settings",
                     onClick = onOpenSettings,
                     variant = if (ready) HelixButtonVariant.Secondary else HelixButtonVariant.Tertiary,
-                    icon = Icons.Default.Settings,
+                    icon = HelixIcons.Settings,
                 )
             }
             OpenInArtemis(viewModel)
@@ -323,6 +317,6 @@ private fun OpenInArtemis(viewModel: StreamViewModel) {
         label = "Open in Artemis",
         onClick = { context.startActivity(viewModel.launchNativeMoonlight(context)) },
         variant = HelixButtonVariant.Tertiary,
-        icon = Icons.AutoMirrored.Filled.Launch,
+        icon = HelixIcons.PopOut,
     )
 }

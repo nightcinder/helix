@@ -22,21 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.CropLandscape
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.Mouse
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +47,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.CornerMedium
+import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.theme.HelixControl
+import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixWarning
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
@@ -75,7 +74,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.xr.compose.platform.LocalSpatialCapabilities
@@ -92,7 +90,6 @@ import androidx.xr.compose.subspace.layout.resizable
 import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
 import com.onyxlens.helix.DetachedPanelActivity
-import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.SnippetExecutionResult
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -119,21 +116,13 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.StreamScreen
-import com.onyxlens.helix.ui.theme.AmberAccent
-import com.onyxlens.helix.ui.theme.CockpitBackground
-import com.onyxlens.helix.ui.theme.CyanPrimary
-import com.onyxlens.helix.ui.theme.EmeraldAccent
-import com.onyxlens.helix.ui.theme.RoseError
-import com.onyxlens.helix.ui.theme.CornerLarge
-import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.CornerSmall
 import kotlinx.coroutines.launch
 
 private const val TREE_WIDTH_DP = 320
 private const val FULL_SPACE_DEFAULT_CENTER_WIDTH_DP = 1280
 private const val FULL_SPACE_CENTER_HEIGHT_DP = 780
 private const val FULL_SPACE_TREE_WIDTH_DP = 420
-private val FULL_SPACE_SURFACE_COLOR = CockpitBackground
+private val FULL_SPACE_SURFACE_COLOR = HelixPanel
 
 /** Everything the tree + tab panes need, built once so every host window (main, detached) wires it the same way. */
 class TreeWiring(
@@ -327,10 +316,10 @@ private fun TreeEmptyLaunchSurface(
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(Icons.Default.Tv, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(44.dp))
+        Icon(HelixIcons.Screen, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(44.dp))
         Text(
             text = "Moonlight Desktop & Workspace",
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
@@ -341,11 +330,11 @@ private fun TreeEmptyLaunchSurface(
         if (preferredStreamHost != null) {
             Button(
                 onClick = { onStreamHost(preferredStreamHost) },
-                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
                 shape = RoundedCornerShape(CornerMedium),
             ) {
-                Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Stream Desktop (${preferredStreamHost.displayName})", fontWeight = FontWeight.Bold)
+                Icon(HelixIcons.Screen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("  Stream Desktop (${preferredStreamHost.displayName})", fontWeight = FontWeight.SemiBold)
             }
         }
         val sshHosts = hosts.filter { it.enableTerminal }.take(4)
@@ -356,7 +345,7 @@ private fun TreeEmptyLaunchSurface(
             ) {
                 sshHosts.forEach { host ->
                     OutlinedButton(onClick = { onOpenTerminal(host) }) {
-                        Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(HelixIcons.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text("  SSH ${host.displayName}")
                     }
                 }
@@ -364,11 +353,11 @@ private fun TreeEmptyLaunchSurface(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onOpenAlerts) {
-                Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(HelixIcons.Bell, contentDescription = null, modifier = Modifier.size(16.dp))
                 Text("  Alerts")
             }
             TextButton(onClick = onOpenSnippets) {
-                Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(HelixIcons.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                 Text("  Snippets")
             }
         }
@@ -535,7 +524,11 @@ fun HelixTreeApp(
                         onClick = { onOpenTrackpad?.invoke() ?: spatialViewModel.setTrackpadDismissed(null) },
                         modifier = Modifier.size(32.dp),
                     ) {
-                        Icon(Icons.Default.Mouse, contentDescription = "Trackpad deck", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            HelixIcons.Trackpad,
+                            contentDescription = "Trackpad deck",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 trailing()
@@ -597,13 +590,13 @@ fun HelixTreeApp(
                 DetachButton("Stream") { onDetachWindow(DetachedPanelActivity.PANEL_STREAM) }
                 Button(
                     onClick = onRequestFullSpace,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
                     shape = RoundedCornerShape(CornerSmall),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                     modifier = Modifier.height(30.dp),
                 ) {
-                    Icon(Icons.Default.Fullscreen, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Text(" Full Space", fontSize = 12.sp)
+                    Icon(HelixIcons.FullSpace, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Text(" Full Space", fontSize = 14.sp)
                 }
             }
             banners()
@@ -931,7 +924,7 @@ private fun FullSpaceLayout(
                                 onClick = { env.onToggleStreamPopOut?.invoke() },
                                 modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Dock stream back", tint = CyanPrimary)
+                                Icon(HelixIcons.PopOut, contentDescription = "Dock stream back", tint = HelixTextStrong)
                             }
                         }
                     }
@@ -962,11 +955,11 @@ private fun FullSpaceLayout(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         IconButton(onClick = { treeViewModel.setShowAlertsModal(false) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close alerts")
+                            Icon(HelixIcons.Close, contentDescription = "Close alerts")
                         }
                         Text(
                             text = "Homelab Alerts & Telemetry",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
                     AlertsFeedPanel(
@@ -1015,11 +1008,11 @@ private fun FullSpaceLayout(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         IconButton(onClick = { treeViewModel.setShowSessionModal(false) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close session")
+                            Icon(HelixIcons.Close, contentDescription = "Close session")
                         }
                         Text(
                             text = "Session, Passkey & Layout",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
                     AuthScreen(
@@ -1059,8 +1052,8 @@ private fun FullSpaceLayout(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = actionLabel(pending.node, pending.action),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = CyanPrimary,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = HelixText,
                             )
                             Text(
                                 text = confirmationMessage(pending.node),
@@ -1077,7 +1070,10 @@ private fun FullSpaceLayout(
                             }
                             Button(
                                 onClick = { onConfirmPendingNode(pending) },
-                                colors = ButtonDefaults.buttonColors(containerColor = RoseError, contentColor = Color.White),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = HelixError,
+                                    contentColor = Color.White,
+                                ),
                             ) {
                                 Text("Confirm")
                             }
@@ -1108,8 +1104,8 @@ private fun FullSpaceLayout(
                     ) {
                         Text(
                             text = "Edit: ${edit.name}",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = CyanPrimary,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = HelixText,
                         )
                         Text(
                             text = edit.path,
@@ -1131,7 +1127,10 @@ private fun FullSpaceLayout(
                             }
                             Button(
                                 onClick = { treeViewModel.saveFile(edit, text) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = HelixAction,
+                                    contentColor = HelixOnAction,
+                                ),
                             ) {
                                 Text("Save")
                             }
@@ -1164,7 +1163,8 @@ private fun FullSpaceControls(
 ) {
     Surface(
         shape = RoundedCornerShape(CornerLarge),
-        color = Color.Black.copy(alpha = 0.82f),
+        color = HelixPanel,
+        border = HelixEdge.Panel,
         modifier = Modifier.padding(8.dp),
     ) {
         Row(
@@ -1176,26 +1176,31 @@ private fun FullSpaceControls(
         ) {
             Button(
                 onClick = onRequestHomeSpace,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2937), contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = HelixControl, contentColor = HelixText),
                 shape = RoundedCornerShape(CornerSmall),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                 modifier = Modifier.height(30.dp),
             ) {
-                Icon(Icons.Default.CropLandscape, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text(" Home Space", fontSize = 11.sp)
+                Icon(HelixIcons.HomeSpace, contentDescription = null, modifier = Modifier.size(14.dp))
+                Text(" Home Space", fontSize = 14.sp)
             }
             IconButton(onClick = onRecenter, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Refresh, contentDescription = "Recenter", tint = CyanPrimary, modifier = Modifier.size(16.dp))
+                Icon(
+                    HelixIcons.Refresh,
+                    contentDescription = "Recenter",
+                    tint = HelixTextStrong,
+                    modifier = Modifier.size(16.dp),
+                )
             }
             Button(
                 onClick = onOpenStream,
-                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
                 shape = RoundedCornerShape(CornerSmall),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                 modifier = Modifier.height(30.dp),
             ) {
-                Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text(" Desktop", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Icon(HelixIcons.Screen, contentDescription = null, modifier = Modifier.size(14.dp))
+                Text(" Desktop", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             OutlinedButton(
                 onClick = onToggleAlerts,
@@ -1204,12 +1209,12 @@ private fun FullSpaceControls(
                 modifier = Modifier.height(30.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Default.Notifications,
+                    imageVector = HelixIcons.Bell,
                     contentDescription = null,
-                    tint = CyanPrimary,
+                    tint = HelixTextStrong,
                     modifier = Modifier.size(14.dp),
                 )
-                Text(if (showAlerts) " Hide Alerts" else " Alerts", fontSize = 11.sp, color = CyanPrimary)
+                Text(if (showAlerts) " Hide Alerts" else " Alerts", fontSize = 14.sp, color = HelixText)
                 if (alertCount > 0) {
                     AlertCountBadge(
                         count = alertCount,
@@ -1236,7 +1241,7 @@ private fun PanelToggle(label: String, onClick: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
         modifier = Modifier.height(30.dp),
     ) {
-        Text(label, fontSize = 11.sp, color = CyanPrimary)
+        Text(label, fontSize = 14.sp, color = HelixText)
     }
 }
 
@@ -1247,8 +1252,8 @@ private fun DetachButton(label: String, onClick: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
         modifier = Modifier.height(30.dp),
     ) {
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
-        Text(" $label", fontSize = 12.sp)
+        Icon(HelixIcons.PopOut, contentDescription = null, modifier = Modifier.size(14.dp))
+        Text(" $label", fontSize = 14.sp)
     }
 }
 
@@ -1256,7 +1261,7 @@ private fun DetachButton(label: String, onClick: () -> Unit) {
 private fun IconButtonFloatingExit(onExit: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
         IconButton(onClick = onExit, modifier = Modifier.padding(8.dp).size(36.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to tree", tint = CyanPrimary)
+            Icon(HelixIcons.Back, contentDescription = "Back to tree", tint = HelixTextStrong)
         }
     }
 }
@@ -1273,7 +1278,7 @@ private fun HelixTopBar(
     onSession: () -> Unit,
     trailing: @Composable RowScope.() -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1285,9 +1290,9 @@ private fun HelixTopBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "HELIX",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp),
-                    color = CyanPrimary,
+                    "Helix",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = HelixText,
                     maxLines = 1,
                 )
                 DisplayBackendPill(backend)
@@ -1299,9 +1304,13 @@ private fun HelixTopBar(
             ) {
                 trailing()
                 if (loading) {
-                    CircularProgressIndicator(Modifier.padding(horizontal = 6.dp).size(18.dp), strokeWidth = 2.dp, color = CyanPrimary)
+                    CircularProgressIndicator(
+                        Modifier.padding(horizontal = 6.dp).size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = HelixAction,
+                    )
                 } else {
-                    BarIcon(Icons.Default.Refresh, "Refresh homelab", onRefresh)
+                    BarIcon(HelixIcons.Refresh, "Refresh homelab", onRefresh)
                 }
                 Row(
                     modifier = Modifier
@@ -1317,7 +1326,7 @@ private fun HelixTopBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Notifications,
+                        imageVector = HelixIcons.Bell,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
@@ -1329,8 +1338,8 @@ private fun HelixTopBar(
                         )
                     }
                 }
-                BarIcon(Icons.Default.Code, "Snippets", onSnippets)
-                BarIcon(Icons.Default.Security, "Session and sign out", onSession)
+                BarIcon(HelixIcons.Code, "Snippets", onSnippets)
+                BarIcon(HelixIcons.Shield, "Session and sign out", onSession)
             }
         }
     }
@@ -1368,7 +1377,7 @@ private fun StatusBanners(
             val it = event.value
             Banner(
                 text = "WOL: ${it.message ?: if (it.success) "Magic packet sent to ${it.deviceName ?: it.macAddress}" else "Failed to send magic packet"}",
-                color = if (it.success) EmeraldAccent else RoseError,
+                color = if (it.success) HelixHealthy else HelixError,
                 icon = true,
             ) { dismissedWol = event.id }
         }
@@ -1378,14 +1387,18 @@ private fun StatusBanners(
             SnippetBanner(event.value) { dismissedSnippet = event.id }
         }
     }
-    AnimatedVisibility(visible = error != null) { error?.let { Banner(it, RoseError, onDismiss = onClearError) } }
-    AnimatedVisibility(visible = message != null) { message?.let { Banner(it, AmberAccent, onDismiss = onClearMessage) } }
+    AnimatedVisibility(visible = error != null) { error?.let { Banner(it, HelixError, onDismiss = onClearError) } }
+    AnimatedVisibility(visible = message != null) { message?.let { Banner(
+        it,
+        HelixWarning,
+        onDismiss = onClearMessage,
+    ) } }
 }
 
 /** Full snippet output in a scrollable, monospace box. */
 @Composable
 private fun SnippetBanner(result: SnippetExecutionResult, onDismiss: () -> Unit) {
-    val color = if (result.success) EmeraldAccent else RoseError
+    val color = if (result.success) HelixHealthy else HelixError
     Column(
         Modifier
             .fillMaxWidth()
@@ -1420,7 +1433,7 @@ private fun Banner(text: String, color: Color, icon: Boolean = false, onDismiss:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (icon) Icon(Icons.Default.FlashOn, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        if (icon) Icon(HelixIcons.Power, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
         Text(text, color = color, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 3)
         IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
             Text("✕", color = color)
