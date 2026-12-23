@@ -2,12 +2,12 @@
 
 ## Direction
 A quiet cockpit in near-black and deep forest green. The stream is the hero; chrome recedes; status is said once.
-Pale green means "act here": the primary fill, focus and the cursor. Forest green means "selected". Green never means
-"healthy": healthy things stay quiet, and only amber (attention) and coral (failed) speak up. No glows, gradients,
+Pale green means "act here": the primary fill, focus and the cursor. Forest green means "selected" as a fill and
+"up" as a status dot or symbol; amber means attention and coral means failed. No glows, gradients,
 glass, shadows, tracked caps or pulsing dots. Dark only.
 
 Tokens live in `ui/theme`: `HelixTheme.kt` (colour, shape, Material roles), `HelixType.kt`, `HelixIcons.kt`,
-`HelixSurface.kt` (inner edge and the selected state), `HelixMeter.kt`, `Motion.kt`.
+`HelixSurface.kt` (inner edge and the selected state), `HelixStatus.kt`, `HelixMeter.kt`, `Motion.kt`.
 
 ## Color roles
 `HelixThemeTest` checks the text pairs (4.5:1), the control outline (3:1), and that no Material role keeps its default.
@@ -22,7 +22,8 @@ Tokens live in `ui/theme`: `HelixTheme.kt` (colour, shape, Material roles), `Hel
 | HelixAction / HelixOnAction | #BFD6B5 / #0D1D0F | primary fill, focus, cursor |
 | HelixText | #EFF2EC | primary text |
 | HelixTextStrong | #D1D8CE | quiet actions, second line on a selected item |
-| HelixTextSecondary | #A2ADA1 | secondary text, idle icons, healthy status |
+| HelixTextSecondary | #A2ADA1 | secondary text, idle icons, normal readings |
+| HelixHealthy | #569F6C | up, running, connected: status dots and symbols |
 | HelixWarning / container | #E2BF7E / #33291A | needs attention |
 | HelixError / container | #E79B8B / #45241D | failed, destructive |
 | HelixOutline | #6B786B | borders that identify a control, such as a text field |
@@ -30,7 +31,8 @@ Tokens live in `ui/theme`: `HelixTheme.kt` (colour, shape, Material roles), `Hel
 | video well | #000000 | stream area only |
 | scrim | #000000 @ 72% | anything drawn over live video |
 
-Rules: no hex literals outside `ui/theme`, except the terminal's ANSI palette. State is never colour-only.
+Rules: no hex literals outside `ui/theme`, except the terminal's ANSI palette. A status dot is
+filled when the state is known and a hollow ring when it is unknown or disconnected (`HelixStatusDot`).
 Every Material role is set. A missing one brings back Material's purple-grey.
 Unproven: on optical see-through glasses black is transparent, so the room shows behind a near-black panel.
 
@@ -41,11 +43,12 @@ selected 13% (`HelixEdge`). The primary button has a white 40% highlight along i
 ## Selected state
 There is one: `helixItemColors(selected, idleContainer)`. Forest fill, brighter text, selected edge. Tabs, rail rows,
 chips, dock toggles and modifier keys all use it. Do not add a border, underline or check mark of your own.
+The fill is the visual cue; the control also sets `selected` for screen readers.
 
 ## Type
 Hanken Grotesk 400 / 500 / 600, one variable font in the app (SIL Open Font License), tabular figures everywhere.
-Sizes: 14, 16, 20, 24, 32, 56. 14sp is the floor. The terminal and code use the platform monospace font: 14sp on the
-glasses, 12sp on a phone so that wide tools still fit. Do not use monospace for normal text.
+Sizes: 14, 16, 20, 24, 32, 56, plus 40 for the pairing PIN only. 14sp is the floor.
+The terminal and code use the platform monospace font: 14sp on the glasses, 12sp on a phone so that wide tools fit. Do not use monospace for normal text.
 No uppercase labels with letter spacing. Sentence case everywhere.
 
 ## Icons

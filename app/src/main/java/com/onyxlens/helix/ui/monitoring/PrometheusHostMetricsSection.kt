@@ -33,7 +33,9 @@ import com.onyxlens.helix.ui.theme.HelixErrorContainer
 import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMeter
+import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.HelixTile
 import com.onyxlens.helix.ui.theme.HelixWarning
@@ -101,7 +103,7 @@ fun PrometheusHostMetricsSection(
             ) {
                 metrics?.isUp?.let { isUp ->
                     Surface(
-                        color = if (isUp) HelixControl else HelixErrorContainer,
+                        color = if (isUp) HelixPanel else HelixErrorContainer,
                         shape = RoundedCornerShape(CornerSmall),
                     ) {
                         Text(
@@ -232,7 +234,7 @@ fun PrometheusHostMetricsSection(
                                 color = when {
                                     temp >= 85.0 -> HelixError
                                     temp >= 75.0 -> HelixWarning
-                                    else -> HelixHealthy
+                                    else -> HelixTextSecondary
                                 },
                             )
                         }
@@ -290,7 +292,7 @@ private fun TelemetryGaugeRow(
         percent == null -> MaterialTheme.colorScheme.outline
         percent >= 90.0 -> HelixError
         percent >= 75.0 -> HelixWarning
-        else -> HelixHealthy
+        else -> HelixTextSecondary
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

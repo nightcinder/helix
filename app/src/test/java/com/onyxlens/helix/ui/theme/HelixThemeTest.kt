@@ -7,7 +7,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.core.model.HostStatus
+import com.onyxlens.helix.ui.toHelixStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,7 +43,7 @@ class HelixThemeTest {
             assertTrue("strong on $s", contrast(HelixTextStrong, s) >= 4.5f)
         }
         listOf(HelixPanel, HelixHeader, HelixTile).forEach { s ->
-            listOf(HelixTextSecondary, HelixWarning, HelixError).forEach { c ->
+            listOf(HelixTextSecondary, HelixHealthy, HelixWarning, HelixError).forEach { c ->
                 assertTrue("$c on $s", contrast(c, s) >= 4.5f)
             }
         }
@@ -83,6 +86,28 @@ class HelixThemeTest {
     }
 
     @Test
+    fun `no two statuses draw the same dot, and unknown differs from healthy in shape`() {
+        val looks = HelixStatus.entries.map { it.color to it.hollow }
+        assertEquals(looks.size, looks.toSet().size)
+        assertTrue(HelixStatus.Unknown.hollow)
+        assertFalse(HelixStatus.Healthy.hollow)
+        // The dot also sits on selected tabs and tiles; 3:1 is the floor for a graphic.
+        HelixStatus.entries.forEach { status ->
+            listOf(HelixPanel, HelixTile, HelixSelected).forEach { ground ->
+                assertTrue("$status on $ground", contrast(status.color, ground) >= 3f)
+            }
+        }
+    }
+
+    @Test
+    fun `every host status has its own meaning on the dot`() {
+        assertEquals(HelixStatus.Healthy, HostStatus.ONLINE.toHelixStatus())
+        assertEquals(HelixStatus.Warning, HostStatus.SLEEPING.toHelixStatus())
+        assertEquals(HelixStatus.Error, HostStatus.OFFLINE.toHelixStatus())
+        assertEquals(HelixStatus.Unknown, HostStatus.UNKNOWN.toHelixStatus())
+    }
+
+    @Test
     fun `selected items share one look and idle ones follow their ground`() {
         assertEquals(helixItemColors(true), helixItemColors(true, idleContainer = HelixTile))
         assertEquals(HelixSelected, helixItemColors(true).container)
@@ -98,9 +123,9 @@ class HelixThemeTest {
 
     @Test
     fun `every icon parses`() {
-        val getters = HelixIcons::class.java.methods.filter { it.name.startsWith(
-            "get",
-        ) && it.returnType.simpleName == "ImageVector" }
+        val getters = HelixIcons::class.java.methods.filter {
+            it.name.startsWith("get") && it.returnType.simpleName == "ImageVector"
+        }
         assertTrue(getters.size >= 50)
         getters.forEach { it.invoke(HelixIcons) }
     }

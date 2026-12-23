@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -70,6 +69,8 @@ import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixStatus
+import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTextStrong
@@ -397,7 +398,6 @@ fun DockerContainerRow(
     onOpenConsole: (DockerContainer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val statusColor = if (container.isRunning) HelixHealthy else HelixError
     var confirmStop by remember(container.id) { mutableStateOf(false) }
 
     Row(
@@ -411,12 +411,7 @@ fun DockerContainerRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(statusColor)
-                )
+                HelixStatusDot(if (container.isRunning) HelixStatus.Healthy else HelixStatus.Error)
                 Text(container.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             }
             Text(container.image, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

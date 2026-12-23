@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -37,17 +36,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixFontFamily
-import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixSelected
+import com.onyxlens.helix.ui.theme.HelixStatus
+import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.toHelixStatus
 
 /**
  * The connection tree (hosts > stacks > containers). Row tap expands (or opens logs for a container);
@@ -184,11 +184,8 @@ private fun TreeRowItem(
         when (node) {
             is TreeNode.Host -> Icon(HelixIcons.Host, null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
             is TreeNode.Stack -> Icon(HelixIcons.Stack, null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
-            is TreeNode.Container -> Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (node.container.isRunning) HelixHealthy else HelixError),
+            is TreeNode.Container -> HelixStatusDot(
+                if (node.container.isRunning) HelixStatus.Healthy else HelixStatus.Error,
             )
         }
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -221,12 +218,7 @@ private fun TreeRowItem(
             if (loading) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = HelixAction)
             } else {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(hostStatusColor(node.status)),
-                )
+                HelixStatusDot(node.status.toHelixStatus())
             }
         }
         InlineRowQuickActions(node = node, onTriggerAction = triggerAction)
@@ -316,14 +308,6 @@ private fun QuickActionIcon(
     IconButton(onClick = onClick, modifier = Modifier.size(30.dp)) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(16.dp))
     }
-}
-
-@Composable
-private fun hostStatusColor(status: HostStatus): Color = when (status) {
-    HostStatus.ONLINE -> HelixHealthy
-    HostStatus.DEGRADED, HostStatus.SLEEPING -> HelixWarning
-    HostStatus.OFFLINE -> HelixError
-    HostStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 @Composable

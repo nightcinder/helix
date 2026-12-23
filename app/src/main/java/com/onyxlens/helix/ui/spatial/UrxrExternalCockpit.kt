@@ -47,7 +47,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -108,7 +107,7 @@ import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.theme.CornerLarge
-import com.onyxlens.helix.ui.theme.CornerSmall
+import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerXLarge
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixButton
@@ -117,10 +116,13 @@ import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixControl
 import com.onyxlens.helix.ui.theme.HelixEdge
 import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixItemColors
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.HelixOnAction
-import com.onyxlens.helix.ui.theme.HelixSelected
 import com.onyxlens.helix.ui.theme.HelixTheme
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
@@ -831,24 +833,17 @@ private fun KeyboardKey(
     primary: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val scheme = MaterialTheme.colorScheme
-    val container = when {
-        primary -> HelixAction
-        selected -> HelixSelected
-        else -> scheme.surfaceContainerHigh
-    }
-    val content = when {
-        primary -> HelixOnAction
-        selected -> scheme.onPrimaryContainer
-        else -> scheme.onSurface
+    val colors = if (primary) {
+        HelixItemColors(HelixAction, HelixOnAction, HelixOnAction, edge = null)
+    } else {
+        helixItemColors(selected, idleContainer = HelixTile)
     }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .pressScale(interaction)
             .defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget)
-            .clip(RoundedCornerShape(CornerSmall))
-            .background(container)
+            .helixItem(colors, RoundedCornerShape(CornerMedium))
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -864,7 +859,7 @@ private fun KeyboardKey(
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
             ),
-            color = content,
+            color = colors.content,
         )
     }
 }

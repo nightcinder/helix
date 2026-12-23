@@ -34,7 +34,7 @@ val HelixControl = Color(0xFF253628)
 /** The one selected fill: rail item, tab, chip, toggle. */
 val HelixSelected = Color(0xFF24452E)
 
-/** Pale green means "act here": the primary fill, focus and the cursor. Never decoration, never "healthy". */
+/** Pale green means "act here": the primary fill, focus and the cursor. Never decoration. */
 val HelixAction = Color(0xFFBFD6B5)
 val HelixOnAction = Color(0xFF0D1D0F)
 
@@ -43,8 +43,11 @@ val HelixText = Color(0xFFEFF2EC)
 val HelixTextStrong = Color(0xFFD1D8CE)
 val HelixTextSecondary = Color(0xFFA2ADA1)
 
-/** Healthy things stay quiet, so "up", "running" and "connected" use the secondary text colour. */
-val HelixHealthy = HelixTextSecondary
+/**
+ * Up, running, connected: the forest hue of [HelixSelected], light enough to see on a panel, a tile and the selected
+ * fill itself.
+ */
+val HelixHealthy = Color(0xFF569F6C)
 val HelixWarning = Color(0xFFE2BF7E)
 val HelixWarningContainer = Color(0xFF33291A)
 val HelixError = Color(0xFFE79B8B)

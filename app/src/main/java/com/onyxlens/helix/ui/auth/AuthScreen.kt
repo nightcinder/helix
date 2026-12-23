@@ -2,7 +2,6 @@ package com.onyxlens.helix.ui.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -55,9 +53,10 @@ import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixStatus
+import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextStrong
-import com.onyxlens.helix.ui.theme.HelixWarning
 
 @Composable
 fun AuthScreen(
@@ -464,13 +463,13 @@ internal fun SessionLockCard(
 
 @Composable
 fun HostStatusRow(hostStatus: HostAuthStatus) {
-    val (statusColor, statusText) = when (hostStatus.state) {
-        AuthComponentState.VALID -> HelixHealthy to "Ready"
-        AuthComponentState.REFRESHING -> HelixWarning to "Refreshing"
-        AuthComponentState.EXPIRED -> HelixError to "Expired"
-        AuthComponentState.UNAUTHENTICATED -> MaterialTheme.colorScheme.onSurfaceVariant to "Disconnected"
-        AuthComponentState.ERROR -> HelixError to "Error"
-        AuthComponentState.UNKNOWN -> MaterialTheme.colorScheme.outline to "Unknown"
+    val (status, statusText) = when (hostStatus.state) {
+        AuthComponentState.VALID -> HelixStatus.Healthy to "Ready"
+        AuthComponentState.REFRESHING -> HelixStatus.Warning to "Refreshing"
+        AuthComponentState.EXPIRED -> HelixStatus.Error to "Expired"
+        AuthComponentState.UNAUTHENTICATED -> HelixStatus.Unknown to "Disconnected"
+        AuthComponentState.ERROR -> HelixStatus.Error to "Error"
+        AuthComponentState.UNKNOWN -> HelixStatus.Unknown to "Unknown"
     }
 
     Row(
@@ -498,16 +497,11 @@ fun HostStatusRow(hostStatus: HostAuthStatus) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(statusColor)
-            )
+            HelixStatusDot(status)
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = statusColor,
+                color = status.color,
             )
         }
     }

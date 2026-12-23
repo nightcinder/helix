@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +35,6 @@ import com.onyxlens.helix.ui.cockpit.SectionLabel
 import com.onyxlens.helix.ui.cockpit.WorkspaceOverviewPanel
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import androidx.compose.material3.Card
@@ -102,14 +100,15 @@ import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMeter
 import com.onyxlens.helix.ui.theme.HelixMotion
+import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTextStrong
-import com.onyxlens.helix.ui.theme.HelixWarning
 import com.onyxlens.helix.ui.theme.helixItem
 import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
+import com.onyxlens.helix.ui.toHelixStatus
 import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
 import kotlin.math.roundToInt
 import androidx.compose.runtime.compositionLocalOf
@@ -673,19 +672,13 @@ fun HostPicker(
             ) {
                 items(hosts, key = { it.id }) { host ->
                     val status = resolveHostStatus(host, healthSummary, hostUpByKey)
-                    val dotColor = when (status) {
-                        HostStatus.ONLINE -> HelixHealthy
-                        HostStatus.DEGRADED, HostStatus.SLEEPING -> HelixWarning
-                        HostStatus.OFFLINE -> HelixError
-                        HostStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
-                    }
                     val metrics = liveMetrics[host.id]
                     // Wake sits beside the chip (not nested inside it) so a pinch cannot hit the wrong control.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HelixFilterChip(
                             selected = host.id == selectedId,
                             onClick = { onSelect(host) },
-                            leadingIcon = { Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor)) },
+                            leadingIcon = { HelixStatusDot(status.toHelixStatus()) },
                             label = {
                                 Column {
                                     Text(host.displayName, maxLines = 1)

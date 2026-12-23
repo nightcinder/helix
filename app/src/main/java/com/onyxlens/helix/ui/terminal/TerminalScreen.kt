@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,11 +61,11 @@ import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
-import com.onyxlens.helix.ui.theme.HelixError
-import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixStatus
+import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixTile
 import com.onyxlens.helix.ui.theme.HelixWarning
 import com.onyxlens.helix.ui.theme.helixItemColors
@@ -302,13 +301,11 @@ fun TerminalTabBar(
         }
         tabs.forEach { tab ->
             val isActive = tab.id == activeTabId
-            val statusColor = when (tab.state) {
-                TerminalConnectionState.Connected -> HelixHealthy
-                TerminalConnectionState.Connecting -> HelixWarning
-                TerminalConnectionState.Reconnecting -> HelixWarning
-                TerminalConnectionState.DataExpired -> HelixError
-                TerminalConnectionState.Disconnected -> MaterialTheme.colorScheme.outline
-                TerminalConnectionState.Error -> HelixError
+            val status = when (tab.state) {
+                TerminalConnectionState.Connected -> HelixStatus.Healthy
+                TerminalConnectionState.Connecting, TerminalConnectionState.Reconnecting -> HelixStatus.Warning
+                TerminalConnectionState.DataExpired, TerminalConnectionState.Error -> HelixStatus.Error
+                TerminalConnectionState.Disconnected -> HelixStatus.Unknown
             }
 
             val colors = helixItemColors(isActive)
@@ -328,12 +325,7 @@ fun TerminalTabBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(statusColor),
-                    )
+                    HelixStatusDot(status)
                     Text(
                         text = tab.title,
                         style = MaterialTheme.typography.bodySmall.copy(

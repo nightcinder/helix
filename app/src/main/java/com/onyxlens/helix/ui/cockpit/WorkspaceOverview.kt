@@ -1,6 +1,5 @@
 package com.onyxlens.helix.ui.cockpit
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,11 +61,14 @@ import com.onyxlens.helix.ui.theme.HelixFilterChip
 import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMeter
+import com.onyxlens.helix.ui.theme.HelixStatus
+import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTile
 import com.onyxlens.helix.ui.theme.HelixWarning
 import com.onyxlens.helix.ui.theme.helixItemColors
+import com.onyxlens.helix.ui.toHelixStatus
 import com.onyxlens.helix.ui.workspace.DockerContainerRow
 import com.onyxlens.helix.ui.workspace.SftpFileManagerPanel
 import com.onyxlens.helix.ui.workspace.WorkspaceDialogs
@@ -292,12 +293,6 @@ private fun HostCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = helixItemColors(selected, idleContainer = HelixTile)
-    val dot = when (status) {
-        HostStatus.ONLINE -> HelixHealthy
-        HostStatus.DEGRADED, HostStatus.SLEEPING -> HelixWarning
-        HostStatus.OFFLINE -> HelixError
-        HostStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
-    }
     Surface(
         shape = RoundedCornerShape(CornerLarge),
         color = colors.container,
@@ -308,7 +303,7 @@ private fun HostCard(
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dot))
+                HelixStatusDot(status.toHelixStatus())
                 Text(
                     host.displayName,
                     fontWeight = FontWeight.SemiBold,
@@ -345,10 +340,10 @@ private fun HostCard(
 
 @Composable
 private fun AttentionRow(item: AttentionItem, onClick: () -> Unit) {
-    val color = when (item.severity) {
-        AlertSeverity.CRITICAL -> HelixError
-        AlertSeverity.WARNING -> HelixWarning
-        AlertSeverity.INFO -> HelixTextSecondary
+    val status = when (item.severity) {
+        AlertSeverity.CRITICAL -> HelixStatus.Error
+        AlertSeverity.WARNING -> HelixStatus.Warning
+        AlertSeverity.INFO -> HelixStatus.Info
     }
     Surface(
         shape = RoundedCornerShape(CornerLarge),
@@ -361,7 +356,7 @@ private fun AttentionRow(item: AttentionItem, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+            HelixStatusDot(status)
             Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             item.detail?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
@@ -378,7 +373,7 @@ private fun StackRow(
     onOpenConsole: (DockerContainer) -> Unit,
 ) {
     val summary = stackSummary(stack)
-    val color = if (summary.allUp || summary.total == 0) HelixHealthy else HelixWarning
+    val color = if (summary.allUp || summary.total == 0) HelixTextSecondary else HelixWarning
     Surface(
         shape = RoundedCornerShape(CornerLarge),
         color = HelixTile,
