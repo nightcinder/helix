@@ -105,7 +105,7 @@ class MonitoringRepositoryImplTest {
         // Diun alert still surfaced!
         assertEquals(1, snapshot.alerts.size)
         assertEquals(AlertSource.DIUN, snapshot.alerts.first().source)
-        assertEquals(1L, snapshot.alerts.first().targetHostId)
+        assertNull(snapshot.alerts.first().targetHostId)
 
         // Reachability resolved for all UNKNOWN hosts
         assertEquals(true, snapshot.hostUpByKey["desktop"])
@@ -162,5 +162,24 @@ class MonitoringRepositoryImplTest {
         repo.clearData()
         repo.refresh(hosts)
         assertEquals(2, connectCalls)
+    }
+
+    @Test
+    fun kumaMonitorWithNoKnownHost_isNotGivenToTheFirstHost() {
+        fun infer(hostname: String?, name: String, url: String?) =
+            HostKeyMatcher.inferTargetHostFromKuma(monitorHostname = hostname, monitorName = name, monitorUrl = url)
+
+        assertEquals("host unknown", infer(null, "Public website", "https://status.example.com"))
+        // Uptime Kuma exports the literal "null" for a monitor without a hostname.
+        assertEquals("host unknown", infer("null", "Public website", "https://status.example.com"))
+        assertEquals("desktop", infer("192.0.2.20", "Sunshine", null))
+        assertEquals("core", infer("null", "docker-host web", "https://status.example.com"))
+    }
+
+    @Test
+    fun unknownHostLabel_matchesNoHost() {
+        HostKeyMatcher.configure("core=host")
+
+        assertNull(HostKeyMatcher.findMatchingHost(listOf(TermixHost(id = 1L, name = "core")), "host unknown"))
     }
 }

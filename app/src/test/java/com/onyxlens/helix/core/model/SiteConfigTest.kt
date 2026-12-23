@@ -2,7 +2,6 @@ package com.onyxlens.helix.core.model
 
 import com.onyxlens.helix.ui.panels.NetworkLocationClassifier
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,7 +14,6 @@ class HostAliasTableTest {
         assertEquals(listOf("docker-host", "192.0.2.10"), t.aliasesByHost["server"])
         assertEquals(listOf("sunshine"), t.aliasesByHost["desktop"])
         assertEquals(emptyList<String>(), t.aliasesByHost["nas"])
-        assertEquals("server", t.fallbackHost)
     }
 
     @Test
@@ -28,7 +26,6 @@ class HostAliasTableTest {
     fun blankSpecIsEmpty() {
         val t = HostAliasTable.parse("")
         assertTrue(t.canonicalHosts.isEmpty())
-        assertNull(t.fallbackHost)
         assertEquals(HostAliasTable.EMPTY, t)
     }
 }

@@ -108,11 +108,7 @@ class DiunLogAlertSource(
             )
         }
 
-        return parseDiunLogs(
-            rawLogs = logsResult.combinedText,
-            targetHostName = diunHost.name.ifBlank { diunHostName },
-            targetHostId = diunHost.id,
-        )
+        return parseDiunLogs(logsResult.combinedText)
     }
 
     companion object {
@@ -128,11 +124,8 @@ class DiunLogAlertSource(
         private val DIUN_NAMED_TZ_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("EEE, d MMM yyyy HH:mm:ss z", Locale.US)
 
-        fun parseDiunLogs(
-            rawLogs: String,
-            targetHostName: String = SiteConfig.diunHost,
-            targetHostId: Long? = null,
-        ): List<MonitoringAlert> {
+        /** The log names the image, not the host that runs it, so these alerts carry no host. */
+        fun parseDiunLogs(rawLogs: String): List<MonitoringAlert> {
             if (rawLogs.isBlank()) return emptyList()
 
             val byImage = linkedMapOf<String, MonitoringAlert>()
@@ -156,9 +149,7 @@ class DiunLogAlertSource(
                     severity = AlertSeverity.INFO,
                     title = "Update: $shortImage",
                     summary = rawImageTag,
-                    targetHostName = targetHostName,
-                    targetHostId = targetHostId,
-                    instance = targetHostName,
+                    targetHostName = HostKeyMatcher.UNATTRIBUTED_HOST,
                     triggeredAtEpochMs = triggeredAtMs,
                     state = "available",
                 )

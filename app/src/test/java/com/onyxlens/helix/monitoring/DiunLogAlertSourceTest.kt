@@ -19,6 +19,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.coroutines.cancellation.CancellationException
+import org.junit.Assert.assertNull
+import com.onyxlens.helix.ui.state.MonitoringViewModel
 
 class DiunLogAlertSourceTest {
     init {
@@ -88,13 +90,29 @@ class DiunLogAlertSourceTest {
         assertEquals(AlertSeverity.INFO, paperless.severity)
         assertEquals("Update: paperless-ngx:3.5", paperless.title)
         assertEquals("ghcr.io/paperless-ngx/paperless-ngx:3.5", paperless.summary)
-        assertEquals("core", paperless.targetHostName)
-        assertEquals(7L, paperless.targetHostId)
+        assertEquals("host unknown", paperless.targetHostName)
+        assertNull(paperless.targetHostId)
         assertNotNull(paperless.triggeredAtEpochMs)
 
         val plex = alerts[1]
         assertEquals("Update: plex:1.41.2", plex.title)
         assertEquals("lscr.io/linuxserver/plex:1.41.2", plex.summary)
+    }
+
+    @Test
+    fun diunUpdates_doNotPointAtTheHostThatRunsDiun(): Unit = runBlocking {
+        val dockerApi = FakeDockerApi(
+            containers = listOf(DockerContainer(id = "c-diun", name = "diun", state = "running")),
+            logs = "Mon, 23 Nov 2026 18:00:34 EST INF New image found image=lscr.io/linuxserver/plex:1.41.2",
+        )
+        val hosts = listOf(TermixHost(id = 7L, name = "core"), TermixHost(id = 8L, name = "desktop"))
+
+        // Diun runs on core, but its log line does not say which host uses the image.
+        val alert = DiunLogAlertSource(dockerApi).fetchDiunAlerts(hosts).single()
+
+        assertEquals("host unknown", alert.targetHostName)
+        assertNull(alert.targetHostId)
+        assertNull(MonitoringViewModel.resolveAlertTargetHost(alert, hosts))
     }
 
     @Test
