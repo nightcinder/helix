@@ -90,9 +90,10 @@ fun <K : Any> RailDetail(
             AnimatedContent(
                 targetState = detailOpen,
                 transitionSpec = {
-                    val enter = fadeIn(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing))
+                    val easing = HelixMotion.StandardEasing
+                    val enter = fadeIn(tween(HelixMotion.STANDARD_MS, easing = easing))
                     val towards = if (targetState) 1 else -1
-                    val slide = slideInHorizontally(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing)) {
+                    val slide = slideInHorizontally(tween(HelixMotion.STANDARD_MS, easing = easing)) {
                         towards * it / SLIDE_FRACTION
                     }
                     (if (reduced) enter else enter + slide) togetherWith fadeOut(tween(HelixMotion.FAST_MS))

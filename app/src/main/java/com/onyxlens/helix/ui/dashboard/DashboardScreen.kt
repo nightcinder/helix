@@ -24,7 +24,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -185,20 +185,21 @@ fun DashboardScreen(
                 onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
             )
         } else {
-            HelixPanelsHost(
-                dashboardViewModel = viewModel,
-                terminalViewModel = activeTerminalVm,
-                workspaceViewModel = activeWorkspaceVm,
-                streamViewModel = activeStreamVm,
-                spatialViewModel = activeSpatialVm,
-                monitoringViewModel = monitoringViewModel,
-                initialArea = panelsInitialArea,
-                onDetachWindow = onDetachWindow,
-                onRequestFullSpace = onRequestFullSpace,
-                onRequestHomeSpace = onRequestHomeSpace,
-                modifier = modifier,
-                onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
-            )
+            HelixMenuHost(modifier = modifier) {
+                HelixPanelsHost(
+                    dashboardViewModel = viewModel,
+                    terminalViewModel = activeTerminalVm,
+                    workspaceViewModel = activeWorkspaceVm,
+                    streamViewModel = activeStreamVm,
+                    spatialViewModel = activeSpatialVm,
+                    monitoringViewModel = monitoringViewModel,
+                    initialArea = panelsInitialArea,
+                    onDetachWindow = onDetachWindow,
+                    onRequestFullSpace = onRequestFullSpace,
+                    onRequestHomeSpace = onRequestHomeSpace,
+                    onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
+                )
+            }
         }
     }
 }

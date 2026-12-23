@@ -63,7 +63,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.ui.layout.CockpitLayoutManager
+import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.panels.CenterPanel
+import com.onyxlens.helix.ui.panels.LocalNetworkLocation
+import com.onyxlens.helix.ui.panels.NetworkLocation
 import com.onyxlens.helix.ui.panels.OverflowAction
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
 import com.onyxlens.helix.ui.panels.PanelNavState
@@ -242,7 +246,8 @@ fun UrxrExternalCockpit(
     val currentMediaOpen by rememberUpdatedState(mediaOpen)
     val currentMediaExpanded by rememberUpdatedState(mediaExpanded)
     val currentMediaHost by rememberUpdatedState(mediaHost)
-    val currentBackDispatcher by rememberUpdatedState(LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher)
+    val backOwner = LocalOnBackPressedDispatcherOwner.current
+    val currentBackDispatcher by rememberUpdatedState(backOwner?.onBackPressedDispatcher)
     DisposableEffect(cursorController) {
         cursorController?.setBackHandler {
             val dispatcher = currentBackDispatcher
@@ -418,8 +423,9 @@ fun UrxrExternalCockpit(
                 when (layout.center) {
                     UrxrCenterSlot.MOONLIGHT -> {
                         Surface(
+                            // Only the picture needs the room. Until then Workspace shows list and detail together.
                             modifier = Modifier
-                                .weight(1.8f)
+                                .weight(if (isActivelyStreaming) 1.8f else 1.1f)
                                 .fillMaxHeight()
                                 .graphicsLayer()
                                 .onGloballyPositioned { coords ->
@@ -475,8 +481,8 @@ fun UrxrExternalCockpit(
                                 workspaceViewModel = workspaceViewModel,
                                 monitoringViewModel = monitoringViewModel,
                                 links = WorkspaceLinks(
-                                    openConsole = { hostId, hostName, containerId, containerName ->
-                                        terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
+                                    openConsole = { hostId, hostName, id, name ->
+                                        terminalViewModel.openDockerConsoleTab(hostId, hostName, id, name)
                                         showTerminalTab()
                                     },
                                     openTerminal = { host ->
@@ -1044,6 +1050,8 @@ class UrxrCockpitPresentation(
     private val cursorController: UrxrCursorController? = null,
     private val mediaChooserHost: EmbeddedMediaHost? = null,
     private val spotifyViewModel: SpotifyViewModel? = null,
+    private val layoutManager: CockpitLayoutManager? = null,
+    private val networkLocation: StateFlow<NetworkLocation>? = null,
     private val preferredDisplayModeId: Int? = null,
     preferredRefreshRateHz: Float? = null,
 ) : Presentation(outerContext, display) {
@@ -1123,6 +1131,8 @@ class UrxrCockpitPresentation(
                             LocalUrxrCursorController provides cursorController,
                             LocalEmbeddedMediaHost provides providedMediaHost,
                             LocalSpotifyViewModel provides spotifyViewModel,
+                            LocalCockpitLayoutManager provides layoutManager,
+                            LocalNetworkLocation provides networkLocation,
                         ) {
                             Box(modifier = Modifier.fillMaxSize().preferredWindowFrameRate(activeRefreshRateHz)) {
                                 UrxrExternalCockpit(
@@ -1236,6 +1246,9 @@ fun UrxrPresentationHostEffect(
     mediaChooserHost: EmbeddedMediaHost,
     spotifyViewModel: SpotifyViewModel,
 ) {
+    // The glasses window is a composition of its own, so what the settings need is handed over.
+    val layoutManager = LocalCockpitLayoutManager.current
+    val networkLocation = LocalNetworkLocation.current
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val screenshot = LocalUrxrScreenshot.current
@@ -1286,6 +1299,8 @@ fun UrxrPresentationHostEffect(
                 cursorController = latestCursor,
                 mediaChooserHost = latestMediaHost,
                 spotifyViewModel = spotifyViewModel,
+                layoutManager = layoutManager,
+                networkLocation = networkLocation,
                 preferredDisplayModeId = preferredMode?.modeId,
                 preferredRefreshRateHz = preferredMode?.refreshRate,
             )

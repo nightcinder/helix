@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -50,7 +51,13 @@ class WorkspacePanelTest {
 
     private val core = TermixHost(id = 1L, name = "core", ip = "192.0.2.10", status = HostStatus.ONLINE)
     private val nas = TermixHost(id = 2L, name = "nas", ip = "192.0.2.30", status = HostStatus.ONLINE)
-    private val desk = TermixHost(id = 3L, name = "desk", ip = "192.0.2.20", status = HostStatus.SLEEPING, macAddress = "02:00:00:00:00:20")
+    private val desk = TermixHost(
+        id = 3L,
+        name = "desk",
+        ip = "192.0.2.20",
+        status = HostStatus.SLEEPING,
+        macAddress = "02:00:00:00:00:20",
+    )
 
     private val repo = FakeWorkspaceTreeRepository()
     private val homelab = FakeHomelabRepository()
@@ -104,7 +111,7 @@ class WorkspacePanelTest {
         dashboard.selectHost(nas.id)
         repeat(FRAMES) {
             composeRule.mainClock.advanceTimeByFrame()
-            val nasPicked = composeRule.onAllNodes(isSelectable() and hasText("nas") and androidx.compose.ui.test.isSelected())
+            val nasPicked = composeRule.onAllNodes(isSelected() and hasText("nas"))
                 .fetchSemanticsNodes().isNotEmpty()
             val coreStack = composeRule.onAllNodesWithText("core-stack").fetchSemanticsNodes().isNotEmpty()
             assertTrue("core's stack under nas", !(nasPicked && coreStack))

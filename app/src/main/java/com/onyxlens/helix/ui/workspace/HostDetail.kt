@@ -2,14 +2,6 @@
 
 package com.onyxlens.helix.ui.workspace
 
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,59 +28,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
-import com.onyxlens.helix.core.model.SftpEntry
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.parts.HelixTabs
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
-import com.onyxlens.helix.ui.state.METRIC_HISTORY
 import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.state.dockerEmptyStateMessage
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.CornerSmall
-import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixButton
-import com.onyxlens.helix.ui.theme.HelixControl
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
-import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.HelixTile
 import com.onyxlens.helix.ui.theme.HelixEdge
 import com.onyxlens.helix.ui.theme.HelixItemColors
 import com.onyxlens.helix.ui.theme.helixItem
-import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
 
 /** How long a PC gets to wake before the button can be pressed again. */
 private const val WAKE_WAIT_MS = 90_000L
 private const val WAKE_CHECK_MS = 5_000L
-private const val BUSIEST = 5
-
 internal val TileShape = RoundedCornerShape(CornerLarge)
 private val TileColors = HelixItemColors(HelixTile, HelixText, HelixTextSecondary, HelixEdge.Tile)
 
@@ -115,12 +85,7 @@ internal fun HostDetail(
     val down = status.isDown() && groups.isEmpty()
     val metrics = dashboard.liveMetrics[host.id]
     val loading = !loaded || workspace.isLoading
-    // The first load of a host that was asleep found nothing, so it is asked again once it is up.
-    var wasDown by remember(host.id) { mutableStateOf(false) }
-    LaunchedEffect(host.id, status) {
-        if (wasDown && !status.isDown()) workspaceViewModel.refresh()
-        wasDown = status.isDown()
-    }
+    RefreshOnceAwake(host.id, status, workspaceViewModel)
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         HostHeader(host, uptimeLabel(metrics?.uptimeSeconds).takeIf { !down }, links, down)
@@ -128,7 +93,8 @@ internal fun HostDetail(
             HostDown(host, status, dashboard, dashboardViewModel)
             return@Column
         }
-        val tab = state.tab ?: if (groups.isEmpty() && !loading && workspace.errorMessage == null) HostTab.FILES else HostTab.STACKS
+        val nothingHere = groups.isEmpty() && !loading && workspace.errorMessage == null
+        val tab = state.tab ?: if (nothingHere) HostTab.FILES else HostTab.STACKS
         LazyColumn(
             state = state.list,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -144,16 +110,31 @@ internal fun HostDetail(
                 )
             }
             when (tab) {
-                HostTab.STACKS -> when {
-                    groups.isNotEmpty() -> stacks(host, groups, workspace, state, workspaceViewModel, links)
-                    loading -> item(key = "loading") { LoadingRows() }
-                    else -> item(key = "empty") { Quiet(dockerEmptyStateMessage(workspace.errorMessage), workspace.errorMessage != null) }
-                }
+                HostTab.STACKS ->
+                    if (groups.isEmpty()) {
+                        noStacks(loading, workspace.errorMessage)
+                    } else {
+                        stacks(host, groups, workspace, state, workspaceViewModel, links)
+                    }
                 HostTab.FILES -> files(workspace.takeIf { loaded }, workspaceViewModel)
                 HostTab.METRICS -> metrics(metrics, dashboard.metricHistory[host.id].orEmpty())
             }
         }
     }
+}
+
+/** The first load of a host that was asleep found nothing, so it is asked again once it is up. */
+@Composable
+private fun RefreshOnceAwake(hostId: Long, status: HostStatus, viewModel: WorkspaceViewModel) {
+    var wasDown by remember(hostId) { mutableStateOf(false) }
+    LaunchedEffect(hostId, status) {
+        if (wasDown && !status.isDown()) viewModel.refresh()
+        wasDown = status.isDown()
+    }
+}
+
+private fun LazyListScope.noStacks(loading: Boolean, error: String?) = item(key = "no-stacks") {
+    if (loading) LoadingRows() else Quiet(dockerEmptyStateMessage(error), error != null)
 }
 
 @Composable
@@ -174,7 +155,9 @@ private fun HostHeader(host: TermixHost, subtitle: String?, links: WorkspaceLink
             if (subtitle != null) Quiet(subtitle)
         }
         if (down) return@Row
-        links.stream?.takeIf { canStreamFrom(host) }?.let { TileIconButton(HelixIcons.Screen, "Stream this PC") { it(host) } }
+        links.stream?.takeIf { canStreamFrom(host) }?.let {
+            TileIconButton(HelixIcons.Screen, "Stream this PC") { it(host) }
+        }
         links.openTerminal?.takeIf { host.enableTerminal }?.let {
             TileIconButton(HelixIcons.Terminal, "Open a terminal here") { it(host) }
         }
@@ -235,7 +218,9 @@ private fun HostDown(
         } else {
             Quiet("Helix has no way to wake this host. Turn it on, and it shows up here.")
         }
-        if (!waking && refused != null) Quiet(refused.message?.takeIf { it.isNotBlank() } ?: "The wake call failed.", error = true)
+        if (!waking && refused != null) {
+            Quiet(refused.message?.takeIf { it.isNotBlank() } ?: "The wake call failed.", error = true)
+        }
     }
 }
 
@@ -263,216 +248,5 @@ private fun Meter(label: String, value: Double?, modifier: Modifier) {
             )
         }
         Quiet(label)
-    }
-}
-
-/** A bar where text is about to be. */
-@Composable
-private fun Placeholder(width: Dp) {
-    val pulse = if (rememberReducedMotion()) {
-        null
-    } else {
-        rememberInfiniteTransition(label = "wait").animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(durationMillis = 1200), RepeatMode.Reverse),
-            label = "wait",
-        )
-    }
-    Box(
-        modifier = Modifier
-            .size(width, 12.dp)
-            .graphicsLayer { alpha = pulse?.value ?: 1f }
-            .background(HelixControl, RoundedCornerShape(CornerSmall / 2)),
-    )
-}
-
-@Composable
-private fun LoadingRows() {
-    Column(
-        modifier = Modifier.semantics { contentDescription = "Loading" },
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        listOf(150.dp, 118.dp, 92.dp, 64.dp).forEach { width ->
-            Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp).tile().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { Placeholder(width) }
-        }
-    }
-}
-
-// Files
-
-private fun LazyListScope.files(workspace: WorkspaceUiState?, viewModel: WorkspaceViewModel) {
-    if (workspace == null) return
-    item(key = "path") {
-        val atRoot = workspace.sftpCurrentPath.trimEnd('/').isEmpty()
-        Row(
-            modifier = Modifier.heightIn(min = DockTouchTarget),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(
-                onClick = { viewModel.browseDirectory(parentPath(workspace.sftpCurrentPath)) },
-                enabled = !atRoot,
-                modifier = Modifier.size(DockTouchTarget),
-            ) { Icon(HelixIcons.ArrowUp, contentDescription = "Up one folder", modifier = Modifier.size(20.dp)) }
-            Text(
-                workspace.sftpCurrentPath,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                color = HelixTextStrong,
-                maxLines = 1,
-                overflow = TextOverflow.StartEllipsis,
-            )
-        }
-    }
-    val error = workspace.filesError
-    when {
-        error != null -> item(key = "files-error") { Quiet("Could not open the folder. $error", error = true) }
-        workspace.sftpEntries.isEmpty() && workspace.isLoading -> item(key = "files-loading") { LoadingRows() }
-        workspace.sftpEntries.isEmpty() -> item(key = "files-empty") { Quiet("This folder is empty.") }
-    }
-    items(workspace.sftpEntries, key = { "file-" + it.path }) { entry ->
-        FileRow(entry) { if (entry.isDirectory) viewModel.browseDirectory(entry.path) else viewModel.openFile(entry) }
-    }
-}
-
-@Composable
-private fun FileRow(entry: SftpEntry, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .tile()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            if (entry.isDirectory) HelixIcons.Folder else HelixIcons.File,
-            contentDescription = if (entry.isDirectory) "Folder" else "File",
-            tint = HelixTextSecondary,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            entry.name,
-            style = MaterialTheme.typography.titleMedium,
-            color = HelixText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        modifiedLabel(entry.modifiedEpochMs, System.currentTimeMillis())?.let { Quiet(it) }
-    }
-}
-
-// Metrics
-
-private fun LazyListScope.metrics(now: LiveHostMetrics?, history: List<LiveHostMetrics>) {
-    if (now == null) {
-        item(key = "metrics-empty") { Quiet("Waiting for the first numbers from this host.") }
-        return
-    }
-    item(key = "graphs") {
-        Column(modifier = Modifier.fillMaxWidth().tile().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            PercentGraph("CPU", history.map { it.cpuPercent })
-            PercentGraph("Memory", history.map { it.memoryPercent })
-            PercentGraph("Disk", history.map { it.diskPercent })
-            if (now.gpus.isNotEmpty()) PercentGraph("Graphics", history.map { it.gpus.firstOrNull()?.utilizationPercent })
-            NetworkGraph(now, history)
-        }
-    }
-    val busiest = now.topProcesses.sortedByDescending { it.cpuPercent ?: 0.0 }.take(BUSIEST)
-    if (busiest.isEmpty()) return
-    item(key = "busiest-title") { Quiet("Busiest right now") }
-    item(key = "busiest") {
-        Column(modifier = Modifier.fillMaxWidth().tile()) {
-            busiest.forEach { process ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        process.name.ifBlank { process.command ?: "Unnamed process" },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = HelixText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ProcessShare(process.cpuPercent, "CPU", 72.dp)
-                    ProcessShare(process.memoryPercent, "memory", 96.dp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProcessShare(value: Double?, label: String, width: Dp) {
-    Text(
-        value?.let { "${percent(it)} $label" }.orEmpty(),
-        style = MaterialTheme.typography.bodyMedium,
-        color = HelixTextSecondary,
-        textAlign = TextAlign.End,
-        maxLines = 1,
-        modifier = Modifier.width(width),
-    )
-}
-
-@Composable
-private fun PercentGraph(label: String, values: List<Double?>) {
-    val now = values.lastOrNull()
-    Graph(label, now?.let(::percent) ?: "No data", values.map { it?.div(100.0) }, if ((now ?: 0.0) > HIGH_PERCENT) HelixError else HelixAction)
-}
-
-@Composable
-private fun NetworkGraph(now: LiveHostMetrics, history: List<LiveHostMetrics>) {
-    val totals = history.map { sample ->
-        val parts = listOfNotNull(sample.networkRxBytesPerSec, sample.networkTxBytesPerSec)
-        if (parts.isEmpty()) null else parts.sum().toDouble()
-    }
-    // Traffic has no upper limit to measure against, so the busiest moment on the graph is the top.
-    val top = totals.filterNotNull().maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
-    val text = listOfNotNull(
-        rateLabel(now.networkRxBytesPerSec)?.let { "$it in" },
-        rateLabel(now.networkTxBytesPerSec)?.let { "$it out" },
-    ).joinToString(", ").ifEmpty { "No data" }
-    Graph("Network", text, totals.map { it?.div(top) }, HelixAction)
-}
-
-/** [values] run from 0 to 1, oldest first. The newest sits at the right edge, so a short history grows from there. */
-@Composable
-private fun Graph(label: String, value: String, values: List<Double?>, color: Color) {
-    Column(
-        modifier = Modifier.fillMaxWidth().height(88.dp).semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Quiet(label)
-            Quiet(value)
-        }
-        Canvas(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            val stroke = 2.dp.toPx()
-            val step = size.width / (METRIC_HISTORY - 1)
-            val points = values.mapIndexedNotNull { index, share ->
-                share?.let {
-                    val y = (size.height - stroke) * (1f - it.coerceIn(0.0, 1.0).toFloat()) + stroke / 2
-                    Offset(size.width - (values.lastIndex - index) * step, y)
-                }
-            }
-            if (points.isEmpty()) return@Canvas
-            if (points.size == 1) {
-                drawCircle(color, radius = stroke, center = points.single().copy(x = size.width - stroke))
-                return@Canvas
-            }
-            val path = Path().apply {
-                moveTo(points.first().x, points.first().y)
-                points.drop(1).forEach { lineTo(it.x, it.y) }
-            }
-            drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
     }
 }

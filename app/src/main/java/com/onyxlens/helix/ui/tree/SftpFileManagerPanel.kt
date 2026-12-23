@@ -1,3 +1,5 @@
+@file:Suppress("FunctionNaming") // Compose UI conventions.
+
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.foundation.clickable
@@ -34,6 +36,8 @@ import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTextStrong
 
+private const val BYTES_PER_KB = 1024
+
 /** The file list of the Tree layout. Workspace draws its own. */
 @Composable
 fun SftpFileManagerPanel(
@@ -46,33 +50,7 @@ fun SftpFileManagerPanel(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Path navigation bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (currentPath != "/") {
-                IconButton(
-                    onClick = {
-                        val parent = currentPath.substringBeforeLast('/', "").ifEmpty { "/" }
-                        onBrowse(parent)
-                    },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(HelixIcons.Back, contentDescription = "Up", modifier = Modifier.size(18.dp))
-                }
-            }
-            Text(
-                text = currentPath,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = HelixText,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        PathBar(currentPath, onBrowse)
 
         // File list
         Card(
@@ -95,40 +73,75 @@ fun SftpFileManagerPanel(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(entries, key = { it.path }) { entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(CornerSmall))
-                                .clickable {
-                                    if (entry.isDirectory) onBrowse(entry.path)
-                                    else onOpenFile(entry)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(
-                                    imageVector = if (entry.isDirectory) HelixIcons.Folder else HelixIcons.File,
-                                    contentDescription = null,
-                                    tint = if (entry.isDirectory) HelixTextStrong else HelixTextSecondary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(entry.name, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Text(
-                                when {
-                                    entry.isDirectory -> "DIR"
-                                    entry.isSymlink -> "LINK"
-                                    else -> "${entry.sizeBytes / 1024} KB"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        FileRow(entry) { if (entry.isDirectory) onBrowse(entry.path) else onOpenFile(entry) }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PathBar(currentPath: String, onBrowse: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (currentPath != "/") {
+            IconButton(
+                onClick = {
+                    val parent = currentPath.substringBeforeLast('/', "").ifEmpty { "/" }
+                    onBrowse(parent)
+                },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(HelixIcons.Back, contentDescription = "Up", modifier = Modifier.size(18.dp))
+            }
+        }
+        Text(
+            text = currentPath,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = HelixText,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun FileRow(entry: SftpEntry, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(CornerSmall))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (entry.isDirectory) HelixIcons.Folder else HelixIcons.File,
+                contentDescription = null,
+                tint = if (entry.isDirectory) HelixTextStrong else HelixTextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(entry.name, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            when {
+                entry.isDirectory -> "DIR"
+                entry.isSymlink -> "LINK"
+                else -> "${entry.sizeBytes / BYTES_PER_KB} KB"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

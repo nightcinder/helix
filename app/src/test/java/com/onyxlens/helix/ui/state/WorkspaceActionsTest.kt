@@ -107,15 +107,15 @@ class WorkspaceActionsTest {
     fun `back on changed text asks first, and back again keeps the text`() = runTest(dispatcher) {
         workspace.openFile(file)
         advanceUntilIdle()
-        workspace.editDraft("changed")
-        workspace.closePage()
+        workspace.pages.edit("changed")
+        workspace.pages.close()
         assertEquals(true, editor?.askDiscard)
-        workspace.closePage()
+        workspace.pages.close()
         assertEquals(false, editor?.askDiscard)
         assertEquals("changed", editor?.draft)
 
-        workspace.closePage()
-        workspace.discardPage()
+        workspace.pages.close()
+        workspace.pages.discard()
         assertNull(workspace.uiState.value.page)
         assertNull("nothing was written", repo.lastWrittenFile)
     }
@@ -124,7 +124,7 @@ class WorkspaceActionsTest {
     fun `back on unchanged text closes at once`() = runTest(dispatcher) {
         workspace.openFile(file)
         advanceUntilIdle()
-        workspace.closePage()
+        workspace.pages.close()
         assertNull(workspace.uiState.value.page)
     }
 
@@ -132,16 +132,16 @@ class WorkspaceActionsTest {
     fun `back does not close a page while it saves`() = runTest(dispatcher) {
         workspace.openFile(file)
         advanceUntilIdle()
-        workspace.editDraft("changed")
+        workspace.pages.edit("changed")
         val reply = CompletableDeferred<Unit>()
         repo.beforeReply = { reply.await() }
-        workspace.savePage()
+        workspace.pages.save()
         runCurrent()
-        workspace.closePage()
+        workspace.pages.close()
         assertEquals(EditorStatus.Saving, editor?.status)
 
         // Typed after the save started, so it is not part of what was saved.
-        workspace.editDraft("changed more")
+        workspace.pages.edit("changed more")
         reply.complete(Unit)
         advanceUntilIdle()
         assertEquals("changed", editor?.savedText)
@@ -154,8 +154,8 @@ class WorkspaceActionsTest {
         workspace.openFile(file)
         advanceUntilIdle()
         assertEquals(true, editor?.readOnly)
-        workspace.editDraft("changed")
-        workspace.savePage()
+        workspace.pages.edit("changed")
+        workspace.pages.save()
         advanceUntilIdle()
         assertNull(repo.lastWrittenFile)
         assertEquals(false, editor?.dirty)
@@ -165,8 +165,8 @@ class WorkspaceActionsTest {
     fun `save and apply writes the compose file and then brings the stack up`() = runTest(dispatcher) {
         workspace.openCompose("core")
         advanceUntilIdle()
-        workspace.editDraft("services: {}")
-        workspace.savePage(apply = true)
+        workspace.pages.edit("services: {}")
+        workspace.pages.save(apply = true)
         advanceUntilIdle()
         assertEquals(Triple(HOST, "core", "services: {}"), repo.savedCompose)
         assertEquals(listOf(Triple(HOST, "core", DockerStackAction.UP)), repo.stackActions)
@@ -177,8 +177,8 @@ class WorkspaceActionsTest {
     fun `a plain save does not touch the stack`() = runTest(dispatcher) {
         workspace.openCompose("core")
         advanceUntilIdle()
-        workspace.editDraft("services: {}")
-        workspace.savePage()
+        workspace.pages.edit("services: {}")
+        workspace.pages.save()
         advanceUntilIdle()
         assertEquals(EditorStatus.Saved, editor?.status)
         assertTrue(repo.stackActions.isEmpty())
@@ -192,7 +192,7 @@ class WorkspaceActionsTest {
         advanceUntilIdle()
         assertEquals(EditorStatus.Failed("port is taken"), editor?.status)
         repo.failures = emptyMap()
-        workspace.retryPage()
+        workspace.pages.retry()
         advanceUntilIdle()
         assertNotNull(editor?.savedText)
         assertEquals(EditorStatus.Idle, editor?.status)
@@ -205,7 +205,7 @@ class WorkspaceActionsTest {
         repo.beforeReply = { reply.await() }
         workspace.viewContainerLogs(DockerContainer(id = "a", name = "grafana"))
         runCurrent()
-        workspace.closePage()
+        workspace.pages.close()
         reply.complete(Unit)
         advanceUntilIdle()
         assertNull(workspace.uiState.value.page)

@@ -48,7 +48,7 @@ The fill is the visual cue; the control also sets `selected` for screen readers.
 ## Type
 Hanken Grotesk 400 / 500 / 600, one variable font in the app (SIL Open Font License), tabular figures everywhere.
 Sizes: 14, 16, 20, 24, 32, 56, plus 40 for the pairing PIN only. 14sp is the floor.
-The terminal and code use the platform monospace font: 14sp on the glasses, 12sp on a phone so that wide tools fit. Do not use monospace for normal text.
+The terminal and code use the platform monospace font: 14sp on the glasses, 12sp on a phone, where about 49 columns fit upright. Do not use monospace for normal text.
 No uppercase labels with letter spacing. Sentence case everywhere.
 
 ## Icons
@@ -59,7 +59,8 @@ Inside control 8 < between items 8-12 < between groups 16-24 <= panel padding 24
 
 ## Shape (dp)
 8 small (code wells), 12 medium (chips, keys, tabs), 16 large (buttons, cards, dock items, rail rows), 24 xLarge
-(panels, dock shell: 16 + 8 padding). Full pill for count badges and meters only.
+(panels, dock shell: 16 + 8 padding). Full pill for count badges, meters and
+the phone bottom bar only.
 
 ## Elevation
 No shadows. Elevation is the tone ladder panel -> tile -> control plus the inner edge. Over video: scrim 72%.
@@ -84,7 +85,20 @@ spatial moves become 150ms crossfades; press keeps a color step.
 | XR Home/Full (pinch + gaze) | 48x48 | 56 tall | 12 (gaze jitter) |
 | URXR trackpad deck (eyes-free) | 56x56 | mouse buttons 72 tall | 12 |
 
+## Menus, questions and pages
+Nothing in the cockpit opens a window of its own. On the glasses a popup crashes the app or gets no clicks, because the
+cursor only reaches the main window.
+- **Menu**: `HelixMenu` inside a `HelixMenuHost`. Control fill, radius 16, rows 56dp, 8dp from its button, always inside
+  the window. Back or a press beside it closes it.
+- **Question**: in place. The row or footer that was pressed becomes "Cancel" and the action, in error text on a control
+  fill. Say what is lost when the label alone does not.
+- **Page**: `PanelPages` and `PanelPage`. Covers the panel, with a header and Back. An editor asks before it drops text.
+Still dialogs until their own step, and never on the glasses: alerts, media and settings on the phone and in Home Space,
+the settings sheet of the phone stream, the Tailscale sign-in and Tree.
+
 ## Components
+**Rail and detail** (`RailDetail`): from 560dp a rail of names beside the detail; below that the list, then the detail
+with a way back. A rail row is a name and the one fact that matters. Workspace: Alerts first, then the hosts.
 **Header / dock** (one row, 64dp: 48 items + 8 padding x2, shell radius 24, panel fill, panel edge).
 Order L->R: area tabs (Home Space only) | spacer | status chip | Alerts | Media | Space toggle | More (three-dot menu).
 More menu holds: Detach > (Stream / Terminal / Workspace), Session, Refresh homelab, Trackpad deck, Sign out.
@@ -101,7 +115,7 @@ selected state.
 - Secondary: control fill, text onSurface, control edge, 48.
 - Tertiary: text only, HelixTextStrong, 48 touch.
 - Destructive: tertiary in error color, placed in its own section >=24dp from other actions, never in the
-  launch card. Confirms with a dialog whose confirm button is the error container pair.
+  launch card. Asks in place first (see Menus, questions and pages).
 - Pending: spinner replaces icon, label stays, width locked; disabled until resolved.
 **Cards**: tile fill and edge, radius 16 (XR) / 12 (phone), padding 16/24, no nesting cards in cards.
 **Hover and press**: a layer of the control's own text colour, 10% on hover and 18% on press. The glasses have no eye

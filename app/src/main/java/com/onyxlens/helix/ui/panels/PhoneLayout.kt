@@ -131,6 +131,7 @@ internal fun PhoneStreamControlsRow(
 }
 
 /** Top-centre scrim button shown while the landscape immersive header is collapsed (keeps all four corners clear). */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun ImmersiveRevealButton(onShowChrome: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }

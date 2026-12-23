@@ -83,7 +83,12 @@ private fun pageTransition(opening: Boolean, reduced: Boolean): ContentTransform
 
 /** A page inside a panel: a header with the way back, then the page. Back on the device does the same as the arrow. */
 @Composable
-fun PanelPage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun PanelPage(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     BackHandler(onBack = onBack)
     Column(modifier = modifier.fillMaxSize().background(HelixPanel)) {
         Row(

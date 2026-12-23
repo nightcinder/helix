@@ -87,7 +87,8 @@ fun WorkspacePanel(
     val dashboard by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val workspace by workspaceViewModel.uiState.collectAsStateWithLifecycle()
     val alertCount = monitoringViewModel?.uiState?.collectSliceWithLifecycle { it.activeAlertCount }?.value ?: 0
-    val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle { it.snapshot.hostUpByKey }?.value.orEmpty()
+    val hostUpByKey = monitoringViewModel?.uiState
+        ?.collectSliceWithLifecycle { it.snapshot.hostUpByKey }?.value.orEmpty()
     val host = dashboard.selectedHost
 
     // The dashboard's selection is the one selection: Workspace, snippets and metrics all follow it.
@@ -215,7 +216,12 @@ internal fun Notice(title: String, detail: String, onRetry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge, color = HelixText)
-        Text(detail, style = MaterialTheme.typography.bodyLarge, color = HelixTextSecondary, textAlign = TextAlign.Center)
+        Text(
+            detail,
+            style = MaterialTheme.typography.bodyLarge,
+            color = HelixTextSecondary,
+            textAlign = TextAlign.Center,
+        )
         HelixButton("Retry", onRetry, variant = HelixButtonVariant.Secondary)
     }
 }

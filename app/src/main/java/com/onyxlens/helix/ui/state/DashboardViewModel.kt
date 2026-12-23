@@ -272,7 +272,11 @@ class DashboardViewModel(
                     _uiState.update {
                         it.copy(
                             errorMessage = "WOL failed: ${error.message}",
-                            wolStatus = WolWakeResult(hostId = host.id, deviceName = host.displayName, message = error.message),
+                            wolStatus = WolWakeResult(
+                                hostId = host.id,
+                                deviceName = host.displayName,
+                                message = error.message,
+                            ),
                         )
                     }
                 }

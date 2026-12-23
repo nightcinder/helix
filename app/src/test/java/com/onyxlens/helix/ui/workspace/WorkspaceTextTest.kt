@@ -82,7 +82,8 @@ class WorkspaceTextTest {
 
     @Test
     fun `a stack counts what is stopped before what runs`() {
-        assertEquals(Line("1 stopped", Tone.WARNING), stackLine(DockerStack(name = "logs", containers = listOf(up, stopped))))
+        val half = DockerStack(name = "logs", containers = listOf(up, stopped))
+        assertEquals(Line("1 stopped", Tone.WARNING), stackLine(half))
         assertEquals(Line("1 running"), stackLine(DockerStack(name = "logs", containers = listOf(up))))
         assertEquals(Line("5 running"), stackLine(DockerStack(name = "media", serviceCount = 5, runningCount = 5)))
         assertEquals(Line("Empty"), stackLine(DockerStack(name = "none")))
@@ -91,7 +92,8 @@ class WorkspaceTextTest {
 
     @Test
     fun `a container says what is happening to it`() {
-        fun line(container: DockerContainer, verb: RowVerb, phase: ActionPhase) = containerLine(container, RowAction(verb, phase))
+        fun line(container: DockerContainer, verb: RowVerb, phase: ActionPhase) =
+            containerLine(container, RowAction(verb, phase))
         assertEquals(Line("loki"), containerLine(up, null))
         assertEquals(Line("grafana", Tone.WARNING), containerLine(stopped, null))
         assertEquals(Line("grafana, starting", Tone.WARNING), line(stopped, RowVerb.START, ActionPhase.BUSY))
@@ -118,7 +120,8 @@ class WorkspaceTextTest {
         assertEquals("Not saved yet", editorLine(clean.copy(draft = "b")).text)
         assertEquals("Saved and applied to core", editorLine(clean.copy(status = EditorStatus.Applied)).text)
         assertEquals("Discard your changes?", editorLine(clean.copy(draft = "b", askDiscard = true)).text)
-        assertEquals(Line("Not saved. full", Tone.ERROR), editorLine(clean.copy(status = EditorStatus.Failed("Not saved. full"))))
+        val failed = clean.copy(status = EditorStatus.Failed("Not saved. full"))
+        assertEquals(Line("Not saved. full", Tone.ERROR), editorLine(failed))
         val file = WorkspacePage.Target.File(SftpEntry(name = "big.log"))
         assertEquals(Tone.WARNING, editorLine(WorkspacePage.Editor(1, file, "a", "a", readOnly = true)).tone)
     }

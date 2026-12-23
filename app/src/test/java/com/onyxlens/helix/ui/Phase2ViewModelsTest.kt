@@ -452,10 +452,10 @@ class Phase2ViewModelsTest {
         workspaceViewModel.openFile(SftpEntry(name = "test.txt", path = "/test.txt"))
         advanceUntilIdle()
 
-        workspaceViewModel.editDraft("edited")
+        workspaceViewModel.pages.edit("edited")
         workspaceViewModel.selectHost(2L)
         advanceUntilIdle()
-        workspaceViewModel.savePage()
+        workspaceViewModel.pages.save()
         advanceUntilIdle()
 
         assertEquals(Triple(1L, "/test.txt", "edited"), workspaceRepo.lastWrittenFile)
@@ -519,7 +519,7 @@ class Phase2ViewModelsTest {
         val shown = hostCalls.mapValues { (_, call) ->
             workspaceRepo.failures = emptyMap()
             workspaceRepo.dockerLoadFails = true
-            workspaceViewModel.discardPage()
+            workspaceViewModel.pages.discard()
             workspaceViewModel.selectHost(1L)
             workspaceViewModel.refresh()
             advanceUntilIdle()
@@ -539,11 +539,11 @@ class Phase2ViewModelsTest {
         advanceUntilIdle()
         workspaceViewModel.openFile(SftpEntry(name = "test.txt", path = "/test.txt"))
         advanceUntilIdle()
-        workspaceViewModel.editDraft("edited")
+        workspaceViewModel.pages.edit("edited")
         val reply = CompletableDeferred<Unit>()
         workspaceRepo.beforeReply = { reply.await() }
         workspaceRepo.failures = mapOf(1L to TermixApiException.HttpError(httpStatus = 500, message = "disk full"))
-        workspaceViewModel.savePage()
+        workspaceViewModel.pages.save()
         advanceUntilIdle()
 
         workspaceViewModel.selectHost(2L)

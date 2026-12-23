@@ -33,7 +33,7 @@ data class WorkspaceUiState(
     val errorMessage: String? = null,
     /** Why the folder of [selectedHostId] could not be listed. */
     val filesError: String? = null,
-    /** What the last action on each container or stack is doing. Kept for every host, so leaving a host loses nothing. */
+    /** What the last action on each container or stack is doing, for every host, so leaving one loses nothing. */
     val actions: Map<RowKey, RowAction> = emptyMap(),
     /** Logs or an editor, drawn over the hosts and their detail. */
     val page: WorkspacePage? = null,
@@ -145,12 +145,10 @@ private fun WorkspaceUiState.withListsOf(hostId: Long?, repo: WorkspaceTreeRepos
     sftpCurrentPath = repo.sftpCurrentPathByHost.value[hostId] ?: "/",
 )
 
-private fun reasonOf(error: Throwable): String = userFacingErrorMessage(error) ?: "No reason given"
+internal fun reasonOf(error: Throwable): String = userFacingErrorMessage(error) ?: "No reason given"
 
 /** How long "running again" stays on a row before it goes back to its name. */
 internal const val DONE_NOTE_MS = 2_600L
-
-private const val LOG_LINES = 200
 
 @Stable
 class WorkspaceViewModel(
@@ -160,11 +158,10 @@ class WorkspaceViewModel(
     private val _uiState = MutableStateFlow(WorkspaceUiState())
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
 
-    init {
-        observeWorkspaceData()
-    }
+    /** The page over the lists: logs, a file or a compose file. */
+    val pages = WorkspacePageControls(workspaceRepo, _uiState, viewModelScope)
 
-    private fun observeWorkspaceData() {
+    init {
         viewModelScope.launch {
             combine(
                 workspaceRepo.stacksByHost,
@@ -190,8 +187,12 @@ class WorkspaceViewModel(
         _uiState.update {
             // A page that is still loading, or that only shows logs, belongs to the host that is being left.
             // An editor stays: it may hold text that is not saved yet.
-            val page = it.page.takeIf { page -> page?.hostId == hostId || (page as? WorkspacePage.Editor)?.savedText != null }
-            it.withListsOf(hostId, workspaceRepo).copy(errorMessage = null, filesError = null, page = page)
+            val holdsText = (it.page as? WorkspacePage.Editor)?.savedText != null
+            it.withListsOf(hostId, workspaceRepo).copy(
+                errorMessage = null,
+                filesError = null,
+                page = it.page?.takeIf { page -> page.hostId == hostId || holdsText },
+            )
         }
         load(hostId, path = "/")
     }
@@ -254,18 +255,7 @@ class WorkspaceViewModel(
 
     fun viewContainerLogs(container: DockerContainer) {
         val hostId = _uiState.value.selectedHostId ?: return
-        openLogs(WorkspacePage.Logs(hostId, container))
-    }
-
-    private fun openLogs(page: WorkspacePage.Logs) {
-        _uiState.update { it.copy(page = page) }
-        viewModelScope.launch {
-            val result = workspaceRepo.fetchContainerLogs(page.hostId, page.container.id, tail = LOG_LINES)
-            _uiState.update {
-                if (it.page !== page) return@update it
-                it.copy(page = page.copy(text = result.getOrNull()?.logs, error = result.exceptionOrNull()?.let(::reasonOf)))
-            }
-        }
+        pages.showLogs(WorkspacePage.Logs(hostId, container))
     }
 
     fun browseDirectory(path: String) {
@@ -276,104 +266,14 @@ class WorkspaceViewModel(
         }
     }
 
-    fun openFile(entry: SftpEntry) = openEditor(WorkspacePage.Target.File(entry))
-
-    fun openCompose(stackName: String) = openEditor(WorkspacePage.Target.Compose(stackName))
-
-    private fun openEditor(target: WorkspacePage.Target) {
+    fun openFile(entry: SftpEntry) {
         val hostId = _uiState.value.selectedHostId ?: return
-        loadEditor(WorkspacePage.Editor(hostId, target))
+        pages.openEditor(WorkspacePage.Editor(hostId, WorkspacePage.Target.File(entry)))
     }
 
-    private fun loadEditor(page: WorkspacePage.Editor) {
-        _uiState.update { it.copy(page = page) }
-        viewModelScope.launch {
-            val opened = when (val target = page.target) {
-                is WorkspacePage.Target.File -> workspaceRepo.readSftpFile(page.hostId, target.entry.path).map { file ->
-                    page.copy(savedText = file.content, draft = file.content, readOnly = file.isTruncated)
-                }
-                is WorkspacePage.Target.Compose -> workspaceRepo.getStackCompose(page.hostId, target.stackName).map { file ->
-                    page.copy(savedText = file.content, draft = file.content)
-                }
-            }.getOrElse { page.copy(status = EditorStatus.Failed(reasonOf(it))) }
-            // Closed or replaced while it was loading: do not bring it back.
-            _uiState.update { if (it.page === page) it.copy(page = opened) else it }
-        }
-    }
-
-    /** Reads the open page again after it could not be read. */
-    fun retryPage() {
-        when (val page = _uiState.value.page) {
-            is WorkspacePage.Logs -> openLogs(WorkspacePage.Logs(page.hostId, page.container))
-            is WorkspacePage.Editor -> if (page.savedText == null) loadEditor(WorkspacePage.Editor(page.hostId, page.target))
-            null -> Unit
-        }
-    }
-
-    fun editDraft(text: String) = updateEditor {
-        if (it.readOnly || it.draft == text) it else it.copy(draft = text, askDiscard = false, status = it.statusWhileTyping())
-    }
-
-    /** A save under way keeps its status; "Saved" and an old failure go away with the next change. */
-    private fun WorkspacePage.Editor.statusWhileTyping(): EditorStatus = if (saving) status else EditorStatus.Idle
-
-    /** Writes the draft back. [apply] also brings a compose stack up with the new file. */
-    fun savePage(apply: Boolean = false) {
-        val page = _uiState.value.page as? WorkspacePage.Editor ?: return
-        if (page.saving || page.readOnly || page.savedText == null) return
-        val text = page.draft
-        updateEditor { it.copy(status = EditorStatus.Saving, askDiscard = false) }
-        viewModelScope.launch {
-            val saved = when (val target = page.target) {
-                is WorkspacePage.Target.File -> workspaceRepo.writeSftpFile(page.hostId, target.entry.path, text)
-                is WorkspacePage.Target.Compose -> workspaceRepo.updateStackCompose(page.hostId, target.stackName, text)
-            }
-            saved.exceptionOrNull()?.let { error ->
-                updateSame(page) { it.copy(status = EditorStatus.Failed("Not saved. ${reasonOf(error)}")) }
-                return@launch
-            }
-            val stackName = (page.target as? WorkspacePage.Target.Compose)?.stackName
-            if (!apply || stackName == null) {
-                updateSame(page) { it.copy(savedText = text, status = EditorStatus.Saved) }
-                return@launch
-            }
-            updateSame(page) { it.copy(savedText = text, status = EditorStatus.Applying) }
-            val error = workspaceRepo.performStackAction(page.hostId, stackName, DockerStackAction.UP).exceptionOrNull()
-            val status = if (error == null) {
-                EditorStatus.Applied
-            } else {
-                EditorStatus.Failed("Saved, but not applied. ${reasonOf(error)}")
-            }
-            updateSame(page) { it.copy(status = status) }
-        }
-    }
-
-    /** Back on a page. Text that is not saved is asked about first, and a save under way is waited for. */
-    fun closePage() {
-        val editor = _uiState.value.page as? WorkspacePage.Editor
-        when {
-            editor?.saving == true -> Unit
-            editor?.dirty == true && !editor.askDiscard -> updateEditor { it.copy(askDiscard = true) }
-            // Back a second time means "no, stay": it must never be the way to lose the text.
-            editor?.dirty == true -> keepEditing()
-            else -> _uiState.update { it.copy(page = null) }
-        }
-    }
-
-    fun keepEditing() = updateEditor { it.copy(askDiscard = false) }
-
-    fun discardPage() {
-        _uiState.update { it.copy(page = null) }
-    }
-
-    private fun updateEditor(transform: (WorkspacePage.Editor) -> WorkspacePage.Editor) {
-        _uiState.update { state ->
-            (state.page as? WorkspacePage.Editor)?.let { state.copy(page = transform(it)) } ?: state
-        }
-    }
-
-    private fun updateSame(page: WorkspacePage.Editor, transform: (WorkspacePage.Editor) -> WorkspacePage.Editor) {
-        updateEditor { if (page.sameTarget(it)) transform(it) else it }
+    fun openCompose(stackName: String) {
+        val hostId = _uiState.value.selectedHostId ?: return
+        pages.openEditor(WorkspacePage.Editor(hostId, WorkspacePage.Target.Compose(stackName)))
     }
 
     companion object {

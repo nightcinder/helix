@@ -45,7 +45,6 @@ import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
-import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
@@ -91,38 +90,6 @@ fun HelixPanelsHost(
     monitoringViewModel: MonitoringViewModel? = null,
     /** Non-null only while URXR glasses are connected: opens the trackpad deck from the menu. */
     onOpenTrackpad: (() -> Unit)? = null,
-) {
-    HelixMenuHost(modifier = modifier) {
-        PanelsLayouts(
-            dashboardViewModel = dashboardViewModel,
-            terminalViewModel = terminalViewModel,
-            workspaceViewModel = workspaceViewModel,
-            streamViewModel = streamViewModel,
-            spatialViewModel = spatialViewModel,
-            initialArea = initialArea,
-            onDetachWindow = onDetachWindow,
-            onRequestFullSpace = onRequestFullSpace,
-            onRequestHomeSpace = onRequestHomeSpace,
-            monitoringViewModel = monitoringViewModel,
-            onOpenTrackpad = onOpenTrackpad,
-        )
-    }
-}
-
-@Suppress("FunctionNaming") // Compose UI conventions.
-@Composable
-private fun PanelsLayouts(
-    dashboardViewModel: DashboardViewModel,
-    terminalViewModel: TerminalViewModel,
-    workspaceViewModel: WorkspaceViewModel,
-    streamViewModel: StreamViewModel,
-    spatialViewModel: SpatialViewModel,
-    initialArea: CockpitArea,
-    onDetachWindow: (String) -> Unit,
-    onRequestFullSpace: () -> Unit,
-    onRequestHomeSpace: () -> Unit,
-    monitoringViewModel: MonitoringViewModel?,
-    onOpenTrackpad: (() -> Unit)?,
 ) {
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     // Single nav state for every layout so tabs survive Home Space <-> Full Space switches.
@@ -170,7 +137,7 @@ private fun PanelsLayouts(
                 border = HelixEdge.Panel,
                 modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.88f),
             ) {
-                androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Column(modifier = modifier.fillMaxSize()) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         IconButton(onClick = { showAlerts = false }, modifier = Modifier.size(DockTouchTarget)) {
                             Icon(HelixIcons.Close, contentDescription = "Close alerts")
@@ -375,7 +342,7 @@ private fun PanelsLayouts(
 
     if (isAndroidXr) {
         // Android XR Home Space: ONE panel, the three areas as top-level tabs.
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = modifier.fillMaxSize()) {
             header(areaTabs = true)
             when (nav.area) {
                 CockpitArea.STREAM -> center(Modifier.weight(1f))
@@ -411,15 +378,15 @@ private fun PanelsLayouts(
                 )
             }
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         state = navState,
         navigationSuiteColors = NavigationSuiteDefaults.colors(
             navigationBarContainerColor = HelixHeader,
             navigationRailContainerColor = HelixHeader,
         ),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = !hideChrome,
                 enter = if (reducedMotion) {
@@ -440,7 +407,7 @@ private fun PanelsLayouts(
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth >= WIDE_BREAKPOINT
                 if (wide && nav.isSplitArea) {
-                    Row(modifier = Modifier.fillMaxSize()) {
+                    Row(modifier = modifier.fillMaxSize()) {
                         terminal(Modifier.weight(1f))
                         rightWing(Modifier.weight(1f))
                     }

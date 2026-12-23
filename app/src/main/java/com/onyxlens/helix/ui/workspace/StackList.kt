@@ -13,7 +13,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -23,14 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -57,8 +52,6 @@ import com.onyxlens.helix.ui.state.RowKey
 import com.onyxlens.helix.ui.state.RowVerb
 import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
-import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.HelixControl
 import com.onyxlens.helix.ui.theme.HelixDivider
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixIcons
@@ -86,7 +79,9 @@ internal fun LazyListScope.stacks(
     links: WorkspaceLinks,
 ) {
     // An action or a refresh can fail while the list from before still shows.
-    workspace.errorMessage?.let { error -> item(key = "stacks-error") { Quiet("Could not refresh. $error", error = true) } }
+    workspace.errorMessage?.let { error ->
+        item(key = "stacks-error") { Quiet("Could not refresh. $error", error = true) }
+    }
     items(groups, key = { "stack-" + it.name }) { stack ->
         StackTile(
             stack = stack,
@@ -112,7 +107,9 @@ internal fun LazyListScope.stacks(
                 stack = stack,
                 action = workspace.actions[RowKey(host.id, RowKey.Kind.STACK, stack.name)],
                 asking = state.asking?.rowId == stackRowId(stack),
-                onAsk = { ask -> state.asking = if (ask) RowQuestion(stackRowId(stack), RowQuestion.Kind.CONFIRM) else null },
+                onAsk = { ask ->
+                    state.asking = RowQuestion(stackRowId(stack), RowQuestion.Kind.CONFIRM).takeIf { ask }
+                },
                 viewModel = viewModel,
             )
         }
@@ -327,51 +324,6 @@ private fun RowScope.StackButtons(
     }
     RowButton("Edit compose", stack.name) { viewModel.openCompose(stack.name) }
     Spacer(modifier = Modifier.weight(1f))
-    RowButton(stackButtonLabel(RowVerb.TAKE_DOWN, action), stack.name, HelixError, enabled = !busy, onClick = onTakeDown)
-}
-
-/** A quiet button in a row. [of] names the row for a screen reader, which would otherwise hear "Logs" ten times. */
-@Composable
-private fun RowButton(
-    label: String,
-    of: String?,
-    color: Color = HelixTextStrong,
-    enabled: Boolean = true,
-    flushStart: Boolean = false,
-    onClick: () -> Unit,
-) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(CornerMedium),
-        colors = ButtonDefaults.textButtonColors(contentColor = color, disabledContentColor = HelixTextSecondary),
-        contentPadding = PaddingValues(start = if (flushStart) 0.dp else 12.dp, end = 12.dp),
-        modifier = Modifier
-            .heightIn(min = DockTouchTarget)
-            .semantics { if (of != null) contentDescription = "$label, $of" },
-    ) { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
-}
-
-/** The one that does it, after the question. */
-@Composable
-private fun ConfirmButton(label: String, of: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(CornerMedium),
-        colors = ButtonDefaults.textButtonColors(containerColor = HelixControl, contentColor = HelixError),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = Modifier.heightIn(min = DockTouchTarget).semantics { contentDescription = "$label $of now" },
-    ) { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
-}
-
-@Composable
-private fun RowIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(DockTouchTarget)) {
-        Icon(icon, contentDescription = description, tint = HelixTextStrong, modifier = Modifier.size(20.dp))
-    }
+    val takeDown = stackButtonLabel(RowVerb.TAKE_DOWN, action)
+    RowButton(takeDown, stack.name, HelixError, enabled = !busy, onClick = onTakeDown)
 }

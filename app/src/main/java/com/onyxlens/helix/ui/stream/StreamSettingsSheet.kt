@@ -149,6 +149,7 @@ internal fun StreamSettingsSheet(
 }
 
 /** Forgetting cannot be undone without the PIN on the host, so it asks first, in the same place. */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 private fun ForgetPairing(uiState: StreamViewportState, viewModel: StreamViewModel) {
     // A question nobody answered must not be waiting the next time the settings open.
@@ -211,6 +212,7 @@ private fun <T> SegmentedChoice(
 }
 
 /** Picks one of [options], from the launch card (app) and the settings sheet (resolution). */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun <T> StreamDropdown(
     label: String,

@@ -689,6 +689,7 @@ internal fun filterHosts(hosts: List<TermixHost>, query: String): List<TermixHos
     }
 
 /** The alert feed on its own: in the rail of Workspace, and behind the bell in the dock. */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun AlertsTab(
     dashboardViewModel: DashboardViewModel,

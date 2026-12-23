@@ -257,6 +257,13 @@ class WorkspaceTreeRepositoryTest {
     }
 
     @Test
+    fun containerAction_thatDockerRefuses_isAFailureWithItsReason() = runTest(testDispatcher) {
+        fakeDockerApi.refusal = "port is already allocated"
+        val result = repository.performContainerAction(1L, "c1", DockerContainerAction.START)
+        assertEquals("port is already allocated", result.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun containerAction_staleSession_reconnectsAndSucceeds() = runTest(testDispatcher) {
         fakeDockerApi.uniqueSessions = true
         assertTrue(repository.refreshDockerTree(hostId = 1L).isSuccess)
@@ -378,13 +385,21 @@ class WorkspaceTreeRepositoryTest {
             return containers
         }
 
+        /** When set, Docker says no with this reason, in a reply that itself succeeds. */
+        var refusal: String? = null
+
         override suspend fun containerAction(
             sessionId: String,
             containerId: String,
             action: DockerContainerAction,
         ): DockerActionResult {
             gate?.await()
-            return DockerActionResult(success = true, action = action.wireName, targetId = containerId)
+            return DockerActionResult(
+                success = refusal == null,
+                action = action.wireName,
+                targetId = containerId,
+                message = refusal,
+            )
         }
 
         override suspend fun getContainerLogs(

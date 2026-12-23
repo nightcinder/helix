@@ -245,7 +245,13 @@ fun HelixMenuItem(
         val color = if (danger) HelixError else HelixText
         if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (detail != null) {
                 Text(
                     detail,

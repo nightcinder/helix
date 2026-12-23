@@ -62,9 +62,9 @@ private val CodeStyle = TextStyle(
 
 @Composable
 internal fun WorkspacePageContent(page: WorkspacePage, viewModel: WorkspaceViewModel) {
-    PanelPage(title = page.title, onBack = viewModel::closePage, modifier = Modifier.imePadding()) {
+    PanelPage(title = page.title, onBack = viewModel.pages::close, modifier = Modifier.imePadding()) {
         when (page) {
-            is WorkspacePage.Logs -> LogsPage(page, viewModel::retryPage)
+            is WorkspacePage.Logs -> LogsPage(page, viewModel.pages::retry)
             is WorkspacePage.Editor -> EditorPage(page, viewModel)
         }
     }
@@ -110,7 +110,8 @@ private fun ColumnScope.PageWait(error: String?, onRetry: () -> Unit) {
 @Composable
 private fun ColumnScope.EditorPage(page: WorkspacePage.Editor, viewModel: WorkspaceViewModel) {
     if (page.savedText == null) {
-        PageWait((page.status as? EditorStatus.Failed)?.let { "Could not read ${page.title}. ${it.message}" }, viewModel::retryPage)
+        val failed = page.status as? EditorStatus.Failed
+        PageWait(failed?.let { "Could not read ${page.title}. ${it.message}" }, viewModel.pages::retry)
         return
     }
     // The field owns the text while it is typed in; the view model keeps a copy that outlives the field.
@@ -119,7 +120,7 @@ private fun ColumnScope.EditorPage(page: WorkspacePage.Editor, viewModel: Worksp
         value = text,
         onValueChange = {
             text = it
-            viewModel.editDraft(it)
+            viewModel.pages.edit(it)
         },
         readOnly = page.readOnly,
         textStyle = CodeStyle,
@@ -159,17 +160,18 @@ private fun EditorBar(page: WorkspacePage.Editor, viewModel: WorkspaceViewModel)
         )
         when {
             page.askDiscard -> {
-                BarButton("Keep editing", viewModel::keepEditing, HelixButtonVariant.Tertiary)
-                BarButton("Discard", viewModel::discardPage, HelixButtonVariant.DestructiveConfirm)
+                BarButton("Keep editing", viewModel.pages::keepEditing, HelixButtonVariant.Tertiary)
+                BarButton("Discard", viewModel.pages::discard, HelixButtonVariant.DestructiveConfirm)
             }
             page.readOnly || page.saving -> Unit
             else -> {
                 val compose = page.target is WorkspacePage.Target.Compose
-                if (page.dirty) BarButton("Save", { viewModel.savePage() }, HelixButtonVariant.Secondary)
+                if (page.dirty) BarButton("Save", { viewModel.pages.save() }, HelixButtonVariant.Secondary)
                 // After a save that was not applied, applying is still open.
-                if (compose && (page.dirty || page.status is EditorStatus.Saved || page.status is EditorStatus.Failed)) {
+                val notApplied = page.dirty || page.status is EditorStatus.Saved || page.status is EditorStatus.Failed
+                if (compose && notApplied) {
                     val label = if (page.dirty) "Save and apply" else "Apply"
-                    BarButton(label, { viewModel.savePage(apply = true) }, HelixButtonVariant.Primary)
+                    BarButton(label, { viewModel.pages.save(apply = true) }, HelixButtonVariant.Primary)
                 }
             }
         }
@@ -179,4 +181,18 @@ private fun EditorBar(page: WorkspacePage.Editor, viewModel: WorkspaceViewModel)
 @Composable
 private fun BarButton(label: String, onClick: () -> Unit, variant: HelixButtonVariant) {
     HelixButton(label, onClick, variant = variant, size = HelixButtonSize.Medium)
+}
+
+/** The words beside the buttons under an open file. */
+internal fun editorLine(page: WorkspacePage.Editor): Line = when {
+    page.askDiscard -> Line("Discard your changes?")
+    page.readOnly -> Line("This file is too long to edit here. Only the start is shown.", Tone.WARNING)
+    else -> when (val status = page.status) {
+        is EditorStatus.Failed -> Line(status.message, Tone.ERROR)
+        EditorStatus.Saving -> Line("Saving")
+        EditorStatus.Applying -> Line("Saved. Applying it now")
+        EditorStatus.Applied -> Line("Saved and applied to ${page.title}")
+        EditorStatus.Saved -> Line("Saved")
+        EditorStatus.Idle -> Line(if (page.dirty) "Not saved yet" else "No changes")
+    }
 }

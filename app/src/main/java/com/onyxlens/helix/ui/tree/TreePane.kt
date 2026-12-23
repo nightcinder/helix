@@ -306,7 +306,7 @@ private fun QuickActionIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     tint: Color,
-    /** The one recommended action in the tree: it gets the action fill, because a tint alone is too close to the rest. */
+    /** The one recommended action in the tree. It gets the action fill: a tint alone is too close to the rest. */
     primary: Boolean = false,
     onClick: () -> Unit,
 ) {
