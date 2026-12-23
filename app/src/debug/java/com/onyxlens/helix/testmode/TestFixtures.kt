@@ -2,12 +2,9 @@ package com.onyxlens.helix.testmode
 
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
-import com.onyxlens.helix.core.model.DockerContainer
-import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.MonitoringAlert
-import com.onyxlens.helix.core.model.SftpEntry
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolDevice
@@ -34,7 +31,14 @@ object TestFixtures {
             id = 4, name = "edge", ip = "192.0.2.30", username = "admin", folder = "Workstations",
             os = "linux", status = HostStatus.OFFLINE,
         ),
+        // Up, but with Docker and live metrics turned off in Termix.
+        TermixHost(
+            id = 5, name = "lab", ip = "192.0.2.40", username = "admin", folder = "Homelab",
+            os = "linux", enableFileManager = true, status = HostStatus.ONLINE,
+        ),
     )
+
+    val hostsWithMetrics: Set<Long> = setOf(1, 2, 3, 4)
 
     val wolDevices: List<WolDevice> = listOf(
         WolDevice(id = 3, hostId = 3, name = "desktop", macAddress = "02:00:00:00:00:20", ip = "192.0.2.20"),
@@ -67,51 +71,6 @@ object TestFixtures {
         )
     }
 
-    /** Compose stacks and containers per host id. Only the hosts with Docker have any. */
-    private val stacksByHost: Map<Long, List<DockerStack>> = mapOf(
-        1L to listOf(
-            DockerStack(name = "media", status = "running", serviceCount = 2, runningCount = 2, hostId = 1),
-            DockerStack(name = "monitoring", status = "running", serviceCount = 2, runningCount = 1, hostId = 1),
-        ),
-        2L to listOf(
-            DockerStack(name = "storage", status = "running", serviceCount = 1, runningCount = 1, hostId = 2),
-        ),
-    )
-
-    private val containersByHost: Map<Long, List<DockerContainer>> = mapOf(
-        1L to listOf(
-            container("c1media01", "plex", "media", running = true, hostId = 1),
-            container("c1media02", "sonarr", "media", running = true, hostId = 1),
-            container("c1mon0001", "prometheus", "monitoring", running = true, hostId = 1),
-            container("c1mon0002", "grafana", "monitoring", running = false, hostId = 1),
-        ),
-        2L to listOf(container("c2stor001", "samba", "storage", running = true, hostId = 2)),
-    )
-
-    fun stacks(hostId: Long): List<DockerStack> = stacksByHost[hostId].orEmpty()
-
-    fun containers(hostId: Long): List<DockerContainer> = containersByHost[hostId].orEmpty()
-
-    fun containerLogs(containerId: String): String =
-        "2023-11-14T22:13:20Z ${containersByHost.values.flatten().firstOrNull { it.id == containerId }?.name ?: containerId} started\n" +
-            "2023-11-14T22:13:21Z listening on :8080\n"
-
-    fun composeYaml(stack: String): String =
-        "services:\n  $stack:\n    image: example/$stack:latest\n    restart: unless-stopped\n"
-
-    /** A tiny fake file system, keyed by directory path. */
-    private val files: Map<String, List<SftpEntry>> = mapOf(
-        "/" to listOf(dir("/etc"), dir("/opt"), dir("/srv")),
-        "/etc" to listOf(file("/etc/hostname", 5), file("/etc/motd", 42)),
-        "/opt" to listOf(dir("/opt/app")),
-        "/opt/app" to listOf(file("/opt/app/notes.txt", 64)),
-        "/srv" to emptyList(),
-    )
-
-    fun listDirectory(path: String): List<SftpEntry> = files[path.trimEnd('/').ifEmpty { "/" }].orEmpty()
-
-    fun fileText(path: String): String = "Fake contents of $path\n"
-
     val alerts: List<MonitoringAlert> = listOf(
         MonitoringAlert(
             id = "test-alert-1", source = AlertSource.GRAFANA, severity = AlertSeverity.CRITICAL,
@@ -129,17 +88,4 @@ object TestFixtures {
             targetHostName = "core", targetHostId = 1, triggeredAtEpochMs = NOW,
         ),
     )
-
-    private fun container(id: String, name: String, stack: String, running: Boolean, hostId: Long) = DockerContainer(
-        id = id, name = name, image = "example/$name:latest",
-        state = if (running) "running" else "exited",
-        status = if (running) "Up 3 days" else "Exited (0) 2 hours ago",
-        stackName = stack, hostId = hostId,
-    )
-
-    private fun dir(path: String) =
-        SftpEntry(name = path.substringAfterLast('/'), path = path, isDirectory = true, modifiedEpochMs = NOW)
-
-    private fun file(path: String, size: Long) =
-        SftpEntry(name = path.substringAfterLast('/'), path = path, sizeBytes = size, modifiedEpochMs = NOW)
 }
