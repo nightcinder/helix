@@ -1,5 +1,8 @@
 package com.onyxlens.helix.ui
 
+import androidx.lifecycle.ViewModelStore
+import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
+import com.onyxlens.helix.api.WorkspaceTreeRepositoryTest
 import com.onyxlens.helix.core.model.SftpEntry
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionStatus
@@ -12,12 +15,14 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.state.endSignedInSession
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -91,5 +96,76 @@ class SignOutTest {
         assertNull("Panels file dialog", panels.uiState.value.activeDialog)
         assertNull(panels.uiState.value.selectedHostId)
         assertNull("Tree file editor", tree.uiState.value.fileEdit)
+    }
+
+    @Test
+    fun signOut_removesTheLoginWithoutWaitingForTeardownAndFinishesAfterTheViewModelIsCleared() =
+        runTest(testDispatcher) {
+            val auth = FakeAuthManager()
+            val repository = FakeHomelabRepository()
+            repository._hosts.value = listOf(TermixHost(id = 1L, name = "core", ip = "192.0.2.10"))
+            val authGate = CompletableDeferred<Unit>()
+            val teardownGate = CompletableDeferred<Unit>()
+            var teardownDone = false
+            auth.signOutGate = authGate
+            val dashboard = DashboardViewModel(
+                authManager = auth,
+                repository = repository,
+                displayBackendDetector = DisplayBackendDetector(FakeDisplayProbe()),
+                onSignOut = {
+                    teardownGate.await()
+                    teardownDone = true
+                },
+            )
+            val store = ViewModelStore().apply { put("dashboard", dashboard) }
+            advanceUntilIdle()
+
+            dashboard.signOut()
+            runCurrent()
+            store.clear()
+            authGate.complete(Unit)
+            runCurrent()
+
+            assertTrue("login removed during teardown", auth.signOutCalled)
+            assertNull("no host left to reload", dashboard.uiState.value.selectedHost)
+
+            teardownGate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue("teardown finished", teardownDone)
+        }
+
+    @Test
+    fun signOut_withRequestsStillRunningLeavesNothingOpenInEitherLayout() = runTest(testDispatcher) {
+        val docker = WorkspaceTreeRepositoryTest.FakeDockerApi()
+        val sftp = WorkspaceTreeRepositoryTest.FakeSftpApi()
+        sftp.entriesByPath["/"] = emptyList()
+        val workspace = WorkspaceTreeRepositoryImpl(docker, sftp, testDispatcher)
+        val panels = WorkspaceViewModel(workspace)
+        val tree = TreeViewModel(workspace)
+        val entry = SftpEntry(name = "test.txt", path = "/test.txt", isDirectory = false, sizeBytes = 1)
+        panels.selectHost(1L)
+        advanceUntilIdle()
+
+        val gate = CompletableDeferred<Unit>()
+        docker.gate = gate
+        sftp.gate = gate
+        panels.openFile(entry)
+        tree.openFile(1L, entry)
+        tree.refreshLogs("logs:c1", 1L, "c1")
+        runCurrent()
+        endSignedInSession(
+            FakeMoonlightStreamClient(),
+            FakeTerminalTransport(),
+            workspace,
+            TerminalBufferRegistry(CoroutineScope(testDispatcher)),
+        )
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertNull(panels.uiState.value.activeDialog)
+        assertNull(tree.uiState.value.fileEdit)
+        assertTrue(tree.uiState.value.logsByTab.isEmpty())
+        assertNull(tree.uiState.value.message)
     }
 }

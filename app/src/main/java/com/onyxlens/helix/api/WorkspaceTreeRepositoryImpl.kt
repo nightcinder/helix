@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Production implementation of [WorkspaceTreeRepository] backed by [DockerApi] and [SftpApi].
@@ -85,36 +86,56 @@ class WorkspaceTreeRepositoryImpl(
     private val _workspaceClears = MutableStateFlow(0)
     override val workspaceClears: StateFlow<Int> = _workspaceClears.asStateFlow()
 
+    /** Keeps [clearWorkspace] from running between the check and the write in [publish]. */
+    private val clearLock = Any()
+
+    /**
+     * Writes a reply only if the workspace was not cleared since its request started. A reply from before a clear
+     * cancels its caller, so that no view model keeps a copy of it either.
+     */
+    private inline fun <T> publish(startedAt: Int, write: () -> T): T = synchronized(clearLock) {
+        if (_workspaceClears.value != startedAt) throw CancellationException("Workspace cleared")
+        write()
+    }
+
+    private fun <T> failure(startedAt: Int, t: Throwable): Result<T> = publish(startedAt) {
+        if (t is CancellationException) throw t
+        val apiEx = toTermixApiException(t)
+        _lastError.value = apiEx
+        Result.failure(apiEx)
+    }
+
     override suspend fun connectHostWorkspace(hostId: Long): Result<DockerSshSession> =
         withContext(ioDispatcher) {
+            val startedAt = _workspaceClears.value
             try {
                 val session = dockerApi.connectSsh(hostId).let {
                     if (it.hostId == 0L) it.copy(hostId = hostId) else it
                 }
-                _dockerSessionsByHost.update { it + (hostId to session) }
-                _lastError.value = null
+                publish(startedAt) {
+                    _dockerSessionsByHost.update { it + (hostId to session) }
+                    _lastError.value = null
+                }
                 Result.success(session)
             } catch (t: Throwable) {
-                val apiEx = toTermixApiException(t)
-                _lastError.value = apiEx
-                Result.failure(apiEx)
+                failure(startedAt, t)
             }
         }
 
     suspend fun keepaliveDockerSession(hostId: Long): Result<Boolean> =
         withContext(ioDispatcher) {
+            val startedAt = _workspaceClears.value
             try {
                 val alive = withDockerSession(hostId) { session -> dockerApi.keepaliveSsh(session.sessionId) }
                 Result.success(alive)
             } catch (t: Throwable) {
-                val apiEx = toTermixApiException(t)
-                _lastError.value = apiEx
-                Result.failure(apiEx)
+                failure(startedAt, t)
             }
         }
 
     override suspend fun refreshDockerTree(hostId: Long): Result<Unit> =
         withContext(ioDispatcher) {
+            val startedAt = _workspaceClears.value
             _isLoading.value = true
             try {
                 withDockerSession(hostId) { session -> coroutineScope {
@@ -162,15 +183,15 @@ class WorkspaceTreeRepositoryImpl(
                         if (c.stackName.isNullOrBlank()) stackOf[c.id]?.let { c.copy(stackName = it) } ?: c else c
                     }
 
-                    _containersByHost.update { it + (hostId to finalContainers) }
-                    _stacksByHost.update { it + (hostId to enrichedStacks) }
-                    _lastError.value = null
+                    publish(startedAt) {
+                        _containersByHost.update { it + (hostId to finalContainers) }
+                        _stacksByHost.update { it + (hostId to enrichedStacks) }
+                        _lastError.value = null
+                    }
                     Result.success(Unit)
                 } }
             } catch (t: Throwable) {
-                val apiEx = toTermixApiException(t)
-                _lastError.value = apiEx
-                Result.failure(apiEx)
+                failure(startedAt, t)
             } finally {
                 _isLoading.value = false
             }
@@ -181,16 +202,16 @@ class WorkspaceTreeRepositoryImpl(
         containerId: String,
         action: DockerContainerAction,
     ): Result<DockerActionResult> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
             val result = withDockerSession(hostId) { session -> dockerApi.containerAction(session.sessionId, containerId, action) }
             // Refresh container/stack state after lifecycle mutation
+            publish(startedAt) {}
             refreshDockerTree(hostId)
-            _lastError.value = null
+            publish(startedAt) { _lastError.value = null }
             Result.success(result)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -199,15 +220,16 @@ class WorkspaceTreeRepositoryImpl(
         containerId: String,
         tail: Int,
     ): Result<DockerLogsResult> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
             val logs = withDockerSession(hostId) { session -> dockerApi.getContainerLogs(session.sessionId, containerId, tail) }
-            _containerLogs.update { it + (containerId to logs) }
-            _lastError.value = null
+            publish(startedAt) {
+                _containerLogs.update { it + (containerId to logs) }
+                _lastError.value = null
+            }
             Result.success(logs)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -216,15 +238,15 @@ class WorkspaceTreeRepositoryImpl(
         stackName: String,
         action: DockerStackAction,
     ): Result<DockerActionResult> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
             val result = withDockerSession(hostId) { session -> dockerApi.stackAction(session.sessionId, stackName, action) }
+            publish(startedAt) {}
             refreshDockerTree(hostId)
-            _lastError.value = null
+            publish(startedAt) { _lastError.value = null }
             Result.success(result)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -232,14 +254,13 @@ class WorkspaceTreeRepositoryImpl(
         hostId: Long,
         stackName: String,
     ): Result<DockerComposeFile> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
             val compose = withDockerSession(hostId) { session -> dockerApi.getStackCompose(session.sessionId, stackName) }
-            _lastError.value = null
+            publish(startedAt) { _lastError.value = null }
             Result.success(compose)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -248,14 +269,13 @@ class WorkspaceTreeRepositoryImpl(
         stackName: String,
         content: String,
     ): Result<DockerComposeFile> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
             val updated = withDockerSession(hostId) { session -> dockerApi.updateStackCompose(session.sessionId, stackName, content) }
-            _lastError.value = null
+            publish(startedAt) { _lastError.value = null }
             Result.success(updated)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -263,6 +283,7 @@ class WorkspaceTreeRepositoryImpl(
         hostId: Long,
         path: String,
     ): Result<List<SftpEntry>> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         _isLoading.value = true
         try {
             val (targetPath, entries) = withSftpSession(hostId) { session ->
@@ -273,14 +294,14 @@ class WorkspaceTreeRepositoryImpl(
                     entries = sftpApi.listFiles(session.sessionId, target),
                 )
             }
-            _sftpCurrentPathByHost.update { it + (hostId to targetPath) }
-            _sftpEntriesByHost.update { it + (hostId to entries) }
-            _lastError.value = null
+            publish(startedAt) {
+                _sftpCurrentPathByHost.update { it + (hostId to targetPath) }
+                _sftpEntriesByHost.update { it + (hostId to entries) }
+                _lastError.value = null
+            }
             Result.success(entries)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         } finally {
             _isLoading.value = false
         }
@@ -302,7 +323,7 @@ class WorkspaceTreeRepositoryImpl(
             val isDirectoryTarget = try {
                 sftpApi.listFiles(sessionId, entry.resolvedLinkPath(parentPath))
                 true
-            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 false
@@ -315,15 +336,16 @@ class WorkspaceTreeRepositoryImpl(
         hostId: Long,
         path: String,
     ): Result<SftpFileContent> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
             val fileContent = withSftpSession(hostId) { session -> sftpApi.readFile(session.sessionId, path) }
-            _openFileContent.value = fileContent
-            _lastError.value = null
+            publish(startedAt) {
+                _openFileContent.value = fileContent
+                _lastError.value = null
+            }
             Result.success(fileContent)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -332,19 +354,20 @@ class WorkspaceTreeRepositoryImpl(
         path: String,
         content: String,
     ): Result<SftpTransferResult> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
             val transfer = withSftpSession(hostId) { session -> sftpApi.writeFile(session.sessionId, path, content) }
-            _openFileContent.value = SftpFileContent(
-                path = path,
-                content = content,
-                sizeBytes = content.encodeToByteArray().size.toLong(),
-            )
-            _lastError.value = null
+            publish(startedAt) {
+                _openFileContent.value = SftpFileContent(
+                    path = path,
+                    content = content,
+                    sizeBytes = content.encodeToByteArray().size.toLong(),
+                )
+                _lastError.value = null
+            }
             Result.success(transfer)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -354,20 +377,19 @@ class WorkspaceTreeRepositoryImpl(
         targetHostId: Long,
         targetPath: String,
     ): Result<SftpTransferResult> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
         try {
-            val sourceSession = ensureSftpSession(sourceHostId)
+            val sourceSession = ensureSftpSession(sourceHostId, startedAt)
             val result = sftpApi.transferToHost(
                 sourceSessionId = sourceSession.sessionId,
                 sourcePath = sourcePath,
                 targetHostId = targetHostId,
                 targetPath = targetPath,
             )
-            _lastError.value = null
+            publish(startedAt) { _lastError.value = null }
             Result.success(result)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            failure(startedAt, t)
         }
     }
 
@@ -402,7 +424,7 @@ class WorkspaceTreeRepositoryImpl(
         }
     }
 
-    override fun clearWorkspace() {
+    override fun clearWorkspace(): Unit = synchronized(clearLock) {
         _dockerSessionsByHost.value = emptyMap()
         _stacksByHost.value = emptyMap()
         _containersByHost.value = emptyMap()
@@ -425,25 +447,29 @@ class WorkspaceTreeRepositoryImpl(
      * answers HTTP 400 "SSH session not found or not connected". Drop the cached session,
      * reconnect and retry once; a second failure is returned as-is (no loop).
      */
-    private suspend fun <T> withDockerSession(hostId: Long, block: suspend (DockerSshSession) -> T): T =
-        try {
-            block(ensureDockerSession(hostId))
+    private suspend fun <T> withDockerSession(hostId: Long, block: suspend (DockerSshSession) -> T): T {
+        val startedAt = _workspaceClears.value
+        return try {
+            block(ensureDockerSession(hostId, startedAt))
         } catch (t: TermixApiException) {
             if (!t.isStaleSessionError()) throw t
-            _dockerSessionsByHost.update { it - hostId }
-            block(ensureDockerSession(hostId))
+            publish(startedAt) { _dockerSessionsByHost.update { it - hostId } }
+            block(ensureDockerSession(hostId, startedAt))
         }
+    }
 
-    private suspend fun <T> withSftpSession(hostId: Long, block: suspend (SftpSession) -> T): T =
-        try {
-            block(ensureSftpSession(hostId))
+    private suspend fun <T> withSftpSession(hostId: Long, block: suspend (SftpSession) -> T): T {
+        val startedAt = _workspaceClears.value
+        return try {
+            block(ensureSftpSession(hostId, startedAt))
         } catch (t: TermixApiException) {
             if (!t.isStaleSessionError()) throw t
-            _sftpSessionsByHost.update { it - hostId }
-            block(ensureSftpSession(hostId))
+            publish(startedAt) { _sftpSessionsByHost.update { it - hostId } }
+            block(ensureSftpSession(hostId, startedAt))
         }
+    }
 
-    private suspend fun ensureDockerSession(hostId: Long): DockerSshSession {
+    private suspend fun ensureDockerSession(hostId: Long, startedAt: Int): DockerSshSession {
         val existing = _dockerSessionsByHost.value[hostId]
         if (existing != null && existing.connected && existing.sessionId.isNotBlank()) {
             return existing
@@ -451,11 +477,11 @@ class WorkspaceTreeRepositoryImpl(
         val created = dockerApi.connectSsh(hostId).let {
             if (it.hostId == 0L) it.copy(hostId = hostId) else it
         }
-        _dockerSessionsByHost.update { it + (hostId to created) }
+        publish(startedAt) { _dockerSessionsByHost.update { it + (hostId to created) } }
         return created
     }
 
-    private suspend fun ensureSftpSession(hostId: Long): SftpSession {
+    private suspend fun ensureSftpSession(hostId: Long, startedAt: Int): SftpSession {
         val existing = _sftpSessionsByHost.value[hostId]
         if (existing != null && existing.connected && existing.sessionId.isNotBlank()) {
             return existing
@@ -463,7 +489,7 @@ class WorkspaceTreeRepositoryImpl(
         val created = sftpApi.connect(hostId).let {
             if (it.hostId == 0L) it.copy(hostId = hostId) else it
         }
-        _sftpSessionsByHost.update { it + (hostId to created) }
+        publish(startedAt) { _sftpSessionsByHost.update { it + (hostId to created) } }
         return created
     }
 
