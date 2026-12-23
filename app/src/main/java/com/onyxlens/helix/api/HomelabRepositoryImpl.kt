@@ -1,5 +1,6 @@
 package com.onyxlens.helix.api
 
+import com.onyxlens.helix.core.api.ClearFence
 import com.onyxlens.helix.core.api.HomelabRepository
 import com.onyxlens.helix.core.api.TermixApi
 import com.onyxlens.helix.core.api.WsTicket
@@ -19,6 +20,7 @@ import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolDevice
 import com.onyxlens.helix.core.model.WolWakeResult
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 import java.time.Instant
 
 /**
@@ -71,7 +74,29 @@ class HomelabRepositoryImpl(
     private val _lastError = MutableStateFlow<TermixApiException?>(null)
     override val lastError: StateFlow<TermixApiException?> = _lastError.asStateFlow()
 
-    override suspend fun refreshDashboard(): Result<Unit> = withContext(ioDispatcher) {
+    private val fence = ClearFence()
+
+    /** Runs a request on [ioDispatcher] with the [ClearFence] mark taken when it was made. */
+    private suspend fun <T> request(block: suspend CoroutineScope.(startedAt: Int) -> T): T {
+        val startedAt = fence.mark()
+        return withContext(ioDispatcher) { block(startedAt) }
+    }
+
+    private fun <T> succeed(startedAt: Int, value: T, write: () -> Unit = {}): Result<T> =
+        fence.publish(startedAt) {
+            write()
+            _lastError.value = null
+            Result.success(value)
+        }
+
+    private fun <T> fail(startedAt: Int, t: Throwable): Result<T> = fence.publish(startedAt) {
+        if (t is CancellationException) throw t
+        val apiEx = toTermixApiException(t)
+        _lastError.value = apiEx
+        Result.failure(apiEx)
+    }
+
+    override suspend fun refreshDashboard(): Result<Unit> = request { startedAt ->
         _isLoading.value = true
         try {
             coroutineScope {
@@ -87,46 +112,46 @@ class HomelabRepositoryImpl(
                 val wolRes = wolDeferred.await()
                 val snippetsRes = snippetsDeferred.await()
 
-                metricsRes.getOrNull()?.let { _metricsSummary.value = it }
-                val healthSummary = storeHealthSummary(healthRes.getOrNull())
-                wolRes.getOrNull()?.let { _wolDevices.value = it }
-                snippetsRes.getOrNull()?.let { _snippets.value = it }
+                fence.publish(startedAt) {
+                    metricsRes.getOrNull()?.let { _metricsSummary.value = it }
+                    val healthSummary = storeHealthSummary(healthRes.getOrNull())
+                    wolRes.getOrNull()?.let { _wolDevices.value = it }
+                    snippetsRes.getOrNull()?.let { _snippets.value = it }
 
-                hostsRes.getOrNull()?.let { rawHosts ->
-                    val healthMap = healthSummary?.hosts?.associateBy { it.hostId } ?: emptyMap()
-                    val enriched = rawHosts.map { host ->
-                        val resolvedStatus = resolveHostStatus(host, healthMap[host.id])
-                        host.copy(
-                            homelabProfile = host.effectiveHomelabProfile,
-                            status = resolvedStatus,
-                        )
+                    hostsRes.getOrNull()?.let { rawHosts ->
+                        val healthMap = healthSummary?.hosts?.associateBy { it.hostId } ?: emptyMap()
+                        val enriched = rawHosts.map { host ->
+                            val resolvedStatus = resolveHostStatus(host, healthMap[host.id])
+                            host.copy(
+                                homelabProfile = host.effectiveHomelabProfile,
+                                status = resolvedStatus,
+                            )
+                        }
+                        _hosts.value = enriched
                     }
-                    _hosts.value = enriched
-                }
 
-                val primaryException = hostsRes.exceptionOrNull()
-                    ?: metricsRes.exceptionOrNull()
-                    ?: healthRes.exceptionOrNull()
-                    ?: wolRes.exceptionOrNull()
-                    ?: snippetsRes.exceptionOrNull()
+                    val primaryException = hostsRes.exceptionOrNull()
+                        ?: metricsRes.exceptionOrNull()
+                        ?: healthRes.exceptionOrNull()
+                        ?: wolRes.exceptionOrNull()
+                        ?: snippetsRes.exceptionOrNull()
 
-                if (primaryException != null) {
-                    val apiEx = toTermixApiException(primaryException)
-                    _lastError.value = apiEx
-                    if (hostsRes.isFailure) {
-                        Result.failure(apiEx)
+                    if (primaryException != null) {
+                        val apiEx = toTermixApiException(primaryException)
+                        _lastError.value = apiEx
+                        if (hostsRes.isFailure) {
+                            Result.failure(apiEx)
+                        } else {
+                            Result.success(Unit)
+                        }
                     } else {
+                        _lastError.value = null
                         Result.success(Unit)
                     }
-                } else {
-                    _lastError.value = null
-                    Result.success(Unit)
                 }
             }
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         } finally {
             _isLoading.value = false
         }
@@ -168,7 +193,7 @@ class HomelabRepositoryImpl(
         return nowMs() - readAt <= maxAgeMs
     }
 
-    override suspend fun refreshHosts(): Result<List<TermixHost>> = withContext(ioDispatcher) {
+    override suspend fun refreshHosts(): Result<List<TermixHost>> = request { startedAt ->
         try {
             val raw = api.getHosts()
             val healthMap = _healthSummary.value?.withoutStaleReadings()?.hosts?.associateBy { it.hostId } ?: emptyMap()
@@ -179,20 +204,16 @@ class HomelabRepositoryImpl(
                     status = status,
                 )
             }
-            _hosts.value = enriched
-            _lastError.value = null
-            Result.success(enriched)
+            succeed(startedAt, enriched) { _hosts.value = enriched }
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         }
     }
 
     override suspend fun refreshHostLiveMetrics(
         hostId: Long,
         ensureStarted: Boolean,
-    ): Result<LiveHostMetrics> = withContext(ioDispatcher) {
+    ): Result<LiveHostMetrics> = request { startedAt ->
         try {
             if (ensureStarted) {
                 try {
@@ -209,39 +230,28 @@ class HomelabRepositoryImpl(
             } else {
                 raw
             }
-            _liveMetricsByHost.update { it + (hostId to live) }
-            _lastError.value = null
-            Result.success(live)
+            succeed(startedAt, live) { _liveMetricsByHost.update { it + (hostId to live) } }
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         }
     }
 
     override suspend fun heartbeatHostMetrics(hostId: Long): Result<MetricsCollectionStatus> =
-        withContext(ioDispatcher) {
+        request { startedAt ->
             try {
                 val status = api.heartbeatHostMetrics(hostId)
-                _lastError.value = null
-                Result.success(status)
+                succeed(startedAt, status)
             } catch (t: Throwable) {
-                val apiEx = toTermixApiException(t)
-                _lastError.value = apiEx
-                Result.failure(apiEx)
+                fail(startedAt, t)
             }
         }
 
-    override suspend fun refreshWolDevices(): Result<List<WolDevice>> = withContext(ioDispatcher) {
+    override suspend fun refreshWolDevices(): Result<List<WolDevice>> = request { startedAt ->
         try {
             val devices = api.getWolDevices()
-            _wolDevices.value = devices
-            _lastError.value = null
-            Result.success(devices)
+            succeed(startedAt, devices) { _wolDevices.value = devices }
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         }
     }
 
@@ -255,13 +265,15 @@ class HomelabRepositoryImpl(
         macAddress: String?,
         hostName: String?,
         hostId: Long?,
-    ): Result<WolWakeResult> = withContext(ioDispatcher) {
+    ): Result<WolWakeResult> = request { startedAt ->
         try {
-            val devices = try {
-                val fetched = api.getWolDevices()
-                _wolDevices.value = fetched
-                fetched
+            val fetched = try {
+                api.getWolDevices()
             } catch (_: Exception) {
+                null
+            }
+            val devices = fence.publish(startedAt) {
+                fetched?.let { _wolDevices.value = it }
                 _wolDevices.value
             }
 
@@ -298,25 +310,18 @@ class HomelabRepositoryImpl(
                 deviceName = matchedDevice?.name ?: hostName ?: wakeResult.deviceName,
                 macAddress = matchedDevice?.macAddress ?: targetMac ?: wakeResult.macAddress,
             )
-            _lastError.value = null
-            Result.success(result)
+            succeed(startedAt, result)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         }
     }
 
-    override suspend fun refreshSnippets(): Result<List<TermixSnippet>> = withContext(ioDispatcher) {
+    override suspend fun refreshSnippets(): Result<List<TermixSnippet>> = request { startedAt ->
         try {
             val list = api.getSnippets()
-            _snippets.value = list
-            _lastError.value = null
-            Result.success(list)
+            succeed(startedAt, list) { _snippets.value = list }
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         }
     }
 
@@ -324,7 +329,7 @@ class HomelabRepositoryImpl(
         snippetId: Long,
         hostId: Long,
         resolveSecretsFirst: Boolean,
-    ): Result<SnippetExecutionResult> = withContext(ioDispatcher) {
+    ): Result<SnippetExecutionResult> = request { startedAt ->
         try {
             val secrets = if (resolveSecretsFirst) {
                 try {
@@ -345,28 +350,22 @@ class HomelabRepositoryImpl(
                 resolvedSecrets = secrets,
             )
             val result = api.executeSnippet(request)
-            _lastError.value = null
-            Result.success(result)
+            succeed(startedAt, result)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         }
     }
 
-    override suspend fun createWsTicket(): Result<WsTicket> = withContext(ioDispatcher) {
+    override suspend fun createWsTicket(): Result<WsTicket> = request { startedAt ->
         try {
             val ticket = api.createWsTicket()
-            _lastError.value = null
-            Result.success(ticket)
+            succeed(startedAt, ticket)
         } catch (t: Throwable) {
-            val apiEx = toTermixApiException(t)
-            _lastError.value = apiEx
-            Result.failure(apiEx)
+            fail(startedAt, t)
         }
     }
 
-    override fun clearData() {
+    override fun clearData() = fence.clear {
         _hosts.value = emptyList()
         _metricsSummary.value = null
         _healthSummary.value = null

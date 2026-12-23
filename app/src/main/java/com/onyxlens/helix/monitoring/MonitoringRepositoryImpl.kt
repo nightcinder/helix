@@ -1,5 +1,6 @@
 package com.onyxlens.helix.monitoring
 
+import com.onyxlens.helix.core.api.ClearFence
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
 import com.onyxlens.helix.core.model.HostAliasTable
@@ -172,10 +173,13 @@ class MonitoringRepositoryImpl(
     private val _isLoading = MutableStateFlow(false)
     override val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val fence = ClearFence()
+
     override suspend fun refresh(
         hosts: List<TermixHost>,
         wolDevices: List<WolDevice>,
     ): Result<MonitoringSnapshot> = withContext(Dispatchers.IO) {
+        val startedAt = fence.mark()
         _isLoading.value = true
         try {
             val resultSnapshot = supervisorScope {
@@ -314,7 +318,7 @@ class MonitoringRepositoryImpl(
                 )
             }
 
-            _snapshot.value = resultSnapshot
+            fence.publish(startedAt) { _snapshot.value = resultSnapshot }
             Result.success(resultSnapshot)
         } catch (e: CancellationException) {
             throw e
@@ -325,7 +329,7 @@ class MonitoringRepositoryImpl(
         }
     }
 
-    override fun clearData() {
+    override fun clearData() = fence.clear {
         diunSource.clearSessions()
         _snapshot.value = MonitoringSnapshot()
         _isLoading.value = false

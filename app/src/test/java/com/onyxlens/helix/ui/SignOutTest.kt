@@ -1,9 +1,12 @@
 package com.onyxlens.helix.ui
 
 import androidx.lifecycle.ViewModelStore
+import com.onyxlens.helix.api.HomelabRepositoryImpl
+import com.onyxlens.helix.api.HomelabRepositoryTest
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryTest
 import com.onyxlens.helix.core.model.SftpEntry
+import com.onyxlens.helix.core.model.SnippetExecutionResult
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.TermixHost
@@ -167,5 +170,34 @@ class SignOutTest {
         assertNull(tree.uiState.value.fileEdit)
         assertTrue(tree.uiState.value.logsByTab.isEmpty())
         assertNull(tree.uiState.value.message)
+    }
+
+    @Test
+    fun signOut_dropsDashboardRepliesThatAreStillRunning() = runTest(testDispatcher) {
+        val api = HomelabRepositoryTest.FakeTermixApi()
+        api.hostsList = listOf(TermixHost(id = 1L, name = "core", ip = "192.0.2.10"))
+        api.snippetExecutionResponse = SnippetExecutionResult(success = true, output = "secret output")
+        val repository = HomelabRepositoryImpl(api = api, ioDispatcher = testDispatcher)
+        val dashboard = DashboardViewModel(
+            authManager = FakeAuthManager(),
+            repository = repository,
+            displayBackendDetector = DisplayBackendDetector(FakeDisplayProbe()),
+        )
+        advanceUntilIdle()
+
+        val gate = CompletableDeferred<Unit>()
+        api.gate = gate
+        dashboard.executeSnippet(snippetId = 1L, hostId = 1L)
+        dashboard.refreshHomelabData()
+        runCurrent()
+        dashboard.signOut()
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertNull(dashboard.uiState.value.lastSnippetOutput)
+        assertNull(dashboard.uiState.value.errorMessage)
+        assertTrue(repository.hosts.value.isEmpty())
+        assertTrue(dashboard.uiState.value.hosts.isEmpty())
     }
 }

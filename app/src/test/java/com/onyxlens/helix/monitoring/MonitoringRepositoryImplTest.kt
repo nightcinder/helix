@@ -12,8 +12,11 @@ import com.onyxlens.helix.core.model.DockerSshSession
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.HostStatus
+import com.onyxlens.helix.core.model.MonitoringSnapshot
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolDevice
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -112,6 +115,40 @@ class MonitoringRepositoryImplTest {
         assertEquals(false, snapshot.hostUpByKey["server1"])
         assertEquals(false, snapshot.hostUpByKey["workstation"])
         assertEquals(1_763_940_000_000L, snapshot.lastUpdatedEpochMs)
+    }
+
+    @Test
+    fun refreshStillRunningAtClearDataPublishesNothing(): Unit = runBlocking {
+        promServer.enqueue(MockResponse().setResponseCode(403))
+        grafanaServer.enqueue(MockResponse().setResponseCode(403))
+        val probing = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val repo = MonitoringRepositoryImpl(
+            prometheusClient = PrometheusApiClient(
+                client = OkHttpClient(),
+                baseUrlProvider = { promServer.url("/").toString().trimEnd('/') },
+            ),
+            grafanaClient = GrafanaAlertsClient(
+                client = OkHttpClient(),
+                baseUrlProvider = { grafanaServer.url("/").toString().trimEnd('/') },
+            ),
+            diunSource = DiunLogAlertSource(StubDiunDockerApi(""), diunHostName = ""),
+            tcpReachabilityProbe = { _, _, _ ->
+                probing.complete(Unit)
+                gate.await()
+                true
+            },
+        )
+
+        val hosts = listOf(TermixHost(id = 2L, name = "desktop", ip = "192.0.2.20"))
+        val refresh = async { repo.refresh(hosts, emptyList()) }
+        probing.await()
+        repo.clearData()
+        gate.complete(Unit)
+        refresh.join()
+
+        assertTrue(refresh.isCancelled)
+        assertEquals(MonitoringSnapshot(), repo.snapshot.value)
     }
 
     @Test

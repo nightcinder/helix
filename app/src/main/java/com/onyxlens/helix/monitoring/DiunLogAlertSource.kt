@@ -1,5 +1,6 @@
 package com.onyxlens.helix.monitoring
 
+import com.onyxlens.helix.core.api.ClearFence
 import com.onyxlens.helix.core.api.DockerApi
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
@@ -25,21 +26,21 @@ class DiunLogAlertSource(
 ) {
 
     private val fallbackSessions = ConcurrentHashMap<Long, String>()
+    private val fence = ClearFence()
 
-    fun clearSessions() {
-        fallbackSessions.clear()
-    }
+    fun clearSessions() = fence.clear { fallbackSessions.clear() }
 
     suspend fun fetchDiunAlerts(hosts: List<TermixHost>): List<MonitoringAlert> {
         if (diunHostName.isBlank()) return emptyList()
         val diunHost = HostKeyMatcher.findMatchingHost(hosts, diunHostName) ?: return emptyList()
 
+        val startedAt = fence.mark()
         val existingId = existingSessionIdProvider(diunHost.id)?.takeIf { it.isNotBlank() }
             ?: fallbackSessions[diunHost.id]?.takeIf { it.isNotBlank() }
 
         var sessionId = existingId ?: try {
             dockerApi.connectSsh(diunHost.id).sessionId.also { newId ->
-                if (newId.isNotBlank()) fallbackSessions[diunHost.id] = newId
+                keepSession(startedAt, diunHost.id, newId)
             }
         } catch (e: CancellationException) {
             throw e
@@ -60,7 +61,7 @@ class DiunLogAlertSource(
                 fallbackSessions.remove(diunHost.id)
                 sessionId = try {
                     dockerApi.connectSsh(diunHost.id).sessionId.also { newId ->
-                        if (newId.isNotBlank()) fallbackSessions[diunHost.id] = newId
+                        keepSession(startedAt, diunHost.id, newId)
                     }
                 } catch (ce: CancellationException) {
                     throw ce
@@ -109,6 +110,10 @@ class DiunLogAlertSource(
         }
 
         return parseDiunLogs(logsResult.combinedText)
+    }
+
+    private fun keepSession(startedAt: Int, hostId: Long, sessionId: String) {
+        if (sessionId.isNotBlank()) fence.publish(startedAt) { fallbackSessions[hostId] = sessionId }
     }
 
     companion object {

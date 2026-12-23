@@ -13,14 +13,17 @@ import com.onyxlens.helix.core.model.DockerSshSession
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.ui.state.MonitoringViewModel
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
-import kotlin.coroutines.cancellation.CancellationException
-import org.junit.Assert.assertNull
-import com.onyxlens.helix.ui.state.MonitoringViewModel
 
 class DiunLogAlertSourceTest {
     init {
@@ -34,9 +37,11 @@ class DiunLogAlertSourceTest {
     ) : DockerApi {
         var connectCalls = 0
         var lastTail = 0
+        var connectGate: CompletableDeferred<Unit>? = null
 
         override suspend fun connectSsh(hostId: Long): DockerSshSession {
             connectCalls++
+            connectGate?.await()
             return DockerSshSession(sessionId = "sess-$hostId", hostId = hostId)
         }
 
@@ -153,6 +158,23 @@ class DiunLogAlertSourceTest {
         // clearSessions forces fresh SSH session on next refresh
         source.clearSessions()
         source.fetchDiunAlerts(hosts)
+        assertEquals(2, dockerApi.connectCalls)
+    }
+
+    @Test
+    fun aSessionOpenedBeforeClearSessionsIsNotKept(): Unit = runBlocking {
+        val dockerApi = FakeDockerApi(containers = emptyList(), logs = "")
+        val source = DiunLogAlertSource(dockerApi)
+        val hosts = listOf(TermixHost(id = 7L, name = "core"))
+        val gate = CompletableDeferred<Unit>()
+        dockerApi.connectGate = gate
+
+        val fetch = launch(start = CoroutineStart.UNDISPATCHED) { source.fetchDiunAlerts(hosts) }
+        source.clearSessions()
+        gate.complete(Unit)
+        fetch.join()
+        source.fetchDiunAlerts(hosts)
+
         assertEquals(2, dockerApi.connectCalls)
     }
 

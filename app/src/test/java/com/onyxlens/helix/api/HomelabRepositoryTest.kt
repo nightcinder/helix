@@ -22,6 +22,8 @@ import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolDevice
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.ui.resolveHostStatus
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -32,7 +34,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomelabRepositoryTest {
@@ -311,7 +312,9 @@ class HomelabRepositoryTest {
         assertNull(repository.lastError.value)
     }
 
-    private class FakeTermixApi : TermixApi {
+    internal class FakeTermixApi : TermixApi {
+        /** While set, the host list and snippet runs wait for it. */
+        var gate: CompletableDeferred<Unit>? = null
         var hostsList: List<TermixHost> = emptyList()
         var metricsSummaryResponse: MetricsSummary = MetricsSummary()
         var healthSummaryResponse: HealthSummary = HealthSummary()
@@ -326,7 +329,10 @@ class HomelabRepositoryTest {
         var failWakeWolWith404 = false
         var lastSnippetExecutionRequest: SnippetExecutionRequest? = null
 
-        override suspend fun getHosts(): List<TermixHost> = hostsList
+        override suspend fun getHosts(): List<TermixHost> {
+            gate?.await()
+            return hostsList
+        }
 
         override suspend fun getHost(hostId: Long): TermixHost =
             hostsList.firstOrNull { it.id == hostId } ?: TermixHost(id = hostId)
@@ -383,6 +389,7 @@ class HomelabRepositoryTest {
         override suspend fun executeSnippet(
             request: SnippetExecutionRequest,
         ): SnippetExecutionResult {
+            gate?.await()
             lastSnippetExecutionRequest = request
             return snippetExecutionResponse.copy(
                 snippetId = request.snippetId,
