@@ -605,6 +605,8 @@ fun RightWingPanel(
             workspaceViewModel = workspaceViewModel,
             monitoringViewModel = monitoringViewModel,
             onOpenHost = { host ->
+                // The alert may be newer than what was read of this host, and selecting it again reads nothing.
+                if (host.id == workspaceViewModel.uiState.value.selectedHostId) workspaceViewModel.refresh()
                 dashboardViewModel.selectHost(host.id)
                 onNavChange(nav.copy(rightTab = RightTab.WORKSPACE))
             },
