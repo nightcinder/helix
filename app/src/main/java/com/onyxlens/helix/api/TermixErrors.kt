@@ -6,6 +6,35 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+/*
+ * What went wrong, in words for the person who reads it: no address and no JSON. The reply itself stays in
+ * `responseBody` or `cause`.
+ */
+
+internal fun termixHttpError(status: Int, body: String): TermixApiException.HttpError {
+    val reply = replyObject(body)
+    return TermixApiException.HttpError(
+        httpStatus = status,
+        errorCode = reply?.text("code"),
+        responseBody = body,
+        message = reply?.reason() ?: "Termix answered with HTTP $status",
+    )
+}
+
+/** Our own messages (Tailscale, sign-in) stay as they are; the ones that name an address are replaced. */
+internal fun termixNetworkError(e: IOException): TermixApiException.NetworkError = TermixApiException.NetworkError(
+    message = when (e) {
+        is SocketTimeoutException -> "Termix did not answer in time"
+        is ConnectException, is UnknownHostException -> "Could not reach Termix"
+        else -> e.message ?: "Could not reach Termix"
+    },
+    cause = e,
+)
 
 /** Termix puts the reason in `error`; the connect calls put it in `message`. */
 internal fun Map<String, JsonElement>.reason(): String? = text("error") ?: text("message")

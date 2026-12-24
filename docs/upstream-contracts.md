@@ -39,6 +39,7 @@ Data key expiry:
 ### How it breaks
 
 - A renamed route or a new version prefix returns `404`, which Helix shows as a generic API error.
+- Helix shows the `error` text of a failed call, or `message` when there is no `error`. If Termix renames both, the user sees only "Termix answered with HTTP <code>".
 - If Termix stops accepting `X-Electron-App`, mutating calls fail with `401` or `403`. Those are not `DATA_EXPIRED`, so no re-unlock runs.
 - If the `DATA_EXPIRED` text or close code changes, Helix stops re-unlocking and the user sees errors until they sign in again.
 - A change to the OIDC callback or token delivery breaks sign-in before any API call.

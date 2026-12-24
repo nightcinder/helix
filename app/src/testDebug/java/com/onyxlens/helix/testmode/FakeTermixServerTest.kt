@@ -4,17 +4,20 @@ import com.onyxlens.helix.api.DockerApiClient
 import com.onyxlens.helix.api.HomelabRepositoryImpl
 import com.onyxlens.helix.api.SftpApiClient
 import com.onyxlens.helix.api.TermixApiClient
+import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.TermixApiException
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -65,6 +68,26 @@ class FakeTermixServerTest {
             assertTrue(it.responseBody.orEmpty().contains("port is already allocated"))
         }
         assertTrue(docker.containerAction(session, "c1mon0001", DockerContainerAction.RESTART).success)
+    }
+
+    @Test
+    fun everyFailure_readsAsASentence() = runTest {
+        val session = docker.connectSsh(1).sessionId
+        val folder = files.connect(1).sessionId
+        val workspace = WorkspaceTreeRepositoryImpl(docker, files, Dispatchers.Unconfined)
+        val messages = listOf(
+            httpError { docker.containerAction(session, "c1mon0002", DockerContainerAction.START) },
+            httpError { docker.stackAction(session, "monitoring", DockerStackAction.UP) },
+            httpError { docker.connectSsh(4) },
+            httpError { files.connect(3) },
+            httpError { files.listFiles(folder, "/lost+found") },
+            httpError { files.readFile(folder, "/opt/app/disk.img") },
+            httpError { files.readFile(folder, "/etc/gone") },
+            httpError { workspace.refreshDockerTree(5).getOrThrow() },
+        ).map { it.message }
+        messages.forEach { assertFalse(it, "http" in it.lowercase() || "{" in it || "example.com" in it) }
+        assertEquals("File not found", messages[6])
+        assertEquals("Docker is not enabled for this host in Termix Host Settings", messages[7])
     }
 
     @Test

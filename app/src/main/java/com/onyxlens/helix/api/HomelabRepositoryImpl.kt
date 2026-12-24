@@ -379,12 +379,9 @@ class HomelabRepositoryImpl(
     private fun toTermixApiException(throwable: Throwable): TermixApiException {
         return when (throwable) {
             is TermixApiException -> throwable
-            is java.io.IOException -> TermixApiException.NetworkError(
-                message = throwable.message ?: "Network error",
-                cause = throwable,
-            )
+            is java.io.IOException -> termixNetworkError(throwable)
             is kotlinx.serialization.SerializationException -> TermixApiException.ParseError(
-                message = throwable.message ?: "JSON serialization error",
+                message = "Termix sent a reply Helix could not read",
                 cause = throwable,
             )
             else -> TermixApiException.HttpError(
