@@ -307,10 +307,10 @@ class WorkspaceViewModel(
             verb == RowVerb.STOP || containersByHost.value[hostId].find(containerId)?.isRunning != false
         }
         rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), verb, worked) {
+            val wasSo = containersByHost.value[hostId]?.isAlready(verb, containerId) == true
             val reply = workspaceRepo.performContainerAction(hostId, containerId, action)
-            // The answer can be lost while Docker does it. Only a read since then can show the opposite of what the
-            // button was offered for.
-            val isSo = reply.isFailure && containersByHost.value[hostId]?.isAlready(verb, containerId) == true
+            // The answer can be lost while Docker does it. A state that was there before the press says nothing.
+            val isSo = !wasSo && reply.isFailure && containersByHost.value[hostId]?.isAlready(verb, containerId) == true
             if (isSo) Result.success(DockerActionResult(success = true)) else reply
         }
     }
