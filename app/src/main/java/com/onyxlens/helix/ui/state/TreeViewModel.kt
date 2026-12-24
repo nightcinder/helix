@@ -138,8 +138,11 @@ class TreeViewModel(
             _uiState.update { it.copy(loadingHosts = it.loadingHosts + hostId) }
             workspaceRepo.connectHostWorkspace(hostId)
                 .onFailure { e -> postMessage("Docker connect failed: ${e.message}") }
-            workspaceRepo.refreshDockerTree(hostId)
-                .onFailure { e -> postMessage("Docker refresh failed: ${e.message}") }
+                // Only then: without a session the read would log in again.
+                .onSuccess {
+                    workspaceRepo.refreshDockerTree(hostId)
+                        .onFailure { e -> postMessage("Docker refresh failed: ${e.message}") }
+                }
             _uiState.update { it.copy(loadingHosts = it.loadingHosts - hostId) }
         }
     }
@@ -149,7 +152,6 @@ class TreeViewModel(
             _uiState.update { it.copy(loadingHosts = it.loadingHosts + hostId) }
             workspaceRepo.performContainerAction(hostId, containerId, action)
                 .onFailure { e -> postMessage("${action.wireName} failed: ${e.message}") }
-            workspaceRepo.refreshDockerTree(hostId)
             _uiState.update { it.copy(loadingHosts = it.loadingHosts - hostId) }
         }
     }
@@ -159,7 +161,6 @@ class TreeViewModel(
             _uiState.update { it.copy(loadingHosts = it.loadingHosts + hostId) }
             workspaceRepo.performStackAction(hostId, stackName, action)
                 .onFailure { e -> postMessage("${action.wireName} $stackName failed: ${e.message}") }
-            workspaceRepo.refreshDockerTree(hostId)
             _uiState.update { it.copy(loadingHosts = it.loadingHosts - hostId) }
         }
     }

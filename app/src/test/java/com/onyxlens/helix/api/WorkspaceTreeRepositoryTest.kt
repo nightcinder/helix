@@ -670,11 +670,13 @@ class WorkspaceTreeRepositoryTest {
             }
             gate?.await()
             checkSession(sessionId)
+            listFailure?.let { throw it }
             return containers
         }
 
         /** When set, Docker says no with this reason, in a reply that itself succeeds. */
         var refusal: String? = null
+        var listFailure: Throwable? = null
         var actions = 0
         /** While set, actions on containers and stacks fail with it. */
         var actionFailure: Throwable? = null

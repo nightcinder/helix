@@ -199,7 +199,7 @@ private fun WorkspaceUiState.withoutOldStarts(containers: Map<Long, List<DockerC
 private fun List<DockerContainer>.isAlready(verb: RowVerb, id: String): Boolean = when (verb) {
     RowVerb.START -> find(id)?.isRunning == true
     // Not while it restarts again and again: that is not running, and not stopped either.
-    RowVerb.STOP -> find(id)?.state.let { it == null || it.equals("exited", ignoreCase = true) }
+    RowVerb.STOP -> find(id)?.state.equals("exited", ignoreCase = true)
     else -> false
 }
 
@@ -306,7 +306,8 @@ class WorkspaceViewModel(
         }
         rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), verb, worked) {
             val reply = workspaceRepo.performContainerAction(hostId, containerId, action)
-            // The answer can be lost while Docker does it. The containers were read after that.
+            // The answer can be lost while Docker does it. Only a read since then can show the opposite of what the
+            // button was offered for.
             val isSo = reply.isFailure && containersByHost.value[hostId]?.isAlready(verb, containerId) == true
             if (isSo) Result.success(DockerActionResult(success = true)) else reply
         }

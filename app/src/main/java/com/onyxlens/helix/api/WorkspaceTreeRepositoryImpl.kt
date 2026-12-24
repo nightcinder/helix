@@ -195,7 +195,10 @@ class WorkspaceTreeRepositoryImpl(
     ): Result<DockerActionResult> =
         dockerAction(hostId) { session -> dockerApi.containerAction(session.sessionId, containerId, action) }
 
-    /** Reads the host again after the action, also after one that went wrong: the containers it was for may be gone. */
+    /**
+     * Reads the host again after the action, so a caller must not. Also after one that went wrong: the containers it
+     * was for may be gone. When only the read fails, [lastError] says so.
+     */
     private suspend fun dockerAction(
         hostId: Long,
         call: suspend (DockerSshSession) -> DockerActionResult,
@@ -208,15 +211,13 @@ class WorkspaceTreeRepositoryImpl(
                 publish(startedAt) {}
                 refreshDockerTree(hostId)
             }
-            val result = reply.getOrThrow()
-            publish(startedAt) { _lastError.value = null }
-            Result.success(result)
+            Result.success(reply.getOrThrow())
         } catch (t: Throwable) {
             failure(startedAt, t)
         }
     }
 
-    /** Only in the session that is there. After a login that failed, a read would be a second login. */
+    /** Not when the action could not get a session: the read would try to log in once more. */
     private fun canReadAfter(error: Throwable, hostId: Long): Boolean = when (error) {
         is CancellationException -> false
         is TermixApiException -> !error.isStaleSessionError() && dockerSession(hostId) != null

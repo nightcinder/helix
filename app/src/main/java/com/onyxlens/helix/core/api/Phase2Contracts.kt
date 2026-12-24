@@ -133,6 +133,7 @@ interface WorkspaceTreeRepository {
 
     suspend fun refreshDockerTree(hostId: Long): Result<Unit>
 
+    /** Reads the host again by itself where it can, so a caller must not: that could repeat a refused login. */
     suspend fun performContainerAction(
         hostId: Long,
         containerId: String,
@@ -145,6 +146,7 @@ interface WorkspaceTreeRepository {
         tail: Int = 200,
     ): Result<DockerLogsResult>
 
+    /** Reads the host again by itself, like [performContainerAction]. */
     suspend fun performStackAction(
         hostId: Long,
         stackName: String,
