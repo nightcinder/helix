@@ -1,15 +1,23 @@
 package com.onyxlens.helix.api
 
 import com.onyxlens.helix.core.model.TermixApiException
+import com.onyxlens.helix.tailnet.HomeRouteRouter
+import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.net.UnknownServiceException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 class TermixErrorsTest {
 
@@ -68,20 +76,34 @@ class TermixErrorsTest {
 
     @Test
     fun aFailedConnection_namesNoAddress() {
-        val messages = listOf(
-            ConnectException("Failed to connect to termix.example.com/192.0.2.1:443"),
-            UnknownHostException("Unable to resolve host \"termix.example.com\""),
-            SocketTimeoutException("timeout"),
-            IOException(),
-        ).map { termixNetworkError(it).message }
-        assertEquals(
-            listOf(NOT_REACHED, NOT_REACHED, "Termix did not answer in time", NOT_REACHED),
-            messages,
+        val expected = mapOf(
+            ConnectException("Failed to connect to $HOST/192.0.2.1:443") to NOT_REACHED,
+            NoRouteToHostException("No route to $HOST") to NOT_REACHED,
+            UnknownHostException("Unable to resolve host \"$HOST\"") to NOT_REACHED,
+            SocketTimeoutException("failed to connect to $HOST/192.0.2.1 after 10000ms") to TOO_LATE,
+            InterruptedIOException("timeout") to TOO_LATE,
+            SSLPeerUnverifiedException("Hostname $HOST not verified: certificate: sha256/x") to NOT_SECURE,
+            SSLHandshakeException("Trust anchor for $HOST not found") to NOT_SECURE,
+            IOException("unexpected end of stream on https://$HOST/...") to FAILED,
+            UnknownServiceException("CLEARTEXT communication to $HOST not permitted") to FAILED,
+            SocketException("Connection reset by $HOST") to FAILED,
+            IOException() to FAILED,
         )
-        val ours = IOException("Sign in to Tailscale, then try again.")
-        assertEquals("Sign in to Tailscale, then try again.", termixNetworkError(ours).message)
-        assertSame(ours, termixNetworkError(ours).cause)
+        expected.forEach { (error, words) -> assertEquals("$error", words, termixNetworkError(error).message) }
+    }
+
+    @Test
+    fun helixOwnWords_stayAsTheyAre() {
+        listOf("Sign in to Tailscale, then try again.", HomeRouteRouter.CLEARTEXT_REJECTED_MESSAGE).forEach {
+            val ours = HomeRouteUnavailableException(it)
+            assertEquals(it, termixNetworkError(ours).message)
+            assertSame(ours, termixNetworkError(ours).cause)
+        }
     }
 }
 
+private const val HOST = "termix.example.com"
 private const val NOT_REACHED = "Could not reach Termix"
+private const val TOO_LATE = "Termix did not answer in time"
+private const val NOT_SECURE = "Could not make a secure connection to Termix"
+private const val FAILED = "The connection to Termix failed"

@@ -1,15 +1,18 @@
 package com.onyxlens.helix.api
 
 import com.onyxlens.helix.core.model.TermixApiException
+import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
-import java.net.SocketTimeoutException
+import java.net.NoRouteToHostException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 /*
  * What went wrong, in words for the person who reads it: no address and no JSON. The reply itself stays in
@@ -26,15 +29,21 @@ internal fun termixHttpError(status: Int, body: String): TermixApiException.Http
     )
 }
 
-/** Our own messages (Tailscale, sign-in) stay as they are; the ones that name an address are replaced. */
-internal fun termixNetworkError(e: IOException): TermixApiException.NetworkError = TermixApiException.NetworkError(
-    message = when (e) {
-        is SocketTimeoutException -> "Termix did not answer in time"
-        is ConnectException, is UnknownHostException -> "Could not reach Termix"
-        else -> e.message ?: "Could not reach Termix"
-    },
-    cause = e,
-)
+/**
+ * Only Helix's own words are shown. OkHttp and Android put the address in many of theirs, so none of those is, also
+ * not one that is not known here.
+ */
+internal fun termixNetworkMessage(e: Throwable): String = when (e) {
+    is HomeRouteUnavailableException -> e.message
+    // A socket that times out, and OkHttp's limit for a whole call.
+    is InterruptedIOException -> "Termix did not answer in time"
+    is ConnectException, is NoRouteToHostException, is UnknownHostException -> "Could not reach Termix"
+    is SSLException -> "Could not make a secure connection to Termix"
+    else -> null
+} ?: "The connection to Termix failed"
+
+internal fun termixNetworkError(e: IOException): TermixApiException.NetworkError =
+    TermixApiException.NetworkError(message = termixNetworkMessage(e), cause = e)
 
 /** Termix puts the reason in `error`; the connect calls put it in `message`. */
 internal fun Map<String, JsonElement>.reason(): String? = text("error") ?: text("message")

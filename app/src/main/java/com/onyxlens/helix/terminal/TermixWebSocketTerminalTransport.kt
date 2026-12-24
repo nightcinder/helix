@@ -2,6 +2,7 @@ package com.onyxlens.helix.terminal
 
 import android.util.Log
 import com.onyxlens.helix.api.DefaultTermixJson
+import com.onyxlens.helix.api.termixNetworkMessage
 import com.onyxlens.helix.core.api.TermixApi
 import com.onyxlens.helix.core.model.AuthError
 import com.onyxlens.helix.core.model.AuthentikConfig
@@ -632,7 +633,7 @@ class TermixWebSocketTerminalTransport(
             emitLifecycleEvent(
                 TerminalEvent.Error(
                     tabId = tabId,
-                    message = t.message ?: "WebSocket connection failure",
+                    message = termixNetworkMessage(t),
                     cause = t,
                 )
             )
@@ -640,7 +641,7 @@ class TermixWebSocketTerminalTransport(
                 TerminalEvent.StateChanged(
                     tabId = tabId,
                     state = TerminalConnectionState.Error,
-                    message = t.message,
+                    message = termixNetworkMessage(t),
                 )
             )
             scheduleReconnect(config)

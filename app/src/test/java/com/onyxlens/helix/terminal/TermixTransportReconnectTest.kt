@@ -24,6 +24,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -160,6 +161,23 @@ class TermixTransportReconnectTest {
         val expectedUrl = "https://termix.test/plugin-ws/ssh-terminal/terminal"
         assertEquals(setOf(expectedUrl), factory.sockets.map { it.request.url.toString() }.toSet())
         assertTrue(events.any { it is TerminalEvent.StateChanged && it.state == TerminalConnectionState.Error })
+    }
+
+    @Test
+    fun aDroppedConnection_isReportedWithoutTheAddress() = runTest {
+        val factory = FakeFactory()
+        val transport = newTransport(factory)
+        val events = collect(transport)
+        transport.connect(sshConfig("tab"))
+        val ws = factory.sockets.single()
+        ws.listener.onFailure(ws, java.io.IOException("unexpected end of stream on https://termix.test/..."), null)
+        runCurrent()
+        assertEquals(
+            listOf("The connection to Termix failed"),
+            events.filterIsInstance<TerminalEvent.Error>().map { it.message },
+        )
+        assertFalse(events.filterIsInstance<TerminalEvent.StateChanged>().any { "termix.test" in it.message.orEmpty() })
+        transport.disconnect("tab")
     }
 
     @Test
