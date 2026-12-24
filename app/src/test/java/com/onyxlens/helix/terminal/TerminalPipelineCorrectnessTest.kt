@@ -446,7 +446,8 @@ class TerminalPipelineCorrectnessTest {
         assertTrue(reconnectingLatch.await(3, TimeUnit.SECONDS))
 
         val outputs = observed.filterIsInstance<TerminalEvent.Output>().map { it.data }
-        assertEquals(listOf("before-fail-1\r\n", "before-fail-2\r\n"), outputs)
+        val reason = "\r\n[Helix] The connection to Termix failed\r\n"
+        assertEquals(listOf("before-fail-1\r\n", "before-fail-2\r\n", reason), outputs)
         val lastOutputIdx = observed.indexOfLast { it is TerminalEvent.Output }
         val errorIdx = observed.indexOfFirst { it is TerminalEvent.Error }
         val reconnectingIdx = observed.indexOfFirst {
