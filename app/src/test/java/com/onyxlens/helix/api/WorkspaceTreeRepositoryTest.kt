@@ -401,7 +401,80 @@ class WorkspaceTreeRepositoryTest {
         fakeDockerApi.actionFailure = termixHttpError(400, lost)
         assertTrue(repository.performContainerAction(1L, "c1", DockerContainerAction.START).isFailure)
         assertEquals(2, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun openHost_whenTheNewConnectFails_readsInTheSessionThatIsThere() = runTest(testDispatcher) {
+        fakeDockerApi.uniqueSessions = true
+        repository.openHost(1L).getOrThrow()
+        fakeDockerApi.connectFailure = TermixApiException.NetworkError("Termix did not answer in time")
+        fakeDockerApi.containers = listOf(DockerContainer(id = "c1", name = "plex", state = "running"))
+        repository.openHost(1L).getOrThrow()
+        assertEquals(listOf("c1"), repository.containersByHost.value.getValue(1L).map { it.id })
+        assertEquals(2, fakeDockerApi.connectCount)
+        assertNull(repository.lastError.value)
+
+        // Now that session is dead too. No third login for this press, and the reason is that of the connect.
+        fakeDockerApi.alwaysStale = true
+        val dead = repository.openHost(1L)
+        assertEquals("Termix did not answer in time", dead.exceptionOrNull()?.message)
+        assertEquals("Termix did not answer in time", repository.lastError.value?.message)
+        assertEquals("one for each press", 3, fakeDockerApi.connectCount)
+        assertEquals("what was read stays", 1, repository.containersByHost.value.getValue(1L).size)
+
+        fakeDockerApi.alwaysStale = false
+        fakeDockerApi.connectFailure = null
+        repository.openHost(1L).getOrThrow()
+        assertEquals(4, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun openHost_withANewSessionThatDoesNotWork_logsInOnce() = runTest(testDispatcher) {
+        // Termix answers so when the host asks for a code.
+        fakeDockerApi.alwaysStale = true
+        assertTrue(repository.openHost(1L).isFailure)
+        assertEquals(1, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun aReadAfterAnAction_doesNotLogIn() = runTest(testDispatcher) {
+        repository.openHost(1L).getOrThrow()
+        // The session ends between the action and the read.
+        fakeDockerApi.alwaysStale = true
+        repository.performContainerAction(1L, "c1", DockerContainerAction.STOP).getOrThrow()
+        assertEquals(1, fakeDockerApi.connectCount)
+        assertNotNull("the read says why", repository.lastError.value)
+    }
+
+    @Test
+    fun aReadThatMayNotLogIn_usesTheSessionAnotherCallMade() = runTest(testDispatcher) {
+        fakeDockerApi.uniqueSessions = true
+        repository.openHost(1L).getOrThrow()
+        val old = repository.dockerSessionsByHost.value.getValue(1L).sessionId
+        val gate = CompletableDeferred<Unit>()
+        fakeDockerApi.gate = gate
+        val read = async { repository.refreshDockerTree(1L, mayLogIn = false) }
+        runCurrent()
+        fakeDockerApi.gate = null
+        repository.connectHostWorkspace(1L).getOrThrow()
+        fakeDockerApi.invalidSessionIds += old
+        gate.complete(Unit)
+        read.await().getOrThrow()
+        assertEquals(2, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun openHost_afterASignOut_readsNothing() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        fakeDockerApi.connectGate = gate
+        val open = async { repository.openHost(1L) }
+        runCurrent()
+        repository.clearWorkspace()
+        gate.complete(Unit)
+        open.join()
+        assertTrue(open.isCancelled)
         assertEquals(0, fakeDockerApi.listContainersCalls)
+        assertTrue(repository.dockerSessionsByHost.value.isEmpty())
     }
 
     @Test

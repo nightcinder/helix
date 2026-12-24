@@ -118,6 +118,17 @@ class WorkspaceActionsTest {
     }
 
     @Test
+    fun `a failed action is not done because it was so before the press`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        repo.failures = mapOf(HOST to refused)
+        // The other window was faster.
+        containerIs("exited")
+        workspace.performContainerAction("a", DockerContainerAction.STOP)
+        runCurrent()
+        assertEquals(ActionPhase.FAILED, action?.phase)
+    }
+
+    @Test
     fun `a start that leaves nothing running says so until it runs`() = runTest(dispatcher) {
         containerIs("exited")
         advanceUntilIdle()

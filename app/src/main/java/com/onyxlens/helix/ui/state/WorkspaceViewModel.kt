@@ -284,10 +284,7 @@ class WorkspaceViewModel(
         _uiState.updateIfSelected(hostId) { it.copy(isLoading = true, filesLoading = true) }
         viewModelScope.launch {
             // Each failure comes from its own reply: the repository's lastError does not say which host it is for.
-            // Without a session the read would log in again, and a host can ban the address after a few refused logins.
-            val connect = workspaceRepo.connectHostWorkspace(hostId)
-            val docker = if (connect.isSuccess) workspaceRepo.refreshDockerTree(hostId) else connect
-            val dockerError = docker.exceptionOrNull()?.let(::reasonOf)
+            val dockerError = workspaceRepo.openHost(hostId).exceptionOrNull()?.let(::reasonOf)
             _uiState.updateIfSelected(hostId) { it.copy(errorMessage = dockerError, isLoading = false) }
             // The host or the folder may have changed since.
             val now = _uiState.value

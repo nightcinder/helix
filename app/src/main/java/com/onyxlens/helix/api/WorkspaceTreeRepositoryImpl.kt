@@ -116,7 +116,20 @@ class WorkspaceTreeRepositoryImpl(
         Result.failure(apiEx)
     }
 
-    override suspend fun connectHostWorkspace(hostId: Long): Result<DockerSshSession> =
+    override suspend fun openHost(hostId: Long): Result<Unit> = withContext(ioDispatcher) {
+        val startedAt = _workspaceClears.value
+        val refused = connectHostWorkspace(hostId).exceptionOrNull()
+        val held = publish(startedAt) { dockerSession(hostId) }
+        when {
+            refused == null -> refreshDockerTree(hostId, mayLogIn = false)
+            held == null -> Result.failure(refused)
+            // Why there is no new session says more than what went wrong in the old one.
+            else -> refreshDockerTree(hostId, mayLogIn = false)
+                .fold(onSuccess = { Result.success(it) }, onFailure = { failure(startedAt, refused) })
+        }
+    }
+
+    internal suspend fun connectHostWorkspace(hostId: Long): Result<DockerSshSession> =
         withContext(ioDispatcher) {
             val startedAt = _workspaceClears.value
             try {
@@ -141,13 +154,14 @@ class WorkspaceTreeRepositoryImpl(
             }
         }
 
-    override suspend fun refreshDockerTree(hostId: Long): Result<Unit> =
+    /** Without [mayLogIn] it reads only in the session that is there. */
+    internal suspend fun refreshDockerTree(hostId: Long, mayLogIn: Boolean = true): Result<Unit> =
         withContext(ioDispatcher) {
             val startedAt = _workspaceClears.value
             val read = treeReads.incrementAndGet()
             _isLoading.value = true
             try {
-                withDockerSession(hostId) { session -> coroutineScope {
+                withDockerSession(hostId, mayLogIn) { session -> coroutineScope {
                     val containersDeferred = async { dockerApi.listContainers(session.sessionId, all = true) }
                     val stacksDeferred = async { runCatching { dockerApi.listStacks(session.sessionId) } }
 
@@ -205,23 +219,17 @@ class WorkspaceTreeRepositoryImpl(
     ): Result<DockerActionResult> = withContext(ioDispatcher) {
         val startedAt = _workspaceClears.value
         try {
-            val reply = runCatching { withDockerSession(hostId, call).orThrow() }
+            val reply = runCatching { withDockerSession(hostId, block = call).orThrow() }
             val error = reply.exceptionOrNull()
-            if (error == null || canReadAfter(error, hostId)) {
-                publish(startedAt) {}
-                refreshDockerTree(hostId)
+            if (error !is CancellationException) {
+                val held = publish(startedAt) { dockerSession(hostId) }
+                // The action had its login.
+                if (held != null) refreshDockerTree(hostId, mayLogIn = false)
             }
             Result.success(reply.getOrThrow())
         } catch (t: Throwable) {
             failure(startedAt, t)
         }
-    }
-
-    /** Not when the action could not get a session: the read would try to log in once more. */
-    private fun canReadAfter(error: Throwable, hostId: Long): Boolean = when (error) {
-        is CancellationException -> false
-        is TermixApiException -> !error.isStaleSessionError() && dockerSession(hostId) != null
-        else -> dockerSession(hostId) != null
     }
 
     override suspend fun fetchContainerLogs(
@@ -446,18 +454,23 @@ class WorkspaceTreeRepositoryImpl(
 
     /**
      * Termix keeps SSH sessions in memory, so a restart ends every session id Helix holds. Forget the one that
-     * was refused, reconnect and try once more; a second failure is returned as it is.
+     * was refused, reconnect and try once more; a second failure is returned as it is. Without [mayLogIn] it
+     * tries again only in a session that another call made.
      */
-    private suspend fun <T> withDockerSession(hostId: Long, block: suspend (DockerSshSession) -> T): T {
+    private suspend fun <T> withDockerSession(
+        hostId: Long,
+        mayLogIn: Boolean = true,
+        block: suspend (DockerSshSession) -> T,
+    ): T {
         val startedAt = _workspaceClears.value
-        val session = ensureDockerSession(hostId, startedAt)
+        val session = if (mayLogIn) ensureDockerSession(hostId, startedAt) else heldDockerSession(hostId)
         return try {
             block(session)
         } catch (t: TermixApiException) {
             if (!t.isStaleSessionError()) throw t
             // Another call may have reconnected already. Keep its session.
             publish(startedAt) { _dockerSessionsByHost.update { if (it[hostId] == session) it - hostId else it } }
-            block(ensureDockerSession(hostId, startedAt))
+            block(if (mayLogIn) ensureDockerSession(hostId, startedAt) else dockerSession(hostId) ?: throw t)
         }
     }
 
@@ -475,6 +488,9 @@ class WorkspaceTreeRepositoryImpl(
 
     private fun dockerSession(hostId: Long): DockerSshSession? =
         _dockerSessionsByHost.value[hostId]?.takeIf { it.connected && it.sessionId.isNotBlank() }
+
+    private fun heldDockerSession(hostId: Long): DockerSshSession = dockerSession(hostId)
+        ?: throw TermixApiException.HttpError(httpStatus = 400, message = "Not connected to this host")
 
     private fun sftpSession(hostId: Long): SftpSession? =
         _sftpSessionsByHost.value[hostId]?.takeIf { it.connected && it.sessionId.isNotBlank() }

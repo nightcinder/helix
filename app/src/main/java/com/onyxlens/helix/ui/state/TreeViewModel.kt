@@ -136,13 +136,8 @@ class TreeViewModel(
     fun loadHost(hostId: Long) {
         viewModelScope.launch {
             _uiState.update { it.copy(loadingHosts = it.loadingHosts + hostId) }
-            workspaceRepo.connectHostWorkspace(hostId)
-                .onFailure { e -> postMessage("Docker connect failed: ${e.message}") }
-                // Only then: without a session the read would log in again.
-                .onSuccess {
-                    workspaceRepo.refreshDockerTree(hostId)
-                        .onFailure { e -> postMessage("Docker refresh failed: ${e.message}") }
-                }
+            workspaceRepo.openHost(hostId)
+                .onFailure { e -> postMessage("Docker refresh failed: ${e.message}") }
             _uiState.update { it.copy(loadingHosts = it.loadingHosts - hostId) }
         }
     }
