@@ -16,11 +16,7 @@ import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.MonitoringSourceException
 import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -182,7 +178,8 @@ class DiunLogAlertSourceTest {
     }
 
     private val core = listOf(TermixHost(id = 7L, name = "core"))
-    private val refused = termixHttpError(500, """{"success":false,"message":"authentication failed"}""")
+    private val refused =
+        termixHttpError(500, """{"success":false,"message":"authentication failed","connectionLogs":[]}""")
     private fun apiWithDiun() = FakeDockerApi(listOf(DockerContainer(id = "c-diun", name = "diun")), logs = "")
 
     /** What each of [times] checks says went wrong; null for a check that worked. */
@@ -218,20 +215,30 @@ class DiunLogAlertSourceTest {
     }
 
     @Test
-    fun whenTermixCannotBeReached_theNextCheckTriesAgain(): Unit = runBlocking {
-        listOf(ConnectException("refused"), UnknownHostException("termix"), HomeRouteUnavailableException("away"))
-            .forEach { cause ->
-                val api = apiWithDiun().apply { loginFailure = TermixApiException.NetworkError("No Termix", cause) }
-                val source = DiunLogAlertSource(api)
-                source.check()
-                api.loginFailure = null
-                assertEquals("$cause", listOf(null), source.check())
-            }
-        // It can have logged in before the answer took too long.
-        val slow = TermixApiException.NetworkError("Too slow", SocketTimeoutException("timeout"))
-        val api = apiWithDiun().apply { loginFailure = slow }
-        DiunLogAlertSource(api).check(times = 2)
-        assertEquals(1, api.connectCalls)
+    fun onlyAFailureThatCannotBeALogin_isTriedAgainByItself(): Unit = runBlocking {
+        suspend fun loginsInTwoChecks(failure: Exception): Int {
+            val api = apiWithDiun().apply { loginFailure = failure }
+            DiunLogAlertSource(api).check(times = 2)
+            return api.connectCalls
+        }
+        listOf(
+            TermixApiException.NetworkError("Termix did not answer in time", neverSent = true),
+            TermixApiException.DataExpired(),
+            TermixApiException.Unauthorized(responseBody = """{"error":"Authentication required"}"""),
+            termixHttpError(503, "<html>no server</html>"),
+            termixHttpError(530, "<html>tunnel</html>"),
+            termixHttpError(403, """{"error":"Docker is not enabled for this host.","connectionLogs":[]}"""),
+        ).forEach { assertEquals("$it", 2, loginsInTwoChecks(it)) }
+
+        val logs = """"connectionLogs":[]"""
+        listOf(
+            TermixApiException.NetworkError("Termix did not answer in time"),
+            TermixApiException.Unauthorized(responseBody = """{"error":"Sign in first",$logs}"""),
+            TermixApiException.ParseError("odd"),
+            termixHttpError(504, "<html>too slow</html>"),
+            termixHttpError(503, """{"error":"odd",$logs}"""),
+            termixHttpError(500, "{}"),
+        ).forEach { assertEquals("$it", 1, loginsInTwoChecks(it)) }
     }
 
     @Test

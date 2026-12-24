@@ -42,8 +42,37 @@ internal fun termixNetworkMessage(e: Throwable): String = when (e) {
     else -> null
 } ?: "The connection to Termix failed"
 
-internal fun termixNetworkError(e: IOException): TermixApiException.NetworkError =
-    TermixApiException.NetworkError(message = termixNetworkMessage(e), cause = e)
+internal fun termixNetworkError(e: IOException, neverSent: Boolean = false): TermixApiException.NetworkError =
+    TermixApiException.NetworkError(message = termixNetworkMessage(e), cause = e, neverSent = neverSent)
+
+/**
+ * Whether an SSH connect that failed can have been a login on the host, which must not be repeated without the user.
+ * Plugin-Docker 1.5.0 answers 403 and 404 before it tries the host. Its other replies to a connect have
+ * `connectionLogs`, except when it does not know the user. So one without them is from Termix itself or from a proxy.
+ */
+internal fun Throwable.mayHaveLoggedIn(): Boolean = when (this) {
+    is TermixApiException.NetworkError -> !neverSent
+    is TermixApiException.HttpError ->
+        httpStatus !in BEFORE_THE_LOGIN && (hasConnectionLogs(responseBody) || httpStatus !in NOT_DELIVERED)
+    is TermixApiException.Unauthorized -> hasConnectionLogs(responseBody)
+    is TermixApiException.DataExpired, is TermixApiException.NotConfigured -> false
+    else -> true
+}
+
+private fun hasConnectionLogs(body: String?): Boolean = "connectionLogs" in replyObject(body.orEmpty()).orEmpty()
+
+private val BEFORE_THE_LOGIN = setOf(403, 404)
+
+/**
+ * What a proxy says when Termix is down or it takes no more requests; 521 to 523 and 530 are from Cloudflare. A proxy
+ * that waited too long (504, 524) is not here, because Termix may have gone on.
+ */
+private val NOT_DELIVERED = setOf(429, 502, 503, 521, 522, 523, 530)
+
+/** What a connect waits for when it is not done. That reply has status 200 and neither `success` nor `status`. */
+internal fun Map<String, JsonElement>.waitsForUser(): String? =
+    listOf("requires_totp", "requires_browser_sign_in")
+        .firstOrNull { (this[it] as? JsonPrimitive)?.booleanOrNull == true }
 
 /** Termix puts the reason in `error`; the connect calls put it in `message`. */
 internal fun Map<String, JsonElement>.reason(): String? = text("error") ?: text("message")

@@ -2,6 +2,7 @@ package com.onyxlens.helix.monitoring
 
 import com.onyxlens.helix.api.SharedConnect
 import com.onyxlens.helix.api.isStaleSessionError
+import com.onyxlens.helix.api.mayHaveLoggedIn
 import com.onyxlens.helix.core.api.ClearFence
 import com.onyxlens.helix.core.api.DockerApi
 import com.onyxlens.helix.core.model.AlertSeverity
@@ -12,10 +13,6 @@ import com.onyxlens.helix.core.model.MonitoringSourceException
 import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.UnknownHostException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -96,7 +93,7 @@ class DiunLogAlertSource(
                 ownSessions[host.id]
             }
         }) { logIn(host, startedAt) }
-        // Termix also answers a login that waits for a code, with a session that does not work.
+        // A login that worked, but whose session is gone at once: the next one would end the same way.
         val containers = listOrNull(new) ?: run {
             ownSessions.remove(host.id, new)
             throw loginFailed(host, startedAt, IllegalStateException("The session does not work"))
@@ -121,14 +118,8 @@ class DiunLogAlertSource(
             message = "Diun SSH connect failed on ${host.displayName}: ${e.message}",
             cause = e,
         )
-        // Nothing reached Termix, so there was no login. Any other failure can be one.
-        if (!e.neverReachedTermix()) fence.publish(startedAt) { failedLogins[host.id] = failure }
+        if (e.mayHaveLoggedIn()) fence.publish(startedAt) { failedLogins[host.id] = failure }
         return failure
-    }
-
-    private fun Throwable.neverReachedTermix(): Boolean = generateSequence(this) { it.cause }.any {
-        it is ConnectException || it is NoRouteToHostException || it is UnknownHostException ||
-            it is HomeRouteUnavailableException
     }
 
     /** Null when Termix no longer has the session. Any other error is no reason for a new login. */

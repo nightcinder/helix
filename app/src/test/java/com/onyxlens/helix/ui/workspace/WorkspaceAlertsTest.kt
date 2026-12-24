@@ -69,6 +69,10 @@ class WorkspaceAlertsTest {
         override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>) =
             Result.success(snapshot.value)
         override fun clearData() = Unit
+        var loginRetries = 0
+        override fun retryLogins() {
+            loginRetries++
+        }
     }
 
     private fun containersOnNas(state: String) {
@@ -110,6 +114,16 @@ class WorkspaceAlertsTest {
         composeRule.onAllNodesWithText("Start").assertCountEquals(0)
         composeRule.onNodeWithText("Open").performClick()
         assertEquals(listOf(nas.id), opened)
+    }
+
+    @Test
+    fun tryAgain_allowsOneMoreLogin_aCheckByItselfDoesNot() {
+        monitoring.snapshot.value =
+            monitoring.snapshot.value.copy(sourceErrors = mapOf(AlertSource.DIUN to "authentication failed"))
+        show()
+        assertEquals(0, monitoring.loginRetries)
+        composeRule.onNodeWithText("Try again").performClick()
+        assertEquals(1, monitoring.loginRetries)
     }
 
     @Test

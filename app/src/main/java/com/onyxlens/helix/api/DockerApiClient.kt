@@ -66,6 +66,19 @@ class DockerApiClient(
         client.newBuilder().readTimeout(ACTION_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
     }
 
+    /** Notes in the [Delivery] of a request that there is a connection to send it on. */
+    private val connectClient by lazy {
+        client.newBuilder().addNetworkInterceptor { chain ->
+            chain.request().tag(Delivery::class.java)?.started = true
+            chain.proceed(chain.request())
+        }.build()
+    }
+
+    private class Delivery {
+        @Volatile
+        var started = false
+    }
+
     private val mediaTypeJson = "application/json; charset=utf-8".toMediaType()
     private val emptyJsonBody = "{}".toRequestBody(mediaTypeJson)
 
@@ -80,18 +93,22 @@ class DockerApiClient(
         }
         val body = json.encodeToString(JsonObject.serializer(), payload).toRequestBody(mediaTypeJson)
         val request = newRequest("POST", "/plugin-api/docker/ssh/connect", body)
-        val response = executeRaw(request)
+            .newBuilder().tag(Delivery::class.java, Delivery()).build()
+        val response = executeRaw(request, connectClient)
         return handleResponse(response) { bodyString ->
             val root = runCatching { json.parseToJsonElement(bodyString) }.getOrNull() as? JsonObject
             val status = root.stringField("status")
             val success = root?.get("success")?.jsonPrimitive?.booleanOrNull
-            if (success == false || (status != null && status != "success")) {
-                val reason = root?.reason()
+            val waiting = root?.waitsForUser()
+            val notDone = success == false || (status != null && status != "success")
+            if (waiting != null || notDone) {
+                val reason = waiting?.let { "the host asks for a code or a sign-in, which Helix cannot answer" }
+                    ?: root?.reason()
                     ?: status
                     ?: "unknown"
                 throw TermixApiException.HttpError(
                     httpStatus = 200,
-                    errorCode = status,
+                    errorCode = status ?: waiting,
                     responseBody = bodyString,
                     message = "Docker SSH connect for host $hostId did not complete: $reason",
                 )
@@ -291,7 +308,8 @@ class DockerApiClient(
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) {
-                        continuation.resumeWithException(termixNetworkError(e))
+                        val neverSent = request.tag(Delivery::class.java)?.started == false
+                        continuation.resumeWithException(termixNetworkError(e, neverSent))
                     }
                 }
 
