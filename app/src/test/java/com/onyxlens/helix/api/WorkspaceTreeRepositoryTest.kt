@@ -180,6 +180,14 @@ class WorkspaceTreeRepositoryTest {
     }
 
     @Test
+    fun aConnectionThatDropsDuringALookup_doesNotCostTheList() = runTest(testDispatcher) {
+        fakeDockerApi.lookupFailure = java.io.IOException("unexpected end of stream")
+        val members = membersOf(listOf(DockerStack(name = "web", serviceCount = 2)), "web-app-1", "own")
+        assertEquals(listOf("web-app-1"), members["web"])
+        assertEquals(listOf("own"), members[""])
+    }
+
+    @Test
     fun aSessionLostWhileAskingForServices_isReconnected() = runTest(testDispatcher) {
         fakeDockerApi.uniqueSessions = true
         fakeDockerApi.lostAtLookup += "docker-session-1-1"
@@ -501,17 +509,17 @@ class WorkspaceTreeRepositoryTest {
         /** The containers Termix names for a stack. A stack that is not here cannot be read. */
         var services: Map<String, List<String>> = emptyMap()
         val lookups = mutableListOf<String>()
+        var lookupFailure: Throwable? = null
         /** Sessions that end after the container list was read. */
         val lostAtLookup = mutableSetOf<String>()
 
         override suspend fun listStackContainerNames(sessionId: String, stackName: String): List<String> {
             lookups += stackName
-            if (sessionId in lostAtLookup) {
-                throw TermixApiException.HttpError(
-                    httpStatus = 400,
-                    responseBody = """{"error":"SSH session not found or not connected"}""",
-                )
-            }
+            val lost = TermixApiException.HttpError(
+                httpStatus = 400,
+                responseBody = """{"error":"SSH session not found or not connected"}""",
+            )
+            (lookupFailure ?: lost.takeIf { sessionId in lostAtLookup })?.let { throw it }
             return services[stackName] ?: throw TermixApiException.HttpError(httpStatus = 500)
         }
 
