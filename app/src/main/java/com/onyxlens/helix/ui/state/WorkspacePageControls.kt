@@ -55,7 +55,7 @@ class WorkspacePageControls internal constructor(
         if (it.readOnly || it.status == EditorStatus.Checking || it.draft == text) return@updateEditor it
         // A save under way keeps its status; "Saved" and an old failure go away with the next change.
         val status = if (it.saving) it.status else EditorStatus.Idle
-        it.copy(draft = text, typedIn = typedIn, askDiscard = false, status = status)
+        it.copy(draft = text, typedIn = typedIn, askDiscard = false, leaving = false, status = status)
     }
 
     /**
@@ -72,35 +72,40 @@ class WorkspacePageControls internal constructor(
         scope.launch {
             val problem = if (page.dirty) repo.writeProblem(page) else repo.newerOnHost(page)
             when {
-                problem != null -> state.updateSame(page, problem)
+                // The page stays, because it says what went wrong.
+                problem != null -> state.updateSame(page) { problem(it).copy(leaving = false) }
                 stackName == null ->
                     state.updateSame(page) { it.copy(savedText = page.draft).finished(EditorStatus.Saved) }
                 // Only signing out takes the page away before this. Then nothing is applied any more.
                 page.sameTarget(state.value.page) -> apply(page, stackName)
             }
+            state.leaveIfAsked()
         }
     }
 
     private suspend fun apply(page: WorkspacePage.Editor, stackName: String) {
         state.updateSame(page) { it.copy(savedText = page.draft, status = EditorStatus.Applying) }
-        val end = bringUp(page.hostId, stackName, if (page.dirty) "Saved, but not applied." else "Not applied.")
+        val notApplied = if (page.dirty) "Saved, but not applied." else "Not applied."
+        // Runs as an action of the stack's own row, which shows how it goes when the page is closed.
+        val running = rows.start(RowKey(page.hostId, RowKey.Kind.STACK, stackName), RowVerb.APPLY) {
+            repo.performStackAction(page.hostId, stackName, DockerStackAction.UP)
+        }
+        if (running == null) {
+            // The row shows the other action, so only this page can say it.
+            val busy = EditorStatus.Failed("$notApplied The stack is busy with another action.")
+            state.updateSame(page) { it.copy(status = busy, leaving = false) }
+            return
+        }
+        state.leaveIfAsked()
+        val failure = running.await()
         state.updateSame(page) {
             when {
                 // Opened again since, with a status of its own.
                 it.status != EditorStatus.Applying -> it
-                end == EditorStatus.Applied -> it.finished(end)
-                else -> it.copy(status = end)
+                failure != null -> it.copy(status = EditorStatus.Failed("$notApplied ${reasonOf(failure)}"))
+                else -> it.finished(EditorStatus.Applied)
             }
         }
-    }
-
-    /** Runs as an action of the stack's own row, which shows how it goes when the page is closed. */
-    private suspend fun bringUp(hostId: Long, stackName: String, notApplied: String): EditorStatus {
-        val running = rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), RowVerb.APPLY) {
-            repo.performStackAction(hostId, stackName, DockerStackAction.UP)
-        } ?: return EditorStatus.Failed("$notApplied The stack is busy with another action.")
-        return running.await()?.let { EditorStatus.Failed("$notApplied ${reasonOf(it)}") }
-            ?: EditorStatus.Applied
     }
 
     /**
@@ -110,12 +115,22 @@ class WorkspacePageControls internal constructor(
     fun close() {
         val editor = state.value.page as? WorkspacePage.Editor
         when {
-            editor?.status == EditorStatus.Saving || editor?.status == EditorStatus.Checking -> Unit
+            editor?.holdsPage == true -> Unit
             editor?.dirty == true && !editor.askDiscard -> state.updateEditor { it.copy(askDiscard = true) }
             // Back a second time means "no, stay": it must never be the way to lose the text.
             editor?.dirty == true -> keepEditing()
             else -> discard()
         }
+    }
+
+    /**
+     * Something else has to come in front, such as the alerts. Unlike Back it never answers the question about unsaved
+     * text, and during a save it is remembered: the page goes when the text is safe, and stays when the save fails.
+     */
+    fun leave() {
+        state.update { if (it.page is WorkspacePage.Editor) it else it.copy(page = null) }
+        state.updateEditor { it.copy(leaving = true) }
+        state.leaveIfAsked()
     }
 
     fun keepEditing() = state.updateEditor { it.copy(askDiscard = false) }
@@ -173,6 +188,16 @@ private fun MutableStateFlow<WorkspaceUiState>.updateEditor(
     transform: (WorkspacePage.Editor) -> WorkspacePage.Editor,
 ) = update { state ->
     (state.page as? WorkspacePage.Editor)?.let { state.copy(page = transform(it)) } ?: state
+}
+
+/** Carries out [WorkspacePageControls.leave], once no save holds the page. */
+private fun MutableStateFlow<WorkspaceUiState>.leaveIfAsked() = update { state ->
+    val editor = state.page as? WorkspacePage.Editor
+    when {
+        editor == null || !editor.leaving || editor.holdsPage -> state
+        editor.dirty -> state.copy(page = editor.copy(leaving = false, askDiscard = true))
+        else -> state.copy(page = null)
+    }
 }
 
 /** Changes the open editor only while it is still the one that [page] was. */

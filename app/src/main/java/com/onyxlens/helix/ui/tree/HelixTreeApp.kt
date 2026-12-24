@@ -115,7 +115,6 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.StreamScreen
-import com.onyxlens.helix.ui.workspace.AlertList
 import kotlinx.coroutines.launch
 
 private const val TREE_WIDTH_DP = 320
@@ -288,8 +287,7 @@ fun rememberTreeWiring(
                         if (controller.openTerminal(host)) onEnsureTabsVisible?.invoke()
                     },
                     onOpenAlerts = {
-                        if (inFullSpace) treeViewModel.setShowAlertsModal(true)
-                        else controller.openGlobal(TabKind.ALERTS)
+                        if (controller.openGlobal(TabKind.ALERTS)) onEnsureTabsVisible?.invoke()
                     },
                     onOpenSnippets = { controller.openGlobal(TabKind.SNIPPETS) },
                 )
@@ -497,9 +495,10 @@ fun HelixTreeApp(
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
             onRefresh = { dashboardViewModel.refreshHomelabData() },
             onAlerts = {
-                if (inFullSpace) {
-                    treeViewModel.setShowAlertsModal(true)
-                } else if (controller.openGlobal(TabKind.ALERTS)) {
+                if (controller.openGlobal(TabKind.ALERTS)) {
+                    if (inFullSpace) {
+                        treeViewModel.setTabsVisible(true)
+                    }
                     afterOpen()
                 }
             },
@@ -551,6 +550,9 @@ fun HelixTreeApp(
             env = wiring.env,
             alertCount = monitoringUiState.activeAlertCount,
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
+            onOpenAlerts = {
+                if (controller.openGlobal(TabKind.ALERTS)) treeViewModel.setTabsVisible(true)
+            },
             onOpenStream = {
                 val host = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
                     ?: dashboardUiState.hosts.firstOrNull()
@@ -776,6 +778,7 @@ private fun FullSpaceLayout(
     alertCount: Int,
     hasCriticalAlerts: Boolean,
     onOpenStream: () -> Unit,
+    onOpenAlerts: () -> Unit,
     onConfirmPendingNode: (com.onyxlens.helix.ui.state.PendingNodeConfirmation) -> Unit,
     topBar: @Composable (@Composable RowScope.() -> Unit) -> Unit,
     banners: @Composable () -> Unit,
@@ -809,13 +812,13 @@ private fun FullSpaceLayout(
     // Capture fresh state & callbacks for Orbiter subcomposition (Orbiter lambdas can capture stale closures).
     val currentTreeVisible by rememberUpdatedState(treeVisible)
     val currentTabsVisible by rememberUpdatedState(tabsVisible)
-    val currentShowAlerts by rememberUpdatedState(treeState.showAlertsModal)
     val currentShowSession by rememberUpdatedState(treeState.showSessionModal)
     val currentStreamPoppedOut by rememberUpdatedState(treeState.streamPoppedOut)
     val currentCanPopOutStream by rememberUpdatedState(
         effectiveTabs.active?.kind == TabKind.STREAM || treeState.streamPoppedOut,
     )
     val currentOnOpenStream by rememberUpdatedState(onOpenStream)
+    val currentOnOpenAlerts by rememberUpdatedState(onOpenAlerts)
     val currentOnRequestHomeSpace by rememberUpdatedState(onRequestHomeSpace)
     val currentOnRecenter by rememberUpdatedState(onRecenter)
 
@@ -823,14 +826,13 @@ private fun FullSpaceLayout(
         FullSpaceControls(
             treeVisible = currentTreeVisible,
             tabsVisible = currentTabsVisible,
-            showAlerts = currentShowAlerts,
             showSession = currentShowSession,
             canPopOutStream = currentCanPopOutStream,
             streamPoppedOut = currentStreamPoppedOut,
             alertCount = alertCount,
             hasCriticalAlerts = hasCriticalAlerts,
             onOpenStream = { currentOnOpenStream() },
-            onToggleAlerts = { treeViewModel.setShowAlertsModal(!currentShowAlerts) },
+            onOpenAlerts = { currentOnOpenAlerts() },
             onToggleSession = { treeViewModel.setShowSessionModal(!currentShowSession) },
             onToggleStreamPopOut = { treeViewModel.setStreamPoppedOut(!currentStreamPoppedOut) },
             onToggleTree = { treeViewModel.toggleTreeVisible() },
@@ -928,54 +930,6 @@ private fun FullSpaceLayout(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        if (treeState.showAlertsModal) SpatialPanel(
-            modifier = SubspaceModifier
-                .width(780.dp)
-                .height(580.dp)
-                .offset(0.dp, 0.dp, 180.dp)
-                .movable()
-                .resizable(),
-        ) {
-            Surface(
-                color = FULL_SPACE_SURFACE_COLOR,
-                shape = RoundedCornerShape(CornerLarge),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconButton(onClick = { treeViewModel.setShowAlertsModal(false) }) {
-                            Icon(HelixIcons.Close, contentDescription = "Close alerts")
-                        }
-                    }
-                    AlertList(
-                        state = env.monitoringState,
-                        hosts = dashboardUiState.hosts,
-                        onCheck = {
-                            val mon = env.monitoring
-                            if (mon != null && dashboardUiState.hosts.isNotEmpty()) {
-                                mon.refresh(dashboardUiState.hosts, dashboardUiState.wolDevices)
-                            } else {
-                                dashboardViewModel.refreshHomelabData()
-                            }
-                        },
-                        onTerminal = { host ->
-                            env.onOpenHostTerminal(host)
-                            treeViewModel.setTabsVisible(true)
-                            treeViewModel.setShowAlertsModal(false)
-                        },
-                        modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
-                    )
                 }
             }
         }
@@ -1147,14 +1101,13 @@ private fun FullSpaceLayout(
 private fun FullSpaceControls(
     treeVisible: Boolean,
     tabsVisible: Boolean,
-    showAlerts: Boolean,
     showSession: Boolean,
     canPopOutStream: Boolean,
     streamPoppedOut: Boolean,
     alertCount: Int,
     hasCriticalAlerts: Boolean,
     onOpenStream: () -> Unit,
-    onToggleAlerts: () -> Unit,
+    onOpenAlerts: () -> Unit,
     onToggleSession: () -> Unit,
     onToggleStreamPopOut: () -> Unit,
     onToggleTree: () -> Unit,
@@ -1204,7 +1157,7 @@ private fun FullSpaceControls(
                 Text(" Desktop", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             OutlinedButton(
-                onClick = onToggleAlerts,
+                onClick = onOpenAlerts,
                 shape = RoundedCornerShape(CornerSmall),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                 modifier = Modifier.height(30.dp),
@@ -1215,7 +1168,7 @@ private fun FullSpaceControls(
                     tint = HelixTextStrong,
                     modifier = Modifier.size(14.dp),
                 )
-                Text(if (showAlerts) " Hide Alerts" else " Alerts", fontSize = 14.sp, color = HelixText)
+                Text(" Alerts", fontSize = 14.sp, color = HelixText)
                 if (alertCount > 0) {
                     AlertCountBadge(
                         count = alertCount,

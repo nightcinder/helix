@@ -105,12 +105,17 @@ sealed interface WorkspacePage {
         val locked: TextLock? = null,
         val status: EditorStatus = EditorStatus.Idle,
         val askDiscard: Boolean = false,
+        /** Asked to go away during a save. It goes when the save is through. */
+        val leaving: Boolean = false,
         /** The field that typed [draft]. The phone and the glasses can show the same editor. */
         val typedIn: Any? = null,
     ) : WorkspacePage {
         val readOnly: Boolean get() = locked != null
         val dirty: Boolean get() = savedText != null && draft != savedText
         val saving: Boolean get() = status in BUSY_STATUS
+
+        /** The text is on its way to or from the host. Applying comes after that. */
+        val holdsPage: Boolean get() = status == EditorStatus.Saving || status == EditorStatus.Checking
 
         /** It was read, it is text, and nothing is being done with it. */
         val ready: Boolean get() = savedText != null && !readOnly && !saving

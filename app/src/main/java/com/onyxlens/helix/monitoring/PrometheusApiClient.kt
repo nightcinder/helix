@@ -326,18 +326,20 @@ class PrometheusApiClient(
         val kumaTargets = upSamples.filter { it.metric["job"].orEmpty().contains("kuma", ignoreCase = true) }
             .map { it.value >= 1.0 }
         val kumaUp = kumaTargets.takeIf { it.isNotEmpty() }?.all { it }
+        val someKumaUp = kumaTargets.any { it }
+        val outOfReach = if (someKumaUp) "a part of Uptime Kuma" else "Uptime Kuma"
 
         PrometheusFetchResult(
             alerts = kumaAlerts(kuma.items) + promAlerts.items,
             hostMetricsByKey = builders.mapValues { it.value.toImmutable() },
             hostUpByKey = hostUpByKey,
             sourceErrors = listOfNotNull(
-                (kuma.error ?: "Prometheus cannot reach Uptime Kuma".takeIf { kumaUp == false })
+                (kuma.error ?: "Prometheus cannot reach $outOfReach".takeIf { kumaUp == false })
                     ?.let { AlertSource.UPTIME_KUMA to it },
                 promAlerts.error?.let { AlertSource.PROMETHEUS to it },
             ).toMap(),
             hasKuma = kuma.error != null || kumaUp != null || kuma.items.isNotEmpty(),
-            kumaInPart = kuma.error == null && kumaUp == false && kumaTargets.any { it },
+            kumaInPart = kuma.error == null && kumaUp == false && someKumaUp,
         )
     }
 
