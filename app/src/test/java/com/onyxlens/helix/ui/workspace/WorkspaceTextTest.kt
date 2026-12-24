@@ -94,6 +94,10 @@ class WorkspaceTextTest {
         assertEquals(Line("grafana", Tone.WARNING), containerLine(stopped, null))
         assertEquals(Line("grafana, starting", Tone.WARNING), line(stopped, RowVerb.START, ActionPhase.BUSY))
         assertEquals(Line("loki, running again"), line(up, RowVerb.RESTART, ActionPhase.DONE))
+        assertEquals(
+            Line("grafana is not seen running after the restart", Tone.WARNING),
+            unseenLine(stopped, RowAction(RowVerb.RESTART, ActionPhase.UNSEEN)),
+        )
         assertEquals(Line("grafana did not start", Tone.ERROR), line(stopped, RowVerb.START, ActionPhase.FAILED))
         // Docker accepted the start, but the container is not running: do not say that it is.
         assertEquals(Line("grafana", Tone.WARNING), line(stopped, RowVerb.START, ActionPhase.DONE))

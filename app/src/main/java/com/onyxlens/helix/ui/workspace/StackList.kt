@@ -237,6 +237,7 @@ private fun ContainerRow(
             }
         }
         failed?.reason?.let { Reason(it) }
+        if (action?.phase == ActionPhase.UNSEEN && !container.isRunning) Reason(unseenLine(container, action).text)
     }
 }
 
@@ -252,9 +253,10 @@ private fun Reason(text: String) {
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = HelixTextSecondary,
-        maxLines = 4,
+        // Docker puts the reason at the end.
+        maxLines = 10,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(end = 12.dp, bottom = 8.dp),
+        modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 

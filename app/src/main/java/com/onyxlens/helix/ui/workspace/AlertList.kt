@@ -26,10 +26,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,7 +56,7 @@ internal fun AlertList(
     state: MonitoringUiState,
     hosts: List<TermixHost>,
     onCheck: () -> Unit,
-    onTerminal: ((TermixHost) -> Unit)?,
+    action: (MonitoringAlert, TermixHost?) -> AlertAction?,
     modifier: Modifier = Modifier,
 ) {
     // At first the hosts are still on their way. Once there is a result it has to stay fresh, also without hosts.
@@ -87,7 +90,7 @@ internal fun AlertList(
             }
             return@LazyColumn
         }
-        item(key = "open") { OpenAlerts(state, hosts, now, onTerminal) }
+        item(key = "open") { OpenAlerts(state, hosts, now, action) }
         item(key = "sources") { Sources(state, tryAgain) }
         updates(state.imageUpdates, updatesOpen, now) { updatesOpen = !updatesOpen }
     }
@@ -139,7 +142,7 @@ private fun OpenAlerts(
     state: MonitoringUiState,
     hosts: List<TermixHost>,
     now: Long,
-    onTerminal: ((TermixHost) -> Unit)?,
+    actionFor: (MonitoringAlert, TermixHost?) -> AlertAction?,
 ) {
     val alerts = state.openAlerts
     if (alerts.isEmpty() && state.watchersSetUp.isEmpty()) return
@@ -151,16 +154,15 @@ private fun OpenAlerts(
         alerts.forEachIndexed { index, alert ->
             if (index > 0) HorizontalDivider(color = HelixDivider)
             val host = MonitoringViewModel.resolveAlertTargetHost(alert, hosts)
-            val terminal = onTerminal?.takeIf { host?.enableTerminal == true }
-            TileRow(alert.title, alertLine(alert, host, now), severityName(alert)) {
-                if (host != null && terminal != null) {
+            val action = actionFor(alert, host)
+            TileRow(alert.title, alertLine(alert, host, now), severityName(alert), action?.note) {
+                if (action != null) {
                     HelixButton(
-                        label = "Terminal",
-                        onClick = { terminal(host) },
+                        label = action.label,
+                        onClick = action.run,
                         variant = HelixButtonVariant.Secondary,
-                        modifier = Modifier.semantics {
-                            contentDescription = "Terminal on ${host.displayName}, ${alert.title}"
-                        },
+                        pending = action.busy,
+                        modifier = Modifier.semantics { contentDescription = "${action.label}, ${alert.title}" },
                     )
                 }
             }
@@ -169,7 +171,13 @@ private fun OpenAlerts(
 }
 
 @Composable
-private fun TileRow(title: String, line: Line, severity: String? = null, action: @Composable () -> Unit) {
+private fun TileRow(
+    title: String,
+    line: Line,
+    severity: String? = null,
+    note: Line? = null,
+    action: @Composable () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,6 +194,17 @@ private fun TileRow(title: String, line: Line, severity: String? = null, action:
                     line.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = line.tone.color(HelixTextSecondary),
+                )
+            }
+            if (note != null) {
+                Text(
+                    note.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = note.tone.color(HelixTextSecondary),
+                    // Docker puts the reason at the end.
+                    maxLines = 10,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }

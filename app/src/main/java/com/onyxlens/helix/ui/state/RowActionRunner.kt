@@ -13,21 +13,34 @@ import kotlinx.coroutines.launch
 internal class RowActionRunner(
     private val state: MutableStateFlow<WorkspaceUiState>,
     private val scope: CoroutineScope,
+    private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
-    /** Gives the error, or null when it worked. Returns null at once, and does nothing, while the row is busy. */
-    fun start(key: RowKey, verb: RowVerb, call: suspend () -> Result<DockerActionResult>): Deferred<Throwable?>? {
+    /**
+     * Gives the error, or null when Docker took it. Returns null at once, and does nothing, while the row is busy.
+     * [worked] is asked after a call without an error.
+     */
+    fun start(
+        key: RowKey,
+        verb: RowVerb,
+        worked: () -> Boolean = { true },
+        call: suspend () -> Result<DockerActionResult>,
+    ): Deferred<Throwable?>? {
         if (state.value.actions[key]?.phase == ActionPhase.BUSY) return null
         state.update { it.copy(actions = it.actions + (key to RowAction(verb, ActionPhase.BUSY))) }
         return scope.async {
             val error = call().exceptionOrNull()
-            val end = if (error == null) {
-                RowAction(verb, ActionPhase.DONE)
-            } else {
-                RowAction(verb, ActionPhase.FAILED, reasonOf(error))
+            val end = when {
+                error != null -> RowAction(verb, ActionPhase.FAILED, reasonOf(error))
+                worked() -> RowAction(verb, ActionPhase.DONE)
+                else -> RowAction(verb, ActionPhase.UNSEEN)
             }
             // Signing out clears the actions; a reply that comes later must not bring one back.
-            state.update { if (key in it.actions) it.copy(actions = it.actions + (key to end)) else it }
-            if (error == null) scope.launch { dropLater(key, end) }
+            val now = clockMs()
+            state.update {
+                if (key !in it.actions) return@update it
+                it.copy(actions = it.actions + (key to end), endedAt = it.endedAt + (key to now))
+            }
+            if (end.phase == ActionPhase.DONE) scope.launch { dropLater(key, end) }
             error
         }
     }

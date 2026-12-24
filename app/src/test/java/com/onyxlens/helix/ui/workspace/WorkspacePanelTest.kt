@@ -4,6 +4,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -183,6 +187,18 @@ class WorkspacePanelTest {
         repo.failures = emptyMap()
         press("Try again, grafana")
         composeRule.onAllNodesWithText("port is taken").assertCountEquals(0)
+    }
+
+    @Test
+    fun aStartThatLeavesNothingRunning_isSaidBelowTheRow_alsoOutLoud() {
+        val grafana = repo._stacksByHost.value.getValue(core.id).first().containers.last()
+        repo._containersByHost.value = mapOf(core.id to listOf(grafana))
+        show()
+        composeRule.onNodeWithText("core-stack").performClick()
+        press("Start, grafana")
+        composeRule.onNodeWithText("grafana is not seen running after the start")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test

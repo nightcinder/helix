@@ -85,6 +85,7 @@ import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.workspace.AlertList
+import com.onyxlens.helix.ui.workspace.terminalAction
 import kotlinx.coroutines.delay
 
 /** Everything the tab contents need; one object so each layout wires it once. */
@@ -704,7 +705,7 @@ private fun AlertsTabContent(env: TabEnv) {
                 env.dashboard.refreshHomelabData()
             }
         },
-        onTerminal = { host -> env.onOpenHostTerminal(host) },
+        action = { _, host -> terminalAction(host, env.onOpenHostTerminal) },
         modifier = Modifier.padding(horizontal = 24.dp),
     )
 }

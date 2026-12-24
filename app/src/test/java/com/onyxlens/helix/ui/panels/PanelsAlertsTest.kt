@@ -8,8 +8,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.lifecycleScope
+import com.onyxlens.helix.core.model.AlertSeverity
+import com.onyxlens.helix.core.model.AlertSource
 import com.onyxlens.helix.core.model.DockerContainer
+import com.onyxlens.helix.core.model.MonitoringAlert
+import com.onyxlens.helix.core.model.MonitoringSnapshot
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.model.WolDevice
+import com.onyxlens.helix.core.monitoring.MonitoringRepository
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.terminal.TerminalBufferRegistry
 import com.onyxlens.helix.ui.FakeAuthManager
@@ -20,11 +26,14 @@ import com.onyxlens.helix.ui.FakeSpatialProbe
 import com.onyxlens.helix.ui.FakeTerminalTransport
 import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -80,15 +89,51 @@ class PanelsAlertsTest {
         composeRule.onNode(alertList).assertExists()
     }
 
-    private fun show(): WorkspaceViewModel {
+    @Test
+    fun open_goesFromTheAlertToItsHost() {
+        val snapshot = MonitoringSnapshot(
+            alerts = listOf(
+                MonitoringAlert(
+                    id = "disk",
+                    source = AlertSource.GRAFANA,
+                    severity = AlertSeverity.WARNING,
+                    title = "Disk almost full",
+                    summary = "94% used",
+                    targetHostId = 2L,
+                ),
+            ),
+            lastUpdatedEpochMs = 1L,
+        )
+        val monitoring = object : MonitoringRepository {
+            override val snapshot = MutableStateFlow(snapshot)
+            override val isLoading = MutableStateFlow(false)
+            override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>) =
+                Result.success(snapshot)
+            override fun clearData() = Unit
+        }
+        show(MonitoringViewModel(monitoring))
+        pressBell()
+        composeRule.onNodeWithText("Disk almost full").assertExists()
+        composeRule.onNodeWithContentDescription("Open, Disk almost full").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Disk almost full").assertDoesNotExist()
+        assertEquals(2L, dashboard.uiState.value.selectedHostId)
+    }
+
+    private lateinit var dashboard: DashboardViewModel
+
+    private fun show(monitoring: MonitoringViewModel? = null): WorkspaceViewModel {
         val workspace = WorkspaceViewModel(repo)
         val stream = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge())
         val buffers = TerminalBufferRegistry(composeRule.activity.lifecycleScope)
         val displays = DisplayBackendDetector(FakeSpatialProbe())
-        val dashboard = DashboardViewModel(
+        dashboard = DashboardViewModel(
             authManager = FakeAuthManager(),
             repository = FakeHomelabRepository().apply {
-                _hosts.value = listOf(TermixHost(id = 1L, name = "core", ip = "192.0.2.10"))
+                _hosts.value = listOf(
+                    TermixHost(id = 1L, name = "core", ip = "192.0.2.10"),
+                    TermixHost(id = 2L, name = "nas", ip = "192.0.2.30"),
+                )
             },
             displayBackendDetector = displays,
         )
@@ -102,6 +147,7 @@ class PanelsAlertsTest {
                     workspaceViewModel = workspace,
                     streamViewModel = stream,
                     spatialViewModel = spatial,
+                    monitoringViewModel = monitoring,
                     initialArea = CockpitArea.STREAM,
                     onDetachWindow = {},
                     onRequestFullSpace = {},

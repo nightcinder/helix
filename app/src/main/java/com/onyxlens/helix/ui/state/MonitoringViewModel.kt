@@ -22,9 +22,17 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Immutable
+data class FirstSeen(val source: AlertSource, val atMs: Long)
+
+/** Three checks of a screen that shows alerts. */
+private const val LONGEST_GAP_MS = 90_000L
+
+@Immutable
 data class MonitoringUiState(
     val snapshot: MonitoringSnapshot = MonitoringSnapshot(),
     val isLoading: Boolean = false,
+    /** For each alert id since when it can be there. An alert that went away starts anew. */
+    private val firstSeen: Map<String, FirstSeen> = emptyMap(),
 ) {
     private val deduplicatedAlerts: List<MonitoringAlert>
         get() = snapshot.alerts
@@ -65,6 +73,21 @@ data class MonitoringUiState(
     val watchersSetUp: List<AlertSource>
         get() = sourcesSetUp - AlertSource.DIUN
 
+    internal fun after(next: MonitoringSnapshot): MonitoringUiState {
+        val now = next.lastUpdatedEpochMs ?: return copy(snapshot = next, firstSeen = emptyMap())
+        val before = snapshot.lastUpdatedEpochMs ?: 0L
+        // After a pause nobody knows whether an alert was there all the time, so it counts as a new one.
+        val known = if (now - before <= LONGEST_GAP_MS) firstSeen else emptyMap()
+        // A new one began after the check before this one, not at this one: a start may have failed in between.
+        val earliest = maxOf(before, now - LONGEST_GAP_MS)
+        val open = next.alerts.associate { it.id to (known[it.id] ?: FirstSeen(it.source, earliest)) }
+        // A source that did not answer does not say that its own alerts are over.
+        return copy(snapshot = next, firstSeen = known.filterValues { it.source in next.sourceErrors } + open)
+    }
+
+    /** The earliest time that this outage can have begun, in epoch ms. */
+    fun openSince(alertId: String): Long? = firstSeen[alertId]?.atMs
+
     fun metricsForHost(host: TermixHost): PrometheusHostMetrics? =
         snapshot.hostMetricsByKey[HostKeyMatcher.canonicalKeyForHost(host)]
 
@@ -91,7 +114,7 @@ class MonitoringViewModel(
     init {
         viewModelScope.launch {
             monitoringRepository.snapshot.collect { snap ->
-                _uiState.update { it.copy(snapshot = snap) }
+                _uiState.update { it.after(snap) }
             }
         }
         viewModelScope.launch {
