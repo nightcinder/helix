@@ -87,6 +87,15 @@ class AlertActionTest {
         failed.run()
         assertEquals(listOf("start grafana on core"), pressed)
 
+        val unseen = action(grafana, RowAction(RowVerb.START, ActionPhase.UNSEEN))!!
+        assertEquals("Try again", unseen.label)
+        assertEquals(Line("grafana took the start, but is not seen running", Tone.WARNING), unseen.note)
+
+        // Crashed some time after a start that went well.
+        val crashed = action(grafana.copy(status = "Exited (1) 5 seconds ago"))!!
+        assertEquals("Start", crashed.label)
+        assertEquals(Line("grafana: Exited (1) 5 seconds ago"), crashed.note)
+
         val started = action(container("grafana", running = true), RowAction(RowVerb.START, ActionPhase.DONE))!!
         assertEquals("Open", started.label)
         assertEquals(Line("grafana, running again"), started.note)

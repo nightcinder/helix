@@ -30,14 +30,15 @@ internal fun WorkspaceAlerts(
     val containers by workspaceViewModel.containersByHost.collectAsStateWithLifecycle()
     val rowActions by workspaceViewModel.uiState.collectSliceWithLifecycle { it.actions }
 
-    // A host that was never opened has no containers here yet, and one that was may have changed since. Read again for
-    // each new alert, because a container of the same host was still running at the last one.
-    val hostOfAlert = remember(monitoring.snapshot, hosts) {
+    // Read with every check: a host may be booting at the first one, and a container can stop after it was read.
+    val hostsToRead = remember(monitoring.snapshot, hosts) {
         monitoring.openAlerts.filter { it.isServiceDown() }
-            .mapNotNull { alert -> MonitoringViewModel.resolveAlertTargetHost(alert, hosts)?.let { alert.id to it.id } }
-            .toMap()
+            .mapNotNull { MonitoringViewModel.resolveAlertTargetHost(it, hosts)?.id }
+            .toSet()
     }
-    LaunchedEffect(hostOfAlert) { workspaceViewModel.readContainersOf(hostOfAlert.values.toSet()) }
+    LaunchedEffect(hostsToRead, monitoring.snapshot.lastUpdatedEpochMs) {
+        workspaceViewModel.readContainersOf(hostsToRead)
+    }
 
     AlertList(
         state = monitoring,

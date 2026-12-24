@@ -198,6 +198,21 @@ class WorkspaceTreeRepositoryTest {
     }
 
     @Test
+    fun aSlowReadFromBeforeAStart_doesNotReplaceTheOneAfterIt() = runTest(testDispatcher) {
+        fakeDockerApi.containers = listOf(container("plex", running = false))
+        val slow = CompletableDeferred<Unit>()
+        fakeDockerApi.slowListing = slow
+        val before = async { repository.refreshDockerTree(1L) }
+        runCurrent()
+
+        fakeDockerApi.containers = listOf(container("plex", running = true))
+        repository.performContainerAction(1L, "plex", DockerContainerAction.START).getOrThrow()
+        slow.complete(Unit)
+        assertTrue(before.await().isSuccess)
+        assertTrue(repository.containersByHost.value.getValue(1L).single().isRunning)
+    }
+
+    @Test
     fun containerAction_and_fetchLogs_and_stackCompose() = runTest(testDispatcher) {
         val actionResult = repository.performContainerAction(
             hostId = 1L,
@@ -552,6 +567,8 @@ class WorkspaceTreeRepositoryTest {
     internal class FakeDockerApi : DockerApi {
         var connectCount = 0
         var listContainersCalls = 0
+        /** The next listing waits for it, and then gives the containers from before the wait. */
+        var slowListing: CompletableDeferred<Unit>? = null
         /** While set, connects, listings, logs and container actions wait for it. */
         var gate: CompletableDeferred<Unit>? = null
         /** While set, connects wait for it. */
@@ -590,6 +607,12 @@ class WorkspaceTreeRepositoryTest {
 
         override suspend fun listContainers(sessionId: String, all: Boolean): List<DockerContainer> {
             listContainersCalls++
+            val seen = containers
+            slowListing?.let {
+                slowListing = null
+                it.await()
+                return seen
+            }
             gate?.await()
             checkSession(sessionId)
             return containers

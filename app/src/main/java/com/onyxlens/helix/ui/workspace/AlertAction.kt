@@ -28,18 +28,27 @@ internal fun workspaceAction(
     open: (TermixHost) -> Unit,
     start: (TermixHost, DockerContainer) -> Unit,
 ): AlertAction? {
-    val failed = last?.takeIf { it.phase == ActionPhase.FAILED }
     return when {
         host == null -> null
         container == null || container.isRunning ->
             AlertAction("Open", note = last?.doneNote(container)) { open(host) }
-        else -> AlertAction(
-            label = if (failed == null) "Start" else "Try again",
-            busy = last?.phase == ActionPhase.BUSY,
-            note = failed?.let { Line(failedText(container, it), Tone.ERROR) },
-            run = { start(host, container) },
-        )
+        else -> {
+            val again = last?.phase == ActionPhase.FAILED || last?.phase == ActionPhase.UNSEEN
+            AlertAction(
+                label = if (again) "Try again" else "Start",
+                busy = last?.phase == ActionPhase.BUSY,
+                note = stoppedNote(container, last),
+                run = { start(host, container) },
+            )
+        }
     }
+}
+
+/** Without a start of our own, what Docker says: "Exited (1) 2 minutes ago". A crash after a start shows there too. */
+private fun stoppedNote(container: DockerContainer, last: RowAction?): Line? = when (last?.phase) {
+    ActionPhase.FAILED -> Line(failedText(container, last), Tone.ERROR)
+    ActionPhase.UNSEEN -> unseenLine(container, last)
+    else -> container.status.takeIf { it.isNotBlank() }?.let { Line("${container.displayName}: $it") }
 }
 
 private fun failedText(container: DockerContainer, action: RowAction): String =

@@ -61,7 +61,14 @@ enum class RowVerb(val busy: String, val done: String, val failed: String) {
     APPLY("applying", "running the saved file", "did not take the saved file"),
 }
 
-enum class ActionPhase { BUSY, DONE, FAILED }
+enum class ActionPhase {
+    BUSY,
+    DONE,
+
+    /** Docker took it, but the container is not running after it, or could not be seen again. */
+    UNSEEN,
+    FAILED,
+}
 
 @Immutable
 data class RowAction(val verb: RowVerb, val phase: ActionPhase, val reason: String? = null)
@@ -175,6 +182,18 @@ private fun WorkspaceUiState.withListsOf(hostId: Long?, repo: WorkspaceTreeRepos
     sftpCurrentPath = repo.sftpCurrentPathByHost.value[hostId] ?: "/",
 )
 
+/** A container that runs again has got over a start that went wrong. The next time it stops, that says nothing. */
+private fun WorkspaceUiState.withoutOldStarts(containers: Map<Long, List<DockerContainer>>): WorkspaceUiState =
+    copy(
+        actions = actions.filterNot { (key, action) ->
+            val wrong = action.phase == ActionPhase.UNSEEN ||
+                (action.phase == ActionPhase.FAILED && action.verb == RowVerb.START)
+            wrong && key.kind == RowKey.Kind.CONTAINER && containers[key.hostId].find(key.id)?.isRunning == true
+        },
+    )
+
+private fun List<DockerContainer>?.find(id: String): DockerContainer? = this?.firstOrNull { it.id == id }
+
 /** Applies a reply for [hostId] only while that host is still the selected one. */
 private fun MutableStateFlow<WorkspaceUiState>.updateIfSelected(
     hostId: Long,
@@ -210,7 +229,10 @@ class WorkspaceViewModel(
                 workspaceRepo.sftpEntriesByHost,
                 workspaceRepo.sftpCurrentPathByHost,
             ) { _, _, _, _ -> }.collect {
-                _uiState.update { it.withListsOf(it.selectedHostId, workspaceRepo) }
+                _uiState.update {
+                    it.withListsOf(it.selectedHostId, workspaceRepo)
+                        .withoutOldStarts(workspaceRepo.containersByHost.value)
+                }
             }
         }
         viewModelScope.launch {
@@ -240,7 +262,8 @@ class WorkspaceViewModel(
         // What is on screen after this is the state now, so an old failure no longer says anything.
         _uiState.update {
             it.copy(actions = it.actions.filterNot { (key, action) ->
-                key.hostId == state.selectedHostId && action.phase == ActionPhase.FAILED
+                key.hostId == state.selectedHostId &&
+                    (action.phase == ActionPhase.FAILED || action.phase == ActionPhase.UNSEEN)
             })
         }
         load(state.selectedHostId ?: return)
@@ -262,15 +285,31 @@ class WorkspaceViewModel(
     /** What Helix knows about the containers of every host, the selected one or not. */
     val containersByHost: StateFlow<Map<Long, List<DockerContainer>>> = workspaceRepo.containersByHost
 
-    /** Reads the containers of hosts that an alert is about. One that does not answer keeps what it had. */
-    fun readContainersOf(hostIds: Set<Long>) = hostIds.forEach { hostId ->
-        viewModelScope.launch { workspaceRepo.refreshDockerTree(hostId) }
+    private val reading = mutableSetOf<Long>()
+
+    /**
+     * Reads the containers of hosts that an alert is about. One that does not answer keeps what it had, and one that is
+     * still being read is not asked twice.
+     */
+    fun readContainersOf(hostIds: Set<Long>) = hostIds.filter(reading::add).forEach { hostId ->
+        viewModelScope.launch {
+            try {
+                workspaceRepo.refreshDockerTree(hostId)
+            } finally {
+                reading -= hostId
+            }
+        }
     }
 
     /** On the host that is open, or on [onHost]. */
     fun performContainerAction(containerId: String, action: DockerContainerAction, onHost: Long? = null) {
         val hostId = onHost ?: _uiState.value.selectedHostId ?: return
-        rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), action.verb()) {
+        val verb = action.verb()
+        // Gone is not wrong: some containers are removed when they end.
+        val worked = {
+            verb == RowVerb.STOP || containersByHost.value[hostId].find(containerId)?.isRunning != false
+        }
+        rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), verb, worked) {
             workspaceRepo.performContainerAction(hostId, containerId, action)
         }
     }

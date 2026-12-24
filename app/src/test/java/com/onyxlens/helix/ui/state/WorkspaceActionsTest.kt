@@ -94,6 +94,69 @@ class WorkspaceActionsTest {
         assertNull(action)
     }
 
+    private fun containerIs(state: String) {
+        repo._containersByHost.value = mapOf(HOST to listOf(DockerContainer(id = "a", name = "app", state = state)))
+    }
+
+    @Test
+    fun `a start that leaves nothing running says so until it runs`() = runTest(dispatcher) {
+        containerIs("exited")
+        advanceUntilIdle()
+        workspace.performContainerAction("a", DockerContainerAction.START)
+        advanceUntilIdle()
+        assertEquals("not dropped after a moment", RowAction(RowVerb.START, ActionPhase.UNSEEN), action)
+        containerIs("running")
+        advanceUntilIdle()
+        assertNull(action)
+
+        workspace.performContainerAction("a", DockerContainerAction.START)
+        runCurrent()
+        assertEquals(ActionPhase.DONE, action?.phase)
+        containerIs("exited")
+        workspace.performContainerAction("a", DockerContainerAction.STOP)
+        runCurrent()
+        assertEquals("a stop wants it down", ActionPhase.DONE, action?.phase)
+    }
+
+    @Test
+    fun `an old failed start does not come back when the container stops again`() = runTest(dispatcher) {
+        containerIs("exited")
+        advanceUntilIdle()
+        repo.failures = mapOf(HOST to refused)
+        workspace.performContainerAction("a", DockerContainerAction.START)
+        advanceUntilIdle()
+        assertEquals(ActionPhase.FAILED, action?.phase)
+        containerIs("running")
+        advanceUntilIdle()
+        containerIs("exited")
+        advanceUntilIdle()
+        assertNull(action)
+
+        // It runs all the time, so that says nothing about a stop that failed.
+        containerIs("running")
+        workspace.performContainerAction("a", DockerContainerAction.STOP)
+        advanceUntilIdle()
+        repo._containersByHost.value += (HOST + 1 to emptyList())
+        advanceUntilIdle()
+        assertEquals(ActionPhase.FAILED, action?.phase)
+    }
+
+    @Test
+    fun `a host that is still being read is not asked twice`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        val before = repo.dockerLoads.size
+        repeat(2) { workspace.readContainersOf(setOf(HOST)) }
+        runCurrent()
+        assertEquals(before + 1, repo.dockerLoads.size)
+        reply.complete(Unit)
+        advanceUntilIdle()
+        workspace.readContainersOf(setOf(HOST))
+        advanceUntilIdle()
+        assertEquals(before + 2, repo.dockerLoads.size)
+    }
+
     @Test
     fun `a reply after sign-out brings no row back`() = runTest(dispatcher) {
         advanceUntilIdle()

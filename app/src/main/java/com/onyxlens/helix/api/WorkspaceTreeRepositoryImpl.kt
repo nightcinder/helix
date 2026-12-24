@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -94,6 +95,11 @@ class WorkspaceTreeRepositoryImpl(
     /** Keeps [clearWorkspace] from running between the check and the write in [publish]. */
     private val clearLock = Any()
 
+    private val treeReads = AtomicLong()
+
+    /** For each host the read that its containers are from. Only touched inside [publish]. */
+    private val treeShown = mutableMapOf<Long, Long>()
+
     /**
      * Writes a reply only if the workspace was not cleared since its request started. A reply from before a clear
      * cancels its caller, so that no view model keeps a copy of it either.
@@ -138,6 +144,7 @@ class WorkspaceTreeRepositoryImpl(
     override suspend fun refreshDockerTree(hostId: Long): Result<Unit> =
         withContext(ioDispatcher) {
             val startedAt = _workspaceClears.value
+            val read = treeReads.incrementAndGet()
             _isLoading.value = true
             try {
                 withDockerSession(hostId) { session -> coroutineScope {
@@ -164,8 +171,12 @@ class WorkspaceTreeRepositoryImpl(
                     }
 
                     publish(startedAt) {
-                        _containersByHost.update { it + (hostId to finalContainers) }
-                        _stacksByHost.update { it + (hostId to enrichedStacks) }
+                        // A slow read from before an action must not take the place of the one after it.
+                        if (read > (treeShown[hostId] ?: 0L)) {
+                            treeShown[hostId] = read
+                            _containersByHost.update { it + (hostId to finalContainers) }
+                            _stacksByHost.update { it + (hostId to enrichedStacks) }
+                        }
                         _lastError.value = null
                     }
                     Result.success(Unit)

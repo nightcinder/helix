@@ -113,18 +113,28 @@ class WorkspaceAlertsTest {
     }
 
     @Test
-    fun aSecondServiceDownOnTheSameHost_readsItsContainersAgain() {
+    fun everyCheck_readsTheContainersAgain_soAHostThatWasBootingGetsItsStart() {
+        repo.failures = mapOf(nas.id to TermixApiException.NetworkError("booting"))
         show()
-        val first = monitoring.snapshot.value
+        composeRule.onNodeWithText("Open").assertIsDisplayed()
         val before = repo.dockerLoads.count { it == nas.id }
-        monitoring.snapshot.value = first.copy(lastUpdatedEpochMs = 2L)
-        composeRule.waitForIdle()
-        assertEquals("nothing new is down", before, repo.dockerLoads.count { it == nas.id })
 
-        val second = first.alerts.single().copy(id = "kuma-2", title = "Loki is down")
-        monitoring.snapshot.value = first.copy(alerts = first.alerts + second, lastUpdatedEpochMs = 3L)
+        repo.failures = emptyMap()
+        monitoring.snapshot.value = monitoring.snapshot.value.copy(lastUpdatedEpochMs = 2L)
         composeRule.waitForIdle()
-        assertEquals(before + 1, repo.dockerLoads.count { it == nas.id })
+        assertEquals("the same alert, a new check", before + 1, repo.dockerLoads.count { it == nas.id })
+        containersOnNas("exited")
+        composeRule.onNodeWithText("Start").assertIsDisplayed()
+    }
+
+    @Test
+    fun aStartThatLeavesNothingRunning_saysSo() {
+        show()
+        containersOnNas("exited")
+        composeRule.onNodeWithText("Start").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("plex took the start, but is not seen running").assertIsDisplayed()
+        composeRule.onNodeWithText("Try again").assertIsDisplayed()
     }
 
     @Test
