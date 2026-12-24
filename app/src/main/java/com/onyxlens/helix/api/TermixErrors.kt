@@ -1,11 +1,49 @@
 package com.onyxlens.helix.api
 
 import com.onyxlens.helix.core.model.TermixApiException
+import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+/*
+ * What went wrong, in words for the person who reads it: no address and no JSON. The reply itself stays in
+ * `responseBody` or `cause`.
+ */
+
+internal fun termixHttpError(status: Int, body: String): TermixApiException.HttpError {
+    val reply = replyObject(body)
+    return TermixApiException.HttpError(
+        httpStatus = status,
+        errorCode = reply?.text("code"),
+        responseBody = body,
+        message = reply?.reason() ?: "Termix answered with HTTP $status",
+    )
+}
+
+/**
+ * Only Helix's own words are shown. OkHttp and Android put the address in many of theirs, so none of those is, also
+ * not one that is not known here.
+ */
+internal fun termixNetworkMessage(e: Throwable): String = when (e) {
+    is HomeRouteUnavailableException -> e.message
+    // A socket that times out, and OkHttp's limit for a whole call.
+    is InterruptedIOException -> "Termix did not answer in time"
+    is ConnectException, is NoRouteToHostException, is UnknownHostException -> "Could not reach Termix"
+    is SSLException -> "Could not make a secure connection to Termix"
+    else -> null
+} ?: "The connection to Termix failed"
+
+internal fun termixNetworkError(e: IOException): TermixApiException.NetworkError =
+    TermixApiException.NetworkError(message = termixNetworkMessage(e), cause = e)
 
 /** Termix puts the reason in `error`; the connect calls put it in `message`. */
 internal fun Map<String, JsonElement>.reason(): String? = text("error") ?: text("message")

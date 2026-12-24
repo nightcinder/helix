@@ -230,12 +230,7 @@ class TermixApiClient(
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) {
-                        continuation.resumeWithException(
-                            TermixApiException.NetworkError(
-                                message = e.message ?: "Network error connecting to ${request.url}",
-                                cause = e,
-                            )
-                        )
+                        continuation.resumeWithException(termixNetworkError(e))
                     }
                 }
 
@@ -278,7 +273,6 @@ class TermixApiClient(
             if (code == 401 || AuthError.isDataExpiredBody(bodyString)) {
                 if (AuthError.isDataExpiredBody(bodyString)) {
                     throw TermixApiException.DataExpired(
-                        message = "Termix DEK expired (DATA_EXPIRED): $bodyString",
                         code = AuthError.CODE_DATA_EXPIRED,
                         httpStatus = code,
                     )
@@ -292,11 +286,7 @@ class TermixApiClient(
             }
 
             if (!resp.isSuccessful) {
-                throw TermixApiException.HttpError(
-                    httpStatus = code,
-                    responseBody = bodyString,
-                    message = "HTTP $code from ${resp.request.url}: $bodyString",
-                )
+                throw termixHttpError(code, bodyString)
             }
 
             return try {
@@ -305,7 +295,7 @@ class TermixApiClient(
                 throw e
             } catch (e: Exception) {
                 throw TermixApiException.ParseError(
-                    message = "Failed to deserialize JSON response: ${e.message}",
+                    message = "Failed to deserialize JSON response",
                     cause = e,
                 )
             }
@@ -351,7 +341,7 @@ class TermixApiClient(
                 }
             }
             throw TermixApiException.ParseError(
-                message = "Failed to decode object: ${directEx.message}",
+                message = "Failed to decode object",
                 cause = directEx,
             )
         }
@@ -369,7 +359,7 @@ class TermixApiClient(
             return try {
                 json.decodeFromString(listSerializer, trimmed)
             } catch (e: Exception) {
-                throw TermixApiException.ParseError("Failed to decode JSON array: ${e.message}", e)
+                throw TermixApiException.ParseError("Failed to decode JSON array", e)
             }
         }
 
@@ -390,7 +380,7 @@ class TermixApiClient(
                     }
                 }
             } catch (e: Exception) {
-                throw TermixApiException.ParseError("Failed to parse JSON wrapper object: ${e.message}", e)
+                throw TermixApiException.ParseError("Failed to parse JSON wrapper object", e)
             }
         }
 
@@ -398,7 +388,7 @@ class TermixApiClient(
             json.decodeFromString(listSerializer, trimmed)
         } catch (e: Exception) {
             throw TermixApiException.ParseError(
-                message = "Failed to decode list from body: ${e.message}",
+                message = "Failed to decode list from body",
                 cause = e,
             )
         }

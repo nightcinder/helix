@@ -79,7 +79,7 @@ class SftpApiClient(
             val root = runCatching { json.parseToJsonElement(bodyString) }.getOrNull() as? JsonObject
             val status = root?.get("status")?.jsonPrimitive?.contentOrNull
             if (status != null && status != "success") {
-                val reason = root["message"]?.jsonPrimitive?.contentOrNull ?: status
+                val reason = root.reason() ?: status
                 throw TermixApiException.HttpError(
                     httpStatus = 200,
                     errorCode = status,
@@ -175,7 +175,6 @@ class SftpApiClient(
                 val bodyString = bytes.decodeToString()
                 if (AuthError.isDataExpiredBody(bodyString)) {
                     throw TermixApiException.DataExpired(
-                        message = "Termix DEK expired (DATA_EXPIRED): $bodyString",
                         code = AuthError.CODE_DATA_EXPIRED,
                         httpStatus = code,
                     )
@@ -191,16 +190,11 @@ class SftpApiClient(
                 val bodyString = bytes.decodeToString()
                 if (AuthError.isDataExpiredBody(bodyString)) {
                     throw TermixApiException.DataExpired(
-                        message = "Termix DEK expired (DATA_EXPIRED): $bodyString",
                         code = AuthError.CODE_DATA_EXPIRED,
                         httpStatus = code,
                     )
                 }
-                throw TermixApiException.HttpError(
-                    httpStatus = code,
-                    responseBody = bodyString,
-                    message = "HTTP $code from ${resp.request.url}: $bodyString",
-                )
+                throw termixHttpError(code, bodyString)
             }
             return bytes
         }
@@ -290,12 +284,7 @@ class SftpApiClient(
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) {
-                        continuation.resumeWithException(
-                            TermixApiException.NetworkError(
-                                message = e.message ?: "Network error connecting to ${request.url}",
-                                cause = e,
-                            )
-                        )
+                        continuation.resumeWithException(termixNetworkError(e))
                     }
                 }
 
@@ -338,7 +327,6 @@ class SftpApiClient(
             if (code == 401 || AuthError.isDataExpiredBody(bodyString)) {
                 if (AuthError.isDataExpiredBody(bodyString)) {
                     throw TermixApiException.DataExpired(
-                        message = "Termix DEK expired (DATA_EXPIRED): $bodyString",
                         code = AuthError.CODE_DATA_EXPIRED,
                         httpStatus = code,
                     )
@@ -352,11 +340,7 @@ class SftpApiClient(
             }
 
             if (!resp.isSuccessful) {
-                throw TermixApiException.HttpError(
-                    httpStatus = code,
-                    responseBody = bodyString,
-                    message = "HTTP $code from ${resp.request.url}: $bodyString",
-                )
+                throw termixHttpError(code, bodyString)
             }
 
             return try {
@@ -365,7 +349,7 @@ class SftpApiClient(
                 throw e
             } catch (e: Exception) {
                 throw TermixApiException.ParseError(
-                    message = "Failed to deserialize SFTP API response: ${e.message}",
+                    message = "Failed to deserialize SFTP API response",
                     cause = e,
                 )
             }
@@ -410,7 +394,7 @@ class SftpApiClient(
                 }
             }
             throw TermixApiException.ParseError(
-                message = "Failed to decode SFTP object: ${directEx.message}",
+                message = "Failed to decode SFTP object",
                 cause = directEx,
             )
         }
@@ -428,7 +412,7 @@ class SftpApiClient(
             return try {
                 json.decodeFromString(listSerializer, trimmed)
             } catch (e: Exception) {
-                throw TermixApiException.ParseError("Failed to decode SFTP array: ${e.message}", e)
+                throw TermixApiException.ParseError("Failed to decode SFTP array", e)
             }
         }
 
@@ -449,7 +433,7 @@ class SftpApiClient(
                     }
                 }
             } catch (e: Exception) {
-                throw TermixApiException.ParseError("Failed to parse SFTP wrapper object: ${e.message}", e)
+                throw TermixApiException.ParseError("Failed to parse SFTP wrapper object", e)
             }
         }
 
@@ -457,7 +441,7 @@ class SftpApiClient(
             json.decodeFromString(listSerializer, trimmed)
         } catch (e: Exception) {
             throw TermixApiException.ParseError(
-                message = "Failed to decode SFTP list: ${e.message}",
+                message = "Failed to decode SFTP list",
                 cause = e,
             )
         }

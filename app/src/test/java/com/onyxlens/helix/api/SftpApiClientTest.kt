@@ -5,9 +5,11 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -202,6 +204,18 @@ class SftpApiClientTest {
         assertEquals("usr/bin", entries[1].linkTarget)
         assertTrue(!entries[2].isDirectory && !entries[2].isSymlink)
         assertEquals(4294967296L, entries[2].sizeBytes)
+    }
+
+    @Test
+    fun errorsAboutTheReply_doNotRepeatIt() = runTest {
+        server.enqueue(MockResponse().setBody("""{"files":"secret-reply"}"""))
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"DATA_EXPIRED","x":"secret-reply"}"""))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        repeat(3) {
+            val error = runCatching { client.listFiles("sftp_99", "/") }.exceptionOrNull()
+            val message = (error as TermixApiException).message.orEmpty()
+            assertFalse(message, "secret-reply" in message || server.hostName in message)
+        }
     }
 
     @Test

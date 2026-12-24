@@ -86,8 +86,7 @@ class DockerApiClient(
             val status = root.stringField("status")
             val success = root?.get("success")?.jsonPrimitive?.booleanOrNull
             if (success == false || (status != null && status != "success")) {
-                val reason = root.stringField("message")
-                    ?: root.stringField("error")
+                val reason = root?.reason()
                     ?: status
                     ?: "unknown"
                 throw TermixApiException.HttpError(
@@ -292,12 +291,7 @@ class DockerApiClient(
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) {
-                        continuation.resumeWithException(
-                            TermixApiException.NetworkError(
-                                message = e.message ?: "Network error connecting to ${request.url}",
-                                cause = e,
-                            )
-                        )
+                        continuation.resumeWithException(termixNetworkError(e))
                     }
                 }
 
@@ -341,7 +335,6 @@ class DockerApiClient(
             if (code == 401 || AuthError.isDataExpiredBody(bodyString)) {
                 if (AuthError.isDataExpiredBody(bodyString)) {
                     throw TermixApiException.DataExpired(
-                        message = "Termix DEK expired (DATA_EXPIRED): $bodyString",
                         code = AuthError.CODE_DATA_EXPIRED,
                         httpStatus = code,
                     )
@@ -355,11 +348,7 @@ class DockerApiClient(
             }
 
             if (!resp.isSuccessful) {
-                throw TermixApiException.HttpError(
-                    httpStatus = code,
-                    responseBody = bodyString,
-                    message = "HTTP $code from ${resp.request.url}: $bodyString",
-                )
+                throw termixHttpError(code, bodyString)
             }
 
             return try {
@@ -368,7 +357,7 @@ class DockerApiClient(
                 throw e
             } catch (e: Exception) {
                 throw TermixApiException.ParseError(
-                    message = "Failed to deserialize Docker API response: ${e.message}",
+                    message = "Failed to deserialize Docker API response",
                     cause = e,
                 )
             }
@@ -413,7 +402,7 @@ class DockerApiClient(
                 }
             }
             throw TermixApiException.ParseError(
-                message = "Failed to decode Docker object: ${directEx.message}",
+                message = "Failed to decode Docker object",
                 cause = directEx,
             )
         }
@@ -431,7 +420,7 @@ class DockerApiClient(
             return try {
                 json.decodeFromString(listSerializer, trimmed)
             } catch (e: Exception) {
-                throw TermixApiException.ParseError("Failed to decode Docker array: ${e.message}", e)
+                throw TermixApiException.ParseError("Failed to decode Docker array", e)
             }
         }
 
@@ -452,7 +441,7 @@ class DockerApiClient(
                     }
                 }
             } catch (e: Exception) {
-                throw TermixApiException.ParseError("Failed to parse Docker wrapper object: ${e.message}", e)
+                throw TermixApiException.ParseError("Failed to parse Docker wrapper object", e)
             }
         }
 
@@ -460,7 +449,7 @@ class DockerApiClient(
             json.decodeFromString(listSerializer, trimmed)
         } catch (e: Exception) {
             throw TermixApiException.ParseError(
-                message = "Failed to decode Docker list: ${e.message}",
+                message = "Failed to decode Docker list",
                 cause = e,
             )
         }

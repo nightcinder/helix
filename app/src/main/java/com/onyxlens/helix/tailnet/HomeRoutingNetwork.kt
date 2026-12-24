@@ -12,7 +12,7 @@ import java.net.Socket
 import java.net.SocketAddress
 import javax.net.SocketFactory
 
-/** Thrown when an off-LAN home service with no public fallback cannot use tsnet. */
+/** Helix refuses, or cannot make, a connection to a home service. The user reads the message: no address in it. */
 internal class HomeRouteUnavailableException(message: String) : IOException(message)
 
 /**
@@ -89,7 +89,7 @@ internal class HomeRouteRouter(
             hostsProvider().classify(url.host) != HomeServiceFamily.OTHER &&
             resolveCurrentLocation() != NetworkLocation.LAN
         if (isOffLanHomeCleartext) {
-            throw IOException(CLEARTEXT_REJECTED_MESSAGE)
+            throw HomeRouteUnavailableException(CLEARTEXT_REJECTED_MESSAGE)
         }
     }
 
@@ -176,7 +176,7 @@ internal class HomeRoutingSocketFactory(
             val inet = endpoint as? InetSocketAddress
             if (inet != null && TsnetSentinel.isSentinel(inet.address)) {
                 val port = tsnetPortProvider()
-                    ?: throw IOException("Embedded Tailscale home relay is unavailable.")
+                    ?: throw HomeRouteUnavailableException("Embedded Tailscale home relay is unavailable.")
                 super.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), timeout)
             } else {
                 super.connect(endpoint, timeout)
