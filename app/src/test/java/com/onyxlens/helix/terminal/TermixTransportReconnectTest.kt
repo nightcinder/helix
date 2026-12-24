@@ -177,6 +177,15 @@ class TermixTransportReconnectTest {
             events.filterIsInstance<TerminalEvent.Error>().map { it.message },
         )
         assertFalse(events.filterIsInstance<TerminalEvent.StateChanged>().any { "termix.test" in it.message.orEmpty() })
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        val next = factory.sockets.last()
+        val refusal = okhttp3.Response.Builder().request(next.request).protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(502).message("Bad Gateway").build()
+        next.listener.onFailure(next, java.net.ProtocolException("Expected HTTP 101 response"), refusal)
+        runCurrent()
+        assertEquals("Termix answered with HTTP 502", events.filterIsInstance<TerminalEvent.Error>().last().message)
         transport.disconnect("tab")
     }
 

@@ -630,18 +630,13 @@ class TermixWebSocketTerminalTransport(
                 reason = bodyOrReason.ifBlank { AuthError.CODE_DATA_EXPIRED },
             )
         } else {
-            emitLifecycleEvent(
-                TerminalEvent.Error(
-                    tabId = tabId,
-                    message = termixNetworkMessage(t),
-                    cause = t,
-                )
-            )
+            val message = failureMessage(tabId, t, responseCode)
+            emitLifecycleEvent(TerminalEvent.Error(tabId = tabId, message = message, cause = t))
             emitLifecycleEvent(
                 TerminalEvent.StateChanged(
                     tabId = tabId,
                     state = TerminalConnectionState.Error,
-                    message = termixNetworkMessage(t),
+                    message = message,
                 )
             )
             scheduleReconnect(config)
@@ -909,3 +904,12 @@ private fun extractOutputData(obj: JsonObject): String {
         else -> obj["output"]?.jsonPrimitive?.contentOrNull.orEmpty()
     }
 }
+
+/** What the user reads. The error itself, which can name the server, goes to the device log only. */
+private fun failureMessage(tabId: String, error: Throwable, status: Int?): String {
+    Log.w("TermixWsTransport", "Terminal connection failed for tab=$tabId, HTTP ${status ?: "none"}", error)
+    val refused = status != null && status != HTTP_SWITCHING_PROTOCOLS
+    return if (refused) "Termix answered with HTTP $status" else termixNetworkMessage(error)
+}
+
+private const val HTTP_SWITCHING_PROTOCOLS = 101

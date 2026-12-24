@@ -25,6 +25,7 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -33,6 +34,7 @@ import java.io.IOException
 import java.io.InputStreamReader
 import java.math.BigInteger
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.KeyPairGenerator
@@ -257,6 +259,15 @@ class HomeRoutingPolicyAndNetworkTest {
     }
 
     @Test
+    fun aRelayThatIsGone_isReportedInHelixOwnWords() {
+        val socket = HomeRoutingSocketFactory { null }.createSocket()
+        val sentinel = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 254.toByte()))
+        assertThrows(HomeRouteUnavailableException::class.java) {
+            socket.connect(InetSocketAddress(sentinel, 443))
+        }
+    }
+
+    @Test
     fun tsnetPathPreservesRealHostnameSniAndHostHeader_forHttpsAndWss() {
         val goodCert = generateSelfSignedCert(
             "termix.example.com",
@@ -377,7 +388,8 @@ class HomeRoutingPolicyAndNetworkTest {
             try {
                 client.newCall(Request.Builder().url("http://termix.example.com:8080/insecure").build()).execute()
                 fail("Expected cleartext off-LAN home request to be rejected")
-            } catch (e: IOException) {
+            } catch (e: HomeRouteUnavailableException) {
+                // Only this type keeps its words on the way to the user.
                 assertEquals(HomeRouteRouter.CLEARTEXT_REJECTED_MESSAGE, e.message)
             }
             assertEquals(0, wrongRelay.acceptedConnections.get())
