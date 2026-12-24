@@ -219,6 +219,55 @@ class TermixTransportReconnectTest {
         transport.disconnect("tab")
     }
 
+    /** What the user reads in the tab, one entry per line. */
+    private fun TestScope.screenOf(transport: TermixWebSocketTerminalTransport): () -> List<String> {
+        val registry = TerminalBufferRegistry(backgroundScope)
+        registry.attach(transport, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        return {
+            runCurrent()
+            // Joined first: a long line wraps at the edge of the screen.
+            registry.fullText("tab").replace("\n", "").split("[Helix] ").map { it.trim() }.filter { it.isNotEmpty() }
+        }
+    }
+
+    @Test
+    fun theTabSaysWhyItFailed_onceForTheDropAndOnceAfterTheLastTry() = runTest {
+        val factory = FakeFactory()
+        val transport = newTransport(factory)
+        val screen = screenOf(transport)
+        ticketFailure = TermixApiException.NetworkError("Could not reach Termix", java.io.IOException("no route"))
+        transport.connect(sshConfig("tab"))
+        assertEquals(listOf("Could not reach Termix"), screen())
+
+        ticketFailure = null
+        transport.connect(sshConfig("tab"))
+        repeat(7) {
+            val ws = factory.sockets.last()
+            ws.listener.onFailure(ws, java.io.IOException("reset"), null)
+            advanceTimeBy(30_001)
+            runCurrent()
+        }
+        assertEquals(
+            listOf(
+                "Could not reach Termix",
+                "The connection to Termix failed",
+                "Reconnect failed after 6 attempts. The connection to Termix failed",
+            ),
+            screen(),
+        )
+    }
+
+    @Test
+    fun aCloseByTheServer_isLoggedWithItsCode() = runTest {
+        val factory = FakeFactory()
+        val transport = newTransport(factory)
+        transport.connect(sshConfig("tab"))
+        val ws = factory.sockets.single()
+        ws.listener.onClosed(ws, 1011, "")
+        assertTrue(ShadowLog.getLogsForTag("TermixWsTransport").any { "1011" in it.msg })
+        transport.disconnect("tab")
+    }
+
     private fun lastError(events: List<TerminalEvent>) = events.filterIsInstance<TerminalEvent.Error>().last().message
 
     @Test
@@ -248,6 +297,7 @@ class TermixTransportReconnectTest {
         transport.connect(sshConfig("tab"))
         runCurrent()
         assertEquals("Termix gave no ticket for the terminal", lastError(events))
+        assertTrue(ShadowLog.getLogsForTag("TermixWsTransport").any { "empty ws-ticket" in it.msg })
     }
 
     @Test

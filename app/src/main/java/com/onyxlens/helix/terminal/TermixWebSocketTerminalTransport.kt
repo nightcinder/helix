@@ -216,7 +216,11 @@ class TermixWebSocketTerminalTransport(
         }
     }
 
+    /** Also printed in the tab, because that is where the user looks. Retries stay quiet until the last one. */
     private fun emitError(tabId: String, message: String, cause: Throwable? = null) {
+        if (!reconnectAttempts.containsKey(tabId)) {
+            emitLifecycleEvent(TerminalEvent.Output(tabId = tabId, data = "\r\n[Helix] $message\r\n"))
+        }
         emitLifecycleEvent(TerminalEvent.Error(tabId = tabId, message = message, cause = cause))
         emitLifecycleEvent(
             TerminalEvent.StateChanged(tabId = tabId, state = TerminalConnectionState.Error, message = message)
@@ -285,7 +289,7 @@ class TermixWebSocketTerminalTransport(
         val attempt = reconnectAttempts.merge(tabId, 1) { old, one -> old + one } ?: 1
         if (attempt > MAX_RECONNECT_ATTEMPTS) {
             reconnectAttempts.remove(tabId)
-            // This takes the place of the last message on screen, so it says why as well.
+            // The last thing in the tab, so it says why as well.
             emitError(tabId, "Reconnect failed after $MAX_RECONNECT_ATTEMPTS attempts. $reason")
             return
         }
@@ -724,6 +728,7 @@ class TermixWebSocketTerminalTransport(
 
     private fun handleClose(config: TerminalSessionConfig, code: Int, reason: String) {
         val tabId = config.tabId
+        Log.w(LOG_TAG, "Termix closed tab=$tabId with $code \"$reason\"")
         if (code == WS_CLOSE_DATA_EXPIRED || AuthError.isDataExpiredBody(reason)) {
             handleDataExpired(
                 config = config,
