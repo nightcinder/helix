@@ -47,13 +47,17 @@ internal fun termixNetworkError(e: IOException, neverSent: Boolean = false): Ter
 
 /**
  * Whether an SSH connect that failed can have been a login on the host, which must not be repeated without the user.
- * Plugin-Docker 1.5.0 answers 403 and 404 before it tries the host. Its other replies to a connect have
- * `connectionLogs`, except when it does not know the user. So one without them is from Termix itself or from a proxy.
+ * Plugin-Docker 1.5.0 answers 403 and 404 before it tries the host. After that its replies have `connectionLogs`, which
+ * tells them from those of Termix itself or a proxy. What is not known to be harmless counts as a login.
  */
 internal fun Throwable.mayHaveLoggedIn(): Boolean = when (this) {
     is TermixApiException.NetworkError -> !neverSent
-    is TermixApiException.HttpError ->
-        httpStatus !in BEFORE_THE_LOGIN && (hasConnectionLogs(responseBody) || httpStatus !in NOT_DELIVERED)
+    is TermixApiException.HttpError -> when {
+        httpStatus in BEFORE_THE_LOGIN -> false
+        hasConnectionLogs(responseBody) ->
+            !HOST_NOT_REACHED.containsMatchIn(replyObject(responseBody.orEmpty())?.reason().orEmpty())
+        else -> httpStatus !in NOT_DELIVERED
+    }
     is TermixApiException.Unauthorized -> hasConnectionLogs(responseBody)
     is TermixApiException.DataExpired, is TermixApiException.NotConfigured -> false
     else -> true
@@ -64,10 +68,17 @@ private fun hasConnectionLogs(body: String?): Boolean = "connectionLogs" in repl
 private val BEFORE_THE_LOGIN = setOf(403, 404)
 
 /**
- * What a proxy says when Termix is down or it takes no more requests; 521 to 523 and 530 are from Cloudflare. A proxy
- * that waited too long (504, 524) is not here, because Termix may have gone on.
+ * Node's words for a connection to the host that did not open, as when it restarts. Without "connect" the last ones can
+ * also be about a connection that was open. ssh2's "Timed out while waiting for handshake" can come after a login.
  */
-private val NOT_DELIVERED = setOf(429, 502, 503, 521, 522, 523, 530)
+private val HOST_NOT_REACHED =
+    Regex("getaddrinfo|ENOTFOUND|ECONNREFUSED|connect E(HOSTUNREACH|NETUNREACH|HOSTDOWN|TIMEDOUT)")
+
+/**
+ * What a proxy says when Termix is down or it takes no more requests; 521 to 523, 525, 526 and 530 are from Cloudflare.
+ * A proxy that waited too long (504, 524) is not here, because Termix may have gone on.
+ */
+private val NOT_DELIVERED = setOf(429, 502, 503, 521, 522, 523, 525, 526, 530)
 
 /** What a connect waits for when it is not done. That reply has status 200 and neither `success` nor `status`. */
 internal fun Map<String, JsonElement>.waitsForUser(): String? =

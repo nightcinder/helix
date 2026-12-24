@@ -31,6 +31,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,6 +46,7 @@ class TreeAlertsTabTest {
     val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private var checks = 0
     private var loginRetries = 0
     private val failed = MonitoringSnapshot(
         sourceErrors = mapOf(AlertSource.DIUN to "authentication failed"),
@@ -53,7 +55,10 @@ class TreeAlertsTabTest {
     private val monitoring = object : MonitoringRepository {
         override val snapshot = MutableStateFlow(failed)
         override val isLoading = MutableStateFlow(false)
-        override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>) = Result.success(failed)
+        override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>): Result<MonitoringSnapshot> {
+            checks++
+            return Result.success(failed)
+        }
         override fun clearData() = Unit
         override fun retryLogins() {
             loginRetries++
@@ -71,6 +76,7 @@ class TreeAlertsTabTest {
             authManager = FakeAuthManager(),
             repository = FakeHomelabRepository(),
             displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
+            monitoringRepository = monitoring,
         )
         val env = TabEnv(
             tree = tree,
@@ -85,6 +91,8 @@ class TreeAlertsTabTest {
         )
         composeRule.setContent { HelixTheme { TabContent(contentTab(TabKind.ALERTS), env) } }
 
+        composeRule.waitForIdle()
+        assertTrue("without hosts the check goes through the dashboard", checks > 0)
         assertEquals("not by opening the tab", 0, loginRetries)
         composeRule.onNodeWithText("Try again").performClick()
         assertEquals(1, loginRetries)

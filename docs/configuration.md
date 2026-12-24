@@ -50,6 +50,7 @@ server=docker-host,nvidia-gpu-exporter,192.0.2.10;desktop=192.0.2.20;nas=esxi,vc
   "host unknown". Helix never assigns it to another host.
 - When the SSH login to the Diun host fails, Helix does not repeat it by itself, because the host could ban the address.
   Press "Try again" under the alerts, or Refresh, for one more login.
+  A host that Termix could not connect to at all, as when it restarts, is tried again by itself.
 - Diun image updates carry no host: the Diun log does not say which host uses the image. They are listed under the
   alerts and are not part of the alert count.
 

@@ -178,6 +178,10 @@ class DiunLogAlertSourceTest {
     }
 
     private val core = listOf(TermixHost(id = 7L, name = "core"))
+    /** Plugin-Docker 1.5.0, the end of `startConnect`. */
+    private fun hostSays(message: String) =
+        termixHttpError(500, """{"success":false,"message":"$message","connectionLogs":[]}""")
+
     private val refused =
         termixHttpError(500, """{"success":false,"message":"authentication failed","connectionLogs":[]}""")
     private fun apiWithDiun() = FakeDockerApi(listOf(DockerContainer(id = "c-diun", name = "diun")), logs = "")
@@ -226,7 +230,12 @@ class DiunLogAlertSourceTest {
             TermixApiException.DataExpired(),
             TermixApiException.Unauthorized(responseBody = """{"error":"Authentication required"}"""),
             termixHttpError(503, "<html>no server</html>"),
+            termixHttpError(526, "<html>certificate</html>"),
             termixHttpError(530, "<html>tunnel</html>"),
+            // The host restarts.
+            hostSays("connect ECONNREFUSED 192.0.2.10:22"),
+            hostSays("connect EHOSTUNREACH 192.0.2.10:22"),
+            hostSays("getaddrinfo ENOTFOUND server.example.com"),
             termixHttpError(403, """{"error":"Docker is not enabled for this host.","connectionLogs":[]}"""),
         ).forEach { assertEquals("$it", 2, loginsInTwoChecks(it)) }
 
@@ -238,6 +247,8 @@ class DiunLogAlertSourceTest {
             termixHttpError(504, "<html>too slow</html>"),
             termixHttpError(503, """{"error":"odd",$logs}"""),
             termixHttpError(500, "{}"),
+            hostSays("Timed out while waiting for handshake"),
+            hostSays("read ETIMEDOUT"),
         ).forEach { assertEquals("$it", 1, loginsInTwoChecks(it)) }
     }
 
