@@ -103,7 +103,11 @@ class AlertActionTest {
         // Crashed some time after a start that went well.
         val crashed = action(grafana.copy(status = "Exited (1) 5 seconds ago"))!!
         assertEquals("Start", crashed.label)
-        assertEquals(Line("grafana: Exited (1) 5 seconds ago"), crashed.note)
+        assertEquals(Line("grafana: Exited (1)"), crashed.note)
+        listOf("Exited (1) About a minute ago", "Exited (1) Less than a second ago").forEach {
+            assertEquals(it, crashed.note, action(grafana.copy(status = it))!!.note)
+        }
+        assertEquals(Line("grafana: Created"), action(grafana.copy(status = "Created"))!!.note)
 
         val started = action(container("grafana", running = true), RowAction(RowVerb.START, ActionPhase.DONE))!!
         assertEquals("Open", started.label)

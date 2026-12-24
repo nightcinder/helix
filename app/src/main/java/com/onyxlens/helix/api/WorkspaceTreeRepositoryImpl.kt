@@ -192,18 +192,35 @@ class WorkspaceTreeRepositoryImpl(
         hostId: Long,
         containerId: String,
         action: DockerContainerAction,
+    ): Result<DockerActionResult> =
+        dockerAction(hostId) { session -> dockerApi.containerAction(session.sessionId, containerId, action) }
+
+    /** Reads the host again after the action, also after one that went wrong: the containers it was for may be gone. */
+    private suspend fun dockerAction(
+        hostId: Long,
+        call: suspend (DockerSshSession) -> DockerActionResult,
     ): Result<DockerActionResult> = withContext(ioDispatcher) {
         val startedAt = _workspaceClears.value
         try {
-            val result = withDockerSession(hostId) { session -> dockerApi.containerAction(session.sessionId, containerId, action) }
-            // Refresh container/stack state after lifecycle mutation
-            publish(startedAt) {}
-            refreshDockerTree(hostId)
+            val reply = runCatching { withDockerSession(hostId, call).orThrow() }
+            val error = reply.exceptionOrNull()
+            if (error == null || canReadAfter(error, hostId)) {
+                publish(startedAt) {}
+                refreshDockerTree(hostId)
+            }
+            val result = reply.getOrThrow()
             publish(startedAt) { _lastError.value = null }
-            Result.success(result.orThrow())
+            Result.success(result)
         } catch (t: Throwable) {
             failure(startedAt, t)
         }
+    }
+
+    /** Only in the session that is there. After a login that failed, a read would be a second login. */
+    private fun canReadAfter(error: Throwable, hostId: Long): Boolean = when (error) {
+        is CancellationException -> false
+        is TermixApiException -> !error.isStaleSessionError() && dockerSession(hostId) != null
+        else -> dockerSession(hostId) != null
     }
 
     override suspend fun fetchContainerLogs(
@@ -228,18 +245,8 @@ class WorkspaceTreeRepositoryImpl(
         hostId: Long,
         stackName: String,
         action: DockerStackAction,
-    ): Result<DockerActionResult> = withContext(ioDispatcher) {
-        val startedAt = _workspaceClears.value
-        try {
-            val result = withDockerSession(hostId) { session -> dockerApi.stackAction(session.sessionId, stackName, action) }
-            publish(startedAt) {}
-            refreshDockerTree(hostId)
-            publish(startedAt) { _lastError.value = null }
-            Result.success(result.orThrow())
-        } catch (t: Throwable) {
-            failure(startedAt, t)
-        }
-    }
+    ): Result<DockerActionResult> =
+        dockerAction(hostId) { session -> dockerApi.stackAction(session.sessionId, stackName, action) }
 
     override suspend fun getStackCompose(
         hostId: Long,

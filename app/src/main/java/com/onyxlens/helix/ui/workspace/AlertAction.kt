@@ -52,11 +52,14 @@ internal fun workspaceAction(
 internal fun WorkspaceUiState.lastActionIn(key: RowKey, openSince: Long?): RowAction? =
     actions[key]?.takeIf { it.phase == ActionPhase.BUSY || (endedAt[key] ?: 0L) >= (openSince ?: 0L) }
 
-/** Without a start of our own, what Docker says: "Exited (1) 2 minutes ago". A crash after a start shows there too. */
+/** Docker's "Exited (1) 2 minutes ago" was true when the containers were read, which can be long before the alert. */
+private val AGE = Regex("""\s+(\d+|Less than|About).*\bago$""")
+
+/** Without a start of our own, what Docker says: "Exited (1)". A crash after a start shows there too. */
 private fun stoppedNote(container: DockerContainer, last: RowAction?): Line? = when (last?.phase) {
     ActionPhase.FAILED -> Line(failedText(container, last), Tone.ERROR)
     ActionPhase.UNSEEN -> unseenLine(container, last)
-    else -> container.status.takeIf { it.isNotBlank() }?.let { Line("${container.displayName}: $it") }
+    else -> container.status.replace(AGE, "").takeIf { it.isNotBlank() }?.let { Line("${container.displayName}: $it") }
 }
 
 private fun failedText(container: DockerContainer, action: RowAction): String =

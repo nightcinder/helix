@@ -123,6 +123,22 @@ class WorkspaceAlertsTest {
     }
 
     @Test
+    fun aContainerThatWasMadeAnew_takesThePlaceOfTheOldOne() {
+        show()
+        containersOnNas("exited")
+        repo.failures = mapOf(nas.id to TermixApiException.HttpError(404, message = "Container not found"))
+        val anew = DockerContainer(id = "p2", name = "plex", state = "exited", hostId = nas.id)
+        repo.beforeReply = { repo._containersByHost.value = mapOf(nas.id to listOf(anew)) }
+        composeRule.onNodeWithText("Start").performClick()
+        composeRule.waitForIdle()
+
+        repo.failures = emptyMap()
+        composeRule.onNodeWithText("Start").performClick()
+        composeRule.waitForIdle()
+        assertEquals("p2", repo.lastContainerAction?.second)
+    }
+
+    @Test
     fun anOldFailure_isNotShownInTheNextOutage() {
         show()
         containersOnNas("exited")
