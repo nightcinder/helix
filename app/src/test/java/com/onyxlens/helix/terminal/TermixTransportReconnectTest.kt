@@ -5,6 +5,7 @@ import com.onyxlens.helix.core.api.WsTicket
 import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalSessionConfig
 import com.onyxlens.helix.core.model.TerminalTarget
+import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.terminal.TerminalEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,9 +28,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.resumeWithException
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 @OptIn(ExperimentalCoroutinesApi::class)
 class TermixTransportReconnectTest {
 
@@ -52,13 +63,22 @@ class TermixTransportReconnectTest {
 
     private val ticketCounter = AtomicInteger(0)
 
+    private var ticketFailure: TermixApiException? = null
+    private var emptyTickets = false
+
     private fun fakeApi(): TermixApi =
         Proxy.newProxyInstance(
             TermixApi::class.java.classLoader,
             arrayOf(TermixApi::class.java),
-        ) { _, method, _ ->
-            if (method.name == "createWsTicket") WsTicket(ticket = "ticket-${ticketCounter.incrementAndGet()}")
-            else throw UnsupportedOperationException(method.name)
+        ) { _, method, args ->
+            if (method.name != "createWsTicket") throw UnsupportedOperationException(method.name)
+            ticketFailure?.let {
+                // Thrown here, the proxy would wrap it.
+                @Suppress("UNCHECKED_CAST")
+                (args.last() as Continuation<WsTicket>).intercepted().resumeWithException(it)
+                return@newProxyInstance COROUTINE_SUSPENDED
+            }
+            WsTicket(ticket = if (emptyTickets) "" else "ticket-${ticketCounter.incrementAndGet()}")
         } as TermixApi
 
     private fun response(socket: FakeSocket): Response =
@@ -185,8 +205,64 @@ class TermixTransportReconnectTest {
             .code(502).message("Bad Gateway").build()
         next.listener.onFailure(next, java.net.ProtocolException("Expected HTTP 101 response"), refusal)
         runCurrent()
-        assertEquals("Termix answered with HTTP 502", events.filterIsInstance<TerminalEvent.Error>().last().message)
+        assertEquals("Termix answered with HTTP 502", lastError(events))
+
+        // Refused is not the same as dropped after it was open.
+        advanceTimeBy(2_000)
+        runCurrent()
+        val open = factory.sockets.last()
+        open.listener.onFailure(open, java.io.IOException("reset by termix.test"), response(open))
+        runCurrent()
+        assertEquals("The connection to Termix failed", lastError(events))
+        val logged = ShadowLog.getLogsForTag("TermixWsTransport").mapNotNull { it.throwable?.message }
+        assertTrue("$logged", logged.containsAll(listOf("Expected HTTP 101 response", "reset by termix.test")))
         transport.disconnect("tab")
+    }
+
+    private fun lastError(events: List<TerminalEvent>) = events.filterIsInstance<TerminalEvent.Error>().last().message
+
+    @Test
+    fun aTicketThatCannotBeHad_saysWhy_atOnceAndAfterTheLastTry() = runTest {
+        val factory = FakeFactory()
+        val transport = newTransport(factory)
+        val events = collect(transport)
+        val refused = TermixApiException.NetworkError("Could not reach Termix", java.io.IOException("no route"))
+        ticketFailure = refused
+        transport.connect(sshConfig("tab"))
+        runCurrent()
+        assertEquals("Could not reach Termix", lastError(events))
+
+        ticketFailure = null
+        transport.connect(sshConfig("tab"))
+        val ws = factory.sockets.single()
+        ticketFailure = refused
+        ShadowLog.clear()
+        ws.listener.onClosed(ws, 1006, "")
+        advanceTimeBy(120_000)
+        runCurrent()
+        assertEquals("Reconnect failed after 6 attempts. Could not reach Termix", lastError(events))
+        assertEquals(6, ShadowLog.getLogsForTag("TermixWsTransport").count { it.throwable === refused })
+
+        ticketFailure = null
+        emptyTickets = true
+        transport.connect(sshConfig("tab"))
+        runCurrent()
+        assertEquals("Termix gave no ticket for the terminal", lastError(events))
+    }
+
+    @Test
+    fun aConnectionThatKeepsClosing_saysSoAfterTheLastTry() = runTest {
+        val factory = FakeFactory()
+        val transport = newTransport(factory)
+        val events = collect(transport)
+        transport.connect(sshConfig("tab"))
+        repeat(7) {
+            val ws = factory.sockets.last()
+            ws.listener.onClosed(ws, 1006, "")
+            advanceTimeBy(30_001)
+            runCurrent()
+        }
+        assertEquals("Reconnect failed after 6 attempts. Termix closed the connection", lastError(events))
     }
 
     @Test

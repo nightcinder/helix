@@ -212,23 +212,15 @@ class TermixWebSocketTerminalTransport(
         when (val result = openSocket(config, generation)) {
             is OpenResult.Opened -> Unit
             is OpenResult.Expired -> handleDataExpired(config, result.code, result.reason)
-            is OpenResult.Failed -> {
-                emitLifecycleEvent(
-                    TerminalEvent.Error(
-                        tabId = tabId,
-                        message = result.message,
-                        cause = result.cause,
-                    )
-                )
-                emitLifecycleEvent(
-                    TerminalEvent.StateChanged(
-                        tabId = tabId,
-                        state = TerminalConnectionState.Error,
-                        message = result.message,
-                    )
-                )
-            }
+            is OpenResult.Failed -> emitError(tabId, result.message, result.cause)
         }
+    }
+
+    private fun emitError(tabId: String, message: String, cause: Throwable? = null) {
+        emitLifecycleEvent(TerminalEvent.Error(tabId = tabId, message = message, cause = cause))
+        emitLifecycleEvent(
+            TerminalEvent.StateChanged(tabId = tabId, state = TerminalConnectionState.Error, message = message)
+        )
     }
 
     /** Mints a fresh ws-ticket (they expire after 60 s) and opens + registers a new socket. */
@@ -241,12 +233,13 @@ class TermixWebSocketTerminalTransport(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return OpenResult.Failed(e.message ?: "Failed to mint WebSocket ticket", e)
+            return OpenResult.Failed(failureMessage(tabId, e, status = null), e)
         }
 
         val ticketValue = wsTicket.ticket.trim()
         if (ticketValue.isEmpty()) {
-            return OpenResult.Failed("Received empty WebSocket ticket from /users/ws-ticket", null)
+            Log.w(LOG_TAG, "Termix gave an empty ws-ticket for tab=$tabId")
+            return OpenResult.Failed("Termix gave no ticket for the terminal", null)
         }
 
         if (currentTabGeneration(tabId) != expectedGeneration) {
@@ -287,20 +280,13 @@ class TermixWebSocketTerminalTransport(
     }
 
     /** Schedules one reconnect attempt with exponential backoff (1 s, 2 s, 4 s ... max 30 s, max 6). */
-    private fun scheduleReconnect(config: TerminalSessionConfig) {
+    private fun scheduleReconnect(config: TerminalSessionConfig, reason: String) {
         val tabId = config.tabId
         val attempt = reconnectAttempts.merge(tabId, 1) { old, one -> old + one } ?: 1
         if (attempt > MAX_RECONNECT_ATTEMPTS) {
             reconnectAttempts.remove(tabId)
-            val msg = "Reconnect failed after $MAX_RECONNECT_ATTEMPTS attempts"
-            emitLifecycleEvent(TerminalEvent.Error(tabId = tabId, message = msg))
-            emitLifecycleEvent(
-                TerminalEvent.StateChanged(
-                    tabId = tabId,
-                    state = TerminalConnectionState.Error,
-                    message = msg,
-                )
-            )
+            // This takes the place of the last message on screen, so it says why as well.
+            emitError(tabId, "Reconnect failed after $MAX_RECONNECT_ATTEMPTS attempts. $reason")
             return
         }
         emitLifecycleEvent(
@@ -319,7 +305,7 @@ class TermixWebSocketTerminalTransport(
             when (val result = openSocket(reconnectConfig, expectedGeneration)) {
                 is OpenResult.Opened -> Unit
                 is OpenResult.Expired -> handleDataExpired(reconnectConfig, result.code, result.reason)
-                is OpenResult.Failed -> scheduleReconnect(reconnectConfig)
+                is OpenResult.Failed -> scheduleReconnect(reconnectConfig, result.message)
             }
         }
         retryJobs.put(tabId, job)?.cancel()
@@ -362,7 +348,7 @@ class TermixWebSocketTerminalTransport(
             when (val result = openSocket(reconnectConfig, expectedGeneration)) {
                 is OpenResult.Opened -> Unit
                 is OpenResult.Expired -> emitDataExpired(tabId, result.code, result.reason)
-                is OpenResult.Failed -> scheduleReconnect(reconnectConfig)
+                is OpenResult.Failed -> scheduleReconnect(reconnectConfig, result.message)
             }
         }
         retryJobs.put(tabId, job)?.cancel()
@@ -494,7 +480,7 @@ class TermixWebSocketTerminalTransport(
                 when (val result = openSocket(reconnectConfig, generation)) {
                     is OpenResult.Opened -> Unit
                     is OpenResult.Expired -> handleDataExpired(reconnectConfig, result.code, result.reason)
-                    is OpenResult.Failed -> scheduleReconnect(reconnectConfig)
+                    is OpenResult.Failed -> scheduleReconnect(reconnectConfig, result.message)
                 }
             }
             retryJobs.put(tabId, job)?.cancel()
@@ -631,15 +617,8 @@ class TermixWebSocketTerminalTransport(
             )
         } else {
             val message = failureMessage(tabId, t, responseCode)
-            emitLifecycleEvent(TerminalEvent.Error(tabId = tabId, message = message, cause = t))
-            emitLifecycleEvent(
-                TerminalEvent.StateChanged(
-                    tabId = tabId,
-                    state = TerminalConnectionState.Error,
-                    message = message,
-                )
-            )
-            scheduleReconnect(config)
+            emitError(tabId, message, t)
+            scheduleReconnect(config, message)
         }
     }
 
@@ -761,7 +740,7 @@ class TermixWebSocketTerminalTransport(
             )
             // Reconnect on any server-side close, including a clean 1000 (owner decision 2026-11-22).
             // A user disconnect() removes the session first, so claimEnd() skips this path and it stays final.
-            scheduleReconnect(config)
+            scheduleReconnect(config, reason.ifBlank { "Termix closed the connection" })
         }
     }
 
@@ -909,7 +888,12 @@ private fun extractOutputData(obj: JsonObject): String {
 private fun failureMessage(tabId: String, error: Throwable, status: Int?): String {
     Log.w("TermixWsTransport", "Terminal connection failed for tab=$tabId, HTTP ${status ?: "none"}", error)
     val refused = status != null && status != HTTP_SWITCHING_PROTOCOLS
-    return if (refused) "Termix answered with HTTP $status" else termixNetworkMessage(error)
+    return when {
+        refused -> "Termix answered with HTTP $status"
+        // These already have words for the user.
+        error is TermixApiException -> error.message
+        else -> null
+    } ?: termixNetworkMessage(error)
 }
 
 private const val HTTP_SWITCHING_PROTOCOLS = 101
