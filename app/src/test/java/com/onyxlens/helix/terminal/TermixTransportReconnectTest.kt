@@ -66,12 +66,20 @@ class TermixTransportReconnectTest {
     private var ticketFailure: TermixApiException? = null
     private var emptyTickets = false
 
+    /** While this is set, a ticket request waits in it for its answer. */
+    private var waitingTickets: MutableList<Continuation<WsTicket>>? = null
+
     private fun fakeApi(): TermixApi =
         Proxy.newProxyInstance(
             TermixApi::class.java.classLoader,
             arrayOf(TermixApi::class.java),
         ) { _, method, args ->
             if (method.name != "createWsTicket") throw UnsupportedOperationException(method.name)
+            waitingTickets?.let {
+                @Suppress("UNCHECKED_CAST")
+                it += (args.last() as Continuation<WsTicket>).intercepted()
+                return@newProxyInstance COROUTINE_SUSPENDED
+            }
             ticketFailure?.let {
                 // Thrown here, the proxy would wrap it.
                 @Suppress("UNCHECKED_CAST")
@@ -255,6 +263,42 @@ class TermixTransportReconnectTest {
             ),
             screen(),
         )
+    }
+
+    @Test
+    fun aFailureAfterTheTabClosed_isNotPrinted() = runTest {
+        val transport = newTransport(FakeFactory())
+        val events = collect(transport)
+        val waiting = mutableListOf<Continuation<WsTicket>>()
+        waitingTickets = waiting
+        backgroundScope.launch { transport.connect(sshConfig("tab")) }
+        runCurrent()
+        transport.disconnect("tab")
+        events.clear()
+
+        waiting.single().resumeWithException(TermixApiException.NetworkError("Could not reach Termix", null))
+        runCurrent()
+        assertTrue("$events", events.isEmpty())
+    }
+
+    @Test
+    fun anOldAttemptThatExpiresLate_leavesTheNewConnectionAlone() = runTest {
+        val factory = FakeFactory()
+        val reauths = AtomicInteger(0)
+        val transport = newTransport(factory) { reauths.incrementAndGet(); true }
+        val waiting = mutableListOf<Continuation<WsTicket>>()
+        waitingTickets = waiting
+        backgroundScope.launch { transport.connect(sshConfig("tab")) }
+        runCurrent()
+        waitingTickets = null
+        transport.connect(sshConfig("tab"))
+        val open = factory.sockets.single()
+
+        waiting.single().resumeWithException(TermixApiException.DataExpired("DATA_EXPIRED"))
+        runCurrent()
+        assertEquals(null, open.closedWith)
+        assertEquals(0, reauths.get())
+        assertEquals(1, factory.sockets.size)
     }
 
     @Test

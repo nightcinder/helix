@@ -227,8 +227,14 @@ class TermixWebSocketTerminalTransport(
         )
     }
 
-    /** Mints a fresh ws-ticket (they expire after 60 s) and opens + registers a new socket. */
+    /** A failure that comes after the tab closed or connected again belongs to nobody, so it is not reported. */
     private suspend fun openSocket(config: TerminalSessionConfig, expectedGeneration: Long): OpenResult {
+        val result = requestSocket(config, expectedGeneration)
+        return if (currentTabGeneration(config.tabId) == expectedGeneration) result else OpenResult.Opened
+    }
+
+    /** Mints a fresh ws-ticket (they expire after 60 s) and opens + registers a new socket. */
+    private suspend fun requestSocket(config: TerminalSessionConfig, expectedGeneration: Long): OpenResult {
         val tabId = config.tabId
         val wsTicket = try {
             termixApi.createWsTicket()
