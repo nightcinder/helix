@@ -306,7 +306,7 @@ class GrafanaAlertsClient(
     private fun normalizedBaseUrl(): String {
         val raw = baseUrlProvider().trim().trimEnd('/')
         if (raw.isEmpty()) {
-            throw MonitoringSourceException(AlertSource.GRAFANA, "Grafana base URL is blank")
+            throw MonitoringSourceException(AlertSource.GRAFANA, "Grafana base URL is blank", notSetUp = true)
         }
         return raw
     }

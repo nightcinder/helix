@@ -83,7 +83,7 @@ class PrometheusApiClientTest {
                         """{"metric":{"instance":"vcenter","job":"esxi"},"value":[1763938800,"1"]}""",
                         """{"metric":{"instance":"nvidia-gpu-exporter:9835","job":"nvidia-gpu"},"value":[1763938800,"1"]}""",
                     )
-                    "monitor_status!=1" -> vectorResponse(
+                    "monitor_status" -> vectorResponse(
                         """{"metric":{"monitor_id":"10","monitor_name":"Plex Media","monitor_type":"http","monitor_hostname":"192.0.2.10","monitor_url":"https://plex.example.com"},"value":[1763938800,"0"]}""",
                         """{"metric":{"monitor_id":"11","monitor_name":"Media Group","monitor_type":"group","monitor_hostname":""},"value":[1763938800,"0"]}""",
                         """{"metric":{"monitor_id":"12","monitor_name":"Sunshine Host","monitor_type":"port","monitor_hostname":"192.0.2.20"},"value":[1763938800,"2"]}""",
@@ -245,7 +245,7 @@ class PrometheusApiClientTest {
                         """{"metric":{"instance":"docker-host","mountpoint":"/","fstype":"ext4","device":"/dev/nvme0n1p2"},"value":[1763938800,"300000000000"]}""",
                         """{"metric":{"instance":"docker-host","mountpoint":"/","fstype":"rootfs","device":"rootfs"},"value":[1763938800,"0"]}""",
                     )
-                    "monitor_status!=1" -> vectorResponse(
+                    "monitor_status" -> vectorResponse(
                         """{"metric":{"monitor_id":"20","monitor_name":"HTTP Check","monitor_type":"http","monitor_url":"https://a.example.com"},"value":[1763938800,"0"]}""",
                         """{"metric":{"monitor_id":"20","monitor_name":"HTTP Check","monitor_type":"http","monitor_url":"https://b.example.com"},"value":[1763938800,"0"]}""",
                     )
@@ -300,6 +300,97 @@ class PrometheusApiClientTest {
             assertEquals(AlertSource.PROMETHEUS, e.source)
             assertTrue(e.message.contains("HTML", ignoreCase = true) || e.message.contains("SSO", ignoreCase = true))
         }
+    }
+
+    /** Answers with [byQuery] where it has the query or the path, and with nothing found for the rest. */
+    private fun answer(vararg byQuery: Pair<String, MockResponse>) {
+        val replies = byQuery.toMap()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = requireNotNull(request.requestUrl)
+                return replies[url.queryParameter("query") ?: url.encodedPath] ?: vectorResponse()
+            }
+        }
+    }
+
+    private val noAlerts = MockResponse().setBody("""{"status":"success","data":{"alerts":[]}}""")
+    private val up = "up" to vectorResponse("""{"metric":{"instance":"docker-host","job":"node"},"value":[1,"1"]}""")
+    private val plexIsUp = "monitor_status" to
+        vectorResponse("""{"metric":{"monitor_id":"1","monitor_name":"Plex"},"value":[1,"1"]}""")
+
+    @Test
+    fun everyMonitorUp_isAnAnswerWithoutAlerts(): Unit = runBlocking {
+        answer(up, plexIsUp, "/api/v1/alerts" to noAlerts)
+        val result = client.fetchAll()
+        assertTrue(result.hasKuma)
+        assertEquals(emptyMap<AlertSource, String>(), result.sourceErrors)
+        assertTrue(result.alerts.isEmpty())
+    }
+
+    @Test
+    fun aFailedAlertQuery_isReportedAndDoesNotCostTheRest(): Unit = runBlocking {
+        val broken = listOf(
+            MockResponse().setResponseCode(503),
+            MockResponse().setBody("not json"),
+            MockResponse().setBody("""{"status":"error","error":"query timed out"}"""),
+            MockResponse().setBody("""{"status":{}}"""),
+        )
+        for (reply in broken) {
+            answer(up, "monitor_status" to reply, "/api/v1/alerts" to noAlerts)
+            assertEquals(setOf(AlertSource.UPTIME_KUMA), client.fetchAll().sourceErrors.keys)
+
+            answer(up, plexIsUp, "/api/v1/alerts" to reply)
+            val result = client.fetchAll()
+            assertEquals(setOf(AlertSource.PROMETHEUS), result.sourceErrors.keys)
+            assertEquals(true, result.hostUpByKey["core"])
+        }
+    }
+
+    @Test
+    fun withoutAnyMonitor_kumaIsNotSetUp_unlessPrometheusKnowsItsJob(): Unit = runBlocking {
+        fun kumaJob(value: Int) =
+            "up" to vectorResponse("""{"metric":{"instance":"kuma:3001","job":"uptime-kuma"},"value":[1,"$value"]}""")
+
+        answer(up, "/api/v1/alerts" to noAlerts)
+        assertEquals(false, client.fetchAll().hasKuma)
+
+        answer(kumaJob(0), "/api/v1/alerts" to noAlerts)
+        client.fetchAll().let {
+            assertTrue(it.hasKuma)
+            assertEquals("Prometheus cannot reach Uptime Kuma", it.sourceErrors[AlertSource.UPTIME_KUMA])
+        }
+
+        answer(kumaJob(1), "/api/v1/alerts" to noAlerts)
+        client.fetchAll().let {
+            assertTrue(it.hasKuma)
+            assertTrue(it.sourceErrors.isEmpty())
+        }
+    }
+
+    @Test
+    fun kumaAlert_saysWhatIsWrongWithoutTheFillersOfUptimeKuma() {
+        fun alert(status: Int, labels: Map<String, String>) =
+            kumaAlerts(listOf(PrometheusVectorSample(labels, status.toDouble(), 1.0))).single()
+
+        val ping = alert(
+            status = 0,
+            labels = mapOf(
+                "monitor_name" to "NAS",
+                "monitor_type" to "ping",
+                "monitor_url" to "https://",
+                "monitor_hostname" to "null",
+            ),
+        )
+        assertEquals("NAS is down", ping.title)
+        assertEquals("ping", ping.summary)
+        assertEquals(null, ping.instance)
+        assertEquals("the sample time is not the start", null, ping.triggeredAtEpochMs)
+
+        val web = mapOf("monitor_name" to "Web", "monitor_url" to "https://web.example.com")
+        assertEquals("https://web.example.com", alert(0, web).summary)
+        assertEquals("Web is pending", alert(2, web).title)
+        assertEquals("Web is in maintenance", alert(3, web).title)
+        assertEquals("Web is degraded", alert(9, web).title)
     }
 
     private fun vectorResponse(vararg samples: String): MockResponse {

@@ -12,6 +12,7 @@ import com.onyxlens.helix.core.model.DockerLogsResult
 import com.onyxlens.helix.core.model.DockerSshSession
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
+import com.onyxlens.helix.core.model.MonitoringSourceException
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import kotlin.coroutines.cancellation.CancellationException
@@ -22,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -162,8 +164,21 @@ class DiunLogAlertSourceTest {
     }
 
     @Test
+    fun withoutAHostOrARunningDiun_itSaysSo(): Unit = runBlocking {
+        val core = listOf(TermixHost(id = 7L, name = "core"))
+        suspend fun failure(diunHost: String, hosts: List<TermixHost>): MonitoringSourceException {
+            val api = FakeDockerApi(containers = listOf(DockerContainer(id = "c1", name = "plex")), logs = "")
+            return runCatching { DiunLogAlertSource(api, diunHostName = diunHost).fetchDiunAlerts(hosts) }
+                .exceptionOrNull() as MonitoringSourceException
+        }
+        assertTrue("turned off", failure(diunHost = "", hosts = core).notSetUp)
+        assertEquals("Diun is not running on core", failure(diunHost = "core", hosts = core).message)
+        assertEquals("Termix has no host named core", failure(diunHost = "core", hosts = emptyList()).message)
+    }
+
+    @Test
     fun aSessionOpenedBeforeClearSessionsIsNotKept(): Unit = runBlocking {
-        val dockerApi = FakeDockerApi(containers = emptyList(), logs = "")
+        val dockerApi = FakeDockerApi(containers = listOf(DockerContainer(id = "c-diun", name = "diun")), logs = "")
         val source = DiunLogAlertSource(dockerApi)
         val hosts = listOf(TermixHost(id = 7L, name = "core"))
         val gate = CompletableDeferred<Unit>()

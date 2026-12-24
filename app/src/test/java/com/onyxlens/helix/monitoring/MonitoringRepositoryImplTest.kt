@@ -103,7 +103,10 @@ class MonitoringRepositoryImplTest {
         // Honest source errors for off-LAN 403
         assertTrue(snapshot.sourceErrors.containsKey(AlertSource.PROMETHEUS))
         assertTrue(snapshot.sourceErrors.containsKey(AlertSource.GRAFANA))
+        // Uptime Kuma is read through Prometheus.
+        assertTrue(snapshot.sourceErrors.containsKey(AlertSource.UPTIME_KUMA))
         assertTrue(!snapshot.sourceErrors.containsKey(AlertSource.DIUN))
+        assertEquals(emptySet<AlertSource>(), snapshot.sourcesNotSetUp)
 
         // Diun alert still surfaced!
         assertEquals(1, snapshot.alerts.size)
@@ -115,6 +118,18 @@ class MonitoringRepositoryImplTest {
         assertEquals(false, snapshot.hostUpByKey["server1"])
         assertEquals(false, snapshot.hostUpByKey["workstation"])
         assertEquals(1_763_940_000_000L, snapshot.lastUpdatedEpochMs)
+    }
+
+    @Test
+    fun sourcesWithoutAServer_areNotSetUp_ratherThanBroken(): Unit = runBlocking {
+        val repo = MonitoringRepositoryImpl(
+            prometheusClient = PrometheusApiClient(OkHttpClient(), { "" }),
+            grafanaClient = GrafanaAlertsClient(OkHttpClient(), { " " }),
+            diunSource = DiunLogAlertSource(StubDiunDockerApi(""), diunHostName = ""),
+        )
+        val snapshot = repo.refresh(emptyList()).getOrThrow()
+        assertEquals(AlertSource.entries.toSet(), snapshot.sourcesNotSetUp)
+        assertEquals(emptyMap<AlertSource, String>(), snapshot.sourceErrors)
     }
 
     @Test

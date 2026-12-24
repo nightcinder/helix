@@ -31,8 +31,11 @@ class DiunLogAlertSource(
     fun clearSessions() = fence.clear { fallbackSessions.clear() }
 
     suspend fun fetchDiunAlerts(hosts: List<TermixHost>): List<MonitoringAlert> {
-        if (diunHostName.isBlank()) return emptyList()
-        val diunHost = HostKeyMatcher.findMatchingHost(hosts, diunHostName) ?: return emptyList()
+        if (diunHostName.isBlank()) {
+            throw MonitoringSourceException(AlertSource.DIUN, "No host is set for Diun", notSetUp = true)
+        }
+        val diunHost = HostKeyMatcher.findMatchingHost(hosts, diunHostName)
+            ?: throw MonitoringSourceException(AlertSource.DIUN, "Termix has no host named $diunHostName")
 
         val startedAt = fence.mark()
         val existingId = existingSessionIdProvider(diunHost.id)?.takeIf { it.isNotBlank() }
@@ -95,7 +98,7 @@ class DiunLogAlertSource(
         val diunContainer = containers.firstOrNull { container ->
             val clean = container.displayName.trim().lowercase(Locale.US)
             clean == "diun" || clean.endsWith("/diun")
-        } ?: return emptyList()
+        } ?: throw MonitoringSourceException(AlertSource.DIUN, "Diun is not running on ${diunHost.displayName}")
 
         val logsResult = try {
             dockerApi.getContainerLogs(sessionId, diunContainer.id, tail = DEFAULT_TAIL_LINES)

@@ -128,7 +128,8 @@ off-LAN:
 ## Monitoring (optional)
 
 - **Prometheus:** Helix reads node_exporter (Linux), windows_exporter, a vSphere exporter (ESXi), an NVIDIA
-  GPU exporter, and Uptime Kuma metrics if Prometheus scrapes them.
+  GPU exporter, and Uptime Kuma metrics if Prometheus scrapes them. Helix knows that Uptime Kuma itself is down
+  when the name of its scrape job contains `kuma`.
 - **Grafana:** active alerts.
 - **Diun:** image-update notices are read from the Diun container's logs over Termix; set `HELIX_DIUN_HOST`.
 
