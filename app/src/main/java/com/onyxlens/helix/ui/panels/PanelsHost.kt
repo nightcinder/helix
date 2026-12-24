@@ -245,7 +245,7 @@ fun HelixPanelsHost(
                 alertsSelected = nav.alertsInFront,
                 onOpenAlerts = {
                     nav = nav.showAlerts()
-                    workspaceViewModel.pages.close()
+                    workspaceViewModel.pages.leave()
                 },
                 streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                 onToggleSpace = if (isAndroidXr) onRequestFullSpace else null,

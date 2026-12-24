@@ -94,7 +94,7 @@ the case in the Full Space panels, detached windows and Tree, `HelixMenu` falls 
 - **Question**: in place. The row or footer that was pressed becomes "Cancel" and the action, in error text on a control
   fill. Say what is lost when the label alone does not.
 - **Page**: `PanelPages` and `PanelPage`. Covers the panel, with a header and Back. An editor asks before it drops text.
-Still dialogs until their own step, and never on the glasses: alerts, media and settings on the phone and in Home Space,
+Still dialogs until their own step, and never on the glasses: media and settings on the phone and in Home Space,
 the settings sheet of the phone stream, the Tailscale sign-in and Tree.
 
 ## Components

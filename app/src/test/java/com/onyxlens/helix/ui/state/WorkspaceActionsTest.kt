@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -151,6 +152,95 @@ class WorkspaceActionsTest {
         assertEquals("changed", editor?.savedText)
         assertEquals(true, editor?.dirty)
         assertEquals("not \"Saved\": the rest is not", EditorStatus.Idle, editor?.status)
+    }
+
+    @Test
+    fun `leaving asks about changed text, and asking again does not answer it`() = runTest(dispatcher) {
+        workspace.openFile(file)
+        advanceUntilIdle()
+        workspace.pages.edit("changed")
+        workspace.pages.leave()
+        workspace.pages.leave()
+        assertEquals(true, editor?.askDiscard)
+        assertEquals("changed", editor?.draft)
+
+        workspace.pages.keepEditing()
+        workspace.pages.close()
+        workspace.pages.leave()
+        assertEquals("the question came from Back", true, editor?.askDiscard)
+    }
+
+    @Test
+    fun `leaving during a save waits for it, then closes the page`() = runTest(dispatcher) {
+        val reply = saveThatWaits()
+        workspace.pages.leave()
+        assertEquals(EditorStatus.Saving, editor?.status)
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertNull(workspace.uiState.value.page)
+        assertEquals("changed", repo.lastWrittenFile?.third)
+    }
+
+    @Test
+    fun `leaving during a save keeps text that came after it`() = runTest(dispatcher) {
+        val typedFirst = saveThatWaits()
+        workspace.pages.edit("changed more")
+        workspace.pages.leave()
+        typedFirst.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("changed more", editor?.draft)
+        assertEquals(true, editor?.askDiscard)
+        workspace.pages.discard()
+
+        // Typing on means that the user stays.
+        val typedLast = saveThatWaits()
+        workspace.pages.leave()
+        workspace.pages.edit("changed more")
+        typedLast.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(false, editor?.askDiscard)
+    }
+
+    @Test
+    fun `leaving during a save that fails shows why, and leaving again asks`() = runTest(dispatcher) {
+        val reply = saveThatWaits()
+        workspace.pages.leave()
+        repo.failures = mapOf(HOST to refused)
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(EditorStatus.Failed("Not saved. port is taken"), editor?.status)
+        assertEquals(false, editor?.askDiscard)
+        workspace.pages.leave()
+        assertEquals(true, editor?.askDiscard)
+    }
+
+    @Test
+    fun `leaving during the check of a file still applies it`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.pages.save(apply = true)
+        runCurrent()
+        assertEquals(EditorStatus.Checking, editor?.status)
+        workspace.pages.leave()
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertNull(workspace.uiState.value.page)
+        assertEquals(1, repo.stackActions.size)
+    }
+
+    /** An open file with "changed" on its way to the host until the returned reply completes. */
+    private fun TestScope.saveThatWaits(): CompletableDeferred<Unit> {
+        repo.beforeReply = {}
+        workspace.openFile(file)
+        advanceUntilIdle()
+        workspace.pages.edit("changed")
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.pages.save()
+        runCurrent()
+        return reply
     }
 
     @Test

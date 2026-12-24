@@ -73,6 +73,8 @@ class PanelsAlertsTest {
         composeRule.waitForIdle()
         workspace.pages.edit("changed")
         pressBell()
+        // A second press is not an answer to the question.
+        pressBell()
         composeRule.onNode(alertList).assertDoesNotExist()
         composeRule.onNodeWithText("Discard").performClick()
         composeRule.onNode(alertList).assertExists()

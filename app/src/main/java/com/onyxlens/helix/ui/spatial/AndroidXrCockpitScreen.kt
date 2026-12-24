@@ -268,7 +268,7 @@ fun AndroidXrCockpitScreen(
                             onOpenAlerts = {
                                 spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, true)
                                 currentOnNavChange(currentNav.showAlerts())
-                                workspaceViewModel.pages.close()
+                                workspaceViewModel.pages.leave()
                             },
                             streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                             onToggleSpace = { currentOnRequestHomeSpace() },
