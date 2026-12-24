@@ -23,9 +23,12 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
+import com.onyxlens.helix.core.stream.PcWaker
+import com.onyxlens.helix.core.stream.StreamStarts
 import com.onyxlens.helix.stream.inWords
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +67,8 @@ data class StreamUiState(
     val keyboardRequested: Boolean = false,
     /** Why Tailscale cannot reach the picked PC, or null when it can. The direct way may be open all the same. */
     val awayRefusal: String? = null,
+    /** Set while a stream waits for its PC to wake up, and when that did not work. */
+    val wake: WakeState? = null,
 ) {
     /** The one host name every surface shows: the picked Termix host, else the configured stream host. */
     val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
@@ -78,6 +83,7 @@ data class StreamUiState(
         confirmingForgetPairing = confirmingForgetPairing,
         keyboardRequested = keyboardRequested,
         awayRefusal = awayRefusal,
+        wake = wake,
     )
 }
 
@@ -95,6 +101,7 @@ data class StreamViewportState(
     val confirmingForgetPairing: Boolean = false,
     val keyboardRequested: Boolean = false,
     val awayRefusal: String? = null,
+    val wake: WakeState? = null,
 ) {
     val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
         ?: config.hostIp.takeIf { it.isNotBlank() }
@@ -111,6 +118,21 @@ class StreamViewModel(
     )
     val uiState: StateFlow<StreamUiState> = _uiState.asStateFlow()
 
+    /** The numbers of all starts that were asked for here and not by another window. */
+    private val myStarts = mutableSetOf<Long>()
+
+    private fun nextStart(): Long = StreamStarts.next().also { myStarts += it }
+
+    /** The last thing the stream client was asked for, see [send]. */
+    private var lastCommand: Job? = null
+
+    /** The one wait for a PC that wakes up, with its job. It may be over already. */
+    private var wait: WakeAndStart? = null
+    private var waitJob: Job? = null
+
+    private var appsJob: Job? = null
+
+    // After everything above: what the client shows already is handled at once, and that needs it.
     init {
         observeStreamState()
         observeTelemetry()
@@ -163,6 +185,7 @@ class StreamViewModel(
         val before = _uiState.value
         // Without a pick the launch screen already shows the PC at the configured address.
         val samePc = before.config.hostIp == address && (before.selectedHost?.id ?: host.id) == host.id
+        if (!samePc) endWait()
         _uiState.update {
             val config = if (it.config.hostIp == address) {
                 it.config
@@ -178,11 +201,9 @@ class StreamViewModel(
             )
         }
         val messageLeft = before.streamState.status in OVER && before.streamState != StreamConnectionState()
-        if (messageLeft && !samePc) disconnect()
+        if (!samePc && messageLeft) disconnect()
         refreshApps()
     }
-
-    private var appsJob: Job? = null
 
     /** Re-reads `/applist` and `/serverinfo` for the target host. Unpaired hosts are not queried. */
     fun refreshApps() {
@@ -251,22 +272,92 @@ class StreamViewModel(
             _uiState.update { it.copy(errorMessage = "Host has no apps to stream") }
             return
         }
-        viewModelScope.launch {
-            _uiState.update { it.copy(errorMessage = null) }
-            val config = _uiState.value.config.copy(replaceRunningApp = replaceRunningApp)
-            streamClient.connect(config)
+        endWait()
+        _uiState.update { it.copy(errorMessage = null) }
+        // What is on the screen now is what was asked for, also when an earlier command holds this one up.
+        val config = _uiState.value.config.copy(replaceRunningApp = replaceRunningApp, start = nextStart())
+        send { streamClient.connect(config) }
+    }
+
+    /**
+     * What the stream client has to do reaches it in the order of the presses. Without this a Cancel that takes a
+     * moment could end the stream that was started right after it.
+     */
+    private fun send(command: suspend () -> Unit) {
+        val before = lastCommand
+        lastCommand = viewModelScope.launch {
+            before?.join()
+            command()
+        }
+    }
+
+    /** Ends the session with one of these numbers. One that has taken its place, here or in another window, stays. */
+    private fun endSession(starts: Set<Long>) = send {
+        val session = streamClient.state.value.session
+        if (session == null || session.start in starts) streamClient.disconnect()
+    }
+
+    /** Wakes [host] through [waker] and starts the stream by itself once the PC takes one. */
+    fun wakeAndStart(host: TermixHost, waker: PcWaker) {
+        selectHost(host)
+        endWait()
+        _uiState.update { it.copy(wake = WakeState.Waiting(host)) }
+        val next = WakeAndStart(
+            host = host,
+            waker = waker,
+            client = streamClient,
+            config = { _uiState.value.config },
+            nextStart = ::nextStart,
+            show = { wake -> _uiState.update { it.copy(wake = wake) } },
+            onSignedOut = ::endWait,
+        )
+        val before = lastCommand
+        wait = next
+        waitJob = viewModelScope.launch {
+            before?.join()
+            next.run()
+        }
+    }
+
+    /** Ends a wait for a PC and takes it off the screen. A stream that it was just starting ends too. */
+    private fun endWait() {
+        _uiState.update { it.copy(wake = null) }
+        val job = waitJob ?: return
+        val start = wait?.startUnderWay
+        wait = null
+        waitJob = null
+        job.cancel()
+        send { job.join() }
+        if (start != null) endSession(setOf(start))
+    }
+
+    private var launchScreens = 0
+    private var leaving: Job? = null
+
+    /**
+     * A launch screen came into view or left it; several windows can show one. A wait that nobody looks at any more
+     * ends, or a stream would start behind the user's back.
+     */
+    fun onLaunchScreen(shown: Boolean) {
+        launchScreens += if (shown) 1 else -1
+        leaving?.cancel()
+        if (launchScreens > 0 || _uiState.value.wake !is WakeState.Waiting) return
+        leaving = viewModelScope.launch {
+            // A new layout or a turned device takes the screen away for a moment only.
+            delay(LEFT_FOR_GOOD_MS)
+            endWait()
         }
     }
 
     /** Puts an error away and shows Start again. Does nothing to a stream that runs. */
     fun dismissError() {
-        if (_uiState.value.streamState.status in OVER) disconnect()
+        if (_uiState.value.streamState.status in OVER) disconnect() else endWait()
     }
 
+    /** Ends what the screen shows and what was asked for here. */
     fun disconnect() {
-        viewModelScope.launch {
-            streamClient.disconnect()
-        }
+        endWait()
+        endSession(myStarts + setOfNotNull(_uiState.value.streamState.session?.start))
     }
 
     fun toggleKeyboard() {
@@ -305,23 +396,26 @@ class StreamViewModel(
         if (!_uiState.value.confirmingForgetPairing) return
         val config = _uiState.value.config
         _uiState.update { it.copy(confirmingForgetPairing = false) }
-        viewModelScope.launch { streamClient.forgetPairing(config) }
+        // The question may be old by now. Forgetting ends every session, and this one was not asked about.
+        if (_uiState.value.streamState.status !in OVER) return
+        endWait()
+        send { streamClient.forgetPairing(config) }
+    }
+
+    private fun change(updated: StreamConfig) {
+        _uiState.update { it.copy(config = updated) }
+        // A stream that runs starts again with this, and then it is the one that was asked for here.
+        send { streamClient.updateConfig(updated.copy(start = nextStart())) }
     }
 
     fun setTransportMode(mode: StreamTransportMode) {
         val updated = _uiState.value.config.copy(transportMode = mode)
-        _uiState.update { it.copy(config = updated) }
-        viewModelScope.launch {
-            streamClient.updateConfig(updated)
-        }
+        change(updated)
     }
 
     fun setCodec(codec: StreamCodec) {
         val updated = _uiState.value.config.copy(codec = codec)
-        _uiState.update { it.copy(config = updated) }
-        viewModelScope.launch {
-            streamClient.updateConfig(updated)
-        }
+        change(updated)
     }
 
     fun setResolution(resolution: StreamResolution) {
@@ -329,10 +423,7 @@ class StreamViewModel(
             resolution = resolution,
             bitrateKbps = resolution.recommendedBitrateKbps,
         )
-        _uiState.update { it.copy(config = updated) }
-        viewModelScope.launch {
-            streamClient.updateConfig(updated)
-        }
+        change(updated)
     }
 
     fun sendInput(event: StreamInputEvent) {
@@ -376,6 +467,8 @@ class StreamViewModel(
     }
 
     companion object {
+        private const val LEFT_FOR_GOOD_MS = 2_000L
+
         /** No session is under way; what is left of the last one is at most a message. */
         private val OVER = setOf(
             StreamConnectionStatus.Disconnected,

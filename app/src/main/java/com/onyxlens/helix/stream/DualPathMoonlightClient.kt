@@ -13,6 +13,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.stream.nv.NvCrypto
 import com.onyxlens.helix.stream.nv.NvGateway
+import com.onyxlens.helix.stream.nv.NvHttpException
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -97,7 +99,10 @@ internal class DualPathMoonlightClient(
     private val _telemetry = MutableStateFlow(StreamTelemetry())
     override val telemetry: StateFlow<StreamTelemetry> = _telemetry.asStateFlow()
 
-    override suspend fun connect(config: StreamConfig) = operations.withLock {
+    override suspend fun connect(config: StreamConfig) = operations.withLock { startLocked(config) }
+
+    /** Once begun it goes through: a window that closes now must not leave half a session behind. */
+    private suspend fun startLocked(config: StreamConfig) = withContext(NonCancellable) {
         disconnectLocked()
         currentConfig = config
         _state.value = StreamConnectionState(
@@ -105,6 +110,7 @@ internal class DualPathMoonlightClient(
             targetHostIp = config.hostIp,
             targetApp = config.appTitle,
             stage = "Checking network",
+            session = config,
         )
         connectJob = clientScope.launch { connectOnRoute(config) }
     }
@@ -127,7 +133,7 @@ internal class DualPathMoonlightClient(
 
             val host = config.hostIp
             setStage("Checking pairing")
-            val pairing = gateway.checkPairing(host)
+            val pairing = checkPairing(gateway, host)
             answered = true
             if (pairing is PairingCheck.NotPaired && !runPairing(gateway, host)) return
 
@@ -143,6 +149,13 @@ internal class DualPathMoonlightClient(
             Log.w(TAG, "The stream did not start", e)
             failStream(StreamFailure.ENGINE, "Stream setup failed")
         }
+    }
+
+    /** A PC that answers but cannot say yet whether it knows this device is still starting. */
+    private suspend fun checkPairing(gateway: NvGateway, host: String): PairingCheck = try {
+        gateway.checkPairing(host)
+    } catch (e: NvHttpException) {
+        throw StreamRouteException(StreamFailure.NOT_READY, e.message ?: "The host is not ready", cause = e)
     }
 
     /** Runs PIN pairing. Returns true when paired; otherwise the UI state already reflects why not. */
@@ -350,9 +363,11 @@ internal class DualPathMoonlightClient(
     }
 
     override suspend fun forgetPairing(config: StreamConfig) = operations.withLock {
-        disconnectLocked()
-        identityStore.clearPairing(config.hostIp)
-        _state.update { it.copy(status = StreamConnectionStatus.NotPaired) }
+        withContext(NonCancellable) {
+            disconnectLocked()
+            identityStore.clearPairing(config.hostIp)
+            _state.update { it.copy(status = StreamConnectionStatus.NotPaired) }
+        }
 
         try {
             routes.gateway(routes.resolve(config), config.hostIp).unpair(config.hostIp)
@@ -375,7 +390,7 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    override suspend fun disconnect() = operations.withLock { disconnectLocked() }
+    override suspend fun disconnect() = withContext(NonCancellable) { operations.withLock { disconnectLocked() } }
 
     private suspend fun disconnectLocked() {
         connectJob?.cancelAndJoin()
@@ -394,6 +409,7 @@ internal class DualPathMoonlightClient(
                 pairingPin = null,
                 stage = null,
                 connectedEpochMs = null,
+                session = null,
             )
         }
     }
@@ -455,15 +471,24 @@ internal class DualPathMoonlightClient(
         routes.gateway(routes.resolve(config), config.hostIp).discoverApps(config.hostIp)
 
     override suspend fun updateConfig(config: StreamConfig) {
-        currentConfig = config
-        if (_state.value.status == StreamConnectionStatus.Connected) {
-            connect(config)
+        operations.withLock {
+            val session = _state.value.session
+            // The settings of another PC, or of a session that is over, change nothing here.
+            if (session == null || session.hostIp != config.hostIp) return
+            // Another app that was picked since is for the next start, not for this session.
+            val changed = config.copy(appId = session.appId, appTitle = session.appTitle, replaceRunningApp = false)
+            currentConfig = changed
+            if (_state.value.status == StreamConnectionStatus.Connected) startLocked(changed)
         }
     }
 
     override fun setAtHomeCheck(atHome: suspend () -> Boolean) {
         routes.atHome = atHome
     }
+
+    override suspend fun answers(config: StreamConfig): Boolean = routes.answers(config)
+
+    override suspend fun outOfReach(config: StreamConfig): Boolean = routes.outOfReach(config)
 
     override fun awayRefusal(hostIp: String): String? = routes.awayRefusal(hostIp)
 }

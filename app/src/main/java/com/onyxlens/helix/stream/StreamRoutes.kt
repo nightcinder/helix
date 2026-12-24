@@ -53,6 +53,28 @@ internal class StreamRoutes(
         else -> StreamTransportMode.TAILNET
     }
 
+    /** See [com.onyxlens.helix.core.stream.StreamReach.answers]. */
+    suspend fun answers(config: StreamConfig): Boolean {
+        val mode = resolve(config)
+        if (mode == StreamTransportMode.DIRECT_UDP) return directProbe(config.hostIp, config.port)
+        return try {
+            // The relay itself always answers, so the PC behind it has to be asked.
+            gateway(mode, config.hostIp).checkPairing(config.hostIp)
+            true
+        } catch (e: IOException) {
+            when (e.toFailure(answered = false)) {
+                StreamFailure.NO_ANSWER -> false
+                // Auto only came here because the direct way is closed, and that may be because the PC is still off.
+                StreamFailure.AWAY_FROM_HOME -> config.transportMode != StreamTransportMode.AUTO
+                else -> true
+            }
+        }
+    }
+
+    /** See [com.onyxlens.helix.core.stream.StreamReach.outOfReach]. */
+    suspend fun outOfReach(config: StreamConfig): Boolean =
+        awayRefusal(config.hostIp) != null && resolve(config) == StreamTransportMode.TAILNET
+
     /** Why [hostIp] cannot be reached over the relay, or null when it can. */
     fun awayRefusal(hostIp: String): String? =
         if (tailnetTarget == null) TAILNET_UNAVAILABLE else tailnetTarget.refusal(hostIp)

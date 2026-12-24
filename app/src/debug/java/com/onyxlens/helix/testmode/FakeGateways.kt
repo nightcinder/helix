@@ -71,9 +71,19 @@ class FakeTermixApi(private val client: TermixApi) : TermixApi {
 
     override suspend fun getWolDevices(): List<WolDevice> = TestFixtures.wolDevices
 
-    override suspend fun wakeWolDevice(hostId: Long): WolWakeResult = WolWakeResult(success = true, hostId = hostId)
+    override suspend fun wakeWolDevice(hostId: Long): WolWakeResult = wakeHost(hostId)
 
-    override suspend fun wakeHost(hostId: Long): WolWakeResult = WolWakeResult(success = true, hostId = hostId)
+    /** As the real plugin does: it says 404 for a host without a Wake-on-LAN device. */
+    override suspend fun wakeHost(hostId: Long): WolWakeResult {
+        if (TestFixtures.wolDevices.none { it.hostId == hostId }) {
+            throw TermixApiException.HttpError(
+                httpStatus = 404,
+                errorCode = "WOL_DEVICE_NOT_FOUND",
+                message = "No Wake-on-LAN device for this host",
+            )
+        }
+        return WolWakeResult(success = true, hostId = hostId)
+    }
 
     override suspend fun getSnippets(): List<TermixSnippet> = TestFixtures.snippets
 

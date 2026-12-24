@@ -40,6 +40,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -461,7 +462,7 @@ class DirectStreamClientTest {
         for ((error, words) in endings) {
             h.gateway.launchError = error
             h.client.connect(h.config)
-            assertEquals(StreamFailure.REFUSED, h.client.state.value.failure)
+            assertEquals(StreamFailure.NOT_READY, h.client.state.value.failure)
             assertEquals(words, h.client.state.value.errorMessage)
         }
     }
@@ -636,9 +637,17 @@ class DirectStreamClientTest {
             assertEquals(StreamFailure.TAILSCALE, failure())
 
             h.lan = true
-            h.gateway.checkError = NvHttpException("Another app is running")
+            h.gateway.launchError = NvHttpException("Another app is running")
             h.client.connect(h.config)
             assertEquals(StreamFailure.REFUSED, failure())
+            h.gateway.launchError = NvHttpException("No display", statusCode = 503)
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.NOT_READY, failure())
+            h.gateway.launchError = null
+            h.gateway.checkError = NvHttpException("Host did not accept the paired certificate over HTTPS")
+            h.client.connect(h.config)
+            assertEquals("the pairing is still there", StreamFailure.NOT_READY, failure())
+            assertNull(h.gateway.pairedPin)
             h.gateway.checkError = null
             h.gateway.pairing = PairingCheck.NotPaired
             val pairings = mapOf(
@@ -659,6 +668,36 @@ class DirectStreamClientTest {
             assertEquals(StreamFailure.ENGINE, failure())
             h.client.disconnect()
             assertNull(failure())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun answers_asksThePcItselfAndNeverStartsAnything() = runTest {
+        val h = Harness(this)
+        try {
+            assertTrue(h.client.answers(h.config))
+            h.lan = false
+            h.client.setAtHomeCheck { true }
+            assertFalse("at home, and nothing answers", h.client.answers(h.config))
+            assertEquals(0, h.tailnet.prepCount)
+
+            h.client.setAtHomeCheck { false }
+            assertTrue(h.client.answers(h.config))
+            h.remoteGateway.checkError = IOException("timeout")
+            assertFalse("the relay is there, the PC is not", h.client.answers(h.config))
+            h.remoteGateway.checkError = NvHttpException("not ready")
+            assertTrue(h.client.answers(h.config))
+            val other = h.config.copy(hostIp = "192.0.2.40")
+            assertFalse("it may be off, and then the direct way is closed too", h.client.answers(other))
+            val forced = other.copy(transportMode = StreamTransportMode.TAILNET)
+            assertTrue("no other way will open up", h.client.answers(forced))
+            h.tailnet.prepareError = IOException("Sign in to Tailscale, then try again.")
+            assertTrue("a start says what to do", h.client.answers(h.config))
+
+            assertEquals(0, h.gateway.launches + h.remoteGateway.launches)
+            assertEquals(StreamConnectionStatus.Disconnected, h.client.state.value.status)
         } finally {
             h.close()
         }
@@ -823,5 +862,37 @@ class DirectStreamClientTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    @Test
+    fun outOfReach_onlyWhenAwayAndTailscaleEndsAtAnotherPc() = harnessTest { h ->
+        val other = h.config.copy(hostIp = "192.0.2.40")
+        h.client.setAtHomeCheck { true }
+        assertFalse("at home it is only silent", h.client.outOfReach(other))
+        h.client.setAtHomeCheck { false }
+        assertTrue(h.client.outOfReach(other))
+        h.lan = false
+        assertFalse("Tailscale ends at this one", h.client.outOfReach(h.config))
+        assertFalse(h.client.outOfReach(other.copy(transportMode = StreamTransportMode.DIRECT_UDP)))
+    }
+
+    @Test
+    fun changedSettings_onlyRestartTheStreamTheyAreAbout() = harnessTest { h ->
+        h.client.connect(h.config.copy(appId = 2, appTitle = "Game", start = 1))
+        h.bridge.emit(evStarted)
+        val other = h.config.copy(hostIp = "192.0.2.40", codec = StreamCodec.AV1)
+        h.client.updateConfig(other)
+        assertEquals("another window's PC", 1, h.gateway.launches)
+
+        h.client.updateConfig(h.config.copy(codec = StreamCodec.AV1, appId = 1, start = 5))
+        assertEquals(2, h.gateway.launches)
+        val session = h.client.state.value.session
+        assertEquals(h.gateway.launchConfig, session)
+        assertEquals(h.config.copy(codec = StreamCodec.AV1, appId = 2, appTitle = "Game", start = 5), session)
+
+        h.client.disconnect()
+        assertNull(h.client.state.value.session)
+        h.client.updateConfig(h.config)
+        assertEquals("nothing starts after the end", 2, h.gateway.launches)
     }
 }

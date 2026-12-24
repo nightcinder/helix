@@ -64,11 +64,13 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
         lastConnectedConfig = config
         isConnected = true
         connects++
+        endings.removeFirstOrNull()?.let { return fail(it, "try $connects failed", config.hostIp, session = config) }
         _state.value = StreamConnectionState(
-            status = StreamConnectionStatus.Connected,
+            status = if (keepsConnecting) StreamConnectionStatus.Connecting else StreamConnectionStatus.Connected,
             // As the real client does: a stream that runs has a route, and never "Auto".
             activeTransport = config.transportMode.takeIf { it.inApp } ?: StreamTransportMode.DIRECT_UDP,
             targetHostIp = config.hostIp,
+            session = config,
         )
     }
 
@@ -78,25 +80,50 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
     var atHome: (suspend () -> Boolean)? = null
 
     /** The session of [hostIp] ended with this. */
-    fun fail(failure: StreamFailure, message: String, hostIp: String = "", loginUrl: String? = null) {
+    fun fail(
+        failure: StreamFailure,
+        message: String,
+        hostIp: String = "",
+        loginUrl: String? = null,
+        session: StreamConfig? = null,
+    ) {
         _state.value = StreamConnectionState(
             status = StreamConnectionStatus.Error,
             targetHostIp = hostIp,
-            targetApp = lastConnectedConfig?.appTitle,
             errorMessage = message,
             failure = failure,
             loginUrl = loginUrl,
+            session = session,
         )
     }
 
     override fun awayRefusal(hostIp: String): String? = refusalAwayFromHome(hostIp)
 
+    /** What the client says about a PC that Tailscale cannot reach; true while the device is away. */
+    var away = false
+
+    override suspend fun outOfReach(config: StreamConfig): Boolean = away && awayRefusal(config.hostIp) != null
+
+    var takesStreams: suspend (StreamConfig) -> Boolean = { true }
+
+    override suspend fun answers(config: StreamConfig): Boolean = takesStreams(config)
+
+    /** How the next connects end, first one first. Without an entry a connect works. */
+    val endings = ArrayDeque<StreamFailure>()
+
     override fun setAtHomeCheck(atHome: suspend () -> Boolean) {
         this.atHome = atHome
     }
 
+    /** Leaves every start under way, as a PC that hangs does. */
+    var keepsConnecting = false
+
+    /** Holds every disconnect until it is completed, as an engine that stops slowly does. */
+    var disconnectGate: CompletableDeferred<Unit>? = null
+
     override suspend fun disconnect() {
         disconnects++
+        disconnectGate?.await()
         isConnected = false
         _state.value = StreamConnectionState(status = StreamConnectionStatus.Disconnected)
     }
@@ -372,6 +399,18 @@ class StreamViewModelTest {
         advanceUntilIdle()
         assertEquals(1, streamClient.forgetPairingCalls)
         assertEquals(false, viewModel.uiState.value.confirmingForgetPairing)
+    }
+
+    @Test
+    fun forgetPairing_confirmedAfterAStreamHasBegun_leavesTheStreamAlone() = runTest {
+        viewModel.requestForgetPairing()
+        viewModel.connect()
+        advanceUntilIdle()
+        viewModel.confirmForgetPairing()
+        advanceUntilIdle()
+        assertEquals(false, viewModel.uiState.value.confirmingForgetPairing)
+        assertEquals(0, streamClient.forgetPairingCalls)
+        assertEquals(StreamConnectionStatus.Connected, viewModel.uiState.value.streamState.status)
     }
 
     @Test

@@ -68,6 +68,8 @@ data class StreamConfig(
     val appTitle: String = DEFAULT_APP_TITLE,
     /** When another app is running on the host: stop it (`/cancel`) before launching [appId]. */
     val replaceRunningApp: Boolean = false,
+    /** The number of the start this belongs to, see [com.onyxlens.helix.core.stream.StreamStarts]. 0 before one. */
+    val start: Long = 0,
 ) {
     val width: Int get() = resolution.width
     val height: Int get() = resolution.height
@@ -109,6 +111,9 @@ enum class StreamFailure {
     /** The PC answered, but it did not start the app; the error text says why. */
     REFUSED,
 
+    /** The PC answers, but it cannot stream yet; the error text is its reason. Typical just after it woke up. */
+    NOT_READY,
+
     /** The PC does not know this device, and pairing needs somebody at the PC. */
     NOT_PAIRED,
     PIN_REJECTED,
@@ -137,8 +142,6 @@ data class StreamConnectionState(
     val status: StreamConnectionStatus = StreamConnectionStatus.Disconnected,
     val activeTransport: StreamTransportMode = StreamTransportMode.AUTO,
     val targetHostIp: String = StreamConfig.DEFAULT_HOST_IP,
-    /** The app that was asked for. The chosen one can be another by now, for example when this one left the PC. */
-    val targetApp: String? = null,
     val errorMessage: String? = null,
     val connectedEpochMs: Long? = null,
     /** 4-digit PIN to enter on the host while [status] is [StreamConnectionStatus.Pairing]. */
@@ -149,7 +152,12 @@ data class StreamConnectionState(
     val failure: StreamFailure? = null,
     /** Where to sign in, for [StreamFailure.TAILSCALE_SIGN_IN]. */
     val loginUrl: String? = null,
-)
+    /** What the session was started with. It stays as long as this state says something about the session. */
+    val session: StreamConfig? = null,
+) {
+    /** The app that was asked for. The chosen one can be another by now, for example when this one left the PC. */
+    val targetApp: String? get() = session?.appTitle
+}
 
 /**
  * Measured stream telemetry. All numeric fields default to zero meaning "no data yet";

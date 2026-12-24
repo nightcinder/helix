@@ -262,7 +262,12 @@ class DetachedPanelActivity : FragmentActivity() {
                                 PANEL_STREAM -> StreamScreen(
                                     viewModel = streamViewModel,
                                     launchHosts = {
-                                        rememberLaunchHosts(dashboardViewModel, monitoringViewModel, pickHere = true)
+                                        rememberLaunchHosts(
+                                            streamViewModel,
+                                            dashboardViewModel,
+                                            monitoringViewModel,
+                                            pickHere = true,
+                                        )
                                     },
                                 )
 

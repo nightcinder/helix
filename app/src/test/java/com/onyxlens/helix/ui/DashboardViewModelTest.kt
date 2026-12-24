@@ -136,13 +136,17 @@ class FakeHomelabRepository : HomelabRepository {
     var executeSnippetFailure: Throwable? = null
 
     var dashboardRefreshes = 0
+    var dashboardError: TermixApiException? = null
+
+    /** What Termix says to a wake; null sends it. */
+    var wakeAnswer: Result<WolWakeResult>? = null
 
     /** False is a host that answers without any numbers, or not at all. */
     var hasMetrics = true
 
     override suspend fun refreshDashboard(): Result<Unit> {
         dashboardRefreshes++
-        return Result.success(Unit)
+        return dashboardError?.let { Result.failure(it) } ?: Result.success(Unit)
     }
 
     override suspend fun refreshHosts(): Result<List<TermixHost>> = Result.success(_hosts.value)
@@ -162,6 +166,7 @@ class FakeHomelabRepository : HomelabRepository {
 
     override suspend fun wakeDevice(macAddress: String?, hostName: String?, hostId: Long?): Result<WolWakeResult> {
         wakeDeviceCalledWith = Triple(macAddress, hostName, hostId)
+        wakeAnswer?.let { return it }
         return Result.success(
             WolWakeResult(
                 success = true,

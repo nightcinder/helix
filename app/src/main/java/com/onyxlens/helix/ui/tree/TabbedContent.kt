@@ -384,7 +384,7 @@ private fun TerminalTabContent(tab: ContentTab, env: TabEnv) {
 internal fun TreeStream(env: TabEnv) {
     StreamScreen(
         viewModel = env.stream,
-        launchHosts = { rememberLaunchHosts(env.dashboard, env.monitoring, pickHere = false) },
+        launchHosts = { rememberLaunchHosts(env.stream, env.dashboard, env.monitoring, pickHere = false) },
         modifier = Modifier.fillMaxSize(),
     )
 }

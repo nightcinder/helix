@@ -4,19 +4,26 @@ package com.onyxlens.helix.ui.stream
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.HelixMeter
+
+private val BarWidth = 280.dp
 
 @Composable
 internal fun NoHosts(view: LaunchView.NoHosts, onRefresh: () -> Unit) {
@@ -127,9 +134,26 @@ internal fun Failed(
     Message(view.copy.title, view.copy.detail, view.copy.technical)
     BigButton(view.copy.retry, actions.start)
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (view.copy.offerWake && host != null) WakeButton(hosts, host)
+        if (view.copy.offerWake && host != null) {
+            HelixButton("Wake it", { hosts.onWake(host.host) }, variant = HelixButtonVariant.Secondary)
+        }
         HelixButton("Stream settings", actions.openSettings, variant = HelixButtonVariant.Secondary)
     }
     // The other PCs stay in reach when this one cannot be streamed from.
     if (hosts.pickHere) HostRow(hosts, host?.host?.id, viewModel::selectHost)
+}
+
+/** A PC wakes up. The bar is the waiting time, not the PC: nobody can tell how far a PC has got. */
+@Composable
+internal fun Waking(view: LaunchView.Waking, onCancel: () -> Unit) {
+    Message(view.title, view.detail)
+    HelixMeter({ view.progress }, HelixAction, Modifier.width(BarWidth).height(4.dp))
+    HelixButton("Cancel", onCancel, variant = HelixButtonVariant.Secondary)
+}
+
+@Composable
+internal fun NotAwake(view: LaunchView.NotAwake, host: TermixHost?, hosts: LaunchHosts, onNotNow: () -> Unit) {
+    Message(view.title, view.detail, view.technical)
+    if (host != null) BigButton("Try again", { hosts.onWake(host) })
+    HelixButton("Not now", onNotNow, variant = HelixButtonVariant.Tertiary)
 }

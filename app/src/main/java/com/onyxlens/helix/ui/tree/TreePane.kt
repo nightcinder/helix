@@ -309,7 +309,7 @@ private fun InlineRowQuickActions(
                 QuickActionIcon(HelixIcons.Folder, "Files (SFTP)", HelixTextStrong) {
                     onTriggerAction(NodeAction.FILES)
                 }
-                if (canWake(node.host, node.status)) {
+                if (node.offersWake) {
                     QuickActionIcon(HelixIcons.Power, "Wake on LAN", HelixWarning) {
                         onTriggerAction(NodeAction.WAKE)
                     }

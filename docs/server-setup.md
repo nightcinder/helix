@@ -98,6 +98,10 @@ Hosts, Wake-on-LAN devices and Docker access all come from Termix, so add your h
 
 - **Sunshine or Vibepollo** on the PC you want to stream. Pair from Helix: it shows a PIN to enter in the
   host's web UI (`https://localhost:47990`).
+- A PC that sleeps can be started from Helix with **Wake and start**. It needs a Wake-on-LAN device in Termix for
+  that PC, and Sunshine or Vibepollo must start with the PC. Helix sends the wake through Termix, asks the PC itself
+  every few seconds for about two minutes, and then starts the stream. Away from home, a PC that Tailscale does not
+  reach ends the wait sooner: about 20 seconds after Termix sees that it is on.
 - On the LAN or a VPN, Helix streams directly (GameStream on 47984-48010). Pairing and server info use
   plain HTTP on 47989; see `HELIX_STREAM_HOST` in [configuration.md](configuration.md).
 - For off-LAN streaming, connect the PC to your tailnet, your private Tailscale network.

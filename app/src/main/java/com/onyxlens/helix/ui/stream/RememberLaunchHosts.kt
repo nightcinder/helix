@@ -5,12 +5,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.onyxlens.helix.core.model.HealthSummary
+import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolDevice
-import com.onyxlens.helix.core.model.WolWakeResult
+import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 
 /** What the launch screen needs from Termix. */
@@ -21,7 +23,6 @@ private data class HostsSlice(
     val wolDevices: List<WolDevice>,
     val loading: Boolean,
     val failed: Boolean,
-    val wake: WolWakeResult?,
 )
 
 /**
@@ -30,17 +31,18 @@ private data class HostsSlice(
  */
 @Composable
 internal fun rememberLaunchHosts(
+    streamViewModel: StreamViewModel,
     dashboardViewModel: DashboardViewModel,
     monitoringViewModel: MonitoringViewModel?,
     pickHere: Boolean,
 ): LaunchHosts {
     val slice by dashboardViewModel.uiState.collectSliceWithLifecycle {
-        HostsSlice(it.hosts, it.healthSummary, it.wolDevices, it.isLoading, it.errorMessage != null, it.wolStatus)
+        HostsSlice(it.hosts, it.healthSummary, it.wolDevices, it.isLoading, it.errorMessage != null)
     }
     val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
         it.snapshot.hostUpByKey
     }?.value.orEmpty()
-    return remember(dashboardViewModel, slice, hostUpByKey, pickHere) {
+    return remember(streamViewModel, dashboardViewModel, slice, hostUpByKey, pickHere) {
         LaunchHosts(
             hosts = slice.hosts.map { host ->
                 LaunchHost(host, resolveHostStatus(host, slice.health, hostUpByKey), canWake(host, slice.wolDevices))
@@ -49,8 +51,7 @@ internal fun rememberLaunchHosts(
             loading = slice.loading,
             failed = slice.failed,
             onRefresh = dashboardViewModel::refreshHomelabData,
-            onWake = dashboardViewModel::wakeHost,
-            wake = slice.wake,
+            onWake = { host -> streamViewModel.wakeAndStart(host, dashboardViewModel.pcWaker) },
         )
     }
 }
@@ -60,3 +61,7 @@ internal fun canWake(host: TermixHost, devices: List<WolDevice>): Boolean =
     host.macAddress != null ||
         host.effectiveHomelabProfile?.wolMacAddress != null ||
         devices.any { it.hostId == host.id }
+
+/** The one rule for a Wake button, wherever it is: [host] is down, and there is a way to wake it. */
+internal fun offersWake(host: TermixHost, status: HostStatus, devices: List<WolDevice>): Boolean =
+    showWakeBolt(status) && canWake(host, devices)

@@ -45,6 +45,7 @@ import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.state.dockerEmptyStateMessage
+import com.onyxlens.helix.ui.stream.canWake
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixButton
@@ -203,8 +204,7 @@ private fun HostDown(
     dashboardViewModel: DashboardViewModel,
 ) {
     var waking by remember(host.id) { mutableStateOf(false) }
-    val canWake = host.macAddress != null || host.effectiveHomelabProfile?.wolMacAddress != null ||
-        dashboard.wolDevices.any { it.hostId == host.id }
+    val wakes = canWake(host, dashboard.wolDevices)
     val refused = dashboard.wolStatus?.takeIf { !it.success && (it.hostId == null || it.hostId == host.id) }
     LaunchedEffect(waking, refused) {
         if (refused != null) waking = false
@@ -221,7 +221,7 @@ private fun HostDown(
     ) {
         val word = if (status == HostStatus.SLEEPING) "Asleep" else "Offline"
         Text(word, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal), color = HelixText)
-        if (canWake) {
+        if (wakes) {
             HelixButton(
                 label = if (waking) "Waking" else "Wake",
                 onClick = {

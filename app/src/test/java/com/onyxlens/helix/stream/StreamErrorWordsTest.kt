@@ -7,6 +7,7 @@ import org.junit.Test
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
 
 class StreamErrorWordsTest {
@@ -30,11 +31,14 @@ class StreamErrorWordsTest {
     fun onlyAPcThatNeverSaidAWord_countsAsSilent() {
         val timeout = SocketTimeoutException("timeout")
         assertEquals(StreamFailure.NO_ANSWER, timeout.toFailure(answered = false))
-        assertEquals(StreamFailure.REFUSED, timeout.toFailure(answered = true))
+        assertEquals(StreamFailure.NOT_READY, timeout.toFailure(answered = true))
         assertEquals("The PC stopped answering.", timeout.inWords(answered = true))
         for (answered in listOf(true, false)) {
-            assertEquals(StreamFailure.REFUSED, SSLHandshakeException("closed").toFailure(answered))
+            assertEquals(StreamFailure.NOT_READY, SSLHandshakeException("closed").toFailure(answered))
+            val otherPc = SSLHandshakeException("no match").apply { initCause(CertificateException("no match")) }
+            assertEquals("trying again does not help", StreamFailure.REFUSED, otherPc.toFailure(answered))
             assertEquals(StreamFailure.REFUSED, NvHttpException("Host is busy").toFailure(answered))
+            assertEquals(StreamFailure.NOT_READY, NvHttpException("Host is busy", 503).toFailure(answered))
             val route = StreamRouteException(StreamFailure.TAILSCALE, "Tailscale is still starting.")
             assertEquals(StreamFailure.TAILSCALE, route.toFailure(answered))
         }

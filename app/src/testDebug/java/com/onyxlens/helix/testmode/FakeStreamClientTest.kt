@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,5 +70,16 @@ class FakeStreamClientTest {
         client.connect(configFor("edge"))
         advanceUntilIdle()
         assertEquals(StreamFailure.NO_ANSWER, client.state.value.failure)
+        assertFalse(client.answers(configFor("edge")))
+    }
+
+    @Test
+    fun desktopWakesUpWhileSomebodyWaitsForIt() = runTest {
+        val client = FakeStreamClient(this)
+        client.connect(configFor("desktop"))
+        advanceUntilIdle()
+        assertEquals(StreamFailure.NO_ANSWER, client.state.value.failure)
+        assertEquals(listOf(false, false, false, true), List(4) { client.answers(configFor("desktop")) })
+        assertTrue(client.answers(configFor("core")))
     }
 }

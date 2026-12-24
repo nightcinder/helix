@@ -50,6 +50,7 @@ import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.state.TrackRecomposition
+import com.onyxlens.helix.ui.state.WakeState
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.HelixFormFactor
 import com.onyxlens.helix.ui.theme.HelixMotion
@@ -81,7 +82,7 @@ fun StreamScreen(
     TrackRecomposition("StreamScreen")
     val uiState by viewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
     val streaming = isInAppStreaming(uiState.streamState)
-    KeepScreenOn(isStreamUnderWay(uiState.streamState))
+    KeepScreenOn(isStreamUnderWay(uiState.streamState) || uiState.wake is WakeState.Waiting)
     TellWhetherAtHome(viewModel)
     val focus = rememberStreamFocus()
     SideEffect { focus.streamIs(uiState.streamState) }
@@ -156,6 +157,10 @@ private fun BeforeTheStream(
     launchHosts: @Composable () -> LaunchHosts,
     focus: StreamFocus,
 ) {
+    DisposableEffect(viewModel) {
+        viewModel.onLaunchScreen(shown = true)
+        onDispose { viewModel.onLaunchScreen(shown = false) }
+    }
     var settings by remember { mutableStateOf(false) }
     val location = LocalNetworkLocation.current?.collectSliceWithLifecycle { it }?.value
     PanelPages(

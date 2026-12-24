@@ -38,7 +38,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.SectionLabel
-import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.resolveHostStatus
@@ -49,6 +48,7 @@ import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SnippetRun
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.stream.offersWake
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixError
@@ -142,6 +142,7 @@ private fun TerminalTabBarActions(
 ) {
     val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
     val healthSummary by dashboardViewModel.uiState.collectSliceWithLifecycle { it.healthSummary }
+    val wolDevices by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolDevices }
     val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
         it.snapshot.hostUpByKey
     }?.value.orEmpty()
@@ -150,7 +151,7 @@ private fun TerminalTabBarActions(
         hosts = hosts,
         onOpenSsh = terminalViewModel::openHostSshTab,
         onWake = dashboardViewModel::wakeHost,
-        showWake = { showWakeBolt(resolveHostStatus(it, healthSummary, hostUpByKey)) },
+        showWake = { offersWake(it, resolveHostStatus(it, healthSummary, hostUpByKey), wolDevices) },
     )
     if (showSnippets) {
         TextButton(
@@ -183,7 +184,7 @@ private fun HostPickerButton(
                 HelixMenuItem(
                     label = host.displayName,
                     icon = HelixIcons.Terminal,
-                    // Wake only for hosts that are down, same rule as the host chips (showWakeBolt).
+                    // Wake only for hosts that are down and can be woken: the rule of the launch screen.
                     trailing = if (showWake(host)) {
                         {
                             IconButton(

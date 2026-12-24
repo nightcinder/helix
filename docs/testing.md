@@ -61,6 +61,7 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | `desktop`, `edge` | Are off, so connecting to them fails, and streams get no answer. A terminal says so after 3 seconds. |
 | `nas`, stream | Asks for a PIN first, and is paired after 6 seconds. |
 | `lab`, stream | Has a game open, so starting another app is refused until you close the game. |
+| `desktop`, stream | **Wake and start** finds it awake after 15 seconds. It asks for a PIN the first time. |
 | `lab`, terminal | Refuses the login. |
 | Terminal, type `drop` | The connection breaks and comes back after two tries, 6 seconds later. |
 | Terminal, type `exit` | The session ends. |

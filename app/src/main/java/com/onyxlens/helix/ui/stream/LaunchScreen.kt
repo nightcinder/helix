@@ -90,7 +90,21 @@ internal fun LaunchScreen(
     val view = launchView(uiState, hosts, askedAboutApp = asked, away = away)
     val start: () -> Unit = {
         focus.takeForStream()
-        if (view is LaunchView.Ready && otherAppRunning(uiState)) asked = true else viewModel.connect()
+        val current = launchHost(uiState, hosts)
+        when {
+            view is LaunchView.Ready && view.wakeFirst && current != null -> hosts.onWake(current.host)
+            view is LaunchView.Ready && otherAppRunning(uiState) -> asked = true
+            else -> viewModel.connect()
+        }
+    }
+    // A wake leads to a picture as well, from every button that sends one.
+    val wakingHosts = remember(hosts, focus) {
+        hosts.copy(
+            onWake = { host ->
+                focus.takeForStream()
+                hosts.onWake(host)
+            },
+        )
     }
     val enterStarts = view is LaunchView.Ready || view is LaunchView.Failed
 
@@ -113,7 +127,7 @@ internal fun LaunchScreen(
                 answered = { asked = false },
                 takeFocus = focus::takeForStream,
             )
-            LaunchContent(view, viewModel, uiState, hosts, actions, narrow)
+            LaunchContent(view, viewModel, uiState, wakingHosts, actions, narrow)
         }
         // In here with the Column: BoxWithConstraints composes its content later than what is around it, and a request
         // that comes before the Column exists is lost.
@@ -149,6 +163,8 @@ private fun LaunchContent(
         is LaunchView.Ready -> Ready(viewModel, uiState, hosts, view, actions, narrow)
         is LaunchView.NoApps -> NoApps(viewModel, uiState, hosts, view)
         is LaunchView.AppRunning -> AppRunning(viewModel, uiState, hosts, view, actions)
+        is LaunchView.Waking -> Waking(view, viewModel::disconnect)
+        is LaunchView.NotAwake -> NotAwake(view, launchHost(uiState, hosts)?.host, hosts, viewModel::dismissError)
         is LaunchView.Pairing -> Pairing(view, sessionHost, viewModel::cancelPairing)
         is LaunchView.Connecting -> Connecting(view, sessionHost, narrow, viewModel::disconnect)
         is LaunchView.Reconnecting -> Reconnecting(sessionHost, viewModel::disconnect)
@@ -177,9 +193,8 @@ private fun Ready(
         AppMenu(viewModel, uiState)
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BigButton("Start", actions.start)
+        BigButton(if (view.wakeFirst) "Wake and start" else "Start", actions.start)
         if (view.hint != null) Quiet(view.hint)
-        if (view.down && current != null) WakeButton(hosts, current)
     }
     HostRow(hosts, current?.host?.id, viewModel::selectHost) {
         IconButton(onClick = actions.openSettings, modifier = Modifier.size(48.dp)) {
@@ -191,14 +206,6 @@ private fun Ready(
             )
         }
     }
-}
-
-/** Sends the wake and says what became of it. */
-@Composable
-internal fun WakeButton(hosts: LaunchHosts, host: LaunchHost) {
-    HelixButton("Wake it", { hosts.onWake(host.host) }, variant = HelixButtonVariant.Secondary)
-    val result = hosts.wake?.takeIf { it.hostId == null || it.hostId == host.host.id } ?: return
-    Quiet(if (result.success) "Wake sent. Starting up can take two minutes." else result.message ?: "The wake failed.")
 }
 
 /** The app that Start opens. Its menu holds the PC's apps and reads them again. */

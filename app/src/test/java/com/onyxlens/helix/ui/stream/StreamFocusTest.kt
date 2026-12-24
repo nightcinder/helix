@@ -46,11 +46,15 @@ import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.PcWaker
+import com.onyxlens.helix.core.stream.WakeRefusal
 import com.onyxlens.helix.ui.FakeClipboardBridge
 import com.onyxlens.helix.ui.FakeMoonlightStreamClient
 import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -71,7 +75,7 @@ class StreamFocusTest {
     private val desk = TermixHost(id = 3, name = "desk", ip = "192.0.2.20")
     private val client = FakeMoonlightStreamClient()
     private val viewModel by lazy { StreamViewModel(client, FakeClipboardBridge()) }
-    private val hosts = LaunchHosts(
+    private var hosts = LaunchHosts(
         hosts = listOf(LaunchHost(desk, HostStatus.ONLINE)),
         pickHere = true,
         loading = false,
@@ -79,6 +83,11 @@ class StreamFocusTest {
         onRefresh = {},
         onWake = {},
     )
+    private val waker = object : PcWaker {
+        override val signedIn = MutableStateFlow(true)
+        override suspend fun wake(host: TermixHost): WakeRefusal? = null
+        override suspend fun isUp(host: TermixHost): Boolean? = false
+    }
     private val field = FocusRequester()
     private var entersInTheField = 0
     private var streamShown by mutableStateOf(true)
@@ -304,6 +313,42 @@ class StreamFocusTest {
         composeRule.onNodeWithTag(STREAM).performTouchInput { click(center) }
         composeRule.waitForIdle()
         enterGoesToThePc()
+    }
+
+    /** Somebody types, presses the button, and the PC wakes up when the result is completed. */
+    private fun wakeFromTheField(): CompletableDeferred<Boolean> {
+        val takesStreams = CompletableDeferred<Boolean>()
+        client.takesStreams = { takesStreams.await() }
+        hosts = hosts.copy(
+            hosts = listOf(LaunchHost(desk, HostStatus.SLEEPING, canWake = true)),
+            onWake = { viewModel.wakeAndStart(it, waker) },
+        )
+        show()
+        typeInTheField()
+        composeRule.onNodeWithText("Wake and start").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Waking desk").assertExists()
+        composeRule.onNodeWithTag(FIELD).assertIsNotFocused()
+        return takesStreams
+    }
+
+    @Test
+    fun aWakeThatEndsInAPicture_givesItTheKeys() {
+        val takesStreams = wakeFromTheField()
+        composeRule.runOnIdle { takesStreams.complete(true) }
+        composeRule.waitForIdle()
+        assertEquals(1, client.connects)
+        enterGoesToThePc()
+    }
+
+    @Test
+    fun aWakeThatEndsInAPicture_whileSomebodyTypesAgain() {
+        val takesStreams = wakeFromTheField()
+        typeInTheField()
+        composeRule.runOnIdle { takesStreams.complete(true) }
+        composeRule.waitForIdle()
+        assertEquals(1, client.connects)
+        enterStaysInTheField()
     }
 
     private fun showAlone() {
