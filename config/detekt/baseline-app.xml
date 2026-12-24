@@ -1030,7 +1030,7 @@
     <ID>ReturnCount:TermixApiClient.kt:TermixApiClient$fun &lt;T&gt; decodeObject: T</ID>
     <ID>ReturnCount:TermixBaseUrl.kt:internal fun absoluteTermixBaseUrlOrNull: String?</ID>
     <ID>ReturnCount:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$fun claimEnd: Boolean</ID>
-    <ID>ReturnCount:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$private suspend fun openSocket: OpenResult</ID>
+    <ID>ReturnCount:TermixWebSocketTerminalTransport.kt:TermixWebSocketTerminalTransport$private suspend fun requestSocket: OpenResult</ID>
     <ID>ReturnCount:TrackpadDeckSession.kt:fun shouldShowTrackpadDeck: Boolean</ID>
     <ID>ReturnCount:TreeController.kt:TreeController$fun perform: Boolean</ID>
     <ID>ReturnCount:TreeModel.kt:BannerTracker$fun observe: BannerEvent&lt;T&gt;?</ID>
