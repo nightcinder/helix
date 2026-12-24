@@ -89,8 +89,7 @@ class DefaultNvGateway(
                 // HTTPS failed (network blip, host restarting, or a changed host cert). HTTP always says
                 // PairStatus 0, so it proves nothing: keep the pin and let the caller retry/launch fail.
                 throw NvHttpException(
-                    "Host did not accept the paired certificate over HTTPS (${http.lastHttpsFailure ?: "no detail"}). " +
-                        "Retry; if this device was " +
+                    "Host did not accept the paired certificate over HTTPS. Retry; if this device was " +
                         "removed in Vibepollo, use Forget pairing and pair again.",
                 )
             }

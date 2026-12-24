@@ -15,14 +15,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -37,6 +40,8 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.StreamInputEvent
@@ -55,6 +60,7 @@ import kotlin.math.roundToInt
  * - hardware keys (and soft keyboard key events) are translated to Windows VK codes, consuming Tab/Esc/arrows
  *   and releasing held modifiers deterministically on cancel, focus loss, keyboard toggle, or disposal
  * - the "Keyboard" toggle opens the soft keyboard through a hidden text field whose characters are replayed as keys
+ * - it takes the keyboard focus by itself only while [mayTakeFocus] says yes; a press on the picture always does
  */
 @Composable
 fun StreamInputLayer(
@@ -62,6 +68,7 @@ fun StreamInputLayer(
     keyboardRequested: Boolean,
     modifier: Modifier = Modifier,
     hudExpanded: Boolean = false,
+    mayTakeFocus: () -> Boolean = { true },
 ) {
     val focusRequester = remember { FocusRequester() }
     val textFocusRequester = remember { FocusRequester() }
@@ -70,8 +77,11 @@ fun StreamInputLayer(
     val currentOnInput by rememberUpdatedState(onInput)
     val modifierTracker = remember { ModifierKeyTracker() }
 
+    var justArrived by remember { mutableStateOf(true) }
+    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
     LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
+        if (mayTakeFocus()) runCatching { focusRequester.requestFocus() }
     }
     // Characters typed into the hidden field are replayed as keys, then the field is emptied again.
     LaunchedEffect(hiddenText) {
@@ -81,10 +91,13 @@ fun StreamInputLayer(
     }
     LaunchedEffect(keyboardRequested, hudExpanded) {
         modifierTracker.releaseAll(onInput)
+        // Somebody may type elsewhere when the picture arrives, also on the soft keyboard.
+        val leaveItThere = justArrived && !mayTakeFocus()
+        justArrived = false
         if (keyboardRequested) {
             runCatching { textFocusRequester.requestFocus() }
             keyboard?.show()
-        } else {
+        } else if (!leaveItThere) {
             keyboard?.hide()
             if (!hudExpanded) {
                 runCatching { focusRequester.requestFocus() }
@@ -123,7 +136,11 @@ fun StreamInputLayer(
                     onInput = onInput,
                 )
             }
-            .pointerInput(keyboardRequested) { hoverAndWheel(onInput, restoreStreamFocus) }
+            .onGloballyPositioned { place = it }
+            .pointerInput(keyboardRequested) {
+                val inWindow: (Offset) -> Offset = { at -> place?.takeIf { it.isAttached }?.localToRoot(at) ?: at }
+                hoverAndWheel(onInput, HoverFocus(mayTakeFocus), inWindow, restoreStreamFocus)
+            }
             .pointerInput(keyboardRequested) { touchGestures(onInput, restoreStreamFocus) },
     ) {
         if (keyboardRequested) {
@@ -280,24 +297,17 @@ private suspend fun PointerInputScope.touchGestures(
  */
 private suspend fun PointerInputScope.hoverAndWheel(
     onInput: (StreamInputEvent) -> Unit,
+    hoverFocus: HoverFocus,
+    inWindow: (Offset) -> Offset,
     onViewportFocusRequested: () -> Unit,
 ) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull() ?: continue
+            if (hoverFocus.asksFor(event.type, inWindow(change.position))) onViewportFocusRequested()
             when (event.type) {
-                PointerEventType.Enter -> {
-                    onViewportFocusRequested()
-                    if (event.changes.none { it.pressed }) {
-                        val w = size.width.coerceIn(1, Short.MAX_VALUE.toInt())
-                        val h = size.height.coerceIn(1, Short.MAX_VALUE.toInt())
-                        val px = change.position.x.roundToInt().coerceIn(0, w - 1).toShort()
-                        val py = change.position.y.roundToInt().coerceIn(0, h - 1).toShort()
-                        onInput(StreamInputEvent.MousePosition(px, py, w.toShort(), h.toShort()))
-                    }
-                }
-                PointerEventType.Move -> {
+                PointerEventType.Enter, PointerEventType.Move -> {
                     if (event.changes.none { it.pressed }) {
                         val w = size.width.coerceIn(1, Short.MAX_VALUE.toInt())
                         val h = size.height.coerceIn(1, Short.MAX_VALUE.toInt())

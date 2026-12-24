@@ -1,7 +1,5 @@
 package com.onyxlens.helix.ui
 
-import android.content.Context
-import android.content.Intent
 import android.view.Surface
 import com.onyxlens.helix.core.model.AppDiscovery
 import com.onyxlens.helix.core.model.ClipboardSource
@@ -12,6 +10,7 @@ import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
@@ -21,6 +20,7 @@ import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +33,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,18 +49,52 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
     var isConnected = false
     var attachedSurface: Surface? = null
     var lastSentInput: StreamInputEvent? = null
+    val sentKeys = mutableListOf<StreamInputEvent.Key>()
     var updatedConfig: StreamConfig? = null
-    var discovery: () -> AppDiscovery = { AppDiscovery.Unpaired }
+    var discovery: suspend () -> AppDiscovery = { AppDiscovery.Unpaired }
+    var askedForApps = 0
 
-    override suspend fun discoverApps(config: StreamConfig): AppDiscovery = discovery()
+    override suspend fun discoverApps(config: StreamConfig): AppDiscovery {
+        askedForApps++
+        return discovery()
+    }
 
     override suspend fun connect(config: StreamConfig) {
         lastConnectedConfig = config
         isConnected = true
-        _state.value = StreamConnectionState(status = StreamConnectionStatus.Connected, activeTransport = config.transportMode)
+        connects++
+        _state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            // As the real client does: a stream that runs has a route, and never "Auto".
+            activeTransport = config.transportMode.takeIf { it.inApp } ?: StreamTransportMode.DIRECT_UDP,
+            targetHostIp = config.hostIp,
+        )
+    }
+
+    var connects = 0
+    var disconnects = 0
+    var refusalAwayFromHome: (String) -> String? = { null }
+    var atHome: (suspend () -> Boolean)? = null
+
+    /** The session of [hostIp] ended with this. */
+    fun fail(failure: StreamFailure, message: String, hostIp: String = "", loginUrl: String? = null) {
+        _state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Error,
+            targetHostIp = hostIp,
+            errorMessage = message,
+            failure = failure,
+            loginUrl = loginUrl,
+        )
+    }
+
+    override fun awayRefusal(hostIp: String): String? = refusalAwayFromHome(hostIp)
+
+    override fun setAtHomeCheck(atHome: suspend () -> Boolean) {
+        this.atHome = atHome
     }
 
     override suspend fun disconnect() {
+        disconnects++
         isConnected = false
         _state.value = StreamConnectionState(status = StreamConnectionStatus.Disconnected)
     }
@@ -76,6 +109,7 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
 
     override suspend fun sendInput(event: StreamInputEvent) {
         lastSentInput = event
+        if (event is StreamInputEvent.Key) sentKeys += event
     }
 
     override suspend fun updateConfig(config: StreamConfig) {
@@ -86,10 +120,6 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
 
     override suspend fun forgetPairing(config: StreamConfig) {
         forgetPairingCalls++
-    }
-
-    override fun buildExternalMoonlightIntent(context: Context): Intent {
-        return Intent("com.limelight.LAUNCH")
     }
 }
 
@@ -294,12 +324,12 @@ class StreamViewModelTest {
         viewModel.selectHost(streamHost)
         advanceUntilIdle()
         viewModel.selectApp(remoteMonitor)
-        streamClient.discovery = { throw java.io.IOException("host unreachable") }
+        streamClient.discovery = { throw java.net.ConnectException("failed to connect to /192.0.2.20") }
         viewModel.refreshApps()
         advanceUntilIdle()
         val state = viewModel.uiState.value
         assertEquals(AppListStatus.Error, state.appPicker.status)
-        assertEquals("host unreachable", state.appPicker.message)
+        assertEquals("The PC did not answer.", state.appPicker.message)
         assertEquals(listOf(desktop, remoteMonitor), state.appPicker.apps)
         assertEquals(7, state.config.appId)
         viewModel.connect()
@@ -382,10 +412,141 @@ class StreamViewModelTest {
     }
 
     @Test
-    fun selectApp_resetsReplaceFlag() = runTest {
-        viewModel.setReplaceRunningApp(true)
+    fun closingTheRunningApp_isOnlyForThatOneStart() = runTest {
+        viewModel.selectHost(streamHost)
         viewModel.selectApp(remoteMonitor)
-        assertEquals(false, viewModel.uiState.value.config.replaceRunningApp)
-        assertEquals("Remote Monitor", viewModel.uiState.value.config.appTitle)
+        viewModel.closeRunningAppAndStart()
+        advanceUntilIdle()
+        assertEquals(true, streamClient.lastConnectedConfig?.replaceRunningApp)
+        assertEquals("Remote Monitor", streamClient.lastConnectedConfig?.appTitle)
+
+        viewModel.disconnect()
+        viewModel.connect()
+        advanceUntilIdle()
+        assertEquals(false, streamClient.lastConnectedConfig?.replaceRunningApp)
+    }
+
+    @Test
+    fun resumingTheRunningApp_opensThatAppAndClosesNothing() = runTest {
+        streamClient.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop, remoteMonitor), 7)) }
+        viewModel.selectHost(streamHost)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.config.appId)
+
+        viewModel.resumeRunningApp()
+        advanceUntilIdle()
+
+        assertEquals(7, streamClient.lastConnectedConfig?.appId)
+        assertEquals(false, streamClient.lastConnectedConfig?.replaceRunningApp)
+    }
+
+    private val otherHost = TermixHost(id = 13L, name = "nas", ip = "192.0.2.30")
+
+    @Test
+    fun anotherPc_startsWithoutTheAppAndTheErrorOfTheOneBefore() = runTest {
+        viewModel.selectHost(streamHost)
+        viewModel.selectApp(remoteMonitor)
+        streamClient.fail(StreamFailure.NO_ANSWER, "timeout", hostIp = streamHost.ip)
+        advanceUntilIdle()
+        assertEquals("timeout", viewModel.uiState.value.errorMessage)
+
+        viewModel.selectHost(otherHost)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertNull(state.errorMessage)
+        assertEquals(StreamConnectionStatus.Disconnected, state.streamState.status)
+        assertNull(state.config.appId)
+        assertEquals("Desktop", state.config.appTitle)
+    }
+
+    @Test
+    fun theSamePcPickedAgain_keepsItsApp() = runTest {
+        viewModel.selectHost(streamHost)
+        viewModel.selectApp(remoteMonitor)
+        viewModel.selectHost(streamHost)
+        advanceUntilIdle()
+        assertEquals(7, viewModel.uiState.value.config.appId)
+    }
+
+    @Test
+    fun aPcPickedWhileAnotherStreams_leavesTheStreamAlone() = runTest {
+        viewModel.selectHost(streamHost)
+        viewModel.connect()
+        advanceUntilIdle()
+        val disconnects = streamClient.disconnects
+
+        viewModel.selectHost(otherHost)
+        advanceUntilIdle()
+
+        assertEquals(disconnects, streamClient.disconnects)
+        assertEquals(StreamConnectionStatus.Connected, viewModel.uiState.value.streamState.status)
+    }
+
+    @Test
+    fun theAppListOfThePcBefore_isIgnoredWhenItComesLate() = runTest {
+        val late = CompletableDeferred<AppDiscovery>()
+        streamClient.discovery = { late.await() }
+        viewModel.selectHost(streamHost)
+        advanceUntilIdle()
+        streamClient.discovery = { AppDiscovery.Unpaired }
+        viewModel.selectHost(otherHost)
+        late.complete(AppDiscovery.Loaded(HostAppCatalog(listOf(remoteMonitor), 7)))
+        advanceUntilIdle()
+
+        assertEquals(AppListStatus.Unpaired, viewModel.uiState.value.appPicker.status)
+        assertNull(viewModel.uiState.value.config.appId)
+    }
+
+    @Test
+    fun startWorksWhileTheAppListIsStillOnItsWay() = runTest {
+        streamClient.discovery = { CompletableDeferred<AppDiscovery>().await() }
+        viewModel.selectHost(streamHost)
+        advanceUntilIdle()
+        assertEquals(AppListStatus.Loading, viewModel.uiState.value.appPicker.status)
+
+        viewModel.connect()
+        advanceUntilIdle()
+
+        assertEquals("Desktop", streamClient.lastConnectedConfig?.appTitle)
+        assertEquals(streamHost.ip, streamClient.lastConnectedConfig?.hostIp)
+    }
+
+    @Test
+    fun aRefusal_readsTheListAgainOnce() = runTest {
+        viewModel.selectHost(streamHost)
+        advanceUntilIdle()
+        val before = streamClient.askedForApps
+        streamClient.fail(StreamFailure.REFUSED, "Another app is running", hostIp = streamHost.ip)
+        advanceUntilIdle()
+        assertEquals(before + 1, streamClient.askedForApps)
+
+        streamClient.fail(StreamFailure.NO_ANSWER, "timeout", hostIp = streamHost.ip)
+        advanceUntilIdle()
+        assertEquals(before + 1, streamClient.askedForApps)
+    }
+
+    @Test
+    fun dismissingAnError_neverEndsAStream() = runTest {
+        viewModel.connect()
+        advanceUntilIdle()
+        viewModel.dismissError()
+        advanceUntilIdle()
+        assertTrue(streamClient.isConnected)
+
+        streamClient.fail(StreamFailure.LOST, "Connection lost")
+        advanceUntilIdle()
+        viewModel.dismissError()
+        advanceUntilIdle()
+        assertEquals(StreamConnectionStatus.Disconnected, viewModel.uiState.value.streamState.status)
+        assertNull(viewModel.uiState.value.streamState.errorMessage)
+    }
+
+    @Test
+    fun withoutAPc_nobodyIsAskedForApps() = runTest {
+        if (StreamConfig.DEFAULT_HOST_IP.isNotBlank()) return@runTest
+        viewModel.refreshApps()
+        advanceUntilIdle()
+        assertEquals(0, streamClient.askedForApps)
     }
 }

@@ -103,7 +103,7 @@ Hosts, Wake-on-LAN devices and Docker access all come from Termix, so add your h
 - For off-LAN streaming, connect the PC to your tailnet, your private Tailscale network.
   Set `HELIX_TAILNET_STREAM_HOST` to the PC's tailnet hostname at build time, and `HELIX_STREAM_HOST` to the
   address Termix has for the same PC. Only this PC can stream off-LAN. Helix refuses the other hosts.
-  When Helix prompts you to sign in to Tailscale, finish sign-in in your browser, then retry the stream.
+  When Helix prompts you to sign in to Tailscale, finish sign-in in your browser, then press **Start again**.
   See the [off-LAN test steps](aura-test-runbook.md#g-off-lan-via-embedded-tailscale).
 
 ## Off-LAN home access (embedded Tailscale)

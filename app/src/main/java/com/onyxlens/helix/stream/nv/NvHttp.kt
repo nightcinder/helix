@@ -251,7 +251,6 @@ class NvHttp(
     /** Unpaired: plain HTTP (PairStatus 0). Paired: HTTPS with the client cert, falling back to HTTP. */
     override suspend fun getServerInfo(): NvServerInfo {
         lastServerInfoViaHttps = false
-        lastHttpsFailure = null
         if (serverCert != null && identity != null) {
             try {
                 val info = parseServerInfo(execute(httpsClient(), httpsUrl("serverinfo")))
@@ -259,8 +258,7 @@ class NvHttp(
                 lastServerInfoViaHttps = true
                 return info
             } catch (e: IOException) {
-                lastHttpsFailure = describeFailure(e)
-                Log.w("HelixNv", "HTTPS serverinfo failed, falling back to HTTP: $lastHttpsFailure", e)
+                Log.w("HelixNv", "HTTPS serverinfo failed, falling back to HTTP: ${describeFailure(e)}", e)
                 // Fall through to HTTP: the host may have dropped our pairing or changed its certificate.
                 // Over HTTP Sunshine always reports PairStatus 0, so callers must not treat that as "unpaired".
             }
@@ -272,10 +270,6 @@ class NvHttp(
 
     /** True when the last [getServerInfo] answer came over the authenticated HTTPS channel. */
     @Volatile var lastServerInfoViaHttps: Boolean = false
-        private set
-
-    /** [describeFailure] of the last HTTPS serverinfo failure in [getServerInfo], or null if none. */
-    @Volatile var lastHttpsFailure: String? = null
         private set
 
     override suspend fun getAppList(): List<NvApp> = parseAppList(execute(httpsClient(), httpsUrl("applist")))

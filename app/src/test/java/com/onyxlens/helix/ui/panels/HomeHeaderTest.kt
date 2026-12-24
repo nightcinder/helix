@@ -77,6 +77,7 @@ class HomeHeaderTest {
     private val buttons = tabs + listOf("Stream status", "Media", "Alerts, 12 active", "Switch to Full Space", "Menu")
     private val phoneButtons = listOf("Stream status", "Alerts, 12 active", "Menu")
     private val controls = listOf("Keys", "Clipboard", "Disconnect")
+    private val phoneControls = listOf("Keyboard", "Keys", "Clipboard", "End")
 
     /** At every width from the narrowest panel of Home Space. */
     private fun assertAllInView(names: List<String>) = dockWidths(HOME_NARROWEST_DP, WIDEST_DP).forEach { width ->
@@ -151,7 +152,7 @@ class HomeHeaderTest {
     fun theHeaderOfASmallPhone_isInViewWhileAStreamRuns() {
         show(xr = false)
         startStream()
-        composeRule.assertButtonsInView(phoneButtons + controls, PHONE_NARROWEST_DP)
+        composeRule.assertButtonsInView(phoneButtons + phoneControls, PHONE_NARROWEST_DP)
     }
 
     @Test

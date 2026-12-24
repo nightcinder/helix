@@ -4,6 +4,8 @@
 
 package com.onyxlens.helix.stream.nv
 
+import android.util.Log
+import com.onyxlens.helix.stream.inWords
 import java.io.IOException
 import java.security.cert.X509Certificate
 
@@ -41,7 +43,8 @@ class PairingManager(private val identity: ClientIdentity) {
         } catch (e: IOException) {
             // Network/server failure mid-protocol (cancellation is not an IOException and propagates).
             runCatching { transport.unpair() }
-            PairResult.Failed(e.message ?: "Network error during pairing")
+            Log.w("HelixNv", "Pairing broke off", e)
+            PairResult.Failed(e.inWords())
         }
     }
 
