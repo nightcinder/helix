@@ -14,5 +14,11 @@ interface MonitoringRepository {
         wolDevices: List<WolDevice> = emptyList(),
     ): Result<MonitoringSnapshot>
 
+    /**
+     * The user asks for a check: a host login that went wrong may be tried once more. Checks that run by themselves do
+     * not repeat one, because a host can ban the address after a few.
+     */
+    fun retryLogins() = Unit
+
     fun clearData()
 }

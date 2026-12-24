@@ -1,6 +1,7 @@
 package com.onyxlens.helix.monitoring
 
 import com.onyxlens.helix.TestSite
+import com.onyxlens.helix.api.termixHttpError
 import com.onyxlens.helix.core.api.DockerApi
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
@@ -13,11 +14,17 @@ import com.onyxlens.helix.core.model.DockerSshSession
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.MonitoringSourceException
+import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -44,11 +51,22 @@ class DiunLogAlertSourceTest {
         override suspend fun connectSsh(hostId: Long): DockerSshSession {
             connectCalls++
             connectGate?.await()
-            return DockerSshSession(sessionId = "sess-$hostId", hostId = hostId)
+            loginFailure?.let { throw it }
+            return DockerSshSession(sessionId = newSession ?: "sess-$hostId", hostId = hostId)
         }
 
         override suspend fun keepaliveSsh(sessionId: String): Boolean = true
-        override suspend fun listContainers(sessionId: String, all: Boolean): List<DockerContainer> = containers
+        var newSession: String? = null
+        var loginFailure: Exception? = null
+        var listFailure: Exception? = null
+        val lostSessions = mutableSetOf<String>()
+        override suspend fun listContainers(sessionId: String, all: Boolean): List<DockerContainer> {
+            if (sessionId in lostSessions) {
+                throw termixHttpError(400, """{"error":"SSH session not found or not connected"}""")
+            }
+            listFailure?.let { throw it }
+            return containers
+        }
         override suspend fun containerAction(sessionId: String, containerId: String, action: DockerContainerAction) =
             DockerActionResult(success = true)
 
@@ -161,6 +179,125 @@ class DiunLogAlertSourceTest {
         source.clearSessions()
         source.fetchDiunAlerts(hosts)
         assertEquals(2, dockerApi.connectCalls)
+    }
+
+    private val core = listOf(TermixHost(id = 7L, name = "core"))
+    private val refused = termixHttpError(500, """{"success":false,"message":"authentication failed"}""")
+    private fun apiWithDiun() = FakeDockerApi(listOf(DockerContainer(id = "c-diun", name = "diun")), logs = "")
+
+    /** What each of [times] checks says went wrong; null for a check that worked. */
+    private suspend fun DiunLogAlertSource.check(times: Int = 1): List<String?> =
+        List(times) { runCatching { fetchDiunAlerts(core) }.exceptionOrNull()?.message }
+
+    @Test
+    fun aLoginThatIsRefused_isNotRepeatedByItself(): Unit = runBlocking {
+        val api = apiWithDiun().apply { loginFailure = refused }
+        val source = DiunLogAlertSource(api)
+        assertEquals(List(3) { "Diun SSH connect failed on core: authentication failed" }, source.check(times = 3))
+        assertEquals(1, api.connectCalls)
+
+        source.retryLogins()
+        source.check(times = 2)
+        assertEquals("a press tries it once more", 2, api.connectCalls)
+
+        source.clearSessions()
+        api.loginFailure = null
+        assertEquals("another account may be let in", listOf(null, null), source.check(times = 2))
+        assertEquals(3, api.connectCalls)
+    }
+
+    @Test
+    fun afterARefusedLogin_theSessionOfWorkspaceIsUsed(): Unit = runBlocking {
+        val api = apiWithDiun().apply { loginFailure = refused }
+        var workspaceSession: String? = null
+        val source = DiunLogAlertSource(api, { workspaceSession })
+        source.check()
+        workspaceSession = "of-workspace"
+        assertEquals(listOf(null), source.check())
+        assertEquals(1, api.connectCalls)
+    }
+
+    @Test
+    fun whenTermixCannotBeReached_theNextCheckTriesAgain(): Unit = runBlocking {
+        listOf(ConnectException("refused"), UnknownHostException("termix"), HomeRouteUnavailableException("away"))
+            .forEach { cause ->
+                val api = apiWithDiun().apply { loginFailure = TermixApiException.NetworkError("No Termix", cause) }
+                val source = DiunLogAlertSource(api)
+                source.check()
+                api.loginFailure = null
+                assertEquals("$cause", listOf(null), source.check())
+            }
+        // It can have logged in before the answer took too long.
+        val slow = TermixApiException.NetworkError("Too slow", SocketTimeoutException("timeout"))
+        val api = apiWithDiun().apply { loginFailure = slow }
+        DiunLogAlertSource(api).check(times = 2)
+        assertEquals(1, api.connectCalls)
+    }
+
+    @Test
+    fun aSessionThatIsLost_isReplacedOnce_alsoWhenWorkspaceStillNamesIt(): Unit = runBlocking {
+        val api = apiWithDiun().apply { lostSessions += "of-workspace" }
+        val source = DiunLogAlertSource(api, { "of-workspace" })
+        assertEquals(List(3) { null }, source.check(times = 3))
+        assertEquals(1, api.connectCalls)
+    }
+
+    @Test
+    fun itsOwnSessionThatIsLost_isReplacedOnce(): Unit = runBlocking {
+        val api = apiWithDiun()
+        val source = DiunLogAlertSource(api)
+        source.check()
+        api.lostSessions += "sess-7"
+        api.newSession = "after-the-restart"
+        assertEquals("Termix restarted", List(3) { null }, source.check(times = 3))
+        assertEquals(2, api.connectCalls)
+    }
+
+    @Test
+    fun aSessionThatDoesNotWorkFromTheStart_isAFailedLogin(): Unit = runBlocking {
+        val api = apiWithDiun().apply { lostSessions += "sess-7" }
+        val messages = DiunLogAlertSource(api).check(times = 3)
+        assertEquals(List(3) { "Diun SSH connect failed on core: The session does not work" }, messages)
+        assertEquals(1, api.connectCalls)
+    }
+
+    @Test
+    fun whenDockerFails_itDoesNotLogInAgain(): Unit = runBlocking {
+        val api = apiWithDiun().apply { listFailure = termixHttpError(500, """{"error":"No Docker here"}""") }
+        val messages = DiunLogAlertSource(api, { "of-workspace" }).check(times = 2)
+        assertEquals(List(2) { "Diun container list failed: No Docker here" }, messages)
+        assertEquals(0, api.connectCalls)
+    }
+
+    @Test
+    fun checksAtTheSameTime_shareOneLogin(): Unit = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val api = apiWithDiun().apply {
+            loginFailure = refused
+            connectGate = gate
+        }
+        val source = DiunLogAlertSource(api)
+        val checks = List(3) { launch(start = CoroutineStart.UNDISPATCHED) { source.check() } }
+        gate.complete(Unit)
+        checks.joinAll()
+        assertEquals(1, api.connectCalls)
+    }
+
+    @Test
+    fun aLoginRefusedAfterASignOut_doesNotHoldTheNextAccountBack(): Unit = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val api = apiWithDiun().apply {
+            loginFailure = refused
+            connectGate = gate
+        }
+        val source = DiunLogAlertSource(api)
+        val old = launch(start = CoroutineStart.UNDISPATCHED) { source.check() }
+        source.clearSessions()
+        gate.complete(Unit)
+        old.join()
+        api.loginFailure = null
+        assertEquals(listOf(null), source.check())
+        assertEquals(2, api.connectCalls)
     }
 
     @Test

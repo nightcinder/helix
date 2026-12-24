@@ -50,12 +50,16 @@ import kotlinx.coroutines.delay
 
 private const val CHECK_EVERY_MS = 30_000L
 
-/** What is wrong now, which sources said so, and under that the newer images. It checks again while it shows. */
+/**
+ * What is wrong now, which sources said so, and under that the newer images. It checks again while it shows.
+ * [onTryAgain] is told of a press on "Try again", before the check that comes of it.
+ */
 @Composable
 internal fun AlertList(
     state: MonitoringUiState,
     hosts: List<TermixHost>,
     onCheck: () -> Unit,
+    onTryAgain: () -> Unit,
     action: (MonitoringAlert, TermixHost?) -> AlertAction?,
     modifier: Modifier = Modifier,
 ) {
@@ -69,6 +73,7 @@ internal fun AlertList(
             label = "Try again",
             onClick = {
                 pressed = true
+                onTryAgain()
                 // The check that is running is the answer to this press.
                 if (!state.isLoading) onCheck()
             },

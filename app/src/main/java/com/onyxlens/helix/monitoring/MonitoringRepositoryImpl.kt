@@ -366,6 +366,8 @@ class MonitoringRepositoryImpl(
         _isLoading.value = checksRunning > 0
     }
 
+    override fun retryLogins() = diunSource.retryLogins()
+
     override fun clearData() = fence.clear {
         diunSource.clearSessions()
         _snapshot.value = MonitoringSnapshot()

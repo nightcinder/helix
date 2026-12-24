@@ -449,6 +449,21 @@ class DashboardViewModelTest {
         vmWithMonitoring.refreshHomelabData()
         advanceUntilIdle()
         assertEquals(1, fakeMonitoring.refreshCalls)
+        assertEquals("a press may log in again", 1, fakeMonitoring.loginRetries)
+        vmWithMonitoring.refreshHostStatus()
+        vmWithMonitoring.refreshHomelabData(asked = false)
+        advanceUntilIdle()
+        assertEquals(1, fakeMonitoring.loginRetries)
+    }
+
+    @Test
+    fun aRenewedSignIn_isNoPress() = runTest {
+        val fakeMonitoring = FakeMonitoringRepository()
+        DashboardViewModel(authManager, repository, displayDetector, monitoringRepository = fakeMonitoring)
+        authManager._sessionState.value = AuthSessionState(isAuthenticated = true)
+        advanceUntilIdle()
+        assertTrue(fakeMonitoring.refreshCalls > 0)
+        assertEquals(0, fakeMonitoring.loginRetries)
     }
 
     @Test
@@ -553,6 +568,11 @@ private class FakeMonitoringRepository : MonitoringRepository {
     override val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     var refreshCalls = 0
+    var loginRetries = 0
+
+    override fun retryLogins() {
+        loginRetries++
+    }
 
     override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>): Result<MonitoringSnapshot> {
         refreshCalls++

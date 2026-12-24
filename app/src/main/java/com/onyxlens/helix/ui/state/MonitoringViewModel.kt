@@ -124,6 +124,9 @@ class MonitoringViewModel(
         }
     }
 
+    /** Only for a press, see [MonitoringRepository.retryLogins]. */
+    fun retryLogins() = monitoringRepository.retryLogins()
+
     fun refresh(
         hosts: List<TermixHost>,
         wolDevices: List<WolDevice> = emptyList(),

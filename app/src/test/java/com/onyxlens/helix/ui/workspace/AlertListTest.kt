@@ -40,6 +40,7 @@ class AlertListTest {
     private var hosts by mutableStateOf(listOf(core, safe))
     private var state by mutableStateOf(MonitoringUiState())
     private var checks = 0
+    private var presses = 0
     private val terminals = mutableListOf<Long>()
 
     private fun alert(id: String, host: String, source: AlertSource = AlertSource.GRAFANA) = MonitoringAlert(
@@ -61,6 +62,7 @@ class AlertListTest {
                     state = state,
                     hosts = hosts,
                     onCheck = { checks++ },
+                    onTryAgain = { presses++ },
                     action = { _, host -> terminalAction(host) { terminals += it.id } },
                 )
             }
@@ -98,6 +100,7 @@ class AlertListTest {
         val before = checks
         composeRule.onNodeWithText("Try again").performClick()
         assertEquals(before + 1, checks)
+        assertEquals("a check by itself is no press", 1, presses)
 
         state = state.copy(isLoading = true)
         composeRule.onNodeWithText("Try again").assertIsNotEnabled()
@@ -151,6 +154,7 @@ class AlertListTest {
         composeRule.onNodeWithText("Try again").performClick()
         composeRule.onNodeWithText("Try again").assertIsNotEnabled()
         assertEquals(0, checks)
+        assertEquals("for the next check", 1, presses)
     }
 
     @Test

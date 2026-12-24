@@ -41,9 +41,10 @@ internal fun WorkspaceAlerts(
             if (monitoringViewModel != null && hosts.isNotEmpty()) {
                 monitoringViewModel.refresh(hosts, wolDevices)
             } else {
-                dashboardViewModel.refreshHomelabData()
+                dashboardViewModel.refreshHomelabData(asked = false)
             }
         },
+        onTryAgain = { monitoringViewModel?.retryLogins() },
         action = { alert, host ->
             val container = host?.let { containerOf(alert, containers[it.id].orEmpty()) }
             workspaceAction(
