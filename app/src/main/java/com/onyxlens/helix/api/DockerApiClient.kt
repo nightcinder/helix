@@ -66,11 +66,16 @@ class DockerApiClient(
         client.newBuilder().readTimeout(ACTION_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
     }
 
-    /** Notes in the [Delivery] of a request that there is a connection to send it on. */
+    /**
+     * Notes in the [Delivery] of a connect that it can have gone out to Termix. When the sign-in has expired, the proxy
+     * answers it with a redirect instead, and the requests that follow that are not the connect.
+     */
     private val connectClient by lazy {
         client.newBuilder().addNetworkInterceptor { chain ->
-            chain.request().tag(Delivery::class.java)?.started = true
-            chain.proceed(chain.request())
+            val request = chain.request()
+            val delivery = request.tag(Delivery::class.java).takeIf { request.method == "POST" }
+            delivery?.started = true
+            chain.proceed(request).also { if (it.isRedirect) delivery?.started = false }
         }.build()
     }
 

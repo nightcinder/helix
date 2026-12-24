@@ -89,6 +89,23 @@ class DockerApiClientTest {
         assertTrue("${noConnection.cause}", noConnection.cause is SocketTimeoutException)
         assertTrue(noConnection.neverSent)
 
+        // The sign-in at the proxy has expired, and the page it sends to cannot be reached.
+        val closed = MockWebServer().apply { start() }
+        val gone = closed.url("/login").toString()
+        closed.shutdown()
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", gone))
+        assertTrue(failure(client).neverSent)
+
+        // That page does not answer.
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/login"))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        assertTrue(failure(client).neverSent)
+
+        // The connect itself is sent on, and gets no answer there.
+        server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/other"))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        assertFalse(failure(client).neverSent)
+
         // The server speaks no TLS.
         val https = server.url("/").newBuilder().scheme("https").build().toString()
         assertTrue(failure(DockerApiClient(OkHttpClient(), https)).neverSent)

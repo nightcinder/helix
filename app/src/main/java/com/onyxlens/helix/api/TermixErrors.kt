@@ -47,8 +47,8 @@ internal fun termixNetworkError(e: IOException, neverSent: Boolean = false): Ter
 
 /**
  * Whether an SSH connect that failed can have been a login on the host, which must not be repeated without the user.
- * Plugin-Docker 1.5.0 answers 403 and 404 before it tries the host. After that its replies have `connectionLogs`, which
- * tells them from those of Termix itself or a proxy. What is not known to be harmless counts as a login.
+ * Plugin-Docker 1.5.0 answers 403 and 404 before it tries the host. `connectionLogs` in a reply show that it is from
+ * the plugin and not from Termix itself or a proxy. What is not known to be harmless counts as a login.
  */
 internal fun Throwable.mayHaveLoggedIn(): Boolean = when (this) {
     is TermixApiException.NetworkError -> !neverSent
