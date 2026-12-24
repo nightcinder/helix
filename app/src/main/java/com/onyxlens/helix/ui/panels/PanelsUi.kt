@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,24 +20,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.TextButton
 import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.settings.SettingsScreen
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
-import com.onyxlens.helix.ui.cockpit.SectionLabel
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.onyxlens.helix.ui.snippets.SnippetsScreen
-import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,40 +48,21 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.ui.cockpit.showWakeBolt
-import com.onyxlens.helix.ui.dashboard.WolStatusBanner
-import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.state.DashboardViewModel
-import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
-import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
-import com.onyxlens.helix.ui.stream.StreamScreen
-import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.theme.CornerLarge
-import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixError
-import com.onyxlens.helix.ui.theme.HelixFilterChip
-import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMotion
-import com.onyxlens.helix.ui.theme.HelixStatusDot
-import com.onyxlens.helix.ui.theme.HelixText
-import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.helixItem
 import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
-import com.onyxlens.helix.ui.toHelixStatus
 import com.onyxlens.helix.ui.workspace.WorkspaceAlerts
 import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 import com.onyxlens.helix.ui.workspace.WorkspacePanel
@@ -103,6 +71,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.material3.ExperimentalMaterial3Api
 
 // ---------------------------------------------------------------------------------------------
 // Header (the status strip is gone: the dock's status chip is the one connection status)
@@ -315,267 +284,6 @@ fun OverflowMenuButton(entries: List<OverflowEntry>, onAction: (OverflowEntry) -
 }
 
 // ---------------------------------------------------------------------------------------------
-// Center panel: Moonlight stream (edge-to-edge while actively streaming)
-// ---------------------------------------------------------------------------------------------
-
-@Composable
-fun CenterPanel(
-    streamViewModel: StreamViewModel,
-    dashboardViewModel: DashboardViewModel,
-    modifier: Modifier = Modifier,
-    monitoringViewModel: MonitoringViewModel? = null,
-    /** Phone: stream settings open as a bottom sheet instead of the right-hand sheet. */
-    phone: Boolean = false,
-) {
-    // StreamScreen is the only child, so it and its SurfaceView stay mounted across connects. The host chips
-    // live inside its launch card and are only composed while the card is showing. The streaming controls live in
-    // the header / dock, so the well itself stays chrome-free.
-    StreamScreen(
-        viewModel = streamViewModel,
-        modifier = modifier.fillMaxSize(),
-        controlsInHeader = true,
-        settingsAsBottomSheet = phone,
-        hostPicker = {
-            StreamLaunchHostPicker(
-                streamViewModel = streamViewModel,
-                dashboardViewModel = dashboardViewModel,
-                monitoringViewModel = monitoringViewModel,
-            )
-        },
-    )
-}
-
-@Suppress("FunctionNaming") // Compose UI conventions.
-@Composable
-private fun StreamLaunchHostPicker(
-    streamViewModel: StreamViewModel,
-    dashboardViewModel: DashboardViewModel,
-    monitoringViewModel: MonitoringViewModel?,
-) {
-    val selectedId by streamViewModel.uiState.collectSliceWithLifecycle { it.selectedHost?.id }
-    val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
-        it.snapshot.hostUpByKey
-    }?.value.orEmpty()
-    HostPicker(
-        dashboardViewModel = dashboardViewModel,
-        selectedId = selectedId,
-        onSelect = streamViewModel::selectHost,
-        hostUpByKey = hostUpByKey,
-    )
-}
-
-// ---------------------------------------------------------------------------------------------
-// Left wing: terminal with host + snippet quick bar
-// ---------------------------------------------------------------------------------------------
-
-@Composable
-fun TerminalPanel(
-    terminalViewModel: TerminalViewModel,
-    dashboardViewModel: DashboardViewModel,
-    nav: PanelNavState,
-    onNavChange: (PanelNavState) -> Unit,
-    modifier: Modifier = Modifier,
-    showSnippets: Boolean = true,
-    monitoringViewModel: MonitoringViewModel? = null,
-) {
-    val activeTabHostId by terminalViewModel.uiState.collectSliceWithLifecycle {
-        it.activeTab?.target?.hostId
-    }
-    val snippetsOpen = nav.leftTab == LeftTab.SNIPPETS
-    Column(modifier = modifier.fillMaxSize()) {
-        if (snippetsOpen) {
-            val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-            // The active terminal tab's host is only the starting value. A pick lasts while Snippets is open.
-            var pickedHostId by rememberSaveable { mutableStateOf<Long?>(null) }
-            val targetHostId = PanelNavState.snippetTargetHostId(
-                pickedHostId = pickedHostId,
-                activeTabHostId = activeTabHostId,
-                selectedHostId = dashboardUiState.selectedHost?.id,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SectionLabel("Snippets", modifier = Modifier.weight(1f))
-                TextButton(onClick = { onNavChange(nav.copy(leftTab = LeftTab.TERMINAL)) }) {
-                    Text("Back to terminal", color = HelixText)
-                }
-            }
-            SnippetsScreen(
-                snippets = dashboardUiState.snippets,
-                hosts = dashboardUiState.hosts,
-                selectedHostId = targetHostId,
-                lastOutput = dashboardUiState.lastSnippetOutput,
-                isLoading = dashboardUiState.isLoading,
-                onSelectHost = {
-                    pickedHostId = it
-                    dashboardViewModel.selectHost(it)
-                },
-                onExecuteSnippet = dashboardViewModel::executeSnippet,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-        } else {
-            SnippetResultLeaf(dashboardViewModel = dashboardViewModel)
-            TerminalScreen(
-                viewModel = terminalViewModel,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                tabBarActions = {
-                    TerminalTabBarActions(
-                        terminalViewModel = terminalViewModel,
-                        dashboardViewModel = dashboardViewModel,
-                        monitoringViewModel = monitoringViewModel,
-                        showSnippets = showSnippets,
-                        onOpenSnippets = { onNavChange(nav.copy(leftTab = LeftTab.SNIPPETS)) },
-                    )
-                },
-            )
-        }
-    }
-}
-
-@Suppress("FunctionNaming") // Compose UI conventions.
-@Composable
-private fun SnippetResultLeaf(dashboardViewModel: DashboardViewModel) {
-    val lastSnippetOutput by dashboardViewModel.uiState.collectSliceWithLifecycle {
-        it.lastSnippetOutput
-    }
-    SnippetResultCard(
-        lastResult = lastSnippetOutput,
-        onDismissResult = dashboardViewModel::clearSnippetOutput,
-    )
-}
-
-@Suppress("FunctionNaming") // Compose UI conventions.
-@Composable
-private fun TerminalTabBarActions(
-    terminalViewModel: TerminalViewModel,
-    dashboardViewModel: DashboardViewModel,
-    monitoringViewModel: MonitoringViewModel?,
-    showSnippets: Boolean,
-    onOpenSnippets: () -> Unit,
-) {
-    val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
-    val healthSummary by dashboardViewModel.uiState.collectSliceWithLifecycle { it.healthSummary }
-    val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
-        it.snapshot.hostUpByKey
-    }?.value.orEmpty()
-
-    HostPickerButton(
-        hosts = hosts,
-        onOpenSsh = terminalViewModel::openHostSshTab,
-        onWake = dashboardViewModel::wakeHost,
-        showWake = { showWakeBolt(resolveHostStatus(it, healthSummary, hostUpByKey)) },
-    )
-    if (showSnippets) {
-        TextButton(
-            onClick = onOpenSnippets,
-            modifier = Modifier.height(DockTouchTarget),
-        ) {
-            Icon(HelixIcons.Play, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Snippets", color = HelixText, fontSize = 14.sp)
-        }
-    }
-}
-
-/** "+" on the terminal tab row: opens a host picker that starts an SSH session (wake button per host). */
-@Composable
-private fun HostPickerButton(
-    hosts: List<TermixHost>,
-    onOpenSsh: (TermixHost) -> Unit,
-    onWake: (TermixHost) -> Unit,
-    showWake: (TermixHost) -> Boolean,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(DockTouchTarget)) {
-            Icon(HelixIcons.Add, contentDescription = "New terminal session", tint = HelixTextStrong)
-        }
-        HelixMenu(expanded = open, onDismiss = { open = false }) {
-            if (hosts.isEmpty()) HelixMenuItem("No hosts available", onClick = { open = false }, enabled = false)
-            hosts.forEach { host ->
-                HelixMenuItem(
-                    label = host.displayName,
-                    icon = HelixIcons.Terminal,
-                    // Wake only for hosts that are down, same rule as the host chips (showWakeBolt).
-                    trailing = if (showWake(host)) {
-                        {
-                            IconButton(
-                                onClick = {
-                                    open = false
-                                    onWake(host)
-                                },
-                                modifier = Modifier.size(DockTouchTarget),
-                            ) {
-                                Icon(
-                                    HelixIcons.Power,
-                                    contentDescription = "Wake ${host.displayName}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        open = false
-                        onOpenSsh(host)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SnippetResultCard(
-    lastResult: com.onyxlens.helix.core.model.SnippetExecutionResult?,
-    onDismissResult: () -> Unit,
-) {
-    val result = lastResult ?: return
-    val color = if (result.success) HelixHealthy else HelixError
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (result.success) "snippet ok" else "snippet failed",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = color,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onDismissResult, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        HelixIcons.Close,
-                        contentDescription = "Dismiss snippet output",
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-            // Full output, scrollable (previously only the first line was shown).
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 160.dp)
-                    .clip(RoundedCornerShape(CornerMedium))
-                    .background(MaterialTheme.colorScheme.background)
-                    .verticalScroll(rememberScrollState())
-                    .padding(6.dp),
-            ) {
-                Text(
-                    text = result.combinedOutput.ifBlank { "(no output)" },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
 // Right wing: Workspace, with the alerts as its first item
 // ---------------------------------------------------------------------------------------------
 
@@ -613,86 +321,6 @@ fun RightWingPanel(
         )
     }
 }
-
-/** Host chips with a status dot, a filter, and a Wake button on hosts that are down. Shows the result of a wake. */
-@Composable
-fun HostPicker(
-    dashboardViewModel: DashboardViewModel,
-    selectedId: Long?,
-    onSelect: (TermixHost) -> Unit,
-    modifier: Modifier = Modifier,
-    hostUpByKey: Map<String, Boolean> = emptyMap(),
-) {
-    val hostsList by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
-    val healthSummary by dashboardViewModel.uiState.collectSliceWithLifecycle { it.healthSummary }
-    val wolStatus by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolStatus }
-    var query by remember { mutableStateOf("") }
-    var searchOpen by remember { mutableStateOf(false) }
-    val hosts = remember(hostsList, query) { filterHosts(hostsList, query) }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (searchOpen) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Filter hosts") },
-                leadingIcon = { Icon(HelixIcons.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(CornerMedium),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" },
-                modifier = Modifier.size(DockTouchTarget),
-            ) {
-                Icon(HelixIcons.Search, contentDescription = "Filter hosts", modifier = Modifier.size(18.dp))
-            }
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 8.dp, top = 4.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(hosts, key = { it.id }) { host ->
-                    val status = resolveHostStatus(host, healthSummary, hostUpByKey)
-                    // Wake sits beside the chip (not nested inside it) so a pinch cannot hit the wrong control.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        HelixFilterChip(
-                            selected = host.id == selectedId,
-                            onClick = { onSelect(host) },
-                            leadingIcon = { HelixStatusDot(status.toHelixStatus()) },
-                            label = { Text(host.displayName, maxLines = 1) },
-                        )
-                        // Wake only appears on hosts that are down, in a neutral tone: amber reads as a warning.
-                        if (showWakeBolt(status)) {
-                            IconButton(onClick = { dashboardViewModel.wakeHost(host) }, modifier = Modifier.size(DockTouchTarget)) {
-                                Icon(
-                                    HelixIcons.Power,
-                                    contentDescription = "Wake ${host.displayName}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        wolStatus?.let {
-            WolStatusBanner(status = it, onDismiss = dashboardViewModel::clearWolStatus)
-        }
-    }
-}
-
-/** Case-insensitive host filter over name, address, hostname and tags (same fields as main's host list). */
-internal fun filterHosts(hosts: List<TermixHost>, query: String): List<TermixHost> =
-    if (query.isBlank()) hosts else hosts.filter { host ->
-        host.name.contains(query, ignoreCase = true) ||
-            host.ip.contains(query, ignoreCase = true) ||
-            host.hostname?.contains(query, ignoreCase = true) == true ||
-            host.tags.any { it.contains(query, ignoreCase = true) }
-    }
 
 /** Unused-height helper kept private to avoid import churn in callers. */
 @Composable

@@ -124,21 +124,21 @@
     <ID>FunctionNaming:MediaSlot.kt:@Composable fun MusicSlot</ID>
     <ID>FunctionNaming:PanelsHost.kt:@Composable fun HelixPanelsHost</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun AreaTabs</ID>
-    <ID>FunctionNaming:PanelsUi.kt:@Composable fun CenterPanel</ID>
+    <ID>FunctionNaming:CenterPanel.kt:@Composable fun CenterPanel</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun ErrorBanner</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun HeaderLoadingBar</ID>
-    <ID>FunctionNaming:PanelsUi.kt:@Composable fun HostPicker</ID>
+    <ID>FunctionNaming:CenterPanel.kt:@Composable fun HostPicker</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun OverflowMenuButton</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun RightWingPanel</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun SessionDialog</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun SessionPanel</ID>
-    <ID>FunctionNaming:PanelsUi.kt:@Composable fun TerminalPanel</ID>
+    <ID>FunctionNaming:TerminalPanel.kt:@Composable fun TerminalPanel</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable internal fun PanelDivider</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable private fun HostInfoCard</ID>
-    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun HostPickerButton</ID>
+    <ID>FunctionNaming:TerminalPanel.kt:@Composable private fun HostPickerButton</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable private fun MiniBar</ID>
-    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun SnippetResultCard</ID>
+    <ID>FunctionNaming:TerminalPanel.kt:@Composable private fun SnippetResultCard</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable private fun WorkspaceTab</ID>
     <ID>FunctionNaming:PhoneLayout.kt:@Composable internal fun ImmersiveCollapseButton</ID>
     <ID>FunctionNaming:PhoneLayout.kt:@Composable internal fun ImmersiveRevealPill</ID>
@@ -271,7 +271,7 @@
     <ID>LongMethod:MonitoringRepositoryImpl.kt:MonitoringRepositoryImpl$override suspend fun refresh: Result&lt;MonitoringSnapshot&gt;</ID>
     <ID>LongMethod:MonitoringViewModelTest.kt:MonitoringViewModelTest$@Test fun sourceFiltering_andSeverityTimestampSorting_ordersCorrectly</ID>
     <ID>LongMethod:PanelsHost.kt:@Composable fun HelixPanelsHost</ID>
-    <ID>LongMethod:PanelsUi.kt:@Composable fun HostPicker</ID>
+    <ID>LongMethod:CenterPanel.kt:@Composable fun HostPicker</ID>
     <ID>LongMethod:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
     <ID>LongMethod:PixelTrackpadDeck.kt:@Composable fun PixelTrackpadDeck</ID>
     <ID>LongMethod:PixelTrackpadDeck.kt:TrackpadGestureMachine$fun onPointerEvent</ID>
@@ -756,11 +756,11 @@
     <ID>MaxLineLength:PanelsUi.kt:Icon(Icons.Default.Close, contentDescription = "Dismiss snippet output", modifier = Modifier.size(14.dp))</ID>
     <ID>MaxLineLength:PanelsUi.kt:Icon(Icons.Default.FlashOn, contentDescription = "Wake ${host.displayName}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))</ID>
     <ID>MaxLineLength:PanelsUi.kt:Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(16.dp))</ID>
-    <ID>MaxLineLength:PanelsUi.kt:IconButton</ID>
+    <ID>MaxLineLength:CenterPanel.kt:IconButton</ID>
     <ID>MaxLineLength:PanelsUi.kt:LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = MaterialTheme.colorScheme.primary)</ID>
     <ID>MaxLineLength:PanelsUi.kt:Text(host.displayName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = CyanPrimary)</ID>
     <ID>MaxLineLength:PanelsUi.kt:Text(profile.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
-    <ID>MaxLineLength:PanelsUi.kt:contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 8.dp, top = 4.dp, bottom = 4.dp)</ID>
+    <ID>MaxLineLength:CenterPanel.kt:contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 8.dp, top = 4.dp, bottom = 4.dp)</ID>
     <ID>MaxLineLength:PanelsUi.kt:leadingIcon = { Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor)) }</ID>
     <ID>MaxLineLength:PanelsUi.kt:leadingIcon = { Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) }</ID>
     <ID>MaxLineLength:PanelsUi.kt:style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp)</ID>
