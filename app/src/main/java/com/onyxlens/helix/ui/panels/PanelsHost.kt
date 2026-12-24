@@ -101,7 +101,6 @@ fun HelixPanelsHost(
     var showMedia by rememberSaveable { mutableStateOf(false) }
     val mediaHost = LocalEmbeddedMediaHost.current
     val mediaAvailable = mediaHost.isAvailable()
-    var showAlerts by rememberSaveable { mutableStateOf(false) }
     // 2D / Home Space media: the same slot content as Full Space, in a dialog (video needs Full Space).
     if (showMedia && !inFullSpace && mediaAvailable) {
         Dialog(
@@ -124,39 +123,6 @@ fun HelixPanelsHost(
                     ),
                     Modifier.fillMaxSize(),
                 )
-            }
-        }
-    }
-    if (showAlerts && !inFullSpace) {
-        Dialog(
-            onDismissRequest = { showAlerts = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Surface(
-                color = HelixPanel,
-                shape = RoundedCornerShape(PanelCorner),
-                border = HelixEdge.Panel,
-                modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.88f),
-            ) {
-                androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        IconButton(onClick = { showAlerts = false }, modifier = Modifier.size(DockTouchTarget)) {
-                            Icon(HelixIcons.Close, contentDescription = "Close alerts")
-                        }
-                    }
-                    AlertsTab(
-                        dashboardViewModel = dashboardViewModel,
-                        monitoringViewModel = monitoringViewModel,
-                        onOpenHostTerminal = { host ->
-                            if (host.enableTerminal) {
-                                terminalViewModel.openHostSshTab(host)
-                                nav = nav.showTerminal()
-                                showAlerts = false
-                            }
-                        },
-                        modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
-                    )
-                }
             }
         }
     }
@@ -276,8 +242,11 @@ fun HelixPanelsHost(
                 } else null,
                 alertCount = alertSummary.first,
                 hasCriticalAlerts = alertSummary.second,
-                alertsSelected = showAlerts,
-                onOpenAlerts = { showAlerts = true },
+                alertsSelected = nav.alertsInFront,
+                onOpenAlerts = {
+                    nav = nav.showAlerts()
+                    workspaceViewModel.pages.close()
+                },
                 streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                 onToggleSpace = if (isAndroidXr) onRequestFullSpace else null,
                 inFullSpace = false,

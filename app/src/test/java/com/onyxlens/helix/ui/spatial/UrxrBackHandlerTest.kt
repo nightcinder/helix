@@ -27,6 +27,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.onyxlens.helix.auth.BiometricLockState
 import com.onyxlens.helix.core.model.AuthSessionState
+import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.terminal.TerminalBufferRegistry
@@ -59,6 +60,8 @@ class UrxrBackHandlerTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var workspace: WorkspaceViewModel
 
     @Test
     fun backHandlerInASecondWindow_isSeenByThatWindowsOwner() {
@@ -98,6 +101,18 @@ class UrxrBackHandlerTest {
         composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertDoesNotExist()
     }
 
+    @Test
+    fun alertsFromTheDock_closeTheLogsThatCoverThem() {
+        composeRule.runOnUiThread { cockpitWindow(AuthSessionState(isAuthenticated = true)).show() }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { workspace.viewContainerLogs(DockerContainer(id = "c1", name = "loki")) }
+        composeRule.waitForIdle()
+        composeRule.onNode(isSelectable() and hasText("Alerts")).assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Alerts", substring = true).performClick()
+        composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertExists()
+    }
+
     private fun Dialog.press(keyCode: Int) {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
@@ -111,7 +126,7 @@ class UrxrBackHandlerTest {
         val stream = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge())
         val buffers = TerminalBufferRegistry(activity.lifecycleScope)
         val terminal = TerminalViewModel(FakeTerminalTransport(), repo, buffers)
-        val workspace = WorkspaceViewModel(repo)
+        workspace = WorkspaceViewModel(repo)
         return UrxrCockpitPresentation(
             outerContext = activity,
             display = displays.getDisplay(ShadowDisplayManager.addDisplay("w1920dp-h1080dp")),

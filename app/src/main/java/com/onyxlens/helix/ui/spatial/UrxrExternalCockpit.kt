@@ -370,6 +370,7 @@ fun UrxrExternalCockpit(
                 alertsSelected = layout.right == UrxrRightSlot.WORKSPACE && nav.rightTab == RightTab.ALERTS,
                 onOpenAlerts = {
                     nav = nav.showAlerts()
+                    workspaceViewModel.pages.close()
                     workspaceRequested = true
                     mediaOpen = false
                     settingsOpen = false

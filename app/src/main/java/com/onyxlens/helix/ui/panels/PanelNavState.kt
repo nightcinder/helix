@@ -58,8 +58,14 @@ data class PanelNavState(
     /** After a docker console / SSH tab is opened the terminal should be visible. */
     fun showTerminal(): PanelNavState = copy(area = CockpitArea.TERMINAL, leftTab = LeftTab.TERMINAL)
 
-    /** Opens/focuses the live Alerts feed in the right wing / Workspace area. */
+    /**
+     * Opens Workspace at its alerts. A page with logs or an editor covers them, so whoever calls this also closes
+     * that page; one with unsaved text asks first.
+     */
     fun showAlerts(): PanelNavState = selectRightTab(RightTab.ALERTS)
+
+    val alertsInFront: Boolean
+        get() = area == CockpitArea.WORKSPACE && rightTab == RightTab.ALERTS
 
     /** On wide screens terminal and right wing share one split pane. */
     val isSplitArea: Boolean

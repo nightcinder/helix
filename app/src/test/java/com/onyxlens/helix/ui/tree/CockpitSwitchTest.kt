@@ -143,12 +143,10 @@ class CockpitSwitchTest {
 
         treeVm.toggleTreeVisible()
         treeVm.toggleTabsVisible()
-        treeVm.setShowAlertsModal(true)
         treeVm.setShowSessionModal(true)
 
         assertFalse(treeVm.uiState.value.treeVisible)
         assertFalse(treeVm.uiState.value.tabsVisible)
-        assertTrue(treeVm.uiState.value.showAlertsModal)
         assertTrue(treeVm.uiState.value.showSessionModal)
         assertEquals(beforeCenter, spatialVm.uiState.value.panels[SpatialPanelId.CENTER_DESKTOP])
         assertEquals(beforeLeft, spatialVm.uiState.value.panels[SpatialPanelId.LEFT_TERMINAL])

@@ -33,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.onyxlens.helix.ui.panels.AlertsTab
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.xr.compose.spatial.Orbiter
@@ -70,6 +69,7 @@ import com.onyxlens.helix.ui.panels.OverflowEntry
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
+import com.onyxlens.helix.ui.panels.RightTab
 import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.panels.SessionPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
@@ -172,7 +172,6 @@ fun AndroidXrCockpitScreen(
     val currentOnNavChange by rememberUpdatedState(onNavChange)
     val currentOnRequestHomeSpace by rememberUpdatedState(onRequestHomeSpace)
     val currentOnShowSession by rememberUpdatedState(onShowSession)
-    var showAlertsPanel by rememberSaveable { mutableStateOf(false) }
     val slotState = { placement: MediaPlacement ->
         EmbeddedMediaState(
             placement = placement,
@@ -197,13 +196,12 @@ fun AndroidXrCockpitScreen(
     )
     val network = location.takeIf { it != NetworkLocation.CHECKING }?.label
     val controlsSlot: @Composable () -> Unit = { StreamControls(streamViewModel, compact = false) }
-    // Full Space has no Detach or Trackpad rows; Session opens the settings panel in place of Alerts.
+    // Full Space has no Detach or Trackpad rows.
     val overflowEntries = overflowMenuEntries(canDetach = false, hasSession = true, hasTrackpad = false)
     val onOverflow: (OverflowEntry) -> Unit = { entry ->
         when (entry.action) {
             OverflowAction.SESSION -> {
                 currentOnShowSession(true)
-                showAlertsPanel = false
             }
             OverflowAction.REFRESH -> {
                 dashboardViewModel.refreshHomelabData()
@@ -266,11 +264,11 @@ fun AndroidXrCockpitScreen(
                             } else null,
                             alertCount = alertSummary.first,
                             hasCriticalAlerts = alertSummary.second,
-                            alertsSelected = showAlertsPanel,
-                            // Alerts and Settings share the same spot (780x580 at x=0), so opening one closes the other.
+                            alertsSelected = rightVisible && currentNav.rightTab == RightTab.ALERTS,
                             onOpenAlerts = {
-                                showAlertsPanel = !showAlertsPanel
-                                if (showAlertsPanel) currentOnShowSession(false)
+                                spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, true)
+                                currentOnNavChange(currentNav.showAlerts())
+                                workspaceViewModel.pages.close()
                             },
                             streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                             onToggleSpace = { currentOnRequestHomeSpace() },
@@ -361,51 +359,6 @@ fun AndroidXrCockpitScreen(
                         },
                     ),
                 )
-            }
-        }
-
-        // 4. Front-floating SpatialPanel for the single Alerts view (avoids SurfaceView Dialog hole-punch collision)
-        if (showAlertsPanel) SpatialPanel(
-            modifier = SubspaceModifier
-                .width(780.dp)
-                .height(580.dp)
-                .offset(0.dp, 0.dp, 160.dp)
-                .movable()
-                .resizable(),
-        ) {
-            Surface(
-                color = HelixPanel,
-                shape = RoundedCornerShape(PanelCorner),
-                border = HelixEdge.Panel,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconButton(onClick = { showAlertsPanel = false }, modifier = Modifier.size(DockTouchTarget)) {
-                            Icon(HelixIcons.Close, contentDescription = "Close alerts")
-                        }
-                    }
-                    AlertsTab(
-                        dashboardViewModel = dashboardViewModel,
-                        monitoringViewModel = monitoringViewModel,
-                        onOpenHostTerminal = { host ->
-                            if (host.enableTerminal) {
-                                terminalViewModel.openHostSshTab(host)
-                                spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                                currentOnNavChange(currentNav.showTerminal())
-                                showAlertsPanel = false
-                            }
-                        },
-                        modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
-                    )
-                }
             }
         }
 

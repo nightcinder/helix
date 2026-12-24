@@ -61,7 +61,6 @@ data class TreeUiState(
     val streamPoppedOut: Boolean = false,
     val treeVisible: Boolean = true,
     val tabsVisible: Boolean = true,
-    val showAlertsModal: Boolean = false,
     val showSessionModal: Boolean = false,
     val pendingNodeConfirmation: PendingNodeConfirmation? = null,
     val message: String? = null,
@@ -273,10 +272,6 @@ class TreeViewModel(
 
     fun setTabsVisible(visible: Boolean) {
         _uiState.update { it.copy(tabsVisible = visible) }
-    }
-
-    fun setShowAlertsModal(show: Boolean) {
-        _uiState.update { it.copy(showAlertsModal = show) }
     }
 
     fun setShowSessionModal(show: Boolean) {
