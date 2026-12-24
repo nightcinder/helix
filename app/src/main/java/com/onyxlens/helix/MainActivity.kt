@@ -31,6 +31,8 @@ import com.onyxlens.helix.core.spatial.UrxrUsbBulkSpec
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.di.endSignedInSession
+import com.onyxlens.helix.di.houseViewModel
+import com.onyxlens.helix.house.HouseViewModel
 import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
 import com.onyxlens.helix.spatial.ExternalDisplayWatcher
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
@@ -41,6 +43,7 @@ import com.onyxlens.helix.ui.cockpit.PlezyHostBridge
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.dashboard.DashboardDestination
 import com.onyxlens.helix.ui.dashboard.DashboardScreen
+import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
@@ -76,6 +79,9 @@ class MainActivity : FragmentActivity() {
     private lateinit var spatialViewModel: SpatialViewModel
     private lateinit var treeViewModel: TreeViewModel
     private lateinit var spotifyViewModel: SpotifyViewModel
+
+    /** Null while nothing connects this app to a house. */
+    private var houseViewModel: HouseViewModel? = null
 
     /** True while the URXR glasses / external presentation trackpad deck is in use. */
     private var urxrCursorController: UrxrCursorController? = null
@@ -159,6 +165,8 @@ class MainActivity : FragmentActivity() {
         )
         spotifyViewModel = ViewModelProvider(this, spotifyFactory)[SpotifyViewModel::class.java]
 
+        houseViewModel = appContainer.houseViewModel(this)
+
         // OLED keep-screen-on only while the Pixel Trackpad Deck / external presentation is active
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -240,6 +248,7 @@ class MainActivity : FragmentActivity() {
                     LocalCockpitLayoutManager provides appContainer.cockpitLayoutManager,
                     LocalNetworkLocation provides appContainer.networkLocation,
                     LocalHouseEnabled provides appContainer.houseEnabled,
+                    LocalHouse provides houseViewModel,
                     LocalSpotifyViewModel provides spotifyViewModel,
                     LocalEmbeddedMediaHost provides mediaChooserHost,
                     LocalUrxrCursorController provides cursorController,

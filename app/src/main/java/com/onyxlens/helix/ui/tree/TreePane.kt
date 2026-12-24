@@ -75,6 +75,8 @@ fun TreePane(
     onFilterChange: (String) -> Unit = {},
     onRequestConfirm: ((TreeNode, NodeAction) -> Unit)? = null,
     houseSelected: Boolean = false,
+    /** Under the name of House. Null while no house says anything. */
+    houseSummary: String? = null,
     /** Null: this build has no House, so there is no row for it. */
     onOpenHouse: (() -> Unit)? = null,
 ) {
@@ -97,7 +99,7 @@ fun TreePane(
             shape = RoundedCornerShape(CornerMedium),
         )
         // House is no host: it has no address, no status and no menu, so it is a row of its own above them.
-        if (onOpenHouse != null && houseMatches(filter)) HouseRow(houseSelected, onOpenHouse)
+        if (onOpenHouse != null && houseMatches(filter)) HouseRow(houseSelected, houseSummary, onOpenHouse)
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
@@ -135,7 +137,7 @@ internal fun houseMatches(filter: String): Boolean = HOUSE_LABEL.contains(filter
 
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-private fun HouseRow(selected: Boolean, onOpen: () -> Unit) {
+private fun HouseRow(selected: Boolean, summary: String?, onOpen: () -> Unit) {
     val colors = helixItemColors(selected)
     Row(
         modifier = Modifier
@@ -150,12 +152,17 @@ private fun HouseRow(selected: Boolean, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(HelixIcons.House, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
-        Text(
-            HOUSE_LABEL,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.content,
-        )
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(
+                HOUSE_LABEL,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.content,
+            )
+            if (summary != null) {
+                Text(summary, style = MaterialTheme.typography.labelSmall, color = colors.secondary, maxLines = 1)
+            }
+        }
     }
 }
 

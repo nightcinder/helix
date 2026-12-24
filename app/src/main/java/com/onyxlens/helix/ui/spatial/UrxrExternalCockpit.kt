@@ -63,9 +63,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onyxlens.helix.house.HouseViewModel
 import com.onyxlens.helix.ui.layout.CockpitLayoutManager
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.house.HousePanel
+import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.panels.CenterPanel
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
@@ -1082,6 +1084,7 @@ class UrxrCockpitPresentation(
     private val layoutManager: CockpitLayoutManager? = null,
     private val networkLocation: StateFlow<NetworkLocation>? = null,
     private val houseEnabled: Boolean = false,
+    private val houseViewModel: HouseViewModel? = null,
     private val preferredDisplayModeId: Int? = null,
     preferredRefreshRateHz: Float? = null,
 ) : Presentation(outerContext, display) {
@@ -1164,6 +1167,7 @@ class UrxrCockpitPresentation(
                             LocalCockpitLayoutManager provides layoutManager,
                             LocalNetworkLocation provides networkLocation,
                             LocalHouseEnabled provides houseEnabled,
+                            LocalHouse provides houseViewModel,
                         ) {
                             Box(modifier = Modifier.fillMaxSize().preferredWindowFrameRate(activeRefreshRateHz)) {
                                 UrxrExternalCockpit(
@@ -1277,6 +1281,7 @@ fun UrxrPresentationHostEffect(
     val layoutManager = LocalCockpitLayoutManager.current
     val networkLocation = LocalNetworkLocation.current
     val houseEnabled = LocalHouseEnabled.current
+    val houseViewModel = LocalHouse.current
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val screenshot = LocalUrxrScreenshot.current
@@ -1330,6 +1335,7 @@ fun UrxrPresentationHostEffect(
                 layoutManager = layoutManager,
                 networkLocation = networkLocation,
                 houseEnabled = houseEnabled,
+                houseViewModel = houseViewModel,
                 preferredDisplayModeId = preferredMode?.modeId,
                 preferredRefreshRateHz = preferredMode?.refreshRate,
             )

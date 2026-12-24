@@ -38,6 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +61,14 @@ private val RailItemHeight = 56.dp
 private val TwoPaneMinWidth = 560.dp
 
 @Immutable
-data class RailItem<K : Any>(val key: K, val name: String, val summary: String, val warning: Boolean = false)
+data class RailItem<K : Any>(
+    val key: K,
+    val name: String,
+    val summary: String,
+    val warning: Boolean = false,
+    /** A dot at the end of the row. It repeats what [summary] says in words. */
+    val dot: Color? = null,
+)
 
 /**
  * A list of things and the one that is picked. Side by side when there is room; otherwise the list first, then the
@@ -158,6 +168,7 @@ private fun <K : Any> RailRow(item: RailItem<K>, selected: Boolean, modifier: Mo
                 role = Role.Tab,
                 onClick = onClick,
             )
+            .then(item.dot?.let { Modifier.railDot(it) } ?: Modifier)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -177,6 +188,11 @@ private fun <K : Any> RailRow(item: RailItem<K>, selected: Boolean, modifier: Mo
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** 8 dp, 14 dp from the end, over the padding: it takes no room from the text. */
+private fun Modifier.railDot(color: Color): Modifier = drawBehind {
+    drawCircle(color, radius = 4.dp.toPx(), center = Offset(size.width - 18.dp.toPx(), size.height / 2))
 }
 
 @Composable

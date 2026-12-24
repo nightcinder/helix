@@ -98,7 +98,9 @@ import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
+import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
+import com.onyxlens.helix.ui.house.wholeHouseLights
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
@@ -210,6 +212,7 @@ fun rememberTreeWiring(
     val preferredStreamHost = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
         ?: dashboardUiState.hosts.firstOrNull()
     val houseEnabled = LocalHouseEnabled.current
+    val houseSummary = LocalHouse.current?.uiState?.collectSliceWithLifecycle { it.wholeHouseLights() }?.value
     val treePane: @Composable (Modifier, () -> Unit) -> Unit = { mod, afterOpen ->
         TreePane(
             rows = rows,
@@ -228,6 +231,7 @@ fun rememberTreeWiring(
                 null
             },
             houseSelected = activeTab?.kind == TabKind.HOUSE,
+            houseSummary = houseSummary,
             onOpenHouse = if (houseEnabled) {
                 {
                     controller.openGlobal(TabKind.HOUSE)
