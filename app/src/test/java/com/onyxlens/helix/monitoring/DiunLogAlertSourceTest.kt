@@ -12,6 +12,7 @@ import com.onyxlens.helix.core.model.DockerLogsResult
 import com.onyxlens.helix.core.model.DockerSshSession
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
+import com.onyxlens.helix.core.model.MonitoringSourceException
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import kotlin.coroutines.cancellation.CancellationException
@@ -22,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -162,8 +164,40 @@ class DiunLogAlertSourceTest {
     }
 
     @Test
+    fun withoutAHostOrARunningDiun_itSaysSo(): Unit = runBlocking {
+        val core = listOf(TermixHost(id = 7L, name = "core"))
+        suspend fun failure(diunHost: String, hosts: List<TermixHost>): MonitoringSourceException {
+            val api = FakeDockerApi(containers = listOf(DockerContainer(id = "c1", name = "plex")), logs = "")
+            return runCatching { DiunLogAlertSource(api, diunHostName = diunHost).fetchDiunAlerts(hosts) }
+                .exceptionOrNull() as MonitoringSourceException
+        }
+        assertTrue("turned off", failure(diunHost = "", hosts = core).notSetUp)
+        assertEquals("Diun is not running on core", failure(diunHost = "core", hosts = core).message)
+        val nas = listOf(TermixHost(id = 8L, name = "nas"))
+        assertEquals("Termix has no host named core", failure(diunHost = "core", hosts = nas).message)
+        assertEquals("The list of hosts is not there", failure(diunHost = "core", hosts = emptyList()).message)
+    }
+
+    @Test
+    fun diunIsFound_byItsName_itsComposeName_orItsImage(): Unit = runBlocking {
+        suspend fun find(vararg containers: DockerContainer) = runCatching {
+            DiunLogAlertSource(FakeDockerApi(containers = containers.toList(), logs = ""), diunHostName = "core")
+                .fetchDiunAlerts(listOf(TermixHost(id = 7L, name = "core")))
+        }.isSuccess
+        listOf("diun", "/diun", "monitoring-diun-1", "monitoring_diun_1", "diun-1").forEach {
+            assertTrue(it, find(DockerContainer(id = "c", name = it)))
+        }
+        listOf("crazymax/diun", "ghcr.io/crazy-max/diun:4.29", "registry:5000/diun@sha256:ab").forEach {
+            assertTrue(it, find(DockerContainer(id = "c", name = "updates", image = it)))
+        }
+        listOf("diun-exporter", "mydiun", "diunette-1").forEach {
+            assertEquals(it, false, find(DockerContainer(id = "c", name = it, image = "example/$it:1")))
+        }
+    }
+
+    @Test
     fun aSessionOpenedBeforeClearSessionsIsNotKept(): Unit = runBlocking {
-        val dockerApi = FakeDockerApi(containers = emptyList(), logs = "")
+        val dockerApi = FakeDockerApi(containers = listOf(DockerContainer(id = "c-diun", name = "diun")), logs = "")
         val source = DiunLogAlertSource(dockerApi)
         val hosts = listOf(TermixHost(id = 7L, name = "core"))
         val gate = CompletableDeferred<Unit>()

@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -19,6 +20,9 @@ import java.io.IOException
 import java.time.Instant
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
+
+/** The firing alerts. With an [error] the rules could not be read, so an alert that only they show is missing. */
+data class GrafanaFetchResult(val alerts: List<MonitoringAlert>, val error: String? = null)
 
 /**
  * Live Grafana Alerting client querying:
@@ -40,7 +44,7 @@ class GrafanaAlertsClient(
         val suppressedTitles: Set<String>,
     )
 
-    suspend fun fetchActiveAlerts(): List<MonitoringAlert> {
+    suspend fun fetchActiveAlerts(): GrafanaFetchResult {
         val base = normalizedBaseUrl()
         val amBody = executeGet("$base/api/alertmanager/grafana/api/v2/alerts?active=true")
         val amParsed = parseAlertmanagerV2Alerts(amBody)
@@ -49,16 +53,20 @@ class GrafanaAlertsClient(
         val activeTitles = alerts.map { it.title.lowercase(Locale.US) }.toMutableSet()
 
         // Supplementary check for Grafana-managed alerting rules that may be firing in /v1/rules
-        val rulesBody = try {
-            executeGet("$base/api/prometheus/grafana/api/v1/rules")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        val rules = try {
+            Result.success(parseGrafanaRules(executeGet("$base/api/prometheus/grafana/api/v1/rules")))
+        } catch (e: MonitoringSourceException) {
+            Result.failure(e)
+        } catch (e: IOException) {
+            // The reply stopped halfway.
+            Result.failure(e)
+        } catch (e: IllegalArgumentException) {
+            // A field with a shape that is not known here.
+            Result.failure(e)
         }
 
-        if (rulesBody != null) {
-            for (ruleAlert in parseGrafanaRules(rulesBody)) {
+        rules.onSuccess { ruleAlerts ->
+            for (ruleAlert in ruleAlerts) {
                 val titleLower = ruleAlert.title.lowercase(Locale.US)
                 val instLower = ruleAlert.instance.orEmpty().lowercase(Locale.US)
                 val dedupKey = "$titleLower|$instLower"
@@ -76,7 +84,8 @@ class GrafanaAlertsClient(
             }
         }
 
-        return alerts
+        val error = rules.exceptionOrNull()?.let { it.message ?: "Grafana did not give its alert rules" }
+        return GrafanaFetchResult(alerts, error)
     }
 
     private suspend fun executeGet(url: String): String = withContext(Dispatchers.IO) {
@@ -206,9 +215,12 @@ class GrafanaAlertsClient(
     }
 
     private fun parseGrafanaRules(body: String): List<MonitoringAlert> {
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
-        if (root["status"]?.jsonPrimitive?.contentOrNull != "success") return emptyList()
-        val groups = (root["data"] as? JsonObject)?.get("groups") as? JsonArray ?: return emptyList()
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject
+        val succeeded = (root?.get("status") as? JsonPrimitive)?.contentOrNull == "success"
+        val groups = (root?.get("data") as? JsonObject)?.get("groups") as? JsonArray
+        if (!succeeded || groups == null) {
+            throw MonitoringSourceException(AlertSource.GRAFANA, "Grafana did not give its alert rules")
+        }
 
         val result = mutableListOf<MonitoringAlert>()
         for (groupElem in groups) {
@@ -306,7 +318,7 @@ class GrafanaAlertsClient(
     private fun normalizedBaseUrl(): String {
         val raw = baseUrlProvider().trim().trimEnd('/')
         if (raw.isEmpty()) {
-            throw MonitoringSourceException(AlertSource.GRAFANA, "Grafana base URL is blank")
+            throw MonitoringSourceException(AlertSource.GRAFANA, "Grafana base URL is blank", notSetUp = true)
         }
         return raw
     }

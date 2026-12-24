@@ -62,7 +62,10 @@ data class MonitoringSnapshot(
     val alerts: List<MonitoringAlert> = emptyList(),
     val hostMetricsByKey: Map<String, PrometheusHostMetrics> = emptyMap(),
     val hostUpByKey: Map<String, Boolean> = emptyMap(),
+    /** Why a source did not answer. Its alerts are missing from [alerts]. */
     val sourceErrors: Map<AlertSource, String> = emptyMap(),
+    /** Sources this build or person has no server for. They neither answered nor failed. */
+    val sourcesNotSetUp: Set<AlertSource> = emptySet(),
     val lastUpdatedEpochMs: Long? = null,
 )
 
@@ -70,5 +73,7 @@ class MonitoringSourceException(
     val source: AlertSource,
     override val message: String,
     val httpStatus: Int? = null,
+    /** There is nothing to ask, so nothing is wrong. */
+    val notSetUp: Boolean = false,
     cause: Throwable? = null,
 ) : Exception(message, cause)

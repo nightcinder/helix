@@ -161,6 +161,7 @@ fun AlertsFeedPanel(
                 AlertsEmptyStateCard(
                     isLoading = uiState.isLoading,
                     hasSourceErrors = uiState.sourceErrors.isNotEmpty(),
+                    isNotSetUp = isNotSetUp(uiState.selectedSourceFilter, uiState.snapshot.sourcesNotSetUp),
                     hasLoadedOnce = uiState.snapshot.lastUpdatedEpochMs != null,
                     selectedFilter = uiState.selectedSourceFilter,
                 )
@@ -282,10 +283,15 @@ private fun SourceErrorsBanner(
     }
 }
 
+/** Diun only knows about image updates, so on its own it cannot say that nothing is wrong. */
+internal fun isNotSetUp(filter: AlertSource?, notSetUp: Set<AlertSource>): Boolean =
+    if (filter != null) filter in notSetUp else notSetUp.containsAll(AlertSource.entries - AlertSource.DIUN)
+
 @Composable
 private fun AlertsEmptyStateCard(
     isLoading: Boolean,
     hasSourceErrors: Boolean,
+    isNotSetUp: Boolean,
     hasLoadedOnce: Boolean,
     selectedFilter: AlertSource?,
 ) {
@@ -322,6 +328,14 @@ private fun AlertsEmptyStateCard(
                         text = "Tap refresh to query live alerts and container updates.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                isNotSetUp -> {
+                    Text(
+                        text = "${selectedFilter?.let(::sourceDisplayLabel) ?: "No alert source"} is " +
+                            if (selectedFilter == null) "set up." else "not set up.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HelixWarning,
                     )
                 }
                 else -> {

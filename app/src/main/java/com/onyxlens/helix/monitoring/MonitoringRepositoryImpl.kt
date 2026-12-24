@@ -7,6 +7,7 @@ import com.onyxlens.helix.core.model.HostAliasTable
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.MonitoringSnapshot
+import com.onyxlens.helix.core.model.MonitoringSourceException
 import com.onyxlens.helix.core.model.PrometheusHostMetrics
 import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.TermixHost
@@ -159,6 +160,29 @@ object HostKeyMatcher {
     }
 }
 
+/** Which sources did not answer, and which there are not. Every other source answered. */
+private class SourceReports {
+    val errors = linkedMapOf<AlertSource, String>()
+    val notSetUp = mutableSetOf<AlertSource>()
+
+    fun prometheus(result: PrometheusFetchResult) {
+        errors += result.sourceErrors
+        if (!result.hasKuma) notSetUp += AlertSource.UPTIME_KUMA
+    }
+
+    fun grafana(result: GrafanaFetchResult) {
+        result.error?.let { errors[AlertSource.GRAFANA] = it }
+    }
+
+    fun failed(error: Throwable, vararg sources: AlertSource) {
+        if (error is MonitoringSourceException && error.notSetUp) {
+            notSetUp += sources
+        } else {
+            sources.forEach { errors[it] = error.message ?: error.javaClass.simpleName }
+        }
+    }
+}
+
 class MonitoringRepositoryImpl(
     private val prometheusClient: PrometheusApiClient,
     private val grafanaClient: GrafanaAlertsClient,
@@ -215,7 +239,7 @@ class MonitoringRepositoryImpl(
                 val grafanaResult = grafanaDeferred.await()
                 val diunResult = diunDeferred.await()
 
-                val sourceErrors = linkedMapOf<AlertSource, String>()
+                val reports = SourceReports()
                 val combinedAlerts = mutableListOf<MonitoringAlert>()
                 val hostMetricsByKey = linkedMapOf<String, PrometheusHostMetrics>()
                 val hostUpByKey = linkedMapOf<String, Boolean>()
@@ -225,29 +249,18 @@ class MonitoringRepositoryImpl(
                         combinedAlerts.addAll(prom.alerts)
                         hostMetricsByKey.putAll(prom.hostMetricsByKey)
                         hostUpByKey.putAll(prom.hostUpByKey)
+                        reports.prometheus(prom)
                     },
-                    onFailure = { err ->
-                        sourceErrors[AlertSource.PROMETHEUS] = err.message ?: "Prometheus unavailable"
-                    },
+                    onFailure = { reports.failed(it, AlertSource.PROMETHEUS, AlertSource.UPTIME_KUMA) },
                 )
-
                 grafanaResult.fold(
-                    onSuccess = { alerts ->
-                        combinedAlerts.addAll(alerts)
+                    onSuccess = { grafana ->
+                        combinedAlerts.addAll(grafana.alerts)
+                        reports.grafana(grafana)
                     },
-                    onFailure = { err ->
-                        sourceErrors[AlertSource.GRAFANA] = err.message ?: "Grafana unavailable"
-                    },
+                    onFailure = { reports.failed(it, AlertSource.GRAFANA) },
                 )
-
-                diunResult.fold(
-                    onSuccess = { alerts ->
-                        combinedAlerts.addAll(alerts)
-                    },
-                    onFailure = { err ->
-                        sourceErrors[AlertSource.DIUN] = err.message ?: "Diun logs unavailable"
-                    },
-                )
+                diunResult.fold(combinedAlerts::addAll) { reports.failed(it, AlertSource.DIUN) }
 
                 // Resolve reachability for hosts still lacking an authoritative status (e.g. Windows desktops, ESXi)
                 val unresolvedHosts = hosts.filter { host ->
@@ -313,7 +326,8 @@ class MonitoringRepositoryImpl(
                     alerts = normalizedAlerts,
                     hostMetricsByKey = hostMetricsByKey,
                     hostUpByKey = hostUpByKey,
-                    sourceErrors = sourceErrors,
+                    sourceErrors = reports.errors.toMap(),
+                    sourcesNotSetUp = reports.notSetUp.toSet(),
                     lastUpdatedEpochMs = clock(),
                 )
             }

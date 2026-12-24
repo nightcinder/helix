@@ -39,6 +39,9 @@ data class PrometheusFetchResult(
     val alerts: List<MonitoringAlert>,
     val hostMetricsByKey: Map<String, PrometheusHostMetrics>,
     val hostUpByKey: Map<String, Boolean>,
+    /** For Prometheus and for Uptime Kuma, which is read through it: the alerts that could not be read, and why. */
+    val sourceErrors: Map<AlertSource, String> = emptyMap(),
+    val hasKuma: Boolean = true,
 )
 
 /**
@@ -55,26 +58,9 @@ class PrometheusApiClient(
         // Gate on `up` first so off-LAN 403 or SSO redirect fails fast in one request.
         val upSamples = queryVector("up")
 
-        val kumaDeferred = async {
-            try {
-                queryVector("monitor_status!=1")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                rethrowIfAuth(e)
-                emptyList()
-            }
-        }
-        val promAlertsDeferred = async {
-            try {
-                fetchPrometheusAlerts()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                rethrowIfAuth(e)
-                emptyList()
-            }
-        }
+        // All monitors, not only the ones in trouble: no monitor at all means that Prometheus has no Uptime Kuma.
+        val kumaDeferred = async { replyOf { queryVector("monitor_status") } }
+        val promAlertsDeferred = async { replyOf { fetchPrometheusAlerts() } }
 
         // Linux (node_exporter)
         val linuxCpuDeferred = async { safeQuery(QUERY_LINUX_CPU) }
@@ -332,64 +318,34 @@ class PrometheusApiClient(
             getOrCreate(key, "nvidia-gpu", "nvidia-gpu").gpuPowerWatts = s.value
         }
 
-        // Parse Uptime Kuma alerts with collision-free IDs
-        val kumaAlerts = kumaDeferred.await().mapNotNull { sample ->
-            val monitorType = sample.metric["monitor_type"].orEmpty()
-            if (monitorType.equals("group", ignoreCase = true)) return@mapNotNull null
-
-            val statusInt = sample.value.toInt()
-            if (statusInt == 1) return@mapNotNull null
-
-            val severity = when (statusInt) {
-                0 -> AlertSeverity.CRITICAL
-                2, 3 -> AlertSeverity.WARNING
-                else -> AlertSeverity.WARNING
-            }
-            val stateLabel = when (statusInt) {
-                0 -> "down"
-                2 -> "pending"
-                3 -> "maintenance"
-                else -> "degraded"
-            }
-            val monitorName = sample.metric["monitor_name"]?.takeIf { it.isNotBlank() }
-                ?: sample.metric["monitor_url"]?.takeIf { it.isNotBlank() }
-                ?: "Uptime Kuma Monitor"
-            val monitorHostname = sample.metric["monitor_hostname"]?.takeIf { it.isNotBlank() }
-            val monitorUrl = sample.metric["monitor_url"]?.takeIf { it.isNotBlank() }
-            val targetHost = HostKeyMatcher.inferTargetHostFromKuma(
-                monitorHostname = monitorHostname,
-                monitorName = monitorName,
-                monitorUrl = monitorUrl,
-            )
-            val summary = listOfNotNull(
-                monitorUrl,
-                monitorHostname,
-                monitorType.takeIf { it.isNotBlank() },
-            ).distinct().joinToString(" • ").ifBlank { "Monitor status=$statusInt ($stateLabel)" }
-
-            val monitorId = sample.metric["monitor_id"]?.takeIf { it.isNotBlank() } ?: monitorName
-            val endpointKey = monitorHostname ?: monitorUrl ?: ""
-            val digest = HostKeyMatcher.stableLabelsDigest(sample.metric)
-            MonitoringAlert(
-                id = "kuma:$monitorId:$endpointKey:$digest:$stateLabel",
-                source = AlertSource.UPTIME_KUMA,
-                severity = severity,
-                title = "$monitorName (${stateLabel.uppercase()})",
-                summary = summary,
-                targetHostName = targetHost,
-                instance = monitorHostname ?: monitorUrl,
-                triggeredAtEpochMs = sample.timestampSec?.let { (it * 1000.0).toLong() },
-                state = stateLabel,
-            )
-        }
-
-        val allAlerts = kumaAlerts + promAlertsDeferred.await()
+        val kuma = kumaDeferred.await()
+        val promAlerts = promAlertsDeferred.await()
+        // With one of two out of reach its monitors are missing, so that is not an answer either.
+        val kumaUp = upSamples.filter { it.metric["job"].orEmpty().contains("kuma", ignoreCase = true) }
+            .takeIf { it.isNotEmpty() }?.all { it.value >= 1.0 }
 
         PrometheusFetchResult(
-            alerts = allAlerts,
+            alerts = kumaAlerts(kuma.items) + promAlerts.items,
             hostMetricsByKey = builders.mapValues { it.value.toImmutable() },
             hostUpByKey = hostUpByKey,
+            sourceErrors = listOfNotNull(
+                (kuma.error ?: "Prometheus cannot reach Uptime Kuma".takeIf { kumaUp == false })
+                    ?.let { AlertSource.UPTIME_KUMA to it },
+                promAlerts.error?.let { AlertSource.PROMETHEUS to it },
+            ).toMap(),
+            hasKuma = kuma.error != null || kumaUp != null || kuma.items.isNotEmpty(),
         )
+    }
+
+    private class Reply<T>(val items: List<T>, val error: String? = null)
+
+    /** One failed query is not the end of the others, but whoever reads the result has to know about it. */
+    @Suppress("TooGenericExceptionCaught") // A reply of a strange shape fails in many ways.
+    private suspend fun <T> replyOf(ask: suspend () -> List<T>): Reply<T> = try {
+        Reply(ask())
+    } catch (e: Exception) {
+        rethrowIfAuth(e)
+        Reply(emptyList(), e.message ?: e.javaClass.simpleName)
     }
 
     suspend fun queryVector(promQl: String): List<PrometheusVectorSample> {
@@ -517,7 +473,10 @@ class PrometheusApiClient(
                 cause = e,
             )
         }
-        if (root["status"]?.jsonPrimitive?.contentOrNull != "success") return emptyList()
+        if (root["status"]?.jsonPrimitive?.contentOrNull != "success") {
+            val reason = root["error"]?.jsonPrimitive?.contentOrNull ?: "no reason given"
+            throw MonitoringSourceException(AlertSource.PROMETHEUS, "Prometheus alerts error: $reason")
+        }
         val alertsArray = (root["data"] as? JsonObject)?.get("alerts") as? JsonArray ?: return emptyList()
 
         return alertsArray.mapNotNull { elem ->
@@ -570,7 +529,7 @@ class PrometheusApiClient(
     private fun normalizedBaseUrl(): String {
         val raw = baseUrlProvider().trim().trimEnd('/')
         if (raw.isEmpty()) {
-            throw MonitoringSourceException(AlertSource.PROMETHEUS, "Prometheus base URL is blank")
+            throw MonitoringSourceException(AlertSource.PROMETHEUS, "Prometheus base URL is blank", notSetUp = true)
         }
         return raw
     }
