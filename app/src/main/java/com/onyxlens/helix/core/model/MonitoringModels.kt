@@ -62,7 +62,7 @@ data class MonitoringSnapshot(
     val alerts: List<MonitoringAlert> = emptyList(),
     val hostMetricsByKey: Map<String, PrometheusHostMetrics> = emptyMap(),
     val hostUpByKey: Map<String, Boolean> = emptyMap(),
-    /** Why a source did not answer. Its alerts are missing from [alerts]. */
+    /** Why a source did not answer, or not in full. Some or all of its alerts are missing from [alerts]. */
     val sourceErrors: Map<AlertSource, String> = emptyMap(),
     /** Sources this build or person has no server for. They neither answered nor failed. */
     val sourcesNotSetUp: Set<AlertSource> = emptySet(),

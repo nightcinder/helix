@@ -71,7 +71,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.dashboard.WolStatusBanner
-import com.onyxlens.helix.ui.monitoring.AlertsFeedPanel
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
@@ -96,6 +95,7 @@ import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.theme.pressScale
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import com.onyxlens.helix.ui.toHelixStatus
+import com.onyxlens.helix.ui.workspace.AlertList
 import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 import com.onyxlens.helix.ui.workspace.WorkspacePanel
 import kotlin.math.roundToInt
@@ -603,7 +603,7 @@ fun RightWingPanel(
         AlertsTab(
             dashboardViewModel = dashboardViewModel,
             monitoringViewModel = monitoringViewModel,
-            onOpenHostTerminal = links.openTerminal ?: {},
+            onOpenHostTerminal = links.openTerminal,
         )
     }
 }
@@ -688,31 +688,30 @@ internal fun filterHosts(hosts: List<TermixHost>, query: String): List<TermixHos
             host.tags.any { it.contains(query, ignoreCase = true) }
     }
 
-/** The alert feed on its own: in the rail of Workspace, and behind the bell in the dock. */
+/** The alerts with what they need from the view models: in the rail of Workspace, and behind the bell in the dock. */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun AlertsTab(
     dashboardViewModel: DashboardViewModel,
     monitoringViewModel: MonitoringViewModel?,
-    onOpenHostTerminal: (TermixHost) -> Unit,
+    onOpenHostTerminal: ((TermixHost) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
     val wolDevices by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolDevices }
     val monitoringUiState = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: MonitoringUiState()
-    AlertsFeedPanel(
-        uiState = monitoringUiState,
+    AlertList(
+        state = monitoringUiState,
         hosts = hosts,
-        onSelectFilter = { source -> monitoringViewModel?.selectSourceFilter(source) },
-        onRefresh = {
+        onCheck = {
             if (monitoringViewModel != null && hosts.isNotEmpty()) {
                 monitoringViewModel.refresh(hosts, wolDevices)
             } else {
                 dashboardViewModel.refreshHomelabData()
             }
         },
-        onOpenHostTerminal = onOpenHostTerminal,
-        modifier = modifier.fillMaxSize(),
+        onTerminal = onOpenHostTerminal,
+        modifier = modifier,
     )
 }
 

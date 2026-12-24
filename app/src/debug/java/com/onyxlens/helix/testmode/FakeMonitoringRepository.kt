@@ -30,7 +30,7 @@ class FakeMonitoringRepository : MonitoringRepository {
     }
 
     companion object {
-        fun buildSnapshot(hosts: List<TermixHost>): MonitoringSnapshot {
+        fun buildSnapshot(hosts: List<TermixHost>, now: Long = System.currentTimeMillis()): MonitoringSnapshot {
             val metrics = hosts.filter { it.isUp() && it.id in TestFixtures.hostsWithMetrics }.associate { host ->
                 val live = TestFixtures.liveMetrics(host.id)
                 val key = HostKeyMatcher.canonicalKeyForHost(host)
@@ -50,10 +50,10 @@ class FakeMonitoringRepository : MonitoringRepository {
                 )
             }
             return MonitoringSnapshot(
-                alerts = TestFixtures.alerts,
+                alerts = TestFixtures.alerts(now),
                 hostMetricsByKey = metrics,
                 hostUpByKey = hosts.associate { HostKeyMatcher.canonicalKeyForHost(it) to (it.status == HostStatus.ONLINE) },
-                lastUpdatedEpochMs = TestFixtures.NOW,
+                lastUpdatedEpochMs = now,
             )
         }
     }

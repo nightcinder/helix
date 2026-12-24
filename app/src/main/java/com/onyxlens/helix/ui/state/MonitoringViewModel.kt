@@ -24,7 +24,6 @@ import java.util.Locale
 @Immutable
 data class MonitoringUiState(
     val snapshot: MonitoringSnapshot = MonitoringSnapshot(),
-    val selectedSourceFilter: AlertSource? = null,
     val isLoading: Boolean = false,
 ) {
     private val deduplicatedAlerts: List<MonitoringAlert>
@@ -38,24 +37,33 @@ data class MonitoringUiState(
             .distinctBy { it.id }
             .toList()
 
-    val filteredAlerts: List<MonitoringAlert>
-        get() = if (selectedSourceFilter == null) {
-            deduplicatedAlerts
-        } else {
-            deduplicatedAlerts.filter { it.source == selectedSourceFilter }
-        }
+    /** What is wrong now. */
+    val openAlerts: List<MonitoringAlert>
+        get() = deduplicatedAlerts.filter { it.source != AlertSource.DIUN }
+
+    /** Newer images: worth knowing, but nothing is wrong, so they are not in the count. */
+    val imageUpdates: List<MonitoringAlert>
+        get() = deduplicatedAlerts.filter { it.source == AlertSource.DIUN }
 
     val activeAlertCount: Int
-        get() = deduplicatedAlerts.size
+        get() = openAlerts.size
 
     val hasCriticalAlerts: Boolean
-        get() = deduplicatedAlerts.any { it.severity == AlertSeverity.CRITICAL }
+        get() = openAlerts.any { it.severity == AlertSeverity.CRITICAL }
+
+    /** False until the first check of this session is done. */
+    val hasLoaded: Boolean
+        get() = snapshot.lastUpdatedEpochMs != null
 
     val sourceErrors: Map<AlertSource, String>
         get() = snapshot.sourceErrors
 
-    fun countForSource(source: AlertSource): Int =
-        deduplicatedAlerts.count { it.source == source }
+    val sourcesSetUp: List<AlertSource>
+        get() = AlertSource.entries - snapshot.sourcesNotSetUp
+
+    /** The ones that can say that something is wrong. Diun only knows about newer images. */
+    val watchersSetUp: List<AlertSource>
+        get() = sourcesSetUp - AlertSource.DIUN
 
     fun metricsForHost(host: TermixHost): PrometheusHostMetrics? =
         snapshot.hostMetricsByKey[HostKeyMatcher.canonicalKeyForHost(host)]
@@ -91,10 +99,6 @@ class MonitoringViewModel(
                 _uiState.update { it.copy(isLoading = loading) }
             }
         }
-    }
-
-    fun selectSourceFilter(source: AlertSource?) {
-        _uiState.update { it.copy(selectedSourceFilter = source) }
     }
 
     fun refresh(

@@ -38,7 +38,7 @@ What it fakes, through the same interfaces the app uses:
 - Auth: a signed-in session. Signing out and in again needs no passkey.
 - Termix: five hosts (`core`, `nas`, `desktop`, `edge`, `lab`), metrics, health, Wake-on-LAN devices and snippets.
 - Docker, files and live metrics: canned Termix replies (`FakeTermixServer`), read by the real API clients. Three stacks and two loose containers on `core`, one stack on `nas`, and a small file tree. Actions and writes change nothing.
-- Monitoring: three alerts (Grafana, Uptime Kuma, Diun) and host metrics.
+- Monitoring: three alerts (Grafana, Uptime Kuma, Prometheus), two newer images (Diun) and host metrics.
 - Terminal: a stub shell that answers `hostname`, `whoami`, `uptime` and `echo`.
 
 Some of the fake homelab is awkward on purpose. Use it to see how a screen behaves when things go wrong:

@@ -131,7 +131,7 @@ class TestModeTest {
     fun monitoring_reportsFixedAlertsAndPerHostUpState() = runTest {
         val repo = FakeMonitoringRepository()
         val snapshot = repo.refresh(TestFixtures.hosts).getOrThrow()
-        assertEquals(3, snapshot.alerts.size)
+        assertEquals(5, snapshot.alerts.size)
         assertEquals(5, snapshot.hostUpByKey.size)
         assertEquals(3, snapshot.hostUpByKey.count { it.value })
         assertEquals(2, snapshot.hostMetricsByKey.size)

@@ -391,10 +391,6 @@ fun AndroidXrCockpitScreen(
                         IconButton(onClick = { showAlertsPanel = false }, modifier = Modifier.size(DockTouchTarget)) {
                             Icon(HelixIcons.Close, contentDescription = "Close alerts")
                         }
-                        Text(
-                            text = "Homelab Alerts & Telemetry",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        )
                     }
                     AlertsTab(
                         dashboardViewModel = dashboardViewModel,
@@ -407,7 +403,7 @@ fun AndroidXrCockpitScreen(
                                 showAlertsPanel = false
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
                     )
                 }
             }

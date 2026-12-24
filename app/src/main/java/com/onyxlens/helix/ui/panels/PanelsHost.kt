@@ -143,10 +143,6 @@ fun HelixPanelsHost(
                         IconButton(onClick = { showAlerts = false }, modifier = Modifier.size(DockTouchTarget)) {
                             Icon(HelixIcons.Close, contentDescription = "Close alerts")
                         }
-                        androidx.compose.material3.Text(
-                            "Alerts",
-                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                        )
                     }
                     AlertsTab(
                         dashboardViewModel = dashboardViewModel,
@@ -158,7 +154,7 @@ fun HelixPanelsHost(
                                 showAlerts = false
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
                     )
                 }
             }

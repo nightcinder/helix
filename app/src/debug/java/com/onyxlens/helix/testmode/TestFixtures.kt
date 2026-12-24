@@ -8,6 +8,7 @@ import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolDevice
+import com.onyxlens.helix.monitoring.HostKeyMatcher
 
 /** Deterministic fake homelab for test mode. Addresses use the 192.0.2.0/24 documentation range. */
 object TestFixtures {
@@ -71,21 +72,33 @@ object TestFixtures {
         )
     }
 
-    val alerts: List<MonitoringAlert> = listOf(
+    /** In the shape the real sources give them: Uptime Kuma without a start, Diun without a host. */
+    fun alerts(now: Long): List<MonitoringAlert> = listOf(
         MonitoringAlert(
             id = "test-alert-1", source = AlertSource.GRAFANA, severity = AlertSeverity.CRITICAL,
-            title = "Disk almost full", summary = "core root volume is at 94 percent",
-            targetHostName = "core", targetHostId = 1, instance = "192.0.2.10", triggeredAtEpochMs = NOW,
+            title = "Disk almost full", summary = "Root volume is at 94 percent",
+            targetHostName = "core", targetHostId = 1, instance = "192.0.2.10",
+            triggeredAtEpochMs = now - ALERT_AGE_MS,
         ),
         MonitoringAlert(
-            id = "test-alert-2", source = AlertSource.UPTIME_KUMA, severity = AlertSeverity.WARNING,
-            title = "Grafana is down", summary = "HTTP check failed",
-            targetHostName = "core", targetHostId = 1, triggeredAtEpochMs = NOW,
+            id = "test-alert-2", source = AlertSource.UPTIME_KUMA, severity = AlertSeverity.CRITICAL,
+            title = "Grafana is down", summary = "https://grafana.example.com",
+            targetHostName = "core", targetHostId = 1, state = "down",
         ),
         MonitoringAlert(
-            id = "test-alert-3", source = AlertSource.DIUN, severity = AlertSeverity.INFO,
-            title = "New image available", summary = "example/plex has a new tag",
-            targetHostName = "core", targetHostId = 1, triggeredAtEpochMs = NOW,
+            id = "test-alert-3", source = AlertSource.PROMETHEUS, severity = AlertSeverity.WARNING,
+            title = "BackupTooOld", summary = "The last backup is 3 days old",
+            triggeredAtEpochMs = now - 2 * ALERT_AGE_MS,
         ),
+        imageUpdate("docker.io/example/plex:1.41", now - ALERT_AGE_MS),
+        imageUpdate("ghcr.io/example/loki:3.2", now - 2 * ALERT_AGE_MS),
+    )
+
+    private const val ALERT_AGE_MS = 12 * 60_000L
+
+    private fun imageUpdate(image: String, foundAt: Long) = MonitoringAlert(
+        id = "diun:$image", source = AlertSource.DIUN, severity = AlertSeverity.INFO,
+        title = "Update: " + image.substringAfterLast('/'), summary = image,
+        targetHostName = HostKeyMatcher.UNATTRIBUTED_HOST, triggeredAtEpochMs = foundAt, state = "available",
     )
 }
