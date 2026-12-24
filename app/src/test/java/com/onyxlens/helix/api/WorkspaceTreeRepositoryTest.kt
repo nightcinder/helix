@@ -198,6 +198,44 @@ class WorkspaceTreeRepositoryTest {
     }
 
     @Test
+    fun aRefusedLogin_isNotRepeatedWithoutTheUser() = runTest(testDispatcher) {
+        fakeDockerApi.connectFailure = termixHttpError(500, """{"success":false,"message":"authentication failed"}""")
+        repeat(3) { assertTrue(repository.recheckDockerTree(1L).isFailure) }
+        assertEquals(1, fakeDockerApi.connectCount)
+        assertNull("nobody asked, so nobody is told", repository.lastError.value)
+
+        // The user opens the host: that asks, and may work now.
+        repository.refreshDockerTree(1L)
+        assertEquals(2, fakeDockerApi.connectCount)
+        assertNotNull(repository.lastError.value)
+        fakeDockerApi.connectFailure = null
+        repository.refreshDockerTree(1L).getOrThrow()
+        repository.recheckDockerTree(1L).getOrThrow()
+        assertEquals("the session is there", 3, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun aHostThatIsBooting_isTriedAgain() = runTest(testDispatcher) {
+        fakeDockerApi.connectFailure = termixHttpError(
+            500,
+            """{"success":false,"message":"ECONNREFUSED","connectionLogs":[{"type":"error","stage":"tcp"}]}""",
+        )
+        assertTrue(repository.recheckDockerTree(1L).isFailure)
+        fakeDockerApi.connectFailure = null
+        repository.recheckDockerTree(1L).getOrThrow()
+        assertEquals(2, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun aSignOut_forgetsWhichLoginsWereRefused() = runTest(testDispatcher) {
+        fakeDockerApi.connectFailure = termixHttpError(500, """{"success":false,"message":"authentication failed"}""")
+        repository.recheckDockerTree(1L)
+        repository.clearWorkspace()
+        fakeDockerApi.connectFailure = null
+        repository.recheckDockerTree(1L).getOrThrow()
+    }
+
+    @Test
     fun aSlowReadFromBeforeAStart_doesNotReplaceTheOneAfterIt() = runTest(testDispatcher) {
         fakeDockerApi.containers = listOf(container("plex", running = false))
         val slow = CompletableDeferred<Unit>()

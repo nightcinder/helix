@@ -237,6 +237,7 @@ private fun ContainerRow(
             }
         }
         failed?.reason?.let { Reason(it) }
+        if (action?.phase == ActionPhase.UNSEEN && !container.isRunning) Reason(unseenLine(container, action).text)
     }
 }
 

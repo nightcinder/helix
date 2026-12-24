@@ -39,6 +39,8 @@ data class WorkspaceUiState(
     val filesError: String? = null,
     /** What the last action on each container or stack is doing, for every host, so leaving one loses nothing. */
     val actions: Map<RowKey, RowAction> = emptyMap(),
+    /** When each of the [actions] ended, in epoch ms. */
+    val endedAt: Map<RowKey, Long> = emptyMap(),
     /** Logs or an editor, drawn over the hosts and their detail. */
     val page: WorkspacePage? = null,
 )
@@ -294,7 +296,7 @@ class WorkspaceViewModel(
     fun readContainersOf(hostIds: Set<Long>) = hostIds.filter(reading::add).forEach { hostId ->
         viewModelScope.launch {
             try {
-                workspaceRepo.refreshDockerTree(hostId)
+                workspaceRepo.recheckDockerTree(hostId)
             } finally {
                 reading -= hostId
             }

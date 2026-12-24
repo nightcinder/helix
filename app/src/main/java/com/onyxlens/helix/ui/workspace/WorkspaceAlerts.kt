@@ -13,6 +13,7 @@ import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.RowKey
+import com.onyxlens.helix.ui.state.WorkspaceUiState
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 
@@ -28,7 +29,9 @@ internal fun WorkspaceAlerts(
     val wolDevices by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolDevices }
     val monitoring = monitoringViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: MonitoringUiState()
     val containers by workspaceViewModel.containersByHost.collectAsStateWithLifecycle()
-    val rowActions by workspaceViewModel.uiState.collectSliceWithLifecycle { it.actions }
+    val rows by workspaceViewModel.uiState.collectSliceWithLifecycle {
+        WorkspaceUiState(actions = it.actions, endedAt = it.endedAt)
+    }
 
     // Read with every check: a host may be booting at the first one, and a container can stop after it was read.
     val hostsToRead = remember(monitoring.snapshot, hosts) {
@@ -55,7 +58,9 @@ internal fun WorkspaceAlerts(
             workspaceAction(
                 host = host,
                 container = container,
-                last = container?.let { rowActions[RowKey(host.id, RowKey.Kind.CONTAINER, it.id)] },
+                last = container?.let {
+                    rows.lastActionIn(RowKey(host.id, RowKey.Kind.CONTAINER, it.id), monitoring.openSince[alert.id])
+                },
                 open = onOpenHost,
                 start = { on, stopped ->
                     workspaceViewModel.performContainerAction(stopped.id, DockerContainerAction.START, onHost = on.id)

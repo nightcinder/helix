@@ -78,11 +78,12 @@ class SftpApiClient(
         return handleResponse(response) { bodyString ->
             val root = runCatching { json.parseToJsonElement(bodyString) }.getOrNull() as? JsonObject
             val status = root?.get("status")?.jsonPrimitive?.contentOrNull
-            if (status != null && status != "success") {
-                val reason = root.reason() ?: status
+            val waiting = root?.waitsForUser()
+            if (waiting != null || (status != null && status != "success")) {
+                val reason = waiting?.let { WAITS_FOR_USER } ?: root?.reason() ?: status
                 throw TermixApiException.HttpError(
                     httpStatus = 200,
-                    errorCode = status,
+                    errorCode = waiting ?: status,
                     responseBody = bodyString,
                     message = "SFTP connect for host $hostId did not complete: $reason",
                 )

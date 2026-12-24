@@ -133,6 +133,12 @@ interface WorkspaceTreeRepository {
 
     suspend fun refreshDockerTree(hostId: Long): Result<Unit>
 
+    /**
+     * [refreshDockerTree] without the user asking for it: a failure is only returned, and a host whose login was
+     * refused or needs the user is left alone until the user opens it.
+     */
+    suspend fun recheckDockerTree(hostId: Long): Result<Unit> = refreshDockerTree(hostId)
+
     suspend fun performContainerAction(
         hostId: Long,
         containerId: String,

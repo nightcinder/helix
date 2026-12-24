@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 internal class RowActionRunner(
     private val state: MutableStateFlow<WorkspaceUiState>,
     private val scope: CoroutineScope,
+    private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
     /**
      * Gives the error, or null when Docker took it. Returns null at once, and does nothing, while the row is busy.
@@ -34,7 +35,11 @@ internal class RowActionRunner(
                 else -> RowAction(verb, ActionPhase.UNSEEN)
             }
             // Signing out clears the actions; a reply that comes later must not bring one back.
-            state.update { if (key in it.actions) it.copy(actions = it.actions + (key to end)) else it }
+            val now = clockMs()
+            state.update {
+                if (key !in it.actions) return@update it
+                it.copy(actions = it.actions + (key to end), endedAt = it.endedAt + (key to now))
+            }
             if (end.phase == ActionPhase.DONE) scope.launch { dropLater(key, end) }
             error
         }

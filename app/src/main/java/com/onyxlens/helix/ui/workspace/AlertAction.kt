@@ -6,7 +6,9 @@ import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.ActionPhase
 import com.onyxlens.helix.ui.state.RowAction
+import com.onyxlens.helix.ui.state.RowKey
 import com.onyxlens.helix.ui.state.RowVerb
+import com.onyxlens.helix.ui.state.WorkspaceUiState
 
 /** The one button of an alert, and what came of pressing it. */
 internal class AlertAction(
@@ -33,16 +35,22 @@ internal fun workspaceAction(
         container == null || container.isRunning ->
             AlertAction("Open", note = last?.doneNote(container)) { open(host) }
         else -> {
-            val again = last?.phase == ActionPhase.FAILED || last?.phase == ActionPhase.UNSEEN
+            // A stop that went wrong is no reason to say "Try again" on a button that starts.
+            val own = last?.takeIf { it.verb != RowVerb.STOP }
+            val again = own?.phase == ActionPhase.FAILED || own?.phase == ActionPhase.UNSEEN
             AlertAction(
                 label = if (again) "Try again" else "Start",
                 busy = last?.phase == ActionPhase.BUSY,
-                note = stoppedNote(container, last),
+                note = stoppedNote(container, own),
                 run = { start(host, container) },
             )
         }
     }
 }
+
+/** What came of the last action, unless that was in an outage before the one that is open since [openSince]. */
+internal fun WorkspaceUiState.lastActionIn(key: RowKey, openSince: Long?): RowAction? =
+    actions[key]?.takeIf { it.phase == ActionPhase.BUSY || (endedAt[key] ?: 0L) >= (openSince ?: 0L) }
 
 /** Without a start of our own, what Docker says: "Exited (1) 2 minutes ago". A crash after a start shows there too. */
 private fun stoppedNote(container: DockerContainer, last: RowAction?): Line? = when (last?.phase) {

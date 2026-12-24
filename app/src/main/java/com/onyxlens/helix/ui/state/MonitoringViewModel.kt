@@ -21,10 +21,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/** Three checks of a screen that shows alerts. */
+private const val LONGEST_GAP_MS = 90_000L
+
 @Immutable
 data class MonitoringUiState(
     val snapshot: MonitoringSnapshot = MonitoringSnapshot(),
     val isLoading: Boolean = false,
+    /** For each alert id the check that first had it, in epoch ms. An alert that went away starts anew. */
+    val openSince: Map<String, Long> = emptyMap(),
 ) {
     private val deduplicatedAlerts: List<MonitoringAlert>
         get() = snapshot.alerts
@@ -65,6 +70,15 @@ data class MonitoringUiState(
     val watchersSetUp: List<AlertSource>
         get() = sourcesSetUp - AlertSource.DIUN
 
+    internal fun after(next: MonitoringSnapshot): MonitoringUiState {
+        val now = next.lastUpdatedEpochMs ?: return copy(snapshot = next, openSince = emptyMap())
+        // After a pause nobody knows whether an alert was there all the time, so it counts as a new one.
+        val known = if (now - (snapshot.lastUpdatedEpochMs ?: 0L) <= LONGEST_GAP_MS) openSince else emptyMap()
+        val open = next.alerts.associate { it.id to (known[it.id] ?: now) }
+        // A source that did not answer does not say that its alerts are over.
+        return copy(snapshot = next, openSince = if (next.sourceErrors.isEmpty()) open else known + open)
+    }
+
     fun metricsForHost(host: TermixHost): PrometheusHostMetrics? =
         snapshot.hostMetricsByKey[HostKeyMatcher.canonicalKeyForHost(host)]
 
@@ -91,7 +105,7 @@ class MonitoringViewModel(
     init {
         viewModelScope.launch {
             monitoringRepository.snapshot.collect { snap ->
-                _uiState.update { it.copy(snapshot = snap) }
+                _uiState.update { it.after(snap) }
             }
         }
         viewModelScope.launch {

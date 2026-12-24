@@ -85,13 +85,16 @@ class DockerApiClient(
             val root = runCatching { json.parseToJsonElement(bodyString) }.getOrNull() as? JsonObject
             val status = root.stringField("status")
             val success = root?.get("success")?.jsonPrimitive?.booleanOrNull
-            if (success == false || (status != null && status != "success")) {
-                val reason = root?.reason()
+            val waiting = root?.waitsForUser()
+            val notDone = success == false || (status != null && status != "success")
+            if (waiting != null || notDone) {
+                val reason = waiting?.let { WAITS_FOR_USER }
+                    ?: root?.reason()
                     ?: status
                     ?: "unknown"
                 throw TermixApiException.HttpError(
                     httpStatus = 200,
-                    errorCode = status,
+                    errorCode = waiting ?: status,
                     responseBody = bodyString,
                     message = "Docker SSH connect for host $hostId did not complete: $reason",
                 )

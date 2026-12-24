@@ -95,6 +95,9 @@ class WorkspaceTreeRepositoryImpl(
     /** Keeps [clearWorkspace] from running between the check and the write in [publish]. */
     private val clearLock = Any()
 
+    /** Hosts whose last login was refused, or waits for a code. */
+    private val loginNeedsUser: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
     private val treeReads = AtomicLong()
 
     /** For each host the read that its containers are from. Only touched inside [publish]. */
@@ -109,10 +112,10 @@ class WorkspaceTreeRepositoryImpl(
         write()
     }
 
-    private fun <T> failure(startedAt: Int, t: Throwable): Result<T> = publish(startedAt) {
+    private fun <T> failure(startedAt: Int, t: Throwable, tell: Boolean = true): Result<T> = publish(startedAt) {
         if (t is CancellationException) throw t
         val apiEx = toTermixApiException(t)
-        _lastError.value = apiEx
+        if (tell) _lastError.value = apiEx
         Result.failure(apiEx)
     }
 
@@ -141,7 +144,17 @@ class WorkspaceTreeRepositoryImpl(
             }
         }
 
-    override suspend fun refreshDockerTree(hostId: Long): Result<Unit> =
+    override suspend fun refreshDockerTree(hostId: Long): Result<Unit> = readDockerTree(hostId, asked = true)
+
+    override suspend fun recheckDockerTree(hostId: Long): Result<Unit> =
+        if (dockerSession(hostId) == null && hostId in loginNeedsUser) {
+            Result.failure(TermixApiException.HttpError(httpStatus = 401, message = "The login of this host needs you"))
+        } else {
+            readDockerTree(hostId, asked = false)
+        }
+
+    /** What goes wrong is told to every screen only when the user [asked] for the read. */
+    private suspend fun readDockerTree(hostId: Long, asked: Boolean): Result<Unit> =
         withContext(ioDispatcher) {
             val startedAt = _workspaceClears.value
             val read = treeReads.incrementAndGet()
@@ -177,12 +190,12 @@ class WorkspaceTreeRepositoryImpl(
                             _containersByHost.update { it + (hostId to finalContainers) }
                             _stacksByHost.update { it + (hostId to enrichedStacks) }
                         }
-                        _lastError.value = null
+                        if (asked) _lastError.value = null
                     }
                     Result.success(Unit)
                 } }
             } catch (t: Throwable) {
-                failure(startedAt, t)
+                failure(startedAt, t, tell = asked)
             } finally {
                 _isLoading.value = false
             }
@@ -418,6 +431,7 @@ class WorkspaceTreeRepositoryImpl(
 
     override fun clearWorkspace(): Unit = synchronized(clearLock) {
         dockerConnects.clear()
+        loginNeedsUser.clear()
         sftpConnects.clear()
         _dockerSessionsByHost.value = emptyMap()
         _stacksByHost.value = emptyMap()
@@ -482,8 +496,16 @@ class WorkspaceTreeRepositoryImpl(
         // After a sign-out a call that waited may not connect, nor use the session of whoever signs in next.
         publish(startedAt, ready)
     }) {
-        val created = dockerApi.connectSsh(hostId).let { if (it.hostId == 0L) it.copy(hostId = hostId) else it }
-        publish(startedAt) { _dockerSessionsByHost.update { it + (hostId to created) } }
+        val created = try {
+            dockerApi.connectSsh(hostId).let { if (it.hostId == 0L) it.copy(hostId = hostId) else it }
+        } catch (e: TermixApiException) {
+            if (!e.failedBeforeLogin()) publish(startedAt) { loginNeedsUser += hostId }
+            throw e
+        }
+        publish(startedAt) {
+            loginNeedsUser -= hostId
+            _dockerSessionsByHost.update { it + (hostId to created) }
+        }
         created
     }
 

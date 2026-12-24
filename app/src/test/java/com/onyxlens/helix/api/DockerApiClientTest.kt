@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -40,6 +41,39 @@ class DockerApiClientTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun aConnectThatWaitsForTheUser_isNoSession() = runTest {
+        listOf(
+            """{"requires_totp":true,"sessionId":"s1","prompt":"Verification code:","connectionLogs":[]}""",
+            """{"requires_browser_sign_in":true,"sessionId":"s1","url":"https://login.example.com","code":"AB"}""",
+        ).forEach { body ->
+            server.enqueue(MockResponse().setBody(body))
+            val error = runCatching { client.connectSsh(hostId = 1) }.exceptionOrNull() as TermixApiException
+            assertTrue(error.message, "asks for a code or a sign-in" in error.message)
+            assertFalse("not again without the user", error.failedBeforeLogin())
+        }
+    }
+
+    @Test
+    fun onlyAFailureBeforeTheLogin_mayBeTriedAgainByItself() {
+        fun failed(status: Int, message: String, stage: String) = termixHttpError(
+            status,
+            """{"success":false,"message":"$message","connectionLogs":[{"type":"info","stage":"tcp","message":"x"},""" +
+                """{"type":"error","stage":"$stage","message":"$message"}]}""",
+        )
+        assertTrue(failed(500, "connect ECONNREFUSED", "tcp").failedBeforeLogin())
+        assertTrue(failed(500, "getaddrinfo ENOTFOUND", "dns").failedBeforeLogin())
+        assertTrue(failed(500, "connect EHOSTUNREACH", "error").failedBeforeLogin())
+        assertTrue(failed(500, "Timed out while waiting for handshake", "handshake").failedBeforeLogin())
+        assertTrue(termixHttpError(502, "<html>").failedBeforeLogin())
+        assertTrue(TermixApiException.NetworkError("Could not reach Termix").failedBeforeLogin())
+
+        assertFalse(failed(500, "All configured authentication methods failed", "auth").failedBeforeLogin())
+        assertFalse(failed(400, "Permission denied", "docker_auth").failedBeforeLogin())
+        assertFalse(termixHttpError(500, "").failedBeforeLogin())
+        assertFalse(TermixApiException.ParseError("odd").failedBeforeLogin())
     }
 
     @Test

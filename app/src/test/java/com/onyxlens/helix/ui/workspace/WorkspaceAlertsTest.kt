@@ -133,8 +133,28 @@ class WorkspaceAlertsTest {
         containersOnNas("exited")
         composeRule.onNodeWithText("Start").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("plex took the start, but is not seen running").assertIsDisplayed()
+        composeRule.onNodeWithText("plex is not seen running after the start").assertIsDisplayed()
         composeRule.onNodeWithText("Try again").assertIsDisplayed()
+    }
+
+    @Test
+    fun anOldFailure_isNotShownInTheNextOutage() {
+        show()
+        containersOnNas("exited")
+        repo.failures = mapOf(nas.id to TermixApiException.NetworkError("Port in use"))
+        composeRule.onNodeWithText("Start").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Try again").assertIsDisplayed()
+
+        // It came back by other means, which no read of its containers saw, and went down again later.
+        val down = monitoring.snapshot.value
+        val later = System.currentTimeMillis() + 1_000L
+        monitoring.snapshot.value = down.copy(alerts = emptyList(), lastUpdatedEpochMs = later)
+        composeRule.waitForIdle()
+        monitoring.snapshot.value = down.copy(lastUpdatedEpochMs = later + 1_000L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Start").assertIsDisplayed()
+        composeRule.onAllNodesWithText("did not start", substring = true).assertCountEquals(0)
     }
 
     @Test

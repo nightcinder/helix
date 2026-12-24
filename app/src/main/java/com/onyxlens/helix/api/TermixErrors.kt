@@ -2,6 +2,7 @@ package com.onyxlens.helix.api
 
 import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -47,6 +48,42 @@ internal fun termixNetworkError(e: IOException): TermixApiException.NetworkError
 
 /** Termix puts the reason in `error`; the connect calls put it in `message`. */
 internal fun Map<String, JsonElement>.reason(): String? = text("error") ?: text("message")
+
+/**
+ * What a connect waits for when it is not done: a code or a sign-in in the browser. Such a reply has status 200 and
+ * neither `success` nor `status`, and its session cannot be used.
+ */
+internal fun Map<String, JsonElement>.waitsForUser(): String? =
+    listOf("requires_totp", "requires_browser_sign_in")
+        .firstOrNull { (this[it] as? JsonPrimitive)?.booleanOrNull == true }
+
+internal const val WAITS_FOR_USER = "the host asks for a code or a sign-in, which Helix cannot answer"
+
+/**
+ * True when a failed SSH connect did not get as far as the login, so trying again by itself does no harm. A refused
+ * login must not be repeated without the user: hosts ban an address after a few.
+ */
+internal fun TermixApiException.failedBeforeLogin(): Boolean = when (this) {
+    is TermixApiException.HttpError -> httpStatus in GATEWAY_ERRORS || hostWasOutOfReach()
+    // Termix may well have logged in and answered something else.
+    is TermixApiException.ParseError -> false
+    else -> true
+}
+
+/** Plugin-Docker 1.5.0, `classifyConnectError`: the log of a failed connect names the stage it failed at. */
+private fun TermixApiException.HttpError.hostWasOutOfReach(): Boolean {
+    val reply = replyObject(responseBody.orEmpty()).orEmpty()
+    val stages = (reply["connectionLogs"] as? JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .filter { it.text("type") == "error" }
+        .map { it.text("stage") }
+    return stages.any { it == "dns" || it == "tcp" } || OUT_OF_REACH.any { it in reply.reason().orEmpty() }
+}
+
+private val GATEWAY_ERRORS = 502..504
+
+/** Errors of Node and ssh2 that Termix files under another stage. */
+private val OUT_OF_REACH = listOf("EHOSTUNREACH", "ENETUNREACH", "EHOSTDOWN", "Timed out while waiting for handshake")
 
 /**
  * Termix no longer has the SSH session this call named: it restarted, or the connection to the host dropped.

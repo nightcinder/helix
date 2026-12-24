@@ -41,7 +41,8 @@ internal fun containerLine(container: DockerContainer, action: RowAction?): Line
         null -> rest
         ActionPhase.BUSY -> rest.copy(text = "$name, ${action.verb.busy}")
         ActionPhase.DONE -> if (container.isRunning) Line("$name, ${action.verb.done}") else rest
-        ActionPhase.UNSEEN -> if (container.isRunning) rest else unseenLine(container, action)
+        // The row says it below the name, where there is room.
+        ActionPhase.UNSEEN -> rest
         ActionPhase.FAILED -> Line("$name ${action.verb.failed}", Tone.ERROR)
     }
 }
@@ -49,7 +50,7 @@ internal fun containerLine(container: DockerContainer, action: RowAction?): Line
 /** It may have crashed at once, or Helix could not read the containers again. */
 internal fun unseenLine(container: DockerContainer, action: RowAction): Line {
     val what = if (action.verb == RowVerb.RESTART) "restart" else "start"
-    return Line("${container.displayName} took the $what, but is not seen running", Tone.WARNING)
+    return Line("${container.displayName} is not seen running after the $what", Tone.WARNING)
 }
 
 /** The label of a stack button: what it does, or what it is doing. */
