@@ -78,7 +78,7 @@ data class DockStreamChip(
     val tone: ChipTone,
     val icon: StatusIcon,
     val fields: List<ChipField>,
-    /** The longest [label] of this kind. The dock leaves room for it, so that a changing label moves nothing. */
+    /** The longest [label] of this kind. A changing label then hides or shows no other. */
     val widestLabel: String = label,
     /** The label has numbers that change all the time, so the chip is always as wide as [widestLabel]. */
     val hasNumbers: Boolean = false,
