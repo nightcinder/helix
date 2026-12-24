@@ -26,7 +26,7 @@ Replies the Workspace depends on:
 
 The same contracts are summarised in `core/api/TermixContracts.kt` and `core/api/Phase2Contracts.kt`.
 
-WebSocket terminals (`terminal/TermixWebSocketTerminalTransport.kt`): SSH on `/plugin-ws/ssh-terminal/terminal`, Docker console on `/plugin-ws/docker/console`. The `https://` base URL is rewritten to `wss://`.
+WebSocket terminals (`terminal/TermixWebSocketTerminalTransport.kt`): SSH on `/plugin-ws/ssh-terminal/terminal`, Docker console on `/plugin-ws/docker/console`. The `https://` base URL is rewritten to `wss://`. The console takes a shell by name (`bash`, `sh`, `ash`, `zsh`) and refuses a path.
 
 Authentication:
 - Every Termix call sends `Authorization: Bearer <jwt>` (`auth/TermixAuthInterceptor.kt`).
