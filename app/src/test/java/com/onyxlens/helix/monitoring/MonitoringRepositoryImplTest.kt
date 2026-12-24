@@ -159,6 +159,10 @@ class MonitoringRepositoryImplTest {
         val down = MockResponse().setResponseCode(503)
         val node = """{"metric":{"instance":"core","job":"node"},"value":[1,"1"]}"""
 
+        fun kuma(name: String, up: Int) = """{"metric":{"instance":"$name","job":"uptime-kuma"},"value":[1,"$up"]}"""
+        val halfOfKuma = refresh("${kuma("a", 1)},${kuma("b", 0)}", promAlerts = down, rules = down)
+        assertEquals(setOf(AlertSource.UPTIME_KUMA, AlertSource.GRAFANA), halfOfKuma.sourcesInPart)
+
         val partly = refresh(node, promAlerts = down, rules = down)
         assertEquals(setOf(AlertSource.PROMETHEUS, AlertSource.GRAFANA), partly.sourceErrors.keys)
         assertEquals("Prometheus gave no alerts at all", setOf(AlertSource.GRAFANA), partly.sourcesInPart)

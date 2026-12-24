@@ -368,6 +368,7 @@ class PrometheusApiClientTest {
         client.fetchAll().let {
             assertEquals(setOf(AlertSource.UPTIME_KUMA), it.sourceErrors.keys)
             assertTrue(it.kumaInPart)
+            assertEquals("Prometheus cannot reach a part of Uptime Kuma", it.sourceErrors[AlertSource.UPTIME_KUMA])
         }
         answer(kumaJob(0), "/api/v1/alerts" to noAlerts)
         assertEquals("none of them is no part", false, client.fetchAll().kumaInPart)
