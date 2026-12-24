@@ -4,12 +4,14 @@ import com.onyxlens.helix.api.DockerApiClient
 import com.onyxlens.helix.api.HomelabRepositoryImpl
 import com.onyxlens.helix.api.SftpApiClient
 import com.onyxlens.helix.api.TermixApiClient
+import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.TermixApiException
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -53,6 +55,19 @@ class FakeTermixServerTest {
             listOf("prometheus", "monitoring-grafana-1"),
             docker.listStackContainerNames(session, "monitoring"),
         )
+    }
+
+    @Test
+    fun theWorkspace_putsEveryContainerInItsStack() = runTest {
+        val workspace = WorkspaceTreeRepositoryImpl(docker, files, Dispatchers.Unconfined)
+        assertNull(workspace.refreshDockerTree(1).exceptionOrNull())
+        val stacks = workspace.stacksByHost.value[1].orEmpty().associateBy { it.name }
+        assertEquals(setOf("legacy", "media", "monitoring"), stacks.keys)
+        val monitoring = stacks.getValue("monitoring")
+        assertEquals(listOf("prometheus", "monitoring-grafana-1"), monitoring.containers.map { it.name })
+        assertEquals(1, monitoring.runningCount)
+        val loose = workspace.containersByHost.value[1].orEmpty().filter { it.stackName == null }
+        assertEquals(listOf("watcher", "backup"), loose.map { it.name })
     }
 
     @Test

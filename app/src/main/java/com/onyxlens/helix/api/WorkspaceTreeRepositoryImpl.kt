@@ -20,11 +20,14 @@ import com.onyxlens.helix.core.model.TermixApiException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -147,33 +150,9 @@ class WorkspaceTreeRepositoryImpl(
                     }
                     val rawStacks = stacksDeferred.await().getOrElse { emptyList() }
 
-                    // Stacks whose containers use container_name (no <project>- prefix) cannot be matched
-                    // by name; ask Termix for their service containers (bounded, failures ignored).
-                    val prefixMatched = rawStacks.map { it.name }.filter { s ->
-                        rawContainers.any { c ->
-                            val n = c.name.removePrefix("/")
-                            n.startsWith("$s-") || n.startsWith("${s}_")
-                        }
-                    }.toSet()
-                    val needLookup = rawStacks.filter {
-                        it.containers.isEmpty() && it.serviceCount > 0 && it.name !in prefixMatched
-                    }
-                    val gate = kotlinx.coroutines.sync.Semaphore(4)
-                    val ownerByContainer: Map<String, String> = needLookup.map { stack ->
-                        async {
-                            gate.acquire()
-                            try {
-                                runCatching { dockerApi.listStackContainerNames(session.sessionId, stack.name) }
-                                    .getOrDefault(emptyList())
-                                    .map { it.removePrefix("/") to stack.name }
-                            } finally {
-                                gate.release()
-                            }
-                        }
-                    }.flatMap { it.await() }.toMap()
+                    val membership = membershipOf(session.sessionId, rawStacks, rawContainers)
                     val labelledContainers = rawContainers.map { c ->
-                        val owner = ownerByContainer[c.name.removePrefix("/")]
-                        if (c.stackName.isNullOrBlank() && owner != null) c.copy(stackName = owner) else c
+                        if (c.stackName.isNullOrBlank()) c.copy(stackName = membership[c.bareName()]) else c
                     }
 
                     val enrichedStacks = mergeStacksAndContainers(hostId, rawStacks, labelledContainers)
@@ -493,23 +472,49 @@ class WorkspaceTreeRepositoryImpl(
         return created
     }
 
+    /**
+     * Container name to stack name. Termix lists containers without their stack. Compose names them
+     * `<stack>-<service>-<n>`, so a stack whose count matches those names needs no question. For any other stack
+     * Termix is asked for its services, because a container can have a name of its own. That answer is final: a
+     * loose container that only starts with the stack's name stays loose. Without an answer the name decides.
+     */
+    private suspend fun membershipOf(
+        sessionId: String,
+        stacks: List<DockerStack>,
+        containers: List<DockerContainer>,
+    ): Map<String, String> = coroutineScope {
+        val stackNames = stacks.map { it.name }.filter { it.isNotBlank() }.sortedByDescending { it.length }
+        val byName = containers.filter { it.stackName.isNullOrBlank() }.mapNotNull { c ->
+            val bare = c.bareName()
+            stackNames.firstOrNull { bare.startsWith("$it-") || bare.startsWith("${it}_") }?.let { bare to it }
+        }.toMap()
+        val composeNamed = byName.entries
+            .filter { (container, stack) -> container.removePrefix(stack).matches(SERVICE_AND_NUMBER) }
+            .groupingBy { it.value }.eachCount()
+        val gate = Semaphore(MAX_STACK_LOOKUPS)
+        val answers = stacks
+            .filter { it.containers.isEmpty() && it.serviceCount > 0 && it.serviceCount != composeNamed[it.name] }
+            .map { stack -> async { stack.name to gate.withPermit { serviceContainers(sessionId, stack.name) } } }
+            .awaitAll()
+            .filter { (_, names) -> names.isNotEmpty() }
+            .toMap()
+        byName.filterValues { it !in answers } + answers.flatMap { (stack, names) -> names.map { it to stack } }
+    }
+
+    /** Empty when Termix could not say; it also answers with an empty list when `docker compose ps` failed. */
+    private suspend fun serviceContainers(sessionId: String, stackName: String): List<String> = try {
+        dockerApi.listStackContainerNames(sessionId, stackName).map { it.removePrefix("/") }
+    } catch (e: TermixApiException) {
+        if (e.isStaleSessionError()) throw e
+        emptyList()
+    }
+
     private fun mergeStacksAndContainers(
         hostId: Long,
         rawStacks: List<DockerStack>,
         containers: List<DockerContainer>,
     ): List<DockerStack> {
-        // Termix lists containers via `docker ps --format` without compose labels, so infer the stack
-        // from compose's container naming (<project>-<service>-N, or <project>_<service>_N for v1).
-        val stackNamesLongestFirst = rawStacks.map { it.name }.filter { it.isNotBlank() }.sortedByDescending { it.length }
-        val labelled = containers.map { c ->
-            if (!c.stackName.isNullOrBlank()) return@map c
-            val bare = c.name.removePrefix("/")
-            val owner = stackNamesLongestFirst.firstOrNull { s ->
-                bare.startsWith("$s-") || bare.startsWith("${s}_")
-            }
-            if (owner != null) c.copy(stackName = owner) else c
-        }
-        val groupedByStack = labelled
+        val groupedByStack = containers
             .filter { !it.stackName.isNullOrBlank() }
             .groupBy { it.stackName!!.trim() }
 
@@ -608,6 +613,13 @@ class WorkspaceTreeRepositoryImpl(
 }
 
 private const val DOCKER_DISABLED_CODE = "DOCKER_DISABLED"
+
+private const val MAX_STACK_LOOKUPS = 4
+
+/** What compose puts after the stack's name: `-<service>-<n>`, or with underscores from compose v1. */
+private val SERVICE_AND_NUMBER = Regex("""[-_].+[-_]\d+""")
+
+private fun DockerContainer.bareName(): String = name.removePrefix("/")
 
 /** HTTP 400 from a session-scoped Termix route whose SSH session no longer exists. */
 internal fun TermixApiException.isStaleSessionError(): Boolean {
