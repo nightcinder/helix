@@ -56,7 +56,14 @@ class AlertListTest {
 
     private fun show() {
         composeRule.setContent {
-            HelixTheme { AlertList(state, hosts, onCheck = { checks++ }, onTerminal = { terminals += it.id }) }
+            HelixTheme {
+                AlertList(
+                    state = state,
+                    hosts = hosts,
+                    onCheck = { checks++ },
+                    action = { _, host -> terminalAction(host) { terminals += it.id } },
+                )
+            }
         }
         composeRule.waitForIdle()
     }
@@ -77,7 +84,7 @@ class AlertListTest {
         state = loaded(alert("a", "core"), alert("b", "safe"), alert("c", "host unknown"))
         show()
         composeRule.onAllNodesWithText("Terminal").assertCountEquals(1)
-        composeRule.onNodeWithContentDescription("Terminal on core, Alert a").performClick()
+        composeRule.onNodeWithContentDescription("Terminal, Alert a").performClick()
         assertEquals(listOf(1L), terminals)
     }
 

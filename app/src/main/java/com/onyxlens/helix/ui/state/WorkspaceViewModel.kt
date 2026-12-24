@@ -259,8 +259,17 @@ class WorkspaceViewModel(
         }
     }
 
-    fun performContainerAction(containerId: String, action: DockerContainerAction) {
-        val hostId = _uiState.value.selectedHostId ?: return
+    /** What Helix knows about the containers of every host, the selected one or not. */
+    val containersByHost: StateFlow<Map<Long, List<DockerContainer>>> = workspaceRepo.containersByHost
+
+    /** Reads the containers of hosts that an alert is about. One that does not answer keeps what it had. */
+    fun readContainersOf(hostIds: Set<Long>) = hostIds.forEach { hostId ->
+        viewModelScope.launch { workspaceRepo.refreshDockerTree(hostId) }
+    }
+
+    /** On the host that is open, or on [onHost]. */
+    fun performContainerAction(containerId: String, action: DockerContainerAction, onHost: Long? = null) {
+        val hostId = onHost ?: _uiState.value.selectedHostId ?: return
         rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), action.verb()) {
             workspaceRepo.performContainerAction(hostId, containerId, action)
         }

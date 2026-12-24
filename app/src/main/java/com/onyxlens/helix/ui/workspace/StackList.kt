@@ -252,7 +252,8 @@ private fun Reason(text: String) {
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = HelixTextSecondary,
-        maxLines = 4,
+        // Docker puts the reason at the end.
+        maxLines = 10,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(end = 12.dp, bottom = 8.dp),
     )
