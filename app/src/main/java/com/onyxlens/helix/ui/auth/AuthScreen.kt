@@ -461,16 +461,19 @@ internal fun SessionLockCard(
     }
 }
 
+/** How a sign-in component looks, and the word beside its dot. */
+internal fun AuthComponentState.statusAndLabel(): Pair<HelixStatus, String> = when (this) {
+    AuthComponentState.VALID -> HelixStatus.Healthy to "Ready"
+    AuthComponentState.REFRESHING -> HelixStatus.Warning to "Refreshing"
+    AuthComponentState.EXPIRED -> HelixStatus.Error to "Expired"
+    AuthComponentState.UNAUTHENTICATED -> HelixStatus.Unknown to "Disconnected"
+    AuthComponentState.ERROR -> HelixStatus.Error to "Error"
+    AuthComponentState.UNKNOWN -> HelixStatus.Unknown to "Unknown"
+}
+
 @Composable
 fun HostStatusRow(hostStatus: HostAuthStatus) {
-    val (status, statusText) = when (hostStatus.state) {
-        AuthComponentState.VALID -> HelixStatus.Healthy to "Ready"
-        AuthComponentState.REFRESHING -> HelixStatus.Warning to "Refreshing"
-        AuthComponentState.EXPIRED -> HelixStatus.Error to "Expired"
-        AuthComponentState.UNAUTHENTICATED -> HelixStatus.Unknown to "Disconnected"
-        AuthComponentState.ERROR -> HelixStatus.Error to "Error"
-        AuthComponentState.UNKNOWN -> HelixStatus.Unknown to "Unknown"
-    }
+    val (status, statusText) = hostStatus.state.statusAndLabel()
 
     Row(
         modifier = Modifier

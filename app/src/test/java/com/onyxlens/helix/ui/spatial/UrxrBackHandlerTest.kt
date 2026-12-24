@@ -1,0 +1,154 @@
+package com.onyxlens.helix.ui.spatial
+
+import android.app.Dialog
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.onyxlens.helix.auth.BiometricLockState
+import com.onyxlens.helix.core.model.AuthSessionState
+import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.spatial.DisplayBackendDetector
+import com.onyxlens.helix.terminal.TerminalBufferRegistry
+import com.onyxlens.helix.ui.FakeAuthManager
+import com.onyxlens.helix.ui.FakeClipboardBridge
+import com.onyxlens.helix.ui.FakeHomelabRepository
+import com.onyxlens.helix.ui.FakeMoonlightStreamClient
+import com.onyxlens.helix.ui.FakeSpatialProbe
+import com.onyxlens.helix.ui.FakeTerminalTransport
+import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
+import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.TerminalViewModel
+import com.onyxlens.helix.ui.state.WorkspaceViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDisplayManager
+
+/** The cockpit asks its window's dispatcher whether a menu or page is open. A BackHandler has to end up there. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UrxrBackHandlerTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun backHandlerInASecondWindow_isSeenByThatWindowsOwner() {
+        var menuOpen by mutableStateOf(false)
+        val owner = composeRule.runOnUiThread { showWindow { if (menuOpen) BackHandler { menuOpen = false } } }
+        composeRule.waitForIdle()
+        assertFalse(owner.onBackPressedDispatcher.hasEnabledCallbacks())
+
+        menuOpen = true
+        composeRule.waitForIdle()
+        assertTrue(owner.onBackPressedDispatcher.hasEnabledCallbacks())
+
+        composeRule.runOnUiThread { owner.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(false, menuOpen)
+        assertFalse(owner.onBackPressedDispatcher.hasEnabledCallbacks())
+    }
+
+    @Test
+    fun backWithNothingToClose_leavesTheGlassesWindowOpen() {
+        val window = composeRule.runOnUiThread { cockpitWindow().apply { show() } }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { window.press(KeyEvent.KEYCODE_BACK) }
+        composeRule.waitForIdle()
+        assertTrue(window.isShowing)
+    }
+
+    @Test
+    fun dock_opensTheAlertsAndTheSession() {
+        composeRule.runOnUiThread { cockpitWindow(AuthSessionState(isAuthenticated = true)).show() }
+        composeRule.onNodeWithContentDescription("Alerts", substring = true).performClick()
+        composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertExists()
+
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Session").performClick()
+        composeRule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
+        composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertDoesNotExist()
+    }
+
+    private fun Dialog.press(keyCode: Int) {
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    /** Signed out it shows one line of text. */
+    private fun cockpitWindow(session: AuthSessionState = AuthSessionState()): UrxrCockpitPresentation {
+        val activity = composeRule.activity
+        val displays = activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val repo = FakeWorkspaceTreeRepository()
+        val stream = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge())
+        val buffers = TerminalBufferRegistry(activity.lifecycleScope)
+        val terminal = TerminalViewModel(FakeTerminalTransport(), repo, buffers)
+        val workspace = WorkspaceViewModel(repo)
+        return UrxrCockpitPresentation(
+            outerContext = activity,
+            display = displays.getDisplay(ShadowDisplayManager.addDisplay("w1920dp-h1080dp")),
+            authSession = MutableStateFlow(session),
+            lockState = MutableStateFlow(BiometricLockState()),
+            streamViewModel = stream,
+            streamUiState = stream.uiState,
+            terminalViewModel = terminal,
+            terminalUiState = terminal.uiState,
+            workspaceViewModel = workspace,
+            workspaceUiState = workspace.uiState,
+            dashboardViewModel = DashboardViewModel(
+                authManager = FakeAuthManager(),
+                repository = FakeHomelabRepository().apply {
+                    _hosts.value = listOf(TermixHost(id = 1L, name = "core", ip = "192.0.2.10"))
+                },
+                displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
+            ),
+        )
+    }
+
+    private fun showWindow(content: @Composable () -> Unit): UrxrPresentationOwner {
+        val owner = UrxrPresentationOwner()
+        val window = Dialog(composeRule.activity)
+        window.window?.decorView?.apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setViewTreeOnBackPressedDispatcherOwner(owner)
+        }
+        window.setContentView(
+            ComposeView(composeRule.activity).apply {
+                setContent { CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) { content() } }
+            },
+        )
+        window.show()
+        owner.resume()
+        return owner
+    }
+}

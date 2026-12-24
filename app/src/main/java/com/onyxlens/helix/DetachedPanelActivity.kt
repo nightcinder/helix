@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,9 +35,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.ui.panels.PanelNavState
+import com.onyxlens.helix.ui.panels.RightWingPanel
+import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTheme
+import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.onyxlens.helix.di.AppContainer
@@ -56,7 +61,6 @@ import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.tailnet.TailnetLoginPrompt
 import com.onyxlens.helix.ui.tree.DetachedTreeWorkspace
-import com.onyxlens.helix.ui.workspace.WorkspaceTreeScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -147,6 +151,11 @@ class DetachedPanelActivity : FragmentActivity() {
             ),
         )[StreamViewModel::class.java]
 
+        val monitoringViewModel = ViewModelProvider(
+            this,
+            MonitoringViewModel.provideFactory(container.monitoringRepository),
+        )[MonitoringViewModel::class.java]
+
         val treeViewModel = ViewModelProvider(
             this,
             TreeViewModel.provideFactory(
@@ -232,20 +241,11 @@ class DetachedPanelActivity : FragmentActivity() {
                                             treeViewModel = treeViewModel,
                                         )
                                     } else {
-                                        val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-                                        val workspaceUiState by workspaceViewModel.uiState.collectAsStateWithLifecycle()
-                                        WorkspaceTreeScreen(
-                                            viewModel = workspaceViewModel,
-                                            uiState = workspaceUiState,
-                                            hosts = dashboardUiState.hosts,
-                                            onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                                                terminalViewModel.openDockerConsoleTab(
-                                                    hostId = hostId,
-                                                    hostName = hostName,
-                                                    containerId = containerId,
-                                                    containerName = containerName,
-                                                )
-                                            },
+                                        DetachedWorkspace(
+                                            dashboardViewModel = dashboardViewModel,
+                                            workspaceViewModel = workspaceViewModel,
+                                            monitoringViewModel = monitoringViewModel,
+                                            terminalViewModel = terminalViewModel,
                                         )
                                     }
                                 }
@@ -286,4 +286,27 @@ class DetachedPanelActivity : FragmentActivity() {
             context.startActivity(intent)
         }
     }
+}
+
+/** Workspace in a window of its own. A console or a terminal opens as a tab in the shared terminal. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun DetachedWorkspace(
+    dashboardViewModel: DashboardViewModel,
+    workspaceViewModel: WorkspaceViewModel,
+    monitoringViewModel: MonitoringViewModel,
+    terminalViewModel: TerminalViewModel,
+) {
+    var nav by remember { mutableStateOf(PanelNavState()) }
+    RightWingPanel(
+        nav = nav,
+        onNavChange = { nav = it },
+        dashboardViewModel = dashboardViewModel,
+        workspaceViewModel = workspaceViewModel,
+        monitoringViewModel = monitoringViewModel,
+        links = WorkspaceLinks(
+            openConsole = terminalViewModel::openDockerConsoleTab,
+            openTerminal = terminalViewModel::openHostSshTab,
+        ),
+    )
 }

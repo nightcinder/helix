@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -56,12 +55,8 @@ import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import com.onyxlens.helix.ui.theme.HelixButton
-import com.onyxlens.helix.ui.theme.HelixButtonVariant
-import com.onyxlens.helix.ui.theme.HelixControl
 import com.onyxlens.helix.ui.theme.HelixFormFactor
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.LocalHelixFormFactor
@@ -302,14 +297,6 @@ fun StreamScreen(
     }
     }
     }
-
-    if (uiState.confirmingForgetPairing) {
-        ForgetPairingDialog(
-            host = uiState.hostName,
-            onConfirm = viewModel::confirmForgetPairing,
-            onDismiss = viewModel::cancelForgetPairing,
-        )
-    }
     }
 }
 
@@ -332,23 +319,6 @@ private fun StreamDebugTelemetryBadge(
             style = MaterialTheme.typography.bodySmall,
         )
     }
-}
-
-/** Forget pairing is destructive and unrecoverable without the host PIN, so it only runs from this dialog. */
-@Composable
-private fun ForgetPairingDialog(host: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = HelixControl,
-        title = { Text("Forget pairing with ${host ?: "this host"}?") },
-        text = { Text("Starting a stream will ask for a new PIN on the host.") },
-        confirmButton = {
-            HelixButton(label = "Forget pairing", onClick = onConfirm, variant = HelixButtonVariant.DestructiveConfirm)
-        },
-        dismissButton = {
-            HelixButton(label = "Cancel", onClick = onDismiss, variant = HelixButtonVariant.Tertiary)
-        },
-    )
 }
 
 /** Session states in which a decoder may render, so the video SurfaceView must exist. */

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +20,8 @@ import com.onyxlens.helix.core.model.ClipboardSyncState
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.ui.cockpit.DockActionButton
+import com.onyxlens.helix.ui.parts.HelixMenu
+import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.HelixIcons
@@ -29,6 +29,15 @@ import com.onyxlens.helix.ui.theme.HelixIcons
 /** True while the in-app (Moonlight) stream is running; an Artemis hand-off has no video or input of its own here. */
 internal fun isInAppStreaming(state: StreamConnectionState): Boolean =
     state.status == StreamConnectionStatus.Connected && state.activeTransport.inApp
+
+/**
+ * True from the first press on Connect until the stream ends, also while it pairs or reconnects. Another PC cannot be
+ * picked then: the session would go on under the wrong name. An Artemis hand-off is over once Artemis has it.
+ */
+internal fun isStreamUnderWay(state: StreamConnectionState): Boolean = when (state.status) {
+    StreamConnectionStatus.Connecting, StreamConnectionStatus.Pairing, StreamConnectionStatus.Reconnecting -> true
+    else -> isInAppStreaming(state)
+}
 
 /** Which streaming controls the header shows for an active in-app stream. */
 data class StreamControlsVisibility(val keys: Boolean, val clipboard: Boolean, val disconnect: Boolean) {
@@ -104,10 +113,10 @@ fun StreamControls(
             var open by remember { mutableStateOf(false) }
             Box {
                 DockActionButton(HelixIcons.Keyboard, "Keys", { open = true }, compact)
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                HelixMenu(expanded = open, onDismiss = { open = false }) {
                     keysMenuEntries(slice.keyboardRequested).forEach { entry ->
-                        DropdownMenuItem(
-                            text = { Text(entry.label) },
+                        HelixMenuItem(
+                            label = entry.label,
                             onClick = {
                                 open = false
                                 when (entry.action) {
@@ -127,10 +136,10 @@ fun StreamControls(
             val status = clipboardStatusLine(slice.clipboardState)
             Box {
                 DockActionButton(HelixIcons.Clipboard, "Clipboard", { open = true }, compact)
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                HelixMenu(expanded = open, onDismiss = { open = false }) {
                     clipboardMenuEntries().forEach { entry ->
-                        DropdownMenuItem(
-                            text = { Text(entry.label) },
+                        HelixMenuItem(
+                            label = entry.label,
                             onClick = {
                                 open = false
                                 when (entry.action) {

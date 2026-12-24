@@ -10,19 +10,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -30,10 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,10 +31,11 @@ import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.ui.parts.HelixMenuItem
+import com.onyxlens.helix.ui.parts.HelixPicker
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
-import com.onyxlens.helix.ui.theme.CornerSmall
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixIcons
@@ -98,16 +88,9 @@ internal fun StreamSettingsSheet(
                 options = StreamResolution.entries,
                 onSelect = viewModel::setResolution,
                 modifier = Modifier.fillMaxWidth(),
-            ) { resolution ->
-                Column {
-                    Text(resolution.label, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "${resolution.width}x${resolution.height} · ${resolution.recommendedBitrateKbps / 1000} Mbps",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+                optionLabel = { it.label },
+                optionDetail = { "${it.width}x${it.height} · ${it.recommendedBitrateKbps / 1000} Mbps" },
+            )
 
             if (display != null) {
                 SettingsGroup("Display") {
@@ -159,14 +142,35 @@ internal fun StreamSettingsSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             SettingsGroup("Pairing") {
-                HelixButton(
-                    label = "Forget pairing with ${uiState.hostName ?: "host"}",
-                    onClick = viewModel::requestForgetPairing,
-                    variant = HelixButtonVariant.Destructive,
-                    enabled = canForgetPairing(uiState.streamState.status),
-                )
+                ForgetPairing(uiState, viewModel)
             }
         }
+    }
+}
+
+/** Forgetting cannot be undone without the PIN on the host, so it asks first, in the same place. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun ForgetPairing(uiState: StreamViewportState, viewModel: StreamViewModel) {
+    // A question nobody answered must not be waiting the next time the settings open.
+    DisposableEffect(viewModel) { onDispose(viewModel::cancelForgetPairing) }
+    val host = uiState.hostName ?: "this host"
+    if (!uiState.confirmingForgetPairing) {
+        HelixButton(
+            label = "Forget pairing with $host",
+            onClick = viewModel::requestForgetPairing,
+            variant = HelixButtonVariant.Destructive,
+            enabled = canForgetPairing(uiState.streamState.status),
+        )
+        return
+    }
+    Text(
+        "Forget pairing with $host? Starting a stream will ask for a new PIN on the host.",
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HelixButton("Cancel", viewModel::cancelForgetPairing, variant = HelixButtonVariant.Tertiary)
+        HelixButton("Forget pairing", viewModel::confirmForgetPairing, variant = HelixButtonVariant.DestructiveConfirm)
     }
 }
 
@@ -207,8 +211,8 @@ private fun <T> SegmentedChoice(
     }
 }
 
-/** Read-only dropdown field used by the launch card (app) and the settings sheet (resolution). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Picks one of [options], from the launch card (app) and the settings sheet (resolution). */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun <T> StreamDropdown(
     label: String,
@@ -217,38 +221,19 @@ internal fun <T> StreamDropdown(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    optionContent: @Composable (T) -> Unit,
+    optionLabel: (T) -> String,
+    optionDetail: (T) -> String? = { null },
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(
-        expanded = expanded && enabled,
-        onExpandedChange = { expanded = !expanded && enabled },
-        modifier = modifier,
-    ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            enabled = enabled,
-            label = { Text(label) },
-            textStyle = MaterialTheme.typography.bodyLarge,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
-            modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(CornerSmall),
-        )
-        ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { optionContent(option) },
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    },
-                )
-            }
+    HelixPicker(label = label, value = value, modifier = modifier, enabled = enabled) { close ->
+        options.forEach { option ->
+            HelixMenuItem(
+                label = optionLabel(option),
+                detail = optionDetail(option),
+                onClick = {
+                    close()
+                    onSelect(option)
+                },
+            )
         }
     }
 }

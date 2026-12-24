@@ -80,6 +80,25 @@ class DockerApiClientTest {
     }
 
     @Test
+    fun anActionMayTakeLongerThanAnOrdinaryCall() = runTest {
+        val impatient = OkHttpClient.Builder().readTimeout(200, TimeUnit.MILLISECONDS).build()
+        val slow = DockerApiClient(client = impatient, baseUrl = server.url("/").toString())
+        repeat(2) {
+            server.enqueue(MockResponse().setBody("""{"success":true}""").setHeadersDelay(600, TimeUnit.MILLISECONDS))
+        }
+        assertTrue(slow.stackAction("s", "core", DockerStackAction.PULL).success)
+        assertTrue(slow.containerAction("s", "c1", DockerContainerAction.STOP).success)
+    }
+
+    @Test
+    fun composeFileThatTermixDoesNotKeep_isMarked() = runTest {
+        server.enqueue(MockResponse().setBody("""{"name":"found","managed":false,"compose":null}"""))
+        val file = client.getStackCompose("s", "found")
+        assertEquals(false, file.managed)
+        assertEquals("", file.content)
+    }
+
+    @Test
     fun listContainers_and_containerAction_and_getLogs() = runTest {
         server.enqueue(
             MockResponse()

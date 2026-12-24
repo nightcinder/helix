@@ -355,6 +355,20 @@ class UrxrCursorControllerTest {
     }
 
     @Test
+    fun urxrCockpitLayout_settingsTakeTheRightColumnAndGiveItBack() {
+        fun right(settingsOpen: Boolean) = urxrCockpitLayout(
+            terminalRequested = true,
+            workspaceRequested = true,
+            mediaOpen = false,
+            mediaExpanded = false,
+            hasVideo = false,
+            settingsOpen = settingsOpen,
+        ).right
+        assertEquals(UrxrRightSlot.SETTINGS, right(settingsOpen = true))
+        assertEquals(UrxrRightSlot.WORKSPACE, right(settingsOpen = false))
+    }
+
+    @Test
     fun urxrCockpitLayout_switchesCompactAndExpandedMediaCleanly() {
         val base = urxrCockpitLayout(
             terminalRequested = true,

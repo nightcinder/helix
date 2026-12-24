@@ -11,12 +11,17 @@ Last checked against Termix 26.11.3 (the client headers still say 26.11.2) and A
 | Client | Endpoints |
 | --- | --- |
 | `api/TermixApiClient.kt` | `GET /plugin-api/host-metrics/metrics/summary`, `GET /plugin-api/host-metrics/health/summary`, `GET /plugin-api/host-metrics/host-metrics/managers/live/{hostId}`, `POST /plugin-api/host-metrics/metrics/start/{hostId}`, `POST /plugin-api/host-metrics/metrics/heartbeat/{hostId}`, `GET /plugin-api/wake-on-lan/devices`, `POST /plugin-api/wake-on-lan/devices/{hostId}/wake` (falls back to `POST /plugin-api/wake-on-lan/host/{hostId}/wake`), `GET /plugin-api/snippets`, `POST /plugin-api/snippets/secrets/resolve`, `POST /plugin-api/snippets/execute` |
-| `api/DockerApiClient.kt` | `POST /plugin-api/docker/ssh/connect`, `POST /plugin-api/docker/ssh/keepalive`, `GET /plugin-api/docker/containers/{sessionId}`, container actions under `/containers/{sessionId}/{containerId}/{action}`, `GET .../logs?tail=N`, `GET /plugin-api/docker/stacks/{sessionId}`, `GET` and `PUT .../stacks/{sessionId}/{stackName}/compose`, `POST .../stacks/{sessionId}/{stackName}/action` |
+| `api/DockerApiClient.kt` | `POST /plugin-api/docker/ssh/connect`, `POST /plugin-api/docker/ssh/keepalive`, `GET /plugin-api/docker/containers/{sessionId}`, container actions under `/containers/{sessionId}/{containerId}/{action}`, `GET .../logs?tail=N`, `GET /plugin-api/docker/stacks/{sessionId}`, `GET .../stacks/{sessionId}/{stackName}` (compose file and services), `PUT .../stacks/{sessionId}/{stackName}/compose`, `POST .../stacks/{sessionId}/{stackName}/action` |
 | `api/SftpApiClient.kt` | `GET /host/db/host/{hostId}`, `POST /plugin-api/file-manager/connect`, `GET .../listFiles`, `GET .../readFile`, `POST .../writeFile`, `POST .../downloadFileStream`, `POST .../uploadFileStream`, `POST .../transferToHost` |
 
 Host status: Termix keeps the last metrics sample (`lastChecked`) and the last dashboard check result (`checks[].ts`) after a host powers off. Helix ignores a sample older than 5 minutes and a check result older than 15 minutes when it decides whether a host is online (`api/HomelabRepositoryImpl.kt`). A Termix interval longer than that, or a device clock that is ahead by that much, makes Helix fall back to the other status sources. A device clock that is behind keeps old readings counting for that much longer.
 
 Session behaviour: Termix keeps Docker and file-manager SSH sessions in memory, so after a Termix restart a cached session id answers HTTP 400 `SSH session not found or not connected`. Helix drops the cached session, reconnects and retries once. `ssh/connect` answers 403 `DOCKER_DISABLED` when Docker is off in the host's Termix settings; Helix shows "Docker is not enabled for this host in Termix Host Settings".
+
+Replies the Workspace depends on:
+- A container or stack action answers only when Docker or compose has finished, so these calls wait up to 15 minutes. `success: false` counts as a failure, also with HTTP 200.
+- A stack with `managed: false` is outside the Termix stacks folder. Termix has no compose file for it, so Helix offers no "Edit compose".
+- `readFile` sends a file with control bytes as `encoding: "base64"`, and puts `U+FFFD` in place of bytes that are not UTF-8. Helix opens both as read-only (`core/model/EditableText.kt`), because `writeFile` would store what is on screen.
 
 The same contracts are summarised in `core/api/TermixContracts.kt` and `core/api/Phase2Contracts.kt`.
 

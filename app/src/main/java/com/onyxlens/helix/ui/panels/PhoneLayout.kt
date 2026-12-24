@@ -36,12 +36,12 @@ import com.onyxlens.helix.ui.cockpit.DockActionButton
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
+import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerXLarge
 import com.onyxlens.helix.ui.theme.DockShellPadding
 import com.onyxlens.helix.ui.theme.HelixEdge
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixPanel
-import com.onyxlens.helix.ui.theme.ShapeFull
 import com.onyxlens.helix.ui.theme.pressScale
 
 /** Below this width a phone header cannot hold the status chip and the streaming controls in one row. */
@@ -130,16 +130,17 @@ internal fun PhoneStreamControlsRow(
     }
 }
 
-/** Top-centre scrim pill shown while the landscape immersive header is collapsed (keeps all four corners clear). */
+/** Top-centre scrim button shown while the landscape immersive header is collapsed (keeps all four corners clear). */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-internal fun ImmersiveRevealPill(onShowChrome: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ImmersiveRevealButton(onShowChrome: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .padding(top = 4.dp)
             .pressScale(interaction)
             .defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget)
-            .clip(ShapeFull)
+            .clip(RoundedCornerShape(CornerLarge))
             .background(ImmersiveHandleScrim)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onShowChrome)
             .semantics { contentDescription = "Show controls" },

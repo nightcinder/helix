@@ -24,8 +24,6 @@ import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +55,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.terminal.TerminalScreenSnapshot
+import com.onyxlens.helix.ui.parts.HelixMenu
+import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
@@ -90,7 +90,7 @@ private fun readClipboardText(context: Context): String? =
         ?.coerceToText(context)
         ?.toString()
 
-/** 14sp is the floor on the glasses; a phone keeps 12sp, or an 80-column tool would not fit. */
+/** 14sp is the floor on the glasses. A phone keeps 12sp: a 412dp portrait screen then fits about 49 columns, not 42. */
 internal fun terminalTextSp(formFactor: HelixFormFactor): Int =
     if (formFactor == HelixFormFactor.Phone) PHONE_TEXT_SP else XR_TEXT_SP
 
@@ -371,10 +371,10 @@ private fun TerminalEmptySpaceArea(
                 .offset { IntOffset(menuOffset.x.toInt(), menuOffset.y.toInt()) }
                 .size(1.dp),
         ) {
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            HelixMenu(expanded = showMenu, onDismiss = { showMenu = false }) {
                 if (hasClipboardContent(context)) {
-                    DropdownMenuItem(
-                        text = { Text(pasteLabel) },
+                    HelixMenuItem(
+                        label = pasteLabel,
                         onClick = {
                             showMenu = false
                             readClipboardText(context)?.takeIf { it.isNotEmpty() }?.let(onPaste)
@@ -382,8 +382,8 @@ private fun TerminalEmptySpaceArea(
                     )
                 }
                 if (canSelectAll) {
-                    DropdownMenuItem(
-                        text = { Text("Select all") },
+                    HelixMenuItem(
+                        label = "Select all",
                         onClick = {
                             showMenu = false
                             onSelectAll()

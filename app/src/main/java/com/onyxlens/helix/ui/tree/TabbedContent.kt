@@ -1,7 +1,6 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
@@ -75,6 +76,7 @@ import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.FileEdit
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -83,7 +85,6 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
-import com.onyxlens.helix.ui.workspace.SftpFileManagerPanel
 import kotlinx.coroutines.delay
 
 /** Everything the tab contents need; one object so each layout wires it once. */
@@ -154,10 +155,12 @@ fun OpenTabsStrip(
                 val selected = tab.id == tabs.activeId
                 val colors = helixItemColors(selected, idleContainer = HelixTile)
                 Surface(
-                    modifier = Modifier.clip(RoundedCornerShape(CornerMedium)).clickable {
-                        onSelect(tab)
-                        onOpen()
-                    },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CornerMedium))
+                        .selectable(selected = selected, role = Role.Tab) {
+                            onSelect(tab)
+                            onOpen()
+                        },
                     color = colors.container,
                     shape = RoundedCornerShape(CornerMedium),
                     border = colors.edge,
@@ -261,7 +264,7 @@ fun TabbedContent(
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(CornerMedium))
-                            .clickable { onPivot(active, action) },
+                            .selectable(selected = isCurrent, role = Role.Tab) { onPivot(active, action) },
                         color = colors.container,
                         shape = RoundedCornerShape(CornerMedium),
                         border = colors.edge,
@@ -307,7 +310,9 @@ private fun ContentTabChip(
 ) {
     val colors = helixItemColors(selected, idleContainer = HelixTile)
     Surface(
-        modifier = Modifier.clip(RoundedCornerShape(CornerMedium)).clickable(onClick = onSelect),
+        modifier = Modifier
+            .clip(RoundedCornerShape(CornerMedium))
+            .selectable(selected = selected, role = Role.Tab, onClick = onSelect),
         color = colors.container,
         shape = RoundedCornerShape(CornerMedium),
         border = colors.edge,
@@ -440,29 +445,42 @@ private fun FilesTabContent(tab: ContentTab, env: TabEnv) {
         var text by remember(edit.path, edit.content) { mutableStateOf(edit.content) }
         AlertDialog(
             onDismissRequest = { env.tree.dismissFile() },
-            title = { Text("Edit: ${edit.name}", color = HelixText) },
+            title = { Text(fileTitle(edit), color = HelixText) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(edit.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    edit.lock?.let {
+                        Text(it.reason, style = MaterialTheme.typography.bodyMedium, color = HelixWarning)
+                    }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
+                        readOnly = edit.lock != null,
                         modifier = Modifier.fillMaxWidth().height(300.dp),
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     )
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { env.tree.saveFile(edit, text) },
-                    colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
-                ) { Text("Save") }
+                if (edit.lock == null) {
+                    Button(
+                        onClick = { env.tree.saveFile(edit, text) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HelixAction,
+                            contentColor = HelixOnAction,
+                        ),
+                    ) { Text("Save") }
+                }
             },
-            dismissButton = { TextButton(onClick = { env.tree.dismissFile() }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { env.tree.dismissFile() }) { Text(closeFileLabel(edit)) } },
         )
         }
     }
 }
+
+internal fun fileTitle(edit: FileEdit): String = if (edit.lock == null) "Edit: ${edit.name}" else edit.name
+
+internal fun closeFileLabel(edit: FileEdit): String = if (edit.lock == null) "Cancel" else "Close"
 
 @Composable
 private fun LogsTabContent(tab: ContentTab, env: TabEnv) {

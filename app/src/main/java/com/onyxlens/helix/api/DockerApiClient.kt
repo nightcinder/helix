@@ -12,6 +12,7 @@ import com.onyxlens.helix.core.model.DockerSshSession
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.TermixApiException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
@@ -35,6 +36,8 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+private const val ACTION_TIMEOUT_MINUTES = 15L
+
 /**
  * REST client for Termix v26.11.2 Docker Manager plugin (`/plugin-api/docker/...`).
  *
@@ -57,6 +60,11 @@ class DockerApiClient(
         baseUrlProvider = { baseUrl },
         json = json,
     )
+
+    /** Termix answers an action only when it has finished, and pulling an image can take minutes. */
+    private val actionClient by lazy {
+        client.newBuilder().readTimeout(ACTION_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
+    }
 
     private val mediaTypeJson = "application/json; charset=utf-8".toMediaType()
     private val emptyJsonBody = "{}".toRequestBody(mediaTypeJson)
@@ -139,7 +147,7 @@ class DockerApiClient(
     ): DockerActionResult {
         val path = "/plugin-api/docker/containers/$sessionId/$containerId/${action.wireName}"
         val request = newRequest("POST", path, emptyJsonBody)
-        val result: DockerActionResult = executeAndDecodeObject(request, "result", "data")
+        val result: DockerActionResult = executeAndDecodeObject(request, "result", "data", client = actionClient)
         return result.copy(
             action = result.action ?: action.wireName,
             targetId = result.targetId ?: containerId,
@@ -240,7 +248,7 @@ class DockerApiClient(
         }
         val body = json.encodeToString(JsonObject.serializer(), payload).toRequestBody(mediaTypeJson)
         val request = newRequest("POST", "/plugin-api/docker/stacks/$sessionId/$stackName/action", body)
-        val result: DockerActionResult = executeAndDecodeObject(request, "result", "data")
+        val result: DockerActionResult = executeAndDecodeObject(request, "result", "data", client = actionClient)
         return result.copy(
             action = result.action ?: action.wireName,
             targetId = result.targetId ?: stackName,
@@ -275,7 +283,7 @@ class DockerApiClient(
         return builder.build()
     }
 
-    private suspend fun executeRaw(request: Request): Response =
+    private suspend fun executeRaw(request: Request, client: OkHttpClient = this.client): Response =
         suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
             continuation.invokeOnCancellation {
@@ -304,8 +312,9 @@ class DockerApiClient(
     private suspend inline fun <reified T> executeAndDecodeObject(
         request: Request,
         vararg wrapperKeys: String,
+        client: OkHttpClient = this.client,
     ): T {
-        val response = executeRaw(request)
+        val response = executeRaw(request, client)
         return handleResponse(response) { bodyString ->
             decodeObject(bodyString, serializer<T>(), *wrapperKeys)
         }

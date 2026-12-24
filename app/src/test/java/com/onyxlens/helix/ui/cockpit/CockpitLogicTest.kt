@@ -2,8 +2,6 @@ package com.onyxlens.helix.ui.cockpit
 
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
-import com.onyxlens.helix.core.model.DockerContainer
-import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.StreamCodec
@@ -12,7 +10,6 @@ import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,61 +92,6 @@ class CockpitLogicTest {
         assertEquals(ChipTone.WARN, streamChipTone(StreamConnectionStatus.Reconnecting))
         assertEquals(ChipTone.BAD, streamChipTone(StreamConnectionStatus.Error))
         assertEquals(ChipTone.IDLE, streamChipTone(StreamConnectionStatus.NotPaired))
-    }
-
-    @Test
-    fun hostStatusLines() {
-        assertEquals("asleep · WOL", hostStatusLine(HostStatus.SLEEPING, null, true))
-        assertEquals("offline", hostStatusLine(HostStatus.OFFLINE, null, false))
-        assertEquals("load 23%", hostStatusLine(HostStatus.ONLINE, 23.4, false))
-        assertEquals("online", hostStatusLine(HostStatus.ONLINE, null, false))
-    }
-
-    @Test
-    fun usageFractionPrefersCpuAndClamps() {
-        assertNull(hostUsageFraction(null, null))
-        assertEquals(0.5f, hostUsageFraction(50.0, 90.0)!!, 0.001f)
-        assertEquals(0.9f, hostUsageFraction(null, 90.0)!!, 0.001f)
-        assertEquals(1f, hostUsageFraction(250.0, null)!!, 0.001f)
-    }
-
-    @Test
-    fun attentionGroupsDiunAndSkipsInfo() {
-        val items = buildAttention(
-            listOf(
-                alert("a", AlertSource.DIUN, AlertSeverity.INFO),
-                alert("b", AlertSource.DIUN, AlertSeverity.INFO),
-                alert("c", AlertSource.PROMETHEUS, AlertSeverity.WARNING, "High swap"),
-                alert("d", AlertSource.GRAFANA, AlertSeverity.CRITICAL, "Zombie processes"),
-                alert("e", AlertSource.UPTIME_KUMA, AlertSeverity.INFO, "FYI"),
-            ),
-        )
-        assertEquals(listOf("Zombie processes", "High swap", "2 image updates"), items.map { it.title })
-        assertEquals(2, items.last().count)
-    }
-
-    @Test
-    fun attentionIsEmptyWhenNothingWrong() {
-        assertTrue(buildAttention(emptyList()).isEmpty())
-    }
-
-    @Test
-    fun stackSummaryAllUpAndPartial() {
-        val up = DockerStack(name = "media", serviceCount = 5, runningCount = 5)
-        assertEquals("5/5 up", stackSummary(up).label)
-        assertTrue(stackSummary(up).allUp)
-
-        val partial = DockerStack(
-            name = "net",
-            containers = listOf(
-                DockerContainer(id = "1", name = "a", state = "running"),
-                DockerContainer(id = "2", name = "b", state = "exited"),
-            ),
-        )
-        val s = stackSummary(partial)
-        assertEquals(1, s.down)
-        assertEquals("1 down · 1/2", s.label)
-        assertFalse(s.allUp)
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixFontFamily
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixSelected
+import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixStatus
 import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixTextStrong
@@ -250,7 +252,8 @@ private fun InlineRowQuickActions(
                 QuickActionIcon(
                     HelixIcons.Screen,
                     if (isStreamHost(node.host)) "Stream Desktop (recommended)" else "Stream Desktop",
-                    if (isStreamHost(node.host)) HelixAction else HelixTextStrong,
+                    HelixTextStrong,
+                    primary = isStreamHost(node.host),
                 ) {
                     onTriggerAction(NodeAction.STREAM)
                 }
@@ -303,10 +306,19 @@ private fun QuickActionIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     tint: Color,
+    /** The one recommended action in the tree. It gets the action fill: a tint alone is too close to the rest. */
+    primary: Boolean = false,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(30.dp)) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(16.dp))
+    IconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = if (primary) HelixAction else Color.Transparent,
+            contentColor = if (primary) HelixOnAction else tint,
+        ),
+        modifier = Modifier.size(30.dp),
+    ) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(16.dp))
     }
 }
 

@@ -1,10 +1,6 @@
 package com.onyxlens.helix.ui.cockpit
 
-import com.onyxlens.helix.core.model.AlertSeverity
-import com.onyxlens.helix.core.model.AlertSource
-import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.HostStatus
-import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTelemetry
@@ -106,84 +102,6 @@ fun chipPopoverFields(
 
 /** The Wake bolt is only for hosts that are down; hosts that are up (or still unknown) never show it. */
 fun showWakeBolt(status: HostStatus): Boolean = status == HostStatus.OFFLINE || status == HostStatus.SLEEPING
-
-// ---------------------------------------------------------------------------------------------
-// Workspace: host cards, attention list, stack rows
-// ---------------------------------------------------------------------------------------------
-
-/** One status line for a host card, e.g. "load 12%", "asleep · WOL", "offline". */
-fun hostStatusLine(status: HostStatus, cpuPercent: Double?, wolCapable: Boolean): String = when (status) {
-    HostStatus.SLEEPING -> if (wolCapable) "asleep · WOL" else "asleep"
-    HostStatus.OFFLINE -> if (wolCapable) "off · WOL" else "offline"
-    HostStatus.DEGRADED -> cpuPercent?.let { "degraded · load ${it.toInt()}%" } ?: "degraded"
-    HostStatus.ONLINE -> cpuPercent?.let { "load ${it.toInt()}%" } ?: "online"
-    HostStatus.UNKNOWN -> "checking"
-}
-
-/** Fraction (0..1) for the thin usage bar: CPU first, memory as a fallback, null when nothing is known. */
-fun hostUsageFraction(cpuPercent: Double?, memoryPercent: Double?): Float? {
-    val pct = cpuPercent ?: memoryPercent ?: return null
-    return (pct / 100.0).coerceIn(0.0, 1.0).toFloat()
-}
-
-data class AttentionItem(
-    val id: String,
-    val title: String,
-    val detail: String?,
-    val severity: AlertSeverity,
-    /** Number of underlying alerts folded into this row (Diun updates are grouped). */
-    val count: Int = 1,
-)
-
-/**
- * Only problem items for the "Needs attention" list: critical/warning alerts one row each, all Diun image
- * updates folded into a single row. Plain INFO alerts are left to the full alerts view.
- */
-fun buildAttention(alerts: List<MonitoringAlert>, limit: Int = 4): List<AttentionItem> {
-    val diun = alerts.filter { it.source == AlertSource.DIUN }
-    val problems = alerts
-        .filter { it.source != AlertSource.DIUN && it.severity != AlertSeverity.INFO }
-        .sortedBy { if (it.severity == AlertSeverity.CRITICAL) 0 else 1 }
-        .map { alert ->
-            AttentionItem(
-                id = alert.id,
-                title = alert.title,
-                detail = alert.targetHostName ?: alert.instance,
-                severity = alert.severity,
-            )
-        }
-    val grouped = if (diun.isEmpty()) {
-        emptyList()
-    } else {
-        listOf(
-            AttentionItem(
-                id = "diun-updates",
-                title = if (diun.size == 1) "1 image update" else "${diun.size} image updates",
-                detail = "Diun",
-                severity = AlertSeverity.INFO,
-                count = diun.size,
-            ),
-        )
-    }
-    return (problems + grouped).take(limit)
-}
-
-data class StackSummary(val label: String, val running: Int, val total: Int) {
-    val down: Int get() = (total - running).coerceAtLeast(0)
-    val allUp: Boolean get() = total > 0 && down == 0
-}
-
-fun stackSummary(stack: DockerStack): StackSummary {
-    val total = if (stack.serviceCount > 0) stack.serviceCount else stack.containers.size
-    val running = if (stack.serviceCount > 0) stack.runningCount else stack.containers.count { it.isRunning }
-    val summary = StackSummary(label = "", running = running.coerceAtMost(total), total = total)
-    val label = when {
-        total == 0 -> "empty"
-        summary.allUp -> "$total/$total up"
-        else -> "${summary.down} down · ${summary.running}/$total"
-    }
-    return summary.copy(label = label)
-}
 
 // ---------------------------------------------------------------------------------------------
 // Media slot state

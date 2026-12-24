@@ -6,16 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.onyxlens.helix.core.api.WorkspaceTreeRepository
-import com.onyxlens.helix.core.model.DockerActionResult
-import com.onyxlens.helix.core.model.DockerComposeFile
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerContainerAction
-import com.onyxlens.helix.core.model.DockerLogsResult
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.SftpEntry
-import com.onyxlens.helix.core.model.SftpFileContent
-import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.model.TextLock
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,18 +27,131 @@ data class WorkspaceUiState(
     val selectedHostId: Long? = null,
     val stacks: List<DockerStack> = emptyList(),
     val containers: List<DockerContainer> = emptyList(),
-    val selectedContainerLogs: DockerLogsResult? = null,
-    val selectedComposeFile: DockerComposeFile? = null,
     val sftpCurrentPath: String = "/",
+    /** The folder asked for last. It is not [sftpCurrentPath] while it loads, or when it did not open. */
+    val askedPath: String = "/",
     val sftpEntries: List<SftpEntry> = emptyList(),
-    val openFileContent: SftpFileContent? = null,
     val isLoading: Boolean = false,
-    /** A failure of [selectedHostId]; a failure of any other host is never put here. */
+    val filesLoading: Boolean = false,
+    /** Why [selectedHostId] has no containers to show; a failure of any other host is never put here. */
     val errorMessage: String? = null,
-    /** A failed save. It is kept apart from [errorMessage] because the file may belong to a host left since. */
-    val saveError: String? = null,
-    val activeDialog: WorkspaceDialog? = null,
+    /** Why the folder of [selectedHostId] could not be listed. */
+    val filesError: String? = null,
+    /** What the last action on each container or stack is doing, for every host, so leaving one loses nothing. */
+    val actions: Map<RowKey, RowAction> = emptyMap(),
+    /** Logs or an editor, drawn over the hosts and their detail. */
+    val page: WorkspacePage? = null,
 )
+
+/** A container ([id] is its id) or a stack ([id] is its name) on one host. */
+@Immutable
+data class RowKey(val hostId: Long, val kind: Kind, val id: String) {
+    enum class Kind { CONTAINER, STACK }
+}
+
+/** [failed] reads after the name of the thing: "grafana did not start". */
+enum class RowVerb(val busy: String, val done: String, val failed: String) {
+    START("starting", "running again", "did not start"),
+    STOP("stopping", "stopped", "did not stop"),
+    RESTART("restarting", "running again", "did not restart"),
+    PULL("pulling", "up to date", "did not pull"),
+    TAKE_DOWN("stopping", "taken down", "did not stop"),
+
+    /** Bringing a stack up with a compose file that was just saved. */
+    APPLY("applying", "running the saved file", "did not take the saved file"),
+}
+
+enum class ActionPhase { BUSY, DONE, FAILED }
+
+@Immutable
+data class RowAction(val verb: RowVerb, val phase: ActionPhase, val reason: String? = null)
+
+private fun DockerContainerAction.verb(): RowVerb = when (this) {
+    DockerContainerAction.START, DockerContainerAction.UNPAUSE -> RowVerb.START
+    DockerContainerAction.RESTART -> RowVerb.RESTART
+    else -> RowVerb.STOP
+}
+
+private fun DockerStackAction.verb(): RowVerb = when (this) {
+    DockerStackAction.UP -> RowVerb.START
+    DockerStackAction.DOWN -> RowVerb.TAKE_DOWN
+    DockerStackAction.RESTART -> RowVerb.RESTART
+    DockerStackAction.PULL -> RowVerb.PULL
+}
+
+/** A page keeps the host it was opened from: Save and Try again go back there whatever is selected by then. */
+@Immutable
+sealed interface WorkspacePage {
+    val hostId: Long
+    val title: String
+
+    data class Logs(
+        override val hostId: Long,
+        val container: DockerContainer,
+        /** Null until the logs are here. */
+        val text: String? = null,
+        val error: String? = null,
+    ) : WorkspacePage {
+        override val title: String get() = container.displayName
+    }
+
+    data class Editor(
+        override val hostId: Long,
+        val target: Target,
+        /** The text on the host as far as Helix knows; null until it is read. */
+        val savedText: String? = null,
+        val draft: String = "",
+        /** Why the text cannot be saved back without damage; null when it can. */
+        val locked: TextLock? = null,
+        val status: EditorStatus = EditorStatus.Idle,
+        val askDiscard: Boolean = false,
+        /** The field that typed [draft]. The phone and the glasses can show the same editor. */
+        val typedIn: Any? = null,
+    ) : WorkspacePage {
+        val readOnly: Boolean get() = locked != null
+        val dirty: Boolean get() = savedText != null && draft != savedText
+        val saving: Boolean get() = status in BUSY_STATUS
+
+        /** It was read, it is text, and nothing is being done with it. */
+        val ready: Boolean get() = savedText != null && !readOnly && !saving
+
+        /** "Saved" is not said of text that was typed while the save ran. */
+        fun finished(end: EditorStatus): Editor = copy(status = if (dirty) EditorStatus.Idle else end)
+
+        override val title: String
+            get() = when (target) {
+                is Target.File -> target.entry.name
+                is Target.Compose -> target.stackName
+            }
+
+        /** The same file on the same host, whatever was typed or saved since. */
+        fun sameTarget(other: WorkspacePage?): Boolean =
+            other is Editor && other.hostId == hostId && other.target == target
+    }
+
+    sealed interface Target {
+        data class File(val entry: SftpEntry) : Target
+        data class Compose(val stackName: String) : Target
+    }
+}
+
+private val BUSY_STATUS = setOf(EditorStatus.Saving, EditorStatus.Checking, EditorStatus.Applying)
+
+@Immutable
+sealed interface EditorStatus {
+    data object Idle : EditorStatus
+    data object Saving : EditorStatus
+
+    /** Reading the file again, to apply nothing that is not on screen. The text cannot be changed meanwhile. */
+    data object Checking : EditorStatus
+
+    /** The host had another text, which is on screen now. */
+    data object Changed : EditorStatus
+    data object Applying : EditorStatus
+    data object Saved : EditorStatus
+    data object Applied : EditorStatus
+    data class Failed(val message: String) : EditorStatus
+}
 
 /** Empty-state text for the Docker list; a load failure must not read as "no containers". */
 fun dockerEmptyStateMessage(errorMessage: String?): String =
@@ -49,15 +160,6 @@ fun dockerEmptyStateMessage(errorMessage: String?): String =
     } else {
         "Could not load Docker containers: $errorMessage"
     }
-
-@Immutable
-sealed class WorkspaceDialog {
-    data class ContainerLogs(val container: DockerContainer) : WorkspaceDialog()
-    data class EditCompose(val stackName: String, val content: String) : WorkspaceDialog()
-
-    /** [hostId] is the host the file was read from; Save writes back there whatever is selected by then. */
-    data class EditFile(val hostId: Long, val entry: SftpEntry, val content: String) : WorkspaceDialog()
-}
 
 /** Selects [hostId] together with its own lists, so the state never pairs one host with another host's data. */
 private fun WorkspaceUiState.withListsOf(hostId: Long?, repo: WorkspaceTreeRepository): WorkspaceUiState = copy(
@@ -68,9 +170,16 @@ private fun WorkspaceUiState.withListsOf(hostId: Long?, repo: WorkspaceTreeRepos
     sftpCurrentPath = repo.sftpCurrentPathByHost.value[hostId] ?: "/",
 )
 
-/** Shows [error] only while [hostId], the host it came from, is still the selected one. */
-private fun WorkspaceUiState.withErrorFrom(hostId: Long, error: Throwable): WorkspaceUiState =
-    if (selectedHostId == hostId) copy(errorMessage = userFacingErrorMessage(error)) else this
+/** Applies a reply for [hostId] only while that host is still the selected one. */
+private fun MutableStateFlow<WorkspaceUiState>.updateIfSelected(
+    hostId: Long,
+    transform: (WorkspaceUiState) -> WorkspaceUiState,
+) = update { if (it.selectedHostId == hostId) transform(it) else it }
+
+internal fun reasonOf(error: Throwable): String = userFacingErrorMessage(error) ?: "No reason given"
+
+/** How long "running again" stays on a row before it goes back to its name. */
+internal const val DONE_NOTE_MS = 2_600L
 
 @Stable
 class WorkspaceViewModel(
@@ -80,11 +189,15 @@ class WorkspaceViewModel(
     private val _uiState = MutableStateFlow(WorkspaceUiState())
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
 
-    init {
-        observeWorkspaceData()
-    }
+    private val rows = RowActionRunner(_uiState, viewModelScope)
 
-    private fun observeWorkspaceData() {
+    /** The page over the lists: logs, a file or a compose file. */
+    val pages = WorkspacePageControls(workspaceRepo, _uiState, viewModelScope, rows)
+
+    /** Only the folder asked for last is listed, so a slow reply cannot take its place. */
+    private var listing: Job? = null
+
+    init {
         viewModelScope.launch {
             combine(
                 workspaceRepo.stacksByHost,
@@ -96,148 +209,94 @@ class WorkspaceViewModel(
             }
         }
         viewModelScope.launch {
-            workspaceRepo.openFileContent.collect { fileContent ->
-                _uiState.update { it.copy(openFileContent = fileContent) }
-            }
-        }
-        viewModelScope.launch {
-            workspaceRepo.isLoading.collect { loading ->
-                _uiState.update { it.copy(isLoading = loading) }
-            }
-        }
-        viewModelScope.launch {
-            // An open dialog holds its own copy of a file or log.
+            // An open page holds its own copy of a file or log.
             workspaceRepo.workspaceClears.drop(1).collect { _uiState.value = WorkspaceUiState() }
         }
     }
 
-    /** Applies a reply for [hostId] only while that host is still the selected one. */
-    private fun updateIfSelected(hostId: Long, transform: (WorkspaceUiState) -> WorkspaceUiState) {
-        _uiState.update { if (it.selectedHostId == hostId) transform(it) else it }
+    fun selectHost(hostId: Long) {
+        _uiState.update {
+            // A page that is still loading, or that only shows logs, belongs to the host that is being left.
+            // An editor stays: it may hold text that is not saved yet.
+            val holdsText = (it.page as? WorkspacePage.Editor)?.savedText != null
+            it.withListsOf(hostId, workspaceRepo).copy(
+                errorMessage = null,
+                filesError = null,
+                askedPath = "/",
+                page = it.page?.takeIf { page -> page.hostId == hostId || holdsText },
+            )
+        }
+        load(hostId)
     }
 
-    fun selectHost(hostId: Long) {
-        _uiState.update { it.withListsOf(hostId, workspaceRepo).copy(isLoading = true, errorMessage = null) }
+    /** Reads the containers and the folder again, also a folder that could not be opened. */
+    fun refresh() {
+        val state = _uiState.value
+        // What is on screen after this is the state now, so an old failure no longer says anything.
+        _uiState.update {
+            it.copy(actions = it.actions.filterNot { (key, action) ->
+                key.hostId == state.selectedHostId && action.phase == ActionPhase.FAILED
+            })
+        }
+        load(state.selectedHostId ?: return)
+    }
+
+    private fun load(hostId: Long) {
+        _uiState.updateIfSelected(hostId) { it.copy(isLoading = true, filesLoading = true) }
         viewModelScope.launch {
             // Each failure comes from its own reply: the repository's lastError does not say which host it is for.
-            workspaceRepo.connectHostWorkspace(hostId).onFailure { error ->
-                _uiState.update { it.withErrorFrom(hostId, error) }
-            }
-            val refresh = workspaceRepo.refreshDockerTree(hostId).onFailure { error ->
-                _uiState.update { it.withErrorFrom(hostId, error) }
-            }
-            val browse = workspaceRepo.browseSftpDirectory(hostId, "/")
-            // A Docker failure explains the empty container list, so a file failure does not replace it.
-            if (refresh.isSuccess) browse.onFailure { error -> _uiState.update { it.withErrorFrom(hostId, error) } }
-            _uiState.update { it.copy(isLoading = false) }
+            workspaceRepo.connectHostWorkspace(hostId)
+            val dockerError = workspaceRepo.refreshDockerTree(hostId).exceptionOrNull()?.let(::reasonOf)
+            _uiState.updateIfSelected(hostId) { it.copy(errorMessage = dockerError, isLoading = false) }
+            // The host or the folder may have changed since.
+            val now = _uiState.value
+            if (now.selectedHostId == hostId) listFiles(hostId, now.askedPath)
         }
     }
 
     fun performContainerAction(containerId: String, action: DockerContainerAction) {
         val hostId = _uiState.value.selectedHostId ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = workspaceRepo.performContainerAction(hostId, containerId, action)
-            _uiState.update { it.copy(isLoading = false) }
-            result.onFailure { error ->
-                _uiState.update { it.withErrorFrom(hostId, error) }
-            }
-        }
-    }
-
-    fun viewContainerLogs(container: DockerContainer) {
-        val hostId = _uiState.value.selectedHostId ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = workspaceRepo.fetchContainerLogs(hostId, container.id, tail = 200)
-            _uiState.update { it.copy(isLoading = false) }
-            result.fold(
-                onSuccess = { logs ->
-                    updateIfSelected(hostId) {
-                        it.copy(
-                            selectedContainerLogs = logs,
-                            activeDialog = WorkspaceDialog.ContainerLogs(container)
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update { it.withErrorFrom(hostId, error) }
-                }
-            )
+        rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), action.verb()) {
+            workspaceRepo.performContainerAction(hostId, containerId, action)
         }
     }
 
     fun performStackAction(stackName: String, action: DockerStackAction) {
         val hostId = _uiState.value.selectedHostId ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = workspaceRepo.performStackAction(hostId, stackName, action)
-            _uiState.update { it.copy(isLoading = false) }
-            result.onFailure { error ->
-                _uiState.update { it.withErrorFrom(hostId, error) }
-            }
+        rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), action.verb()) {
+            workspaceRepo.performStackAction(hostId, stackName, action)
         }
+    }
+
+    fun viewContainerLogs(container: DockerContainer) {
+        val hostId = _uiState.value.selectedHostId ?: return
+        pages.showLogs(WorkspacePage.Logs(hostId, container))
     }
 
     fun browseDirectory(path: String) {
         val hostId = _uiState.value.selectedHostId ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = workspaceRepo.browseSftpDirectory(hostId, path)
-            _uiState.update { it.copy(isLoading = false) }
-            result.onFailure { error ->
-                _uiState.update { it.withErrorFrom(hostId, error) }
-            }
+        listFiles(hostId, path)
+    }
+
+    private fun listFiles(hostId: Long, path: String) {
+        listing?.cancel()
+        _uiState.updateIfSelected(hostId) { it.copy(askedPath = path, filesError = null, filesLoading = true) }
+        listing = viewModelScope.launch {
+            val error = workspaceRepo.browseSftpDirectory(hostId, path).exceptionOrNull()?.let(::reasonOf)
+            // The repository can answer a cancelled call with a failure.
+            ensureActive()
+            _uiState.updateIfSelected(hostId) { it.copy(filesError = error, filesLoading = false) }
         }
     }
 
     fun openFile(entry: SftpEntry) {
         val hostId = _uiState.value.selectedHostId ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = workspaceRepo.readSftpFile(hostId, entry.path)
-            _uiState.update { it.copy(isLoading = false) }
-            result.fold(
-                onSuccess = { content ->
-                    updateIfSelected(hostId) {
-                        it.copy(
-                            openFileContent = content,
-                            activeDialog = WorkspaceDialog.EditFile(hostId, entry, content.content)
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update { it.withErrorFrom(hostId, error) }
-                }
-            )
-        }
+        pages.openEditor(WorkspacePage.Editor(hostId, WorkspacePage.Target.File(entry)))
     }
 
-    fun saveFile(file: WorkspaceDialog.EditFile, content: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, saveError = null) }
-            val result = workspaceRepo.writeSftpFile(file.hostId, file.entry.path, content)
-            _uiState.update { it.copy(isLoading = false) }
-            result.fold(
-                onSuccess = {
-                    dismissDialog()
-                },
-                onFailure = { error ->
-                    val reason = userFacingErrorMessage(error)
-                    _uiState.update {
-                        it.copy(saveError = "Could not save ${file.entry.path} to the host it was opened from: $reason")
-                    }
-                }
-            )
-        }
-    }
-
-    fun dismissDialog() {
-        _uiState.update { it.copy(activeDialog = null) }
-    }
-
-    fun dismissSaveError() {
-        _uiState.update { it.copy(saveError = null) }
+    fun openCompose(stackName: String) {
+        val hostId = _uiState.value.selectedHostId ?: return
+        pages.openEditor(WorkspacePage.Editor(hostId, WorkspacePage.Target.Compose(stackName)))
     }
 
     companion object {

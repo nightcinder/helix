@@ -26,17 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
@@ -81,6 +78,7 @@ import com.onyxlens.helix.spotify.formatSpotifyDuration
 import com.onyxlens.helix.spotify.resolveNowPlaying
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.parts.HelixTabs
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
@@ -261,37 +259,11 @@ private fun ColumnScope.SpotifyBrowseContent(
 
     val tabs = SpotifyTab.entries
     val selectedIndex = tabs.indexOf(state.selectedTab).coerceAtLeast(0)
-    SecondaryTabRow(
-        selectedTabIndex = selectedIndex,
-        containerColor = PanelBackground,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
-    ) {
-        tabs.forEach { tab ->
-            val selected = state.selectedTab == tab
-            val interaction = remember { MutableInteractionSource() }
-            Tab(
-                selected = selected,
-                onClick = { viewModel.selectTab(tab) },
-                interactionSource = interaction,
-                selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchMin)
-                    .pressScale(interaction),
-                text = {
-                    Text(
-                        text = tabLabel(tab),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-            )
-        }
-    }
+    HelixTabs(
+        labels = tabs.map(::tabLabel),
+        selectedIndex = selectedIndex,
+        onSelect = { viewModel.selectTab(tabs[it]) },
+    )
 
     Spacer(modifier = Modifier.size(8.dp))
 

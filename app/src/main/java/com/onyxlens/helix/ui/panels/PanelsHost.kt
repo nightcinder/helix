@@ -53,6 +53,7 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.HelixHeader
@@ -61,6 +62,7 @@ import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
+import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 
 /** Width at which phone/tablet layouts switch to the terminal + right-wing two-pane split. */
 private val WIDE_BREAKPOINT = 840.dp
@@ -146,13 +148,9 @@ fun HelixPanelsHost(
                             style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                         )
                     }
-                    RightWingPanel(
-                        nav = nav.copy(rightTab = RightTab.ALERTS),
-                        onNavChange = {},
+                    AlertsTab(
                         dashboardViewModel = dashboardViewModel,
-                        workspaceViewModel = workspaceViewModel,
                         monitoringViewModel = monitoringViewModel,
-                        onOpenDockerConsole = { _, _, _, _ -> },
                         onOpenHostTerminal = { host ->
                             if (host.enableTerminal) {
                                 terminalViewModel.openHostSshTab(host)
@@ -187,7 +185,6 @@ fun HelixPanelsHost(
             onDetachWindow = onDetachWindow,
             onRequestFullSpace = onRequestFullSpace,
             onRequestHomeSpace = onRequestHomeSpace,
-            modifier = modifier,
         )
         return
     }
@@ -208,6 +205,7 @@ fun HelixPanelsHost(
     val streaming by streamViewModel.uiState.collectSliceWithLifecycle {
         streamControlsVisibility(it.streamState).any
     }
+    val streamUnderWay by streamViewModel.uiState.collectSliceWithLifecycle { isStreamUnderWay(it.streamState) }
     // Phone or tablet in landscape with a stream running: system bars and bottom navigation step aside.
     val immersive = landscapeImmersive(phone, screenWidthDp, screenHeightDp, streaming, nav.area)
     var immersiveChromeShown by rememberSaveable { mutableStateOf(false) }
@@ -223,7 +221,10 @@ fun HelixPanelsHost(
         when (entry.action) {
             OverflowAction.DETACH -> entry.panelId?.let { onDetachWindow(it) }
             OverflowAction.SESSION -> showSession = true
-            OverflowAction.REFRESH -> dashboardViewModel.refreshHomelabData()
+            OverflowAction.REFRESH -> {
+                dashboardViewModel.refreshHomelabData()
+                workspaceViewModel.refresh()
+            }
             OverflowAction.TRACKPAD -> onOpenTrackpad?.invoke()
             OverflowAction.SIGN_OUT -> dashboardViewModel.signOut()
         }
@@ -321,16 +322,26 @@ fun HelixPanelsHost(
             dashboardViewModel = dashboardViewModel,
             workspaceViewModel = workspaceViewModel,
             monitoringViewModel = monitoringViewModel,
-            onOpenAlerts = { showAlerts = true },
-            onOpenDockerConsole = { hostId, hostName, containerId, containerName ->
-                terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
-                nav = nav.showTerminal()
-            },
-            onOpenHostTerminal = { host ->
-                if (!host.enableTerminal) return@RightWingPanel
-                terminalViewModel.openHostSshTab(host)
-                nav = nav.showTerminal()
-            },
+            links = WorkspaceLinks(
+                openConsole = { hostId, hostName, containerId, containerName ->
+                    terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
+                    nav = nav.showTerminal()
+                },
+                openTerminal = { host ->
+                    if (host.enableTerminal) {
+                        terminalViewModel.openHostSshTab(host)
+                        nav = nav.showTerminal()
+                    }
+                },
+                stream = if (streamUnderWay) {
+                    null
+                } else {
+                    { host ->
+                        streamViewModel.selectHost(host)
+                        nav = nav.selectArea(CockpitArea.STREAM)
+                    }
+                },
+            ),
             modifier = m,
         )
     }
@@ -416,7 +427,7 @@ fun HelixPanelsHost(
             }
         }
         if (hideChrome) {
-            ImmersiveRevealPill(
+            ImmersiveRevealButton(
                 onShowChrome = { immersiveChromeShown = true },
                 modifier = Modifier.align(Alignment.TopCenter),
             )
