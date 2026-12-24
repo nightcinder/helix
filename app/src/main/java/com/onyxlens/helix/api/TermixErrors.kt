@@ -27,8 +27,12 @@ private val LOST_SESSION = setOf(
     "SSH connection not established",
     "SSH session not connected",
     "SSH session disconnected",
-    // From the SSH library, when the connection drops during the call and before the command is sent.
+    // From the SSH library, when the connection drops during the call and before the command is sent. Reading and
+    // saving a file put their own words in front.
     "Not connected",
+    "Cannot check file size: Not connected",
+    "Command failed: Not connected",
+    "Write failed: Not connected",
 )
 
 private fun replyObject(body: String): JsonObject? =

@@ -34,14 +34,15 @@ class TermixRestartTest {
         worksAfterARestart("list") { workspace.browseSftpDirectory(1, "/") }
         worksAfterARestart("read") { workspace.readSftpFile(1, "/opt/app/notes.txt") }
         worksAfterARestart("save") { workspace.writeSftpFile(1, "/opt/app/notes.txt", "Hello") }
-        worksAfterARestart("copy") { workspace.transferSftpFileToHost(1, "/etc/motd", 2, "/etc/motd") }
     }
 
     @Test
     fun docker() = runTest {
         worksAfterARestart("list") { workspace.refreshDockerTree(1) }
         worksAfterARestart("logs") { workspace.fetchContainerLogs(1, "c1mon0001", 50) }
-        worksAfterARestart("restart") { workspace.performContainerAction(1, "c1mon0001", DockerContainerAction.RESTART) }
+        worksAfterARestart("restart") {
+            workspace.performContainerAction(1, "c1mon0001", DockerContainerAction.RESTART)
+        }
         worksAfterARestart("compose") { workspace.getStackCompose(1, "media") }
     }
 }

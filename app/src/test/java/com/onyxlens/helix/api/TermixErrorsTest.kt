@@ -18,10 +18,14 @@ class TermixErrorsTest {
         assertTrue("dropped while listing", isStale(503, """{"error":"Gone","disconnected":true}"""))
         assertTrue("dropped while saving", isStale(500, """{"error":"SSH session disconnected"}"""))
         assertTrue("dropped before the command", isStale(500, """{"success":false,"error":"Not connected"}"""))
+        assertTrue("dropped while reading", isStale(500, """{"error":"Cannot check file size: Not connected"}"""))
+        assertTrue("dropped while reading", isStale(500, """{"error":"Command failed: Not connected"}"""))
+        assertTrue("dropped before saving", isStale(500, """{"error":"Write failed: Not connected"}"""))
     }
 
     @Test
     fun otherFailures_areNotStale() {
+        assertFalse(isStale(500, """{"error":"Error response from daemon: Not connected"}"""))
         assertFalse(isStale(500, """{"error":"web-1: network not connected","output":"SSH session disconnected"}"""))
         assertFalse(isStale(404, """{"error":"Folder not found","fileNotFound":true}"""))
         assertFalse(isStale(400, """{"error":"Connection pending authentication","code":"AUTH_PENDING"}"""))
