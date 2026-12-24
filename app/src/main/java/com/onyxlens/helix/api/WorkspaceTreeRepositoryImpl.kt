@@ -379,13 +379,14 @@ class WorkspaceTreeRepositoryImpl(
     ): Result<SftpTransferResult> = withContext(ioDispatcher) {
         val startedAt = _workspaceClears.value
         try {
-            val sourceSession = ensureSftpSession(sourceHostId, startedAt)
-            val result = sftpApi.transferToHost(
-                sourceSessionId = sourceSession.sessionId,
-                sourcePath = sourcePath,
-                targetHostId = targetHostId,
-                targetPath = targetPath,
-            )
+            val result = withSftpSession(sourceHostId) { session ->
+                sftpApi.transferToHost(
+                    sourceSessionId = session.sessionId,
+                    sourcePath = sourcePath,
+                    targetHostId = targetHostId,
+                    targetPath = targetPath,
+                )
+            }
             publish(startedAt) { _lastError.value = null }
             Result.success(result)
         } catch (t: Throwable) {
@@ -443,28 +444,30 @@ class WorkspaceTreeRepositoryImpl(
     // --- Internal Session & Tree Helpers ---
 
     /**
-     * Termix keeps SSH sessions in memory, so a restart invalidates every cached session id and
-     * answers HTTP 400 "SSH session not found or not connected". Drop the cached session,
-     * reconnect and retry once; a second failure is returned as-is (no loop).
+     * Termix keeps SSH sessions in memory, so a restart ends every session id Helix holds. Forget the one that
+     * was refused, reconnect and try once more; a second failure is returned as it is.
      */
     private suspend fun <T> withDockerSession(hostId: Long, block: suspend (DockerSshSession) -> T): T {
         val startedAt = _workspaceClears.value
+        val session = ensureDockerSession(hostId, startedAt)
         return try {
-            block(ensureDockerSession(hostId, startedAt))
+            block(session)
         } catch (t: TermixApiException) {
             if (!t.isStaleSessionError()) throw t
-            publish(startedAt) { _dockerSessionsByHost.update { it - hostId } }
+            // Another call may have reconnected already. Keep its session.
+            publish(startedAt) { _dockerSessionsByHost.update { if (it[hostId] == session) it - hostId else it } }
             block(ensureDockerSession(hostId, startedAt))
         }
     }
 
     private suspend fun <T> withSftpSession(hostId: Long, block: suspend (SftpSession) -> T): T {
         val startedAt = _workspaceClears.value
+        val session = ensureSftpSession(hostId, startedAt)
         return try {
-            block(ensureSftpSession(hostId, startedAt))
+            block(session)
         } catch (t: TermixApiException) {
             if (!t.isStaleSessionError()) throw t
-            publish(startedAt) { _sftpSessionsByHost.update { it - hostId } }
+            publish(startedAt) { _sftpSessionsByHost.update { if (it[hostId] == session) it - hostId else it } }
             block(ensureSftpSession(hostId, startedAt))
         }
     }
@@ -608,14 +611,6 @@ class WorkspaceTreeRepositoryImpl(
 }
 
 private const val DOCKER_DISABLED_CODE = "DOCKER_DISABLED"
-
-/** HTTP 400 from a session-scoped Termix route whose SSH session no longer exists. */
-internal fun TermixApiException.isStaleSessionError(): Boolean {
-    val http = this as? TermixApiException.HttpError ?: return false
-    if (http.httpStatus != 400) return false
-    val text = (http.responseBody.orEmpty() + " " + http.message).lowercase()
-    return "session not found" in text || "session not connected" in text || "not connected" in text
-}
 
 private fun TermixApiException.isDockerDisabledError(): Boolean {
     val http = this as? TermixApiException.HttpError ?: return false

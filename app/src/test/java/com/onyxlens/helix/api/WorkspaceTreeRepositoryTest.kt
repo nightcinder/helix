@@ -307,6 +307,44 @@ class WorkspaceTreeRepositoryTest {
     }
 
     @Test
+    fun twoCallsOnTheSameLostSession_reconnectOnce() = runTest(testDispatcher) {
+        fakeSftpApi.uniqueSessions = true
+        fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
+        repository.browseSftpDirectory(hostId = 4L, path = "/srv")
+        fakeSftpApi.invalidSessionIds += repository.sftpSessionsByHost.value[4L]!!.sessionId
+        val gate = CompletableDeferred<Unit>()
+        fakeSftpApi.gate = gate
+
+        val calls = List(2) { async { repository.browseSftpDirectory(hostId = 4L, path = "/srv") } }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertTrue(calls.all { it.await().isSuccess })
+        assertEquals("the second call uses the session of the first", 2, fakeSftpApi.connectCount)
+    }
+
+    @Test
+    fun signingOutDuringAReconnect_leavesNoSession() = runTest(testDispatcher) {
+        fakeSftpApi.uniqueSessions = true
+        fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
+        repository.browseSftpDirectory(hostId = 4L, path = "/srv")
+        fakeSftpApi.invalidSessionIds += repository.sftpSessionsByHost.value[4L]!!.sessionId
+        val gate = CompletableDeferred<Unit>()
+        fakeSftpApi.connectGate = gate
+
+        val call = async { repository.browseSftpDirectory(hostId = 4L, path = "/srv") }
+        runCurrent()
+        assertEquals("waiting for the reconnect", 2, fakeSftpApi.connectCount)
+        repository.clearWorkspace()
+        gate.complete(Unit)
+        call.join()
+
+        assertTrue(call.isCancelled)
+        assertTrue(repository.sftpSessionsByHost.value.isEmpty())
+        assertNull(repository.lastError.value)
+    }
+
+    @Test
     fun requestsStillRunningWhenTheWorkspaceIsClearedChangeNothing() = runTest(testDispatcher) {
         fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
         repository.connectHostWorkspace(1L)
@@ -468,12 +506,15 @@ class WorkspaceTreeRepositoryTest {
         var uniqueSessions = false
         /** While set, listings, reads and writes wait for it. */
         var gate: CompletableDeferred<Unit>? = null
+        /** While set, connects wait for it. */
+        var connectGate: CompletableDeferred<Unit>? = null
         val invalidSessionIds = mutableSetOf<String>()
         val entriesByPath = mutableMapOf<String, List<SftpEntry>>()
         val filesByPath = mutableMapOf<String, String>()
 
         override suspend fun connect(hostId: Long): SftpSession {
             connectCount++
+            connectGate?.await()
             return SftpSession(
                 sessionId = if (uniqueSessions) "sftp-session-$hostId-$connectCount" else "sftp-session-$hostId",
                 hostId = hostId,
@@ -487,8 +528,8 @@ class WorkspaceTreeRepositoryTest {
             if (sessionId in invalidSessionIds) {
                 throw TermixApiException.HttpError(
                     httpStatus = 400,
-                    responseBody = """{"error":"SSH session not found or not connected"}""",
-                    message = "HTTP 400 from https://termix.example.com/x: SSH session not found or not connected",
+                    responseBody = """{"error":"SSH connection not established"}""",
+                    message = "HTTP 400 from https://termix.example.com/x: SSH connection not established",
                 )
             }
             return entriesByPath[path] ?: throw IllegalStateException("not a directory: $path")
