@@ -35,12 +35,6 @@ class WorkspaceTextTest {
     }
 
     @Test
-    fun `open alerts are a warning and none is not`() {
-        assertEquals(Line("2 open", Tone.WARNING), alertSummary(2))
-        assertEquals(Line("All clear"), alertSummary(0))
-    }
-
-    @Test
     fun `uptime uses the largest unit`() {
         assertEquals("Up 5 days", uptimeLabel(5 * 86_400L + 7_200))
         assertEquals("Up 1 hour", uptimeLabel(3_700))

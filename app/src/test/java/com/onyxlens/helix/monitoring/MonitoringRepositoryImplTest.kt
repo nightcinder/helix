@@ -161,6 +161,7 @@ class MonitoringRepositoryImplTest {
 
         val partly = refresh(node, promAlerts = down, rules = down)
         assertEquals(setOf(AlertSource.PROMETHEUS, AlertSource.GRAFANA), partly.sourceErrors.keys)
+        assertEquals("Prometheus gave no alerts at all", setOf(AlertSource.GRAFANA), partly.sourcesInPart)
         assertEquals(setOf(AlertSource.UPTIME_KUMA, AlertSource.DIUN), partly.sourcesNotSetUp)
 
         val whole = refresh(
@@ -170,6 +171,31 @@ class MonitoringRepositoryImplTest {
         )
         assertEquals(emptyMap<AlertSource, String>(), whole.sourceErrors)
         assertEquals(setOf(AlertSource.DIUN), whole.sourcesNotSetUp)
+    }
+
+    @Test
+    fun anOlderCheckThatEndsLast_doesNotReplaceTheNewerOne(): Unit = runBlocking {
+        val probing = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val repo = MonitoringRepositoryImpl(
+            prometheusClient = PrometheusApiClient(OkHttpClient(), { "" }),
+            grafanaClient = GrafanaAlertsClient(OkHttpClient(), { "" }),
+            diunSource = DiunLogAlertSource(StubDiunDockerApi(""), diunHostName = ""),
+            tcpReachabilityProbe = { _, _, _ ->
+                probing.complete(Unit)
+                gate.await()
+                true
+            },
+        )
+        val older = async { repo.refresh(listOf(TermixHost(id = 2L, name = "desktop", ip = "192.0.2.20"))) }
+        probing.await()
+        val newer = repo.refresh(emptyList()).getOrThrow()
+        assertTrue("the older one still runs", repo.isLoading.value)
+
+        gate.complete(Unit)
+        older.await()
+        assertEquals(newer, repo.snapshot.value)
+        assertEquals(false, repo.isLoading.value)
     }
 
     @Test

@@ -365,7 +365,12 @@ class PrometheusApiClientTest {
             """{"metric":{"instance":"kuma2:3001","job":"uptime-kuma"},"value":[1,"0"]}""",
         )
         answer(oneOfTwo, plexIsUp, "/api/v1/alerts" to noAlerts)
-        assertEquals(setOf(AlertSource.UPTIME_KUMA), client.fetchAll().sourceErrors.keys)
+        client.fetchAll().let {
+            assertEquals(setOf(AlertSource.UPTIME_KUMA), it.sourceErrors.keys)
+            assertTrue(it.kumaInPart)
+        }
+        answer(kumaJob(0), "/api/v1/alerts" to noAlerts)
+        assertEquals("none of them is no part", false, client.fetchAll().kumaInPart)
 
         answer(kumaJob(1), "/api/v1/alerts" to noAlerts)
         client.fetchAll().let {

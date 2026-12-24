@@ -99,7 +99,6 @@ import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
-import com.onyxlens.helix.ui.monitoring.AlertsFeedPanel
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
 import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
@@ -116,6 +115,7 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.StreamScreen
+import com.onyxlens.helix.ui.workspace.AlertList
 import kotlinx.coroutines.launch
 
 private const val TREE_WIDTH_DP = 320
@@ -957,16 +957,11 @@ private fun FullSpaceLayout(
                         IconButton(onClick = { treeViewModel.setShowAlertsModal(false) }) {
                             Icon(HelixIcons.Close, contentDescription = "Close alerts")
                         }
-                        Text(
-                            text = "Homelab Alerts & Telemetry",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        )
                     }
-                    AlertsFeedPanel(
-                        uiState = env.monitoringState,
+                    AlertList(
+                        state = env.monitoringState,
                         hosts = dashboardUiState.hosts,
-                        onSelectFilter = { env.monitoring?.selectSourceFilter(it) },
-                        onRefresh = {
+                        onCheck = {
                             val mon = env.monitoring
                             if (mon != null && dashboardUiState.hosts.isNotEmpty()) {
                                 mon.refresh(dashboardUiState.hosts, dashboardUiState.wolDevices)
@@ -974,12 +969,12 @@ private fun FullSpaceLayout(
                                 dashboardViewModel.refreshHomelabData()
                             }
                         },
-                        onOpenHostTerminal = { host ->
+                        onTerminal = { host ->
                             env.onOpenHostTerminal(host)
                             treeViewModel.setTabsVisible(true)
                             treeViewModel.setShowAlertsModal(false)
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
                     )
                 }
             }

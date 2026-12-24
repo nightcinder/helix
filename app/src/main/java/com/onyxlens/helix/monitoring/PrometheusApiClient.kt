@@ -42,6 +42,8 @@ data class PrometheusFetchResult(
     /** For Prometheus and for Uptime Kuma, which is read through it: the alerts that could not be read, and why. */
     val sourceErrors: Map<AlertSource, String> = emptyMap(),
     val hasKuma: Boolean = true,
+    /** Prometheus reaches some of the Uptime Kuma instances, not all. */
+    val kumaInPart: Boolean = false,
 )
 
 /**
@@ -321,8 +323,9 @@ class PrometheusApiClient(
         val kuma = kumaDeferred.await()
         val promAlerts = promAlertsDeferred.await()
         // With one of two out of reach its monitors are missing, so that is not an answer either.
-        val kumaUp = upSamples.filter { it.metric["job"].orEmpty().contains("kuma", ignoreCase = true) }
-            .takeIf { it.isNotEmpty() }?.all { it.value >= 1.0 }
+        val kumaTargets = upSamples.filter { it.metric["job"].orEmpty().contains("kuma", ignoreCase = true) }
+            .map { it.value >= 1.0 }
+        val kumaUp = kumaTargets.takeIf { it.isNotEmpty() }?.all { it }
 
         PrometheusFetchResult(
             alerts = kumaAlerts(kuma.items) + promAlerts.items,
@@ -334,6 +337,7 @@ class PrometheusApiClient(
                 promAlerts.error?.let { AlertSource.PROMETHEUS to it },
             ).toMap(),
             hasKuma = kuma.error != null || kumaUp != null || kuma.items.isNotEmpty(),
+            kumaInPart = kuma.error == null && kumaUp == false && kumaTargets.any { it },
         )
     }
 

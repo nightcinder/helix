@@ -31,13 +31,11 @@ internal fun hostSummary(status: HostStatus, cpuPercent: Double?, diskPercent: D
     }
 }
 
-internal fun alertSummary(open: Int): Line = if (open == 0) Line("All clear") else Line("$open open", Tone.WARNING)
-
 internal fun percent(value: Double): String = "${value.toInt()}%"
 
 internal fun uptimeLabel(seconds: Long?): String? = seconds?.takeIf { it > 0 }?.let { "Up ${span(it)}" }
 
-private fun span(seconds: Long): String {
+internal fun span(seconds: Long): String {
     val days = TimeUnit.SECONDS.toDays(seconds)
     val hours = TimeUnit.SECONDS.toHours(seconds)
     return when {

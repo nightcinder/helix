@@ -70,7 +70,6 @@ import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.dashboard.MetricGaugeCard
-import com.onyxlens.helix.ui.monitoring.AlertsFeedPanel
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
@@ -85,6 +84,7 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
+import com.onyxlens.helix.ui.workspace.AlertList
 import kotlinx.coroutines.delay
 
 /** Everything the tab contents need; one object so each layout wires it once. */
@@ -693,11 +693,10 @@ private fun HostInfoCard(host: TermixHost, status: HostStatus = host.status) {
 
 @Composable
 private fun AlertsTabContent(env: TabEnv) {
-    AlertsFeedPanel(
-        uiState = env.monitoringState,
+    AlertList(
+        state = env.monitoringState,
         hosts = env.dashboardState.hosts,
-        onSelectFilter = { env.monitoring?.selectSourceFilter(it) },
-        onRefresh = {
+        onCheck = {
             val mon = env.monitoring
             if (mon != null && env.dashboardState.hosts.isNotEmpty()) {
                 mon.refresh(env.dashboardState.hosts, env.dashboardState.wolDevices)
@@ -705,6 +704,7 @@ private fun AlertsTabContent(env: TabEnv) {
                 env.dashboard.refreshHomelabData()
             }
         },
-        onOpenHostTerminal = { host -> env.onOpenHostTerminal(host) },
+        onTerminal = { host -> env.onOpenHostTerminal(host) },
+        modifier = Modifier.padding(horizontal = 24.dp),
     )
 }

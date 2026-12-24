@@ -94,7 +94,7 @@ class MonitoringViewModelTest {
     }
 
     @Test
-    fun sourceFiltering_andSeverityTimestampSorting_ordersCorrectly() = runTest {
+    fun openAlerts_areSorted_andImageUpdatesAreNotCounted() = runTest {
         val alerts = listOf(
             MonitoringAlert(
                 id = "diun-1",
@@ -141,41 +141,10 @@ class MonitoringViewModelTest {
         advanceUntilIdle()
 
         val stateAll = viewModel.uiState.value
-        assertEquals(4, stateAll.activeAlertCount)
+        assertEquals(3, stateAll.activeAlertCount)
         assertTrue(stateAll.hasCriticalAlerts)
-        // Expected order: CRITICAL (kuma-crit) -> WARNING newer (graf-warn-newer) -> WARNING older (graf-warn-older) -> INFO (diun-1)
-        assertEquals(
-            listOf("kuma-crit", "graf-warn-newer", "graf-warn-older", "diun-1"),
-            stateAll.filteredAlerts.map { it.id },
-        )
-        assertEquals(2, stateAll.countForSource(AlertSource.GRAFANA))
-        assertEquals(1, stateAll.countForSource(AlertSource.UPTIME_KUMA))
-        assertEquals(1, stateAll.countForSource(AlertSource.DIUN))
-
-        // Filter: GRAFANA only
-        viewModel.selectSourceFilter(AlertSource.GRAFANA)
-        assertEquals(
-            listOf("graf-warn-newer", "graf-warn-older"),
-            viewModel.uiState.value.filteredAlerts.map { it.id },
-        )
-
-        // Filter: UPTIME_KUMA only
-        viewModel.selectSourceFilter(AlertSource.UPTIME_KUMA)
-        assertEquals(
-            listOf("kuma-crit"),
-            viewModel.uiState.value.filteredAlerts.map { it.id },
-        )
-
-        // Filter: DIUN only
-        viewModel.selectSourceFilter(AlertSource.DIUN)
-        assertEquals(
-            listOf("diun-1"),
-            viewModel.uiState.value.filteredAlerts.map { it.id },
-        )
-
-        // Reset to All
-        viewModel.selectSourceFilter(null)
-        assertEquals(4, viewModel.uiState.value.filteredAlerts.size)
+        assertEquals(listOf("kuma-crit", "graf-warn-newer", "graf-warn-older"), stateAll.openAlerts.map { it.id })
+        assertEquals(listOf("diun-1"), stateAll.imageUpdates.map { it.id })
     }
 
     @Test
@@ -200,7 +169,7 @@ class MonitoringViewModelTest {
         )
         advanceUntilIdle()
 
-        assertEquals(2, viewModel.uiState.value.activeAlertCount)
+        assertEquals(1, viewModel.uiState.value.activeAlertCount)
         assertFalse(viewModel.uiState.value.hasCriticalAlerts)
     }
 
@@ -322,7 +291,7 @@ class MonitoringViewModelTest {
     }
 
     @Test
-    fun filteredAlerts_deduplicatesCollidingAlertIdsKeepingHighestPriority() = runTest {
+    fun openAlerts_deduplicatesCollidingAlertIdsKeepingHighestPriority() = runTest {
         fakeRepo._snapshot.value = MonitoringSnapshot(
             alerts = listOf(
                 MonitoringAlert(
@@ -356,10 +325,8 @@ class MonitoringViewModelTest {
         )
         advanceUntilIdle()
 
-        val filtered = viewModel.uiState.value.filteredAlerts
-        assertEquals(2, viewModel.uiState.value.activeAlertCount)
-        assertEquals(2, filtered.size)
-        assertEquals(listOf("dup-kuma-ping", "unique-diun"), filtered.map { it.id })
+        val filtered = viewModel.uiState.value.openAlerts
+        assertEquals(listOf("dup-kuma-ping"), filtered.map { it.id })
         // Because deduplication runs after sorting, the CRITICAL / newer alert wins
         assertEquals(AlertSeverity.CRITICAL, filtered.first().severity)
         assertEquals("Ping down (newer/critical)", filtered.first().title)

@@ -87,7 +87,8 @@ fun WorkspacePanel(
 ) {
     val dashboard by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val workspace by workspaceViewModel.uiState.collectAsStateWithLifecycle()
-    val alertCount = monitoringViewModel?.uiState?.collectSliceWithLifecycle { it.activeAlertCount }?.value ?: 0
+    val alertLine = monitoringViewModel?.uiState?.collectSliceWithLifecycle(selector = ::alertSummary)?.value
+        ?: Line("Not set up")
     val hostUpByKey = monitoringViewModel?.uiState
         ?.collectSliceWithLifecycle { it.snapshot.hostUpByKey }?.value.orEmpty()
     val host = dashboard.selectedHost
@@ -114,7 +115,7 @@ fun WorkspacePanel(
             return@PanelPages
         }
         RailDetail(
-            items = railItems(dashboard, hostUpByKey, alertCount),
+            items = railItems(dashboard, hostUpByKey, alertLine),
             selected = if (alertsOpen) WorkspaceTarget.Alerts else host?.let { WorkspaceTarget.Host(it.id) },
             onSelect = { target ->
                 onAlertsOpenChange(target == WorkspaceTarget.Alerts)
@@ -158,10 +159,10 @@ private fun pageKey(page: WorkspacePage): Any = when (page) {
 private fun railItems(
     dashboard: DashboardUiState,
     hostUpByKey: Map<String, Boolean>,
-    alertCount: Int,
+    alerts: Line,
 ): List<RailItem<WorkspaceTarget>> {
-    val open = alertSummary(alertCount)
-    return listOf(RailItem<WorkspaceTarget>(WorkspaceTarget.Alerts, "Alerts", open.text, open.tone != Tone.NORMAL)) +
+    val warn = alerts.tone != Tone.NORMAL
+    return listOf(RailItem<WorkspaceTarget>(WorkspaceTarget.Alerts, "Alerts", alerts.text, warn)) +
         dashboard.hosts.map { host ->
             val live = dashboard.liveMetrics[host.id]
             RailItem(

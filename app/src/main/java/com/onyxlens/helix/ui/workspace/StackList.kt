@@ -64,7 +64,7 @@ import com.onyxlens.helix.ui.theme.rememberReducedMotion
 
 private const val OPEN_ANGLE = 90f
 
-private fun Tone.color(normal: Color): Color = when (this) {
+internal fun Tone.color(normal: Color): Color = when (this) {
     Tone.NORMAL -> normal
     Tone.WARNING -> HelixWarning
     Tone.ERROR -> HelixError

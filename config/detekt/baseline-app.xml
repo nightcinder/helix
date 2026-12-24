@@ -77,12 +77,6 @@
     <ID>EmptyFunctionBlock:UnifiedClipboardBridgeTest.kt:UnifiedClipboardBridgeTest.FakeClipboardGateway${}</ID>
     <ID>EmptyFunctionBlock:UnifiedClipboardBridgeTest.kt:UnifiedClipboardBridgeTest.FakeTerminalTransport${}</ID>
     <ID>FunctionNaming:AlertBadge.kt:@Composable fun AlertCountBadge</ID>
-    <ID>FunctionNaming:AlertsPanel.kt:@Composable fun AlertsFeedPanel</ID>
-    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun AlertFeedItemCard</ID>
-    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun AlertSourceFilterBar</ID>
-    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun AlertsEmptyStateCard</ID>
-    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun SourceErrorsBanner</ID>
-    <ID>FunctionNaming:AlertsPanel.kt:@Composable private fun SourceFilterChip</ID>
     <ID>FunctionNaming:AndroidXrCockpitScreen.kt:@Composable fun AndroidXrCockpitScreen</ID>
     <ID>FunctionNaming:AuthScreen.kt:@Composable fun AuthScreen</ID>
     <ID>FunctionNaming:AuthScreen.kt:@Composable fun DekStatusRow</ID>
@@ -141,7 +135,6 @@
     <ID>FunctionNaming:PanelsUi.kt:@Composable fun TerminalPanel</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable internal fun MetricsTab</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable internal fun PanelDivider</ID>
-    <ID>FunctionNaming:PanelsUi.kt:@Composable private fun AlertsTab</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable private fun HostInfoCard</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable private fun HostPickerButton</ID>
     <ID>FunctionNaming:PanelsUi.kt:@Composable private fun MiniBar</ID>
@@ -256,9 +249,6 @@
     <ID>FunctionNaming:WorkspaceTreeScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun WorkspaceTreeScreen</ID>
     <ID>FunctionNaming:YouTubeWebViewHost.kt:@Composable private fun YouTubeControlsBar</ID>
     <ID>LargeClass:Vt100ScreenBuffer.kt:Vt100ScreenBuffer</ID>
-    <ID>LongMethod:AlertsPanel.kt:@Composable fun AlertsFeedPanel</ID>
-    <ID>LongMethod:AlertsPanel.kt:@Composable private fun AlertFeedItemCard</ID>
-    <ID>LongMethod:AlertsPanel.kt:@Composable private fun AlertsEmptyStateCard</ID>
     <ID>LongMethod:AndroidXrCockpitScreen.kt:@Composable fun AndroidXrCockpitScreen</ID>
     <ID>LongMethod:AuthScreen.kt:@Composable fun AuthScreen</ID>
     <ID>LongMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeAuthentikFlow: FollowResult</ID>
@@ -626,7 +616,6 @@
     <ID>MatchingDeclarationName:MediaSlot.kt:SpotifySlotState</ID>
     <ID>MatchingDeclarationName:MonitoringContracts.kt:MonitoringRepository</ID>
     <ID>MatchingDeclarationName:Motion.kt:HelixMotion</ID>
-    <ID>MaxLineLength:AlertsPanel.kt:text</ID>
     <ID>MaxLineLength:AndroidXrCockpitScreen.kt:// Alerts and Settings share the same spot (780x580 at x=0), so opening one closes the other.</ID>
     <ID>MaxLineLength:AndroidXrCockpitScreen.kt:Surface</ID>
     <ID>MaxLineLength:AndroidXrCockpitScreen.kt:colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = OnCyanPrimary)</ID>
