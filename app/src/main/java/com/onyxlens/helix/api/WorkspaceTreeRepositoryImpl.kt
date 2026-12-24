@@ -149,33 +149,11 @@ class WorkspaceTreeRepositoryImpl(
                     }
                     val rawStacks = stacksDeferred.await().getOrElse { emptyList() }
 
-                    // Stacks whose containers use container_name (no <project>- prefix) cannot be matched
-                    // by name; ask Termix for their service containers (bounded, failures ignored).
-                    val prefixMatched = rawStacks.map { it.name }.filter { s ->
-                        rawContainers.any { c ->
-                            val n = c.name.removePrefix("/")
-                            n.startsWith("$s-") || n.startsWith("${s}_")
-                        }
-                    }.toSet()
-                    val needLookup = rawStacks.filter {
-                        it.containers.isEmpty() && it.serviceCount > 0 && it.name !in prefixMatched
+                    val membership = stackMembers(rawStacks, rawContainers) { stack ->
+                        serviceContainers(session.sessionId, stack)
                     }
-                    val gate = kotlinx.coroutines.sync.Semaphore(4)
-                    val ownerByContainer: Map<String, String> = needLookup.map { stack ->
-                        async {
-                            gate.acquire()
-                            try {
-                                runCatching { dockerApi.listStackContainerNames(session.sessionId, stack.name) }
-                                    .getOrDefault(emptyList())
-                                    .map { it.removePrefix("/") to stack.name }
-                            } finally {
-                                gate.release()
-                            }
-                        }
-                    }.flatMap { it.await() }.toMap()
                     val labelledContainers = rawContainers.map { c ->
-                        val owner = ownerByContainer[c.name.removePrefix("/")]
-                        if (c.stackName.isNullOrBlank() && owner != null) c.copy(stackName = owner) else c
+                        if (c.stackName.isNullOrBlank()) c.copy(stackName = membership[c.bareName()]) else c
                     }
 
                     val enrichedStacks = mergeStacksAndContainers(hostId, rawStacks, labelledContainers)
@@ -507,23 +485,23 @@ class WorkspaceTreeRepositoryImpl(
             created
         }
 
+    /** Empty when Termix could not say; it also answers with an empty list when `docker compose ps` failed. */
+    private suspend fun serviceContainers(sessionId: String, stackName: String): List<String> = try {
+        dockerApi.listStackContainerNames(sessionId, stackName).map { it.removePrefix("/") }
+    } catch (e: TermixApiException) {
+        if (e.isStaleSessionError()) throw e
+        emptyList()
+    } catch (_: java.io.IOException) {
+        // The connection dropped while the reply came in.
+        emptyList()
+    }
+
     private fun mergeStacksAndContainers(
         hostId: Long,
         rawStacks: List<DockerStack>,
         containers: List<DockerContainer>,
     ): List<DockerStack> {
-        // Termix lists containers via `docker ps --format` without compose labels, so infer the stack
-        // from compose's container naming (<project>-<service>-N, or <project>_<service>_N for v1).
-        val stackNamesLongestFirst = rawStacks.map { it.name }.filter { it.isNotBlank() }.sortedByDescending { it.length }
-        val labelled = containers.map { c ->
-            if (!c.stackName.isNullOrBlank()) return@map c
-            val bare = c.name.removePrefix("/")
-            val owner = stackNamesLongestFirst.firstOrNull { s ->
-                bare.startsWith("$s-") || bare.startsWith("${s}_")
-            }
-            if (owner != null) c.copy(stackName = owner) else c
-        }
-        val groupedByStack = labelled
+        val groupedByStack = containers
             .filter { !it.stackName.isNullOrBlank() }
             .groupBy { it.stackName!!.trim() }
 

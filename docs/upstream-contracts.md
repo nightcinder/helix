@@ -20,6 +20,7 @@ Session behaviour: Termix keeps Docker and file-manager SSH sessions in memory, 
 
 Replies the Workspace depends on:
 - A container or stack action answers only when Docker or compose has finished, so these calls wait up to 15 minutes. `success: false` counts as a failure, also with HTTP 200.
+- The container list does not say which stack a container is in. Helix goes by compose's names (`<stack>-<service>-<n>`) when their number matches the stack's `total`, and otherwise asks for the stack's `services` (`api/StackMembers.kt`). A stack with a `total` of 0 is not deployed: Helix does not ask for it and gives it no containers by name. An empty `services` counts as no answer, because Termix also sends it when `docker compose ps` failed.
 - A stack with `managed: false` is outside the Termix stacks folder. Termix has no compose file for it, so Helix offers no "Edit compose".
 - `readFile` sends a file with control bytes as `encoding: "base64"`, and puts `U+FFFD` in place of bytes that are not UTF-8. Helix opens both as read-only (`core/model/EditableText.kt`), because `writeFile` would store what is on screen.
 

@@ -109,6 +109,94 @@ class WorkspaceTreeRepositoryTest {
         assertEquals("stopped", edgeStack.status)
     }
 
+    private fun container(name: String, running: Boolean = true) =
+        DockerContainer(id = "id-$name", name = name, state = if (running) "running" else "exited")
+
+    /** Stack name to the names of its containers, with the loose ones under "". */
+    private suspend fun membersOf(stacks: List<DockerStack>, vararg names: String): Map<String, List<String>> {
+        fakeDockerApi.stacks = stacks
+        fakeDockerApi.containers = names.map { container(it) }
+        assertNull(repository.refreshDockerTree(hostId = 1L).exceptionOrNull())
+        val flat = repository.containersByHost.value[1L].orEmpty()
+            .groupBy({ it.stackName.orEmpty() }, { it.name })
+        repository.stacksByHost.value[1L].orEmpty().forEach { stack ->
+            assertEquals("both lists agree", flat[stack.name].orEmpty(), stack.containers.map { it.name })
+        }
+        return flat
+    }
+
+    @Test
+    fun aContainerWithItsOwnName_isInItsStack_alsoWhenOthersHaveTheStacksName() = runTest(testDispatcher) {
+        fakeDockerApi.services = mapOf("monitoring" to listOf("prometheus", "monitoring-grafana-1"))
+        val members = membersOf(
+            listOf(DockerStack(name = "monitoring", serviceCount = 2)),
+            "prometheus", "monitoring-grafana-1", "watcher",
+        )
+        assertEquals(listOf("prometheus", "monitoring-grafana-1"), members["monitoring"])
+        assertEquals(listOf("watcher"), members[""])
+        assertEquals(2, repository.stacksByHost.value[1L]!!.single().runningCount)
+    }
+
+    @Test
+    fun aLooseContainerThatStartsLikeAStack_staysLoose() = runTest(testDispatcher) {
+        fakeDockerApi.services = mapOf("media" to listOf("plex", "media-sonarr-1"))
+        // As many names start with "media-" as the stack has containers, but not the same ones.
+        val members = membersOf(
+            listOf(DockerStack(name = "media", serviceCount = 2)),
+            "plex", "media-sonarr-1", "media-backup",
+        )
+        assertEquals(listOf("plex", "media-sonarr-1"), members["media"])
+        assertEquals(listOf("media-backup"), members[""])
+    }
+
+    @Test
+    fun onlyStacksWhoseNamesDoNotAddUp_areAskedFor() = runTest(testDispatcher) {
+        fakeDockerApi.services = mapOf("named" to listOf("solo"))
+        val members = membersOf(
+            listOf(
+                DockerStack(name = "app", serviceCount = 1),
+                DockerStack(name = "app-db", serviceCount = 2),
+                DockerStack(name = "named", serviceCount = 1),
+                DockerStack(name = "not-deployed", serviceCount = 0),
+            ),
+            "app-web-1", "app-db-postgres-1", "app-db_backup_1", "solo",
+        )
+        assertEquals(listOf("app-web-1"), members["app"])
+        assertEquals(listOf("app-db-postgres-1", "app-db_backup_1"), members["app-db"])
+        assertEquals(listOf("solo"), members["named"])
+        assertEquals(listOf("named"), fakeDockerApi.lookups)
+    }
+
+    @Test
+    fun aStackTermixCannotReadOrAnswersEmpty_keepsWhatTheNamesSay() = runTest(testDispatcher) {
+        fakeDockerApi.services = mapOf("empty" to emptyList())
+        val members = membersOf(
+            listOf(DockerStack(name = "broken", serviceCount = 3), DockerStack(name = "empty", serviceCount = 3)),
+            "broken-web-1", "empty-web-1", "other",
+        )
+        assertEquals(listOf("broken-web-1"), members["broken"])
+        assertEquals(listOf("empty-web-1"), members["empty"])
+        assertEquals(listOf("other"), members[""])
+    }
+
+    @Test
+    fun aConnectionThatDropsDuringALookup_doesNotCostTheList() = runTest(testDispatcher) {
+        fakeDockerApi.lookupFailure = java.io.IOException("unexpected end of stream")
+        val members = membersOf(listOf(DockerStack(name = "web", serviceCount = 2)), "web-app-1", "own")
+        assertEquals(listOf("web-app-1"), members["web"])
+        assertEquals(listOf("own"), members[""])
+    }
+
+    @Test
+    fun aSessionLostWhileAskingForServices_isReconnected() = runTest(testDispatcher) {
+        fakeDockerApi.uniqueSessions = true
+        fakeDockerApi.lostAtLookup += "docker-session-1-1"
+        fakeDockerApi.services = mapOf("named" to listOf("solo"))
+        val members = membersOf(listOf(DockerStack(name = "named", serviceCount = 1)), "solo")
+        assertEquals(listOf("solo"), members["named"])
+        assertEquals(2, fakeDockerApi.connectCount)
+    }
+
     @Test
     fun containerAction_and_fetchLogs_and_stackCompose() = runTest(testDispatcher) {
         val actionResult = repository.performContainerAction(
@@ -541,6 +629,23 @@ class WorkspaceTreeRepositoryTest {
         }
 
         override suspend fun listStacks(sessionId: String): List<DockerStack> = stacks
+
+        /** The containers Termix names for a stack. A stack that is not here cannot be read. */
+        var services: Map<String, List<String>> = emptyMap()
+        val lookups = mutableListOf<String>()
+        var lookupFailure: Throwable? = null
+        /** Sessions that end after the container list was read. */
+        val lostAtLookup = mutableSetOf<String>()
+
+        override suspend fun listStackContainerNames(sessionId: String, stackName: String): List<String> {
+            lookups += stackName
+            val lost = TermixApiException.HttpError(
+                httpStatus = 400,
+                responseBody = """{"error":"SSH session not found or not connected"}""",
+            )
+            (lookupFailure ?: lost.takeIf { sessionId in lostAtLookup })?.let { throw it }
+            return services[stackName] ?: throw TermixApiException.HttpError(httpStatus = 500)
+        }
 
         override suspend fun getStackCompose(sessionId: String, stackName: String): DockerComposeFile =
             DockerComposeFile(
