@@ -1,4 +1,4 @@
-package com.onyxlens.helix.ui.tree
+package com.onyxlens.helix.ui.state
 
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryTest.FakeDockerApi
@@ -7,7 +7,7 @@ import com.onyxlens.helix.api.termixHttpError
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStackAction
-import com.onyxlens.helix.ui.state.TreeViewModel
+import com.onyxlens.helix.core.model.SftpEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -17,17 +17,20 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** Tree with the real repository: a login that is refused is not repeated, because a host can ban the address. */
+/** Every layout with the real repository: a refused login is not repeated, because a host can ban the address. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TreeDockerLoginTest {
+class RefusedLoginTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val docker = FakeDockerApi()
-    private val repository = WorkspaceTreeRepositoryImpl(docker, FakeSftpApi(), ioDispatcher = dispatcher)
+    private val files = FakeSftpApi()
+    private val repository = WorkspaceTreeRepositoryImpl(docker, files, ioDispatcher = dispatcher)
     private val refused = termixHttpError(500, """{"success":false,"message":"authentication failed"}""")
     private lateinit var tree: TreeViewModel
 
@@ -41,7 +44,36 @@ class TreeDockerLoginTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `a refused login is tried once for each press`() = runTest(dispatcher) {
+    fun `in Workspace a refused login is tried once for each press`() = runTest(dispatcher) {
+        docker.connectFailure = refused
+        files.entriesByPath["/"] = listOf(SftpEntry(name = "srv", path = "/srv", isDirectory = true))
+        val workspace = WorkspaceViewModel(repository)
+        val presses = listOf<() -> Unit>(
+            { workspace.selectHost(HOST) },
+            { workspace.refresh() },
+            { workspace.performContainerAction("c1", DockerContainerAction.START) },
+            { workspace.performStackAction("media", DockerStackAction.UP) },
+        )
+        presses.forEachIndexed { before, press ->
+            press()
+            advanceUntilIdle()
+            assertEquals("press ${before + 1}", before + 1, docker.connectCount)
+        }
+        val state = workspace.uiState.value
+        assertEquals("authentication failed", state.errorMessage)
+        assertFalse(state.isLoading)
+        assertEquals("the files have a login of their own", listOf("srv"), state.sftpEntries.map { it.name })
+
+        docker.connectFailure = null
+        docker.containers = listOf(DockerContainer(id = "c1", name = "plex", state = "running"))
+        workspace.refresh()
+        advanceUntilIdle()
+        assertNull(workspace.uiState.value.errorMessage)
+        assertEquals(1, workspace.containersByHost.value[HOST]?.size)
+    }
+
+    @Test
+    fun `in Tree a refused login is tried once for each press`() = runTest(dispatcher) {
         docker.connectFailure = refused
         val presses = listOf<() -> Unit>(
             { tree.loadHost(HOST) },
