@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.api.ClearFence
 import com.onyxlens.helix.core.api.DockerApi
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
+import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.MonitoringSourceException
 import com.onyxlens.helix.core.model.SiteConfig
@@ -34,6 +35,7 @@ class DiunLogAlertSource(
         if (diunHostName.isBlank()) {
             throw MonitoringSourceException(AlertSource.DIUN, "No host is set for Diun", notSetUp = true)
         }
+        if (hosts.isEmpty()) throw MonitoringSourceException(AlertSource.DIUN, "The list of hosts is not there")
         val diunHost = HostKeyMatcher.findMatchingHost(hosts, diunHostName)
             ?: throw MonitoringSourceException(AlertSource.DIUN, "Termix has no host named $diunHostName")
 
@@ -95,10 +97,8 @@ class DiunLogAlertSource(
             }
         }
 
-        val diunContainer = containers.firstOrNull { container ->
-            val clean = container.displayName.trim().lowercase(Locale.US)
-            clean == "diun" || clean.endsWith("/diun")
-        } ?: throw MonitoringSourceException(AlertSource.DIUN, "Diun is not running on ${diunHost.displayName}")
+        val diunContainer = diunAmong(containers)
+            ?: throw MonitoringSourceException(AlertSource.DIUN, "Diun is not running on ${diunHost.displayName}")
 
         val logsResult = try {
             dockerApi.getContainerLogs(sessionId, diunContainer.id, tail = DEFAULT_TAIL_LINES)
@@ -115,12 +115,24 @@ class DiunLogAlertSource(
         return parseDiunLogs(logsResult.combinedText)
     }
 
+    /** By its name, else by the name that Compose gives it ("monitoring-diun-1"), else by its image. */
+    private fun diunAmong(containers: List<DockerContainer>): DockerContainer? {
+        fun named(test: (String) -> Boolean) =
+            containers.firstOrNull { test(it.displayName.trim().lowercase(Locale.US)) }
+        return named { it == "diun" || it.endsWith("/diun") }
+            ?: named(COMPOSE_NAME_REGEX::matches)
+            ?: containers.firstOrNull {
+                it.image.substringBefore('@').substringAfterLast('/').substringBefore(':') == "diun"
+            }
+    }
+
     private fun keepSession(startedAt: Int, hostId: Long, sessionId: String) {
         if (sessionId.isNotBlank()) fence.publish(startedAt) { fallbackSessions[hostId] = sessionId }
     }
 
     companion object {
         private const val DEFAULT_TAIL_LINES = 200
+        private val COMPOSE_NAME_REGEX = Regex("""(?:.+[-_])?diun[-_]\d+""")
         private val ANSI_ESCAPE_REGEX = Regex("""\u001B\[[0-9;]*[A-Za-z]""")
         private val IMAGE_UPDATE_REGEX = Regex(
             """(?:New image found|Image update found).*?\bimage=([^\s"']+)""",

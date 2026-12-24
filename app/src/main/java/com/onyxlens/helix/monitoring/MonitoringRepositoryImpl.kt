@@ -170,6 +170,10 @@ private class SourceReports {
         if (!result.hasKuma) notSetUp += AlertSource.UPTIME_KUMA
     }
 
+    fun grafana(result: GrafanaFetchResult) {
+        result.error?.let { errors[AlertSource.GRAFANA] = it }
+    }
+
     fun failed(error: Throwable, vararg sources: AlertSource) {
         if (error is MonitoringSourceException && error.notSetUp) {
             notSetUp += sources
@@ -249,7 +253,13 @@ class MonitoringRepositoryImpl(
                     },
                     onFailure = { reports.failed(it, AlertSource.PROMETHEUS, AlertSource.UPTIME_KUMA) },
                 )
-                grafanaResult.fold(combinedAlerts::addAll) { reports.failed(it, AlertSource.GRAFANA) }
+                grafanaResult.fold(
+                    onSuccess = { grafana ->
+                        combinedAlerts.addAll(grafana.alerts)
+                        reports.grafana(grafana)
+                    },
+                    onFailure = { reports.failed(it, AlertSource.GRAFANA) },
+                )
                 diunResult.fold(combinedAlerts::addAll) { reports.failed(it, AlertSource.DIUN) }
 
                 // Resolve reachability for hosts still lacking an authoritative status (e.g. Windows desktops, ESXi)

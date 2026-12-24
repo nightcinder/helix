@@ -19,8 +19,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -130,6 +132,44 @@ class MonitoringRepositoryImplTest {
         val snapshot = repo.refresh(emptyList()).getOrThrow()
         assertEquals(AlertSource.entries.toSet(), snapshot.sourcesNotSetUp)
         assertEquals(emptyMap<AlertSource, String>(), snapshot.sourceErrors)
+    }
+
+    @Test
+    fun anAnswerWithAPartMissing_reachesTheSnapshot(): Unit = runBlocking {
+        suspend fun refresh(up: String, promAlerts: MockResponse, rules: MockResponse): MonitoringSnapshot {
+            promServer.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val url = requireNotNull(request.requestUrl)
+                    if (url.encodedPath == "/api/v1/alerts") return promAlerts
+                    val samples = if (url.queryParameter("query") == "up") up else ""
+                    return MockResponse()
+                        .setBody("""{"status":"success","data":{"resultType":"vector","result":[$samples]}}""")
+                }
+            }
+            grafanaServer.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if ("alertmanager" in request.path.orEmpty()) MockResponse().setBody("[]") else rules
+            }
+            return MonitoringRepositoryImpl(
+                prometheusClient = PrometheusApiClient(OkHttpClient(), { promServer.url("/").toString().trimEnd('/') }),
+                grafanaClient = GrafanaAlertsClient(OkHttpClient(), { grafanaServer.url("/").toString().trimEnd('/') }),
+                diunSource = DiunLogAlertSource(StubDiunDockerApi(""), diunHostName = ""),
+            ).refresh(emptyList()).getOrThrow()
+        }
+        val down = MockResponse().setResponseCode(503)
+        val node = """{"metric":{"instance":"core","job":"node"},"value":[1,"1"]}"""
+
+        val partly = refresh(node, promAlerts = down, rules = down)
+        assertEquals(setOf(AlertSource.PROMETHEUS, AlertSource.GRAFANA), partly.sourceErrors.keys)
+        assertEquals(setOf(AlertSource.UPTIME_KUMA, AlertSource.DIUN), partly.sourcesNotSetUp)
+
+        val whole = refresh(
+            up = """{"metric":{"instance":"kuma","job":"kuma"},"value":[1,"1"]}""",
+            promAlerts = MockResponse().setBody("""{"status":"success","data":{"alerts":[]}}"""),
+            rules = MockResponse().setBody("""{"status":"success","data":{"groups":[]}}"""),
+        )
+        assertEquals(emptyMap<AlertSource, String>(), whole.sourceErrors)
+        assertEquals(setOf(AlertSource.DIUN), whole.sourcesNotSetUp)
     }
 
     @Test

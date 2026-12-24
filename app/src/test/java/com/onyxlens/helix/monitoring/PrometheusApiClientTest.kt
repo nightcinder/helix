@@ -360,6 +360,13 @@ class PrometheusApiClientTest {
             assertEquals("Prometheus cannot reach Uptime Kuma", it.sourceErrors[AlertSource.UPTIME_KUMA])
         }
 
+        val oneOfTwo = "up" to vectorResponse(
+            """{"metric":{"instance":"kuma:3001","job":"uptime-kuma"},"value":[1,"1"]}""",
+            """{"metric":{"instance":"kuma2:3001","job":"uptime-kuma"},"value":[1,"0"]}""",
+        )
+        answer(oneOfTwo, plexIsUp, "/api/v1/alerts" to noAlerts)
+        assertEquals(setOf(AlertSource.UPTIME_KUMA), client.fetchAll().sourceErrors.keys)
+
         answer(kumaJob(1), "/api/v1/alerts" to noAlerts)
         client.fetchAll().let {
             assertTrue(it.hasKuma)

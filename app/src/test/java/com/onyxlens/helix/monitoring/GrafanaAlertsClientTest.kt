@@ -10,6 +10,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,7 +114,7 @@ class GrafanaAlertsClientTest {
             }
         }
 
-        val alerts = client.fetchActiveAlerts()
+        val alerts = client.fetchActiveAlerts().alerts
         assertEquals(2, alerts.size)
 
         val memAlert = alerts.first { it.title == "HostMemoryHigh" }
@@ -195,7 +196,7 @@ class GrafanaAlertsClientTest {
             }
         }
 
-        val alerts = client.fetchActiveAlerts()
+        val alerts = client.fetchActiveAlerts().alerts
         // MaintenanceWindowAlert stays suppressed (not resurrected by /v1/rules),
         // and BackupLagging with instance=null in /v1/rules does not duplicate active BackupLagging on desktop!
         assertEquals(2, alerts.size)
@@ -238,5 +239,38 @@ class GrafanaAlertsClientTest {
             assertEquals(AlertSource.GRAFANA, e.source)
             assertTrue(e.message.contains("HTML", ignoreCase = true) || e.message.contains("SSO", ignoreCase = true))
         }
+    }
+
+    @Test
+    fun rulesThatCannotBeRead_areReported_andTheOtherAlertsStay(): Unit = runBlocking {
+        fun serve(rules: MockResponse) {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if ("alertmanager" !in request.path.orEmpty()) {
+                        rules
+                    } else {
+                        MockResponse().setBody("""[{"labels":{"alertname":"DiskFull"},"status":{"state":"active"}}]""")
+                    }
+            }
+        }
+        val broken = listOf(
+            MockResponse().setResponseCode(503),
+            MockResponse().setResponseCode(403),
+            MockResponse().setBody("not json"),
+            MockResponse().setBody("[]"),
+            MockResponse().setBody("""{"status":"error","error":"no"}"""),
+            MockResponse().setBody("""{"status":{},"data":{"groups":[]}}"""),
+            MockResponse().setBody("""{"status":"success","data":{}}"""),
+            MockResponse().setBody("""{"status":"success","data":{"groups":[{"rules":[{"state":{}}]}]}}"""),
+            MockResponse().setBody("x".repeat(9_000)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
+        )
+        for (reply in broken) {
+            serve(reply)
+            val result = client.fetchActiveAlerts()
+            assertEquals(listOf("DiskFull"), result.alerts.map { it.title })
+            assertTrue("$reply", result.error != null)
+        }
+        serve(MockResponse().setBody("""{"status":"success","data":{"groups":[]}}"""))
+        assertNull(client.fetchActiveAlerts().error)
     }
 }

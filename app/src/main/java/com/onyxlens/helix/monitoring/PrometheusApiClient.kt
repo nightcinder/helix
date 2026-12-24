@@ -320,8 +320,9 @@ class PrometheusApiClient(
 
         val kuma = kumaDeferred.await()
         val promAlerts = promAlertsDeferred.await()
+        // With one of two out of reach its monitors are missing, so that is not an answer either.
         val kumaUp = upSamples.filter { it.metric["job"].orEmpty().contains("kuma", ignoreCase = true) }
-            .takeIf { it.isNotEmpty() }?.any { it.value >= 1.0 }
+            .takeIf { it.isNotEmpty() }?.all { it.value >= 1.0 }
 
         PrometheusFetchResult(
             alerts = kumaAlerts(kuma.items) + promAlerts.items,

@@ -173,7 +173,26 @@ class DiunLogAlertSourceTest {
         }
         assertTrue("turned off", failure(diunHost = "", hosts = core).notSetUp)
         assertEquals("Diun is not running on core", failure(diunHost = "core", hosts = core).message)
-        assertEquals("Termix has no host named core", failure(diunHost = "core", hosts = emptyList()).message)
+        val nas = listOf(TermixHost(id = 8L, name = "nas"))
+        assertEquals("Termix has no host named core", failure(diunHost = "core", hosts = nas).message)
+        assertEquals("The list of hosts is not there", failure(diunHost = "core", hosts = emptyList()).message)
+    }
+
+    @Test
+    fun diunIsFound_byItsName_itsComposeName_orItsImage(): Unit = runBlocking {
+        suspend fun find(vararg containers: DockerContainer) = runCatching {
+            DiunLogAlertSource(FakeDockerApi(containers = containers.toList(), logs = ""), diunHostName = "core")
+                .fetchDiunAlerts(listOf(TermixHost(id = 7L, name = "core")))
+        }.isSuccess
+        listOf("diun", "/diun", "monitoring-diun-1", "monitoring_diun_1", "diun-1").forEach {
+            assertTrue(it, find(DockerContainer(id = "c", name = it)))
+        }
+        listOf("crazymax/diun", "ghcr.io/crazy-max/diun:4.29", "registry:5000/diun@sha256:ab").forEach {
+            assertTrue(it, find(DockerContainer(id = "c", name = "updates", image = it)))
+        }
+        listOf("diun-exporter", "mydiun", "diunette-1").forEach {
+            assertEquals(it, false, find(DockerContainer(id = "c", name = it, image = "example/$it:1")))
+        }
     }
 
     @Test
