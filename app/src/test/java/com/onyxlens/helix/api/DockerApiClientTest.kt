@@ -101,7 +101,24 @@ class DockerApiClientTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         assertTrue(failure(client).neverSent)
 
-        // The connect itself is sent on, and gets no answer there.
+        // That page answers, with an error or as it should. Neither is a reply to the connect.
+        listOf(500, 504, 200).forEach { code ->
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/login"))
+            server.enqueue(MockResponse().setResponseCode(code).setBody("<html>Sign in</html>"))
+            val answered = failure(client)
+            assertTrue("$code", answered.neverSent)
+            assertEquals("The sign-in page answered instead of Termix", answered.message)
+        }
+        // The same for a redirect that is not followed.
+        server.enqueue(MockResponse().setResponseCode(302))
+        assertTrue(failure(client).neverSent)
+
+        // The connect itself is sent on, and gets its answer there.
+        server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/other"))
+        server.enqueue(MockResponse().setBody("""{"success":true,"status":"success"}"""))
+        assertTrue(client.connectSsh(hostId = 1).connected)
+
+        // It is sent on, and gets no answer there.
         server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/other"))
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         assertFalse(failure(client).neverSent)

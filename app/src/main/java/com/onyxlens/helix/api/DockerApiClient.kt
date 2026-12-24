@@ -97,9 +97,15 @@ class DockerApiClient(
             put("hostId", hostId)
         }
         val body = json.encodeToString(JsonObject.serializer(), payload).toRequestBody(mediaTypeJson)
+        val delivery = Delivery()
         val request = newRequest("POST", "/plugin-api/docker/ssh/connect", body)
-            .newBuilder().tag(Delivery::class.java, Delivery()).build()
+            .newBuilder().tag(Delivery::class.java, delivery).build()
         val response = executeRaw(request, connectClient)
+        if (response.networkResponse != null && !delivery.started) {
+            // Also a page with status 200 says nothing about the connect.
+            response.close()
+            throw TermixApiException.NetworkError("The sign-in page answered instead of Termix", neverSent = true)
+        }
         return handleResponse(response) { bodyString ->
             val root = runCatching { json.parseToJsonElement(bodyString) }.getOrNull() as? JsonObject
             val status = root.stringField("status")
