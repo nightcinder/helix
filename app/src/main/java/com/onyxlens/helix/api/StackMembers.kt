@@ -21,7 +21,8 @@ internal fun DockerContainer.bareName(): String = name.removePrefix("/")
  * Compose names a container `<stack>-<service>-<n>`. A stack whose [DockerStack.serviceCount] matches those names is
  * settled. Every other stack is looked up, because a container can have a name of its own, and that answer is
  * final. An answer can take a container from another stack that looked settled, so this goes on until nothing
- * changes; no stack is looked up twice. A stack without an answer keeps every container that starts with its name.
+ * changes; no stack is looked up twice. A stack without an answer keeps every container that starts with its name,
+ * and a stack that is not deployed has none.
  *
  * [lookUp] gives the names of a stack's containers, or nothing when Termix cannot say.
  */
@@ -32,10 +33,11 @@ internal suspend fun stackMembers(
 ): Map<String, String> {
     val names = containers.filter { it.stackName.isNullOrBlank() }.map { it.bareName() }
     val open = stacks.filter { it.containers.isEmpty() && it.serviceCount > 0 }
+    val deployed = stacks.filter { it.containers.isNotEmpty() || it.serviceCount > 0 }.map { it.name }
     val asked = mutableSetOf<String>()
     val answers = mutableMapOf<String, String>()
     while (true) {
-        val byName = ownersByName(names - answers.keys, stacks.map { it.name } - answers.values.toSet())
+        val byName = ownersByName(names - answers.keys, deployed - answers.values.toSet())
         val byCompose = byName.filter { (name, stack) -> name.removePrefix(stack).matches(SERVICE_AND_NUMBER) }
         val counts = byCompose.values.groupingBy { it }.eachCount()
         val settled = open.filter { it.serviceCount == counts[it.name] }.map { it.name }.toSet()

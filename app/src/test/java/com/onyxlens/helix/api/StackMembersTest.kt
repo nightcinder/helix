@@ -62,8 +62,16 @@ class StackMembersTest {
     }
 
     @Test
-    fun aStackThatIsNotUp_isNotAskedFor() = runTest {
-        assertEquals(emptyMap<String, String>(), members(mapOf("idle" to 0), listOf("other")))
+    fun aStackThatIsNotDeployed_takesNoContainersAndIsNotAskedFor() = runTest {
+        val members = members(mapOf("media" to 0), listOf("media-backup", "media-sonarr-1", "other"))
+        assertEquals(emptyMap<String, String>(), members)
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test
+    fun aStackThatIsNotDeployed_doesNotHideAContainerFromTheShorterName() = runTest {
+        val members = members(mapOf("app" to 1, "app-db" to 0), listOf("app-db-cache-1"))
+        assertEquals(mapOf("app-db-cache-1" to "app"), members)
         assertEquals(emptyList<String>(), asked)
     }
 }
