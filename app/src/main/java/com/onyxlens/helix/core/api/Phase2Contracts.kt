@@ -129,10 +129,14 @@ interface WorkspaceTreeRepository {
     val isLoading: StateFlow<Boolean>
     val lastError: StateFlow<TermixApiException?>
 
-    suspend fun connectHostWorkspace(hostId: Long): Result<DockerSshSession>
+    /**
+     * Connects to the host anew and reads its containers and stacks, for a press on it or on Refresh. When the connect
+     * fails, a session that is still there is read. It logs in once at most, because a host can ban the address after
+     * a few refused logins.
+     */
+    suspend fun openHost(hostId: Long): Result<Unit>
 
-    suspend fun refreshDockerTree(hostId: Long): Result<Unit>
-
+    /** Reads the host again by itself, so a caller must not. */
     suspend fun performContainerAction(
         hostId: Long,
         containerId: String,
@@ -145,6 +149,7 @@ interface WorkspaceTreeRepository {
         tail: Int = 200,
     ): Result<DockerLogsResult>
 
+    /** Reads the host again by itself, like [performContainerAction]. */
     suspend fun performStackAction(
         hostId: Long,
         stackName: String,

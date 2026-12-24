@@ -118,6 +118,13 @@ class PanelsAlertsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Disk almost full").assertDoesNotExist()
         assertEquals(2L, dashboard.uiState.value.selectedHostId)
+
+        // The alert can be newer than what was read of the host that is open already.
+        val reads = repo.dockerLoads.count { it == 2L }
+        pressBell()
+        composeRule.onNodeWithContentDescription("Open, Disk almost full").performClick()
+        composeRule.waitForIdle()
+        assertEquals(reads + 1, repo.dockerLoads.count { it == 2L })
     }
 
     private lateinit var dashboard: DashboardViewModel

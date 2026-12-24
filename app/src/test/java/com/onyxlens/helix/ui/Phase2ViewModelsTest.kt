@@ -133,12 +133,6 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
     var lastContainerAction: Triple<Long, String, DockerContainerAction>? = null
     var lastWrittenFile: Triple<Long, String, String>? = null
 
-    override suspend fun connectHostWorkspace(hostId: Long): Result<DockerSshSession> {
-        val session = DockerSshSession(sessionId = "sess_$hostId", hostId = hostId)
-        _dockerSessionsByHost.value = _dockerSessionsByHost.value + (hostId to session)
-        return reply(hostId, session)
-    }
-
     /** Hosts whose calls fail; like the real repository, a failure is also left in [lastError]. */
     var failures: Map<Long, TermixApiException> = emptyMap()
 
@@ -155,7 +149,9 @@ class FakeWorkspaceTreeRepository : WorkspaceTreeRepository {
 
     val dockerLoads = mutableListOf<Long>()
 
-    override suspend fun refreshDockerTree(hostId: Long): Result<Unit> {
+    override suspend fun openHost(hostId: Long): Result<Unit> {
+        val session = DockerSshSession(sessionId = "sess_$hostId", hostId = hostId)
+        _dockerSessionsByHost.value = _dockerSessionsByHost.value + (hostId to session)
         dockerLoads += hostId
         beforeReply(hostId)
         refreshFailure?.let {

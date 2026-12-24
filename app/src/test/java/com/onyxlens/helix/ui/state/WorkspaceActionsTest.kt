@@ -99,6 +99,36 @@ class WorkspaceActionsTest {
     }
 
     @Test
+    fun `an answer that got lost is no failure when the containers show that it worked`() = runTest(dispatcher) {
+        fun afterwards(verb: DockerContainerAction, state: String): RowAction? {
+            containerIs(if (verb == DockerContainerAction.START) "exited" else "running")
+            repo.failures = mapOf(HOST to refused)
+            repo.beforeReply = { containerIs(state) }
+            workspace.performContainerAction("a", verb)
+            runCurrent()
+            return action.also { advanceUntilIdle() }
+        }
+        advanceUntilIdle()
+        assertEquals(ActionPhase.DONE, afterwards(DockerContainerAction.START, "running")?.phase)
+        assertEquals(ActionPhase.DONE, afterwards(DockerContainerAction.STOP, "exited")?.phase)
+        assertEquals(ActionPhase.FAILED, afterwards(DockerContainerAction.START, "exited")?.phase)
+        assertEquals(ActionPhase.FAILED, afterwards(DockerContainerAction.STOP, "running")?.phase)
+        assertEquals(ActionPhase.FAILED, afterwards(DockerContainerAction.STOP, "restarting")?.phase)
+        assertEquals("cannot be seen", ActionPhase.FAILED, afterwards(DockerContainerAction.RESTART, "running")?.phase)
+    }
+
+    @Test
+    fun `a failed action is not done because it was so before the press`() = runTest(dispatcher) {
+        advanceUntilIdle()
+        repo.failures = mapOf(HOST to refused)
+        // The other window was faster.
+        containerIs("exited")
+        workspace.performContainerAction("a", DockerContainerAction.STOP)
+        runCurrent()
+        assertEquals(ActionPhase.FAILED, action?.phase)
+    }
+
+    @Test
     fun `a start that leaves nothing running says so until it runs`() = runTest(dispatcher) {
         containerIs("exited")
         advanceUntilIdle()

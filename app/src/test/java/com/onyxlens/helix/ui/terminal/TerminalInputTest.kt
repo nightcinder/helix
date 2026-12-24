@@ -293,10 +293,7 @@ class TerminalInputTest {
         override val isLoading: StateFlow<Boolean> = MutableStateFlow(false)
         override val lastError: StateFlow<TermixApiException?> = MutableStateFlow(null)
 
-        override suspend fun connectHostWorkspace(hostId: Long): Result<DockerSshSession> =
-            Result.failure(UnsupportedOperationException())
-
-        override suspend fun refreshDockerTree(hostId: Long): Result<Unit> = Result.success(Unit)
+        override suspend fun openHost(hostId: Long): Result<Unit> = Result.success(Unit)
 
         override suspend fun performContainerAction(
             hostId: Long,

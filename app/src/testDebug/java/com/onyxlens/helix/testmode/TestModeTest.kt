@@ -120,8 +120,7 @@ class TestModeTest {
             SftpApiClient(http, FakeTermixServer.BASE_URL),
             StandardTestDispatcher(testScheduler),
         )
-        assertTrue(repo.connectHostWorkspace(1).isSuccess)
-        assertTrue(repo.refreshDockerTree(1).isSuccess)
+        assertTrue(repo.openHost(1).isSuccess)
         assertEquals(listOf("legacy", "media", "monitoring"), repo.stacksByHost.value.getValue(1).map { it.name })
         assertEquals(7, repo.containersByHost.value.getValue(1).size)
         assertEquals(listOf("etc", "lost+found", "opt", "srv"), repo.browseSftpDirectory(1, "/").getOrThrow().map { it.name })

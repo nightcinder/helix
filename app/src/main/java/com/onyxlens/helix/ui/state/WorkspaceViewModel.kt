@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.onyxlens.helix.core.api.WorkspaceTreeRepository
+import com.onyxlens.helix.core.model.DockerActionResult
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStack
@@ -194,6 +195,14 @@ private fun WorkspaceUiState.withoutOldStarts(containers: Map<Long, List<DockerC
         },
     )
 
+/** A restart leaves nothing to see, so it never is. */
+private fun List<DockerContainer>.isAlready(verb: RowVerb, id: String): Boolean = when (verb) {
+    RowVerb.START -> find(id)?.isRunning == true
+    // Not while it restarts again and again: that is not running, and not stopped either.
+    RowVerb.STOP -> find(id)?.state.equals("exited", ignoreCase = true)
+    else -> false
+}
+
 private fun List<DockerContainer>?.find(id: String): DockerContainer? = this?.firstOrNull { it.id == id }
 
 /** Applies a reply for [hostId] only while that host is still the selected one. */
@@ -275,8 +284,7 @@ class WorkspaceViewModel(
         _uiState.updateIfSelected(hostId) { it.copy(isLoading = true, filesLoading = true) }
         viewModelScope.launch {
             // Each failure comes from its own reply: the repository's lastError does not say which host it is for.
-            workspaceRepo.connectHostWorkspace(hostId)
-            val dockerError = workspaceRepo.refreshDockerTree(hostId).exceptionOrNull()?.let(::reasonOf)
+            val dockerError = workspaceRepo.openHost(hostId).exceptionOrNull()?.let(::reasonOf)
             _uiState.updateIfSelected(hostId) { it.copy(errorMessage = dockerError, isLoading = false) }
             // The host or the folder may have changed since.
             val now = _uiState.value
@@ -296,7 +304,11 @@ class WorkspaceViewModel(
             verb == RowVerb.STOP || containersByHost.value[hostId].find(containerId)?.isRunning != false
         }
         rows.start(RowKey(hostId, RowKey.Kind.CONTAINER, containerId), verb, worked) {
-            workspaceRepo.performContainerAction(hostId, containerId, action)
+            val wasSo = containersByHost.value[hostId]?.isAlready(verb, containerId) == true
+            val reply = workspaceRepo.performContainerAction(hostId, containerId, action)
+            // The answer can be lost while Docker does it. A state that was there before the press says nothing.
+            val isSo = !wasSo && reply.isFailure && containersByHost.value[hostId]?.isAlready(verb, containerId) == true
+            if (isSo) Result.success(DockerActionResult(success = true)) else reply
         }
     }
 
