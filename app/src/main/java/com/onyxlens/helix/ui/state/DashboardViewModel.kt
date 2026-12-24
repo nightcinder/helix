@@ -114,7 +114,8 @@ class DashboardViewModel(
                     )
                 }
                 if (session.isAuthenticated) {
-                    refreshHomelabData()
+                    // Also runs when the sign-in is renewed.
+                    refreshHomelabData(asked = false)
                 }
             }
         }
@@ -223,7 +224,9 @@ class DashboardViewModel(
         refreshMetricsForHost(hostId)
     }
 
-    fun refreshHomelabData() {
+    /** [asked]: the user pressed for it, so a host login that went wrong may be tried once more. */
+    fun refreshHomelabData(asked: Boolean = true) {
+        if (asked) monitoringRepository?.retryLogins()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             repository.refreshDashboard()

@@ -66,9 +66,16 @@ class WorkspaceAlertsTest {
             ),
         )
         override val isLoading = MutableStateFlow(false)
-        override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>) =
-            Result.success(snapshot.value)
+        var checks = 0
+        override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>): Result<MonitoringSnapshot> {
+            checks++
+            return Result.success(snapshot.value)
+        }
         override fun clearData() = Unit
+        var loginRetries = 0
+        override fun retryLogins() {
+            loginRetries++
+        }
     }
 
     private fun containersOnNas(state: String) {
@@ -78,11 +85,12 @@ class WorkspaceAlertsTest {
         composeRule.waitForIdle()
     }
 
-    private fun show() {
+    private fun show(hosts: List<TermixHost> = listOf(core, nas)) {
         val dashboard = DashboardViewModel(
             authManager = FakeAuthManager(),
-            repository = FakeHomelabRepository().apply { _hosts.value = listOf(core, nas) },
+            repository = FakeHomelabRepository().apply { _hosts.value = hosts },
             displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
+            monitoringRepository = monitoring,
         )
         workspace.selectHost(core.id)
         val alerts = MonitoringViewModel(monitoring)
@@ -110,6 +118,23 @@ class WorkspaceAlertsTest {
         composeRule.onAllNodesWithText("Start").assertCountEquals(0)
         composeRule.onNodeWithText("Open").performClick()
         assertEquals(listOf(nas.id), opened)
+    }
+
+    @Test
+    fun tryAgain_allowsOneMoreLogin_aCheckByItselfDoesNot() {
+        monitoring.snapshot.value =
+            monitoring.snapshot.value.copy(sourceErrors = mapOf(AlertSource.DIUN to "authentication failed"))
+        show()
+        assertEquals(0, monitoring.loginRetries)
+        composeRule.onNodeWithText("Try again").performClick()
+        assertEquals(1, monitoring.loginRetries)
+    }
+
+    @Test
+    fun aCheckByItselfWhileThereAreNoHosts_allowsNoLogin() {
+        show(hosts = emptyList())
+        assertTrue("it goes through the dashboard", monitoring.checks > 0)
+        assertEquals(0, monitoring.loginRetries)
     }
 
     @Test

@@ -200,6 +200,8 @@ sealed class TermixApiException(
     class NetworkError(
         message: String,
         cause: Throwable? = null,
+        /** There was no connection to send the request on. False when that is not known. */
+        val neverSent: Boolean = false,
     ) : TermixApiException(message, cause)
 
     class ParseError(

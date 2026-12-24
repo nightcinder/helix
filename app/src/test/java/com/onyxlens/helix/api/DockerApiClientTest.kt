@@ -7,14 +7,21 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 
 class DockerApiClientTest {
 
@@ -40,6 +47,85 @@ class DockerApiClientTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun aConnectThatWaitsForTheUser_isNoSession() = runTest {
+        // Plugin-Docker 1.5.0, `parkTotp` and the case "browser".
+        listOf(
+            """{"requires_totp":true,"sessionId":"s1","prompt":"Verification code:","connectionLogs":[]}""",
+            """{"requires_browser_sign_in":true,"sessionId":"s1","label":"OPKSSH","connectionLogs":[]}""",
+        ).forEach { body ->
+            server.enqueue(MockResponse().setBody(body))
+            val error = runCatching { client.connectSsh(hostId = 1) }.exceptionOrNull() as TermixApiException
+            assertTrue(error.message, "asks for a code or a sign-in" in error.message.orEmpty())
+            assertTrue("not again without the user", error.mayHaveLoggedIn())
+        }
+    }
+
+    @Test
+    fun aConnect_knowsWhetherItsRequestWasSent() = runTest {
+        suspend fun failure(of: DockerApiClient) =
+            runCatching { of.connectSsh(hostId = 1) }.exceptionOrNull() as TermixApiException.NetworkError
+
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val noAnswer = failure(client)
+        assertTrue("${noAnswer.cause}", noAnswer.cause is SocketTimeoutException)
+        assertFalse(noAnswer.neverSent)
+
+        // The same exception, but from connecting.
+        val unreachable = object : SocketFactory() {
+            private fun socket() = object : Socket() {
+                override fun connect(endpoint: SocketAddress?, timeout: Int) = throw SocketTimeoutException("connect")
+            }
+            override fun createSocket(): Socket = socket()
+            override fun createSocket(host: String?, port: Int) = socket()
+            override fun createSocket(host: String?, port: Int, local: InetAddress?, localPort: Int) = socket()
+            override fun createSocket(host: InetAddress?, port: Int) = socket()
+            override fun createSocket(host: InetAddress?, port: Int, local: InetAddress?, localPort: Int) = socket()
+        }
+        val away = OkHttpClient.Builder().socketFactory(unreachable).build()
+        val noConnection = failure(DockerApiClient(away, server.url("/").toString()))
+        assertTrue("${noConnection.cause}", noConnection.cause is SocketTimeoutException)
+        assertTrue(noConnection.neverSent)
+
+        // The sign-in at the proxy has expired, and the page it sends to cannot be reached.
+        val closed = MockWebServer().apply { start() }
+        val gone = closed.url("/login").toString()
+        closed.shutdown()
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", gone))
+        assertTrue(failure(client).neverSent)
+
+        // That page does not answer.
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/login"))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        assertTrue(failure(client).neverSent)
+
+        // That page answers, with an error or as it should. Neither is a reply to the connect.
+        listOf(500, 504, 200).forEach { code ->
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/login"))
+            server.enqueue(MockResponse().setResponseCode(code).setBody("<html>Sign in</html>"))
+            val answered = failure(client)
+            assertTrue("$code", answered.neverSent)
+            assertEquals("The sign-in page answered instead of Termix", answered.message)
+        }
+        // The same for a redirect that is not followed.
+        server.enqueue(MockResponse().setResponseCode(302))
+        assertTrue(failure(client).neverSent)
+
+        // The connect itself is sent on, and gets its answer there.
+        server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/other"))
+        server.enqueue(MockResponse().setBody("""{"success":true,"status":"success"}"""))
+        assertTrue(client.connectSsh(hostId = 1).connected)
+
+        // It is sent on, and gets no answer there.
+        server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/other"))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        assertFalse(failure(client).neverSent)
+
+        // The server speaks no TLS.
+        val https = server.url("/").newBuilder().scheme("https").build().toString()
+        assertTrue(failure(DockerApiClient(OkHttpClient(), https)).neverSent)
     }
 
     @Test

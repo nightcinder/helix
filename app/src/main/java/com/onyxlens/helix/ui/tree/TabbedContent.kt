@@ -702,9 +702,10 @@ private fun AlertsTabContent(env: TabEnv) {
             if (mon != null && env.dashboardState.hosts.isNotEmpty()) {
                 mon.refresh(env.dashboardState.hosts, env.dashboardState.wolDevices)
             } else {
-                env.dashboard.refreshHomelabData()
+                env.dashboard.refreshHomelabData(asked = false)
             }
         },
+        onTryAgain = { env.monitoring?.retryLogins() },
         action = { _, host -> terminalAction(host, env.onOpenHostTerminal) },
         modifier = Modifier.padding(horizontal = 24.dp),
     )

@@ -48,6 +48,10 @@ server=docker-host,nvidia-gpu-exporter,192.0.2.10;desktop=192.0.2.20;nas=esxi,vc
   `-suffix`.
 - An Uptime Kuma monitor that matches no alias is shown under its own hostname. Without one it is shown as
   "host unknown". Helix never assigns it to another host.
+- When the SSH login to the Diun host fails, Helix does not repeat it by itself, because the host could ban the address.
+  Press "Try again" under the alerts, or Refresh, for one more login.
+  A host that Termix reports as unreachable or as refusing the connection, as when it restarts, is tried again by
+  itself. A connect that gets no answer in time is not, because the login may have gone through.
 - Diun image updates carry no host: the Diun log does not say which host uses the image. They are listed under the
   alerts and are not part of the alert count.
 

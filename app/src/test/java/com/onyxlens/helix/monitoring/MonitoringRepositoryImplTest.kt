@@ -13,6 +13,7 @@ import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.MonitoringSnapshot
+import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolDevice
 import kotlinx.coroutines.CompletableDeferred
@@ -251,9 +252,11 @@ class MonitoringRepositoryImplTest {
         assertEquals("workstation", HostKeyMatcher.knownCanonicalHostOrNull("workstation"))
 
         var connectCalls = 0
+        var refuse = false
         val countingDockerApi = object : DockerApi {
             override suspend fun connectSsh(hostId: Long): DockerSshSession {
                 connectCalls++
+                if (refuse) throw TermixApiException.HttpError(500, message = "authentication failed")
                 return DockerSshSession(sessionId = "s-$connectCalls", hostId = hostId)
             }
             override suspend fun keepaliveSsh(sessionId: String) = true
@@ -267,10 +270,10 @@ class MonitoringRepositoryImplTest {
             override suspend fun stackAction(sessionId: String, stackName: String, action: DockerStackAction) =
                 DockerActionResult(success = true)
         }
-        promServer.enqueue(MockResponse().setResponseCode(403))
-        grafanaServer.enqueue(MockResponse().setResponseCode(403))
-        promServer.enqueue(MockResponse().setResponseCode(403))
-        grafanaServer.enqueue(MockResponse().setResponseCode(403))
+        repeat(4) {
+            promServer.enqueue(MockResponse().setResponseCode(403))
+            grafanaServer.enqueue(MockResponse().setResponseCode(403))
+        }
 
         val repo = MonitoringRepositoryImpl(
             prometheusClient = PrometheusApiClient(OkHttpClient(), { promServer.url("/").toString().trimEnd('/') }),
@@ -282,8 +285,12 @@ class MonitoringRepositoryImplTest {
         assertEquals(1, connectCalls)
 
         repo.clearData()
+        refuse = true
+        repeat(2) { repo.refresh(hosts) }
+        assertEquals("a refused login is not repeated", 2, connectCalls)
+        repo.retryLogins()
         repo.refresh(hosts)
-        assertEquals(2, connectCalls)
+        assertEquals("but it is for a press", 3, connectCalls)
     }
 
     @Test
