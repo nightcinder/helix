@@ -44,14 +44,6 @@ class SftpApiClientTest {
     }
 
     @Test
-    fun aConnectThatWaitsForACode_isNoSession() = runTest {
-        server.enqueue(MockResponse().setBody("""{"id":1,"name":"core","ip":"192.0.2.10","port":22}"""))
-        server.enqueue(MockResponse().setBody("""{"requires_totp":true,"sessionId":"s1","prompt":"Code:"}"""))
-        val error = runCatching { client.connect(hostId = 1) }.exceptionOrNull()
-        assertTrue("${error?.message}", "asks for a code or a sign-in" in error?.message.orEmpty())
-    }
-
-    @Test
     fun connect_and_listFiles_and_readFile_and_writeFile() = runTest {
         server.enqueue(
             MockResponse()

@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+@Immutable
+data class FirstSeen(val source: AlertSource, val atMs: Long)
+
 /** Three checks of a screen that shows alerts. */
 private const val LONGEST_GAP_MS = 90_000L
 
@@ -28,8 +31,8 @@ private const val LONGEST_GAP_MS = 90_000L
 data class MonitoringUiState(
     val snapshot: MonitoringSnapshot = MonitoringSnapshot(),
     val isLoading: Boolean = false,
-    /** For each alert id the check that first had it, in epoch ms. An alert that went away starts anew. */
-    val openSince: Map<String, Long> = emptyMap(),
+    /** For each alert id since when it can be there. An alert that went away starts anew. */
+    private val firstSeen: Map<String, FirstSeen> = emptyMap(),
 ) {
     private val deduplicatedAlerts: List<MonitoringAlert>
         get() = snapshot.alerts
@@ -71,13 +74,19 @@ data class MonitoringUiState(
         get() = sourcesSetUp - AlertSource.DIUN
 
     internal fun after(next: MonitoringSnapshot): MonitoringUiState {
-        val now = next.lastUpdatedEpochMs ?: return copy(snapshot = next, openSince = emptyMap())
+        val now = next.lastUpdatedEpochMs ?: return copy(snapshot = next, firstSeen = emptyMap())
+        val before = snapshot.lastUpdatedEpochMs ?: 0L
         // After a pause nobody knows whether an alert was there all the time, so it counts as a new one.
-        val known = if (now - (snapshot.lastUpdatedEpochMs ?: 0L) <= LONGEST_GAP_MS) openSince else emptyMap()
-        val open = next.alerts.associate { it.id to (known[it.id] ?: now) }
-        // A source that did not answer does not say that its alerts are over.
-        return copy(snapshot = next, openSince = if (next.sourceErrors.isEmpty()) open else known + open)
+        val known = if (now - before <= LONGEST_GAP_MS) firstSeen else emptyMap()
+        // A new one began after the check before this one, not at this one: a start may have failed in between.
+        val earliest = maxOf(before, now - LONGEST_GAP_MS)
+        val open = next.alerts.associate { it.id to (known[it.id] ?: FirstSeen(it.source, earliest)) }
+        // A source that did not answer does not say that its own alerts are over.
+        return copy(snapshot = next, firstSeen = known.filterValues { it.source in next.sourceErrors } + open)
     }
+
+    /** The earliest time that this outage can have begun, in epoch ms. */
+    fun openSince(alertId: String): Long? = firstSeen[alertId]?.atMs
 
     fun metricsForHost(host: TermixHost): PrometheusHostMetrics? =
         snapshot.hostMetricsByKey[HostKeyMatcher.canonicalKeyForHost(host)]

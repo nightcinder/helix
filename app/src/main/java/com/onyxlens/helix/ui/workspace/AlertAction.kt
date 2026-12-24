@@ -35,11 +35,11 @@ internal fun workspaceAction(
         container == null || container.isRunning ->
             AlertAction("Open", note = last?.doneNote(container)) { open(host) }
         else -> {
-            // A stop that went wrong is no reason to say "Try again" on a button that starts.
+            // The button starts, so only a start can be tried again. Why a restart failed still helps; a stop does not.
             val own = last?.takeIf { it.verb != RowVerb.STOP }
-            val again = own?.phase == ActionPhase.FAILED || own?.phase == ActionPhase.UNSEEN
+            val wrong = own?.phase == ActionPhase.FAILED || own?.phase == ActionPhase.UNSEEN
             AlertAction(
-                label = if (again) "Try again" else "Start",
+                label = if (wrong && own?.verb == RowVerb.START) "Try again" else "Start",
                 busy = last?.phase == ActionPhase.BUSY,
                 note = stoppedNote(container, own),
                 run = { start(host, container) },

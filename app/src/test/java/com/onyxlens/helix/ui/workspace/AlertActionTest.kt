@@ -96,6 +96,10 @@ class AlertActionTest {
         assertNull(stopFailed.note)
         assertTrue(action(grafana, RowAction(RowVerb.STOP, ActionPhase.BUSY))!!.busy)
 
+        val restartFailed = action(grafana, RowAction(RowVerb.RESTART, ActionPhase.FAILED, "Port in use"))!!
+        assertEquals("Start", restartFailed.label)
+        assertEquals(Line("grafana did not restart. Port in use", Tone.ERROR), restartFailed.note)
+
         // Crashed some time after a start that went well.
         val crashed = action(grafana.copy(status = "Exited (1) 5 seconds ago"))!!
         assertEquals("Start", crashed.label)

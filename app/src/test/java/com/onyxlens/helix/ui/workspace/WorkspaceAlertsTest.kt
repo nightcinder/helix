@@ -97,7 +97,7 @@ class WorkspaceAlertsTest {
     @Test
     fun start_runsOnTheHostOfTheAlert_notOnTheOneThatIsOpen() {
         show()
-        assertTrue("reads the host of the alert", nas.id in repo.dockerLoads)
+        assertTrue("no login just to look", nas.id !in repo.dockerLoads)
         composeRule.onNodeWithText("Open").assertIsDisplayed()
 
         containersOnNas("exited")
@@ -110,21 +110,6 @@ class WorkspaceAlertsTest {
         composeRule.onAllNodesWithText("Start").assertCountEquals(0)
         composeRule.onNodeWithText("Open").performClick()
         assertEquals(listOf(nas.id), opened)
-    }
-
-    @Test
-    fun everyCheck_readsTheContainersAgain_soAHostThatWasBootingGetsItsStart() {
-        repo.failures = mapOf(nas.id to TermixApiException.NetworkError("booting"))
-        show()
-        composeRule.onNodeWithText("Open").assertIsDisplayed()
-        val before = repo.dockerLoads.count { it == nas.id }
-
-        repo.failures = emptyMap()
-        monitoring.snapshot.value = monitoring.snapshot.value.copy(lastUpdatedEpochMs = 2L)
-        composeRule.waitForIdle()
-        assertEquals("the same alert, a new check", before + 1, repo.dockerLoads.count { it == nas.id })
-        containersOnNas("exited")
-        composeRule.onNodeWithText("Start").assertIsDisplayed()
     }
 
     @Test
@@ -155,6 +140,21 @@ class WorkspaceAlertsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Start").assertIsDisplayed()
         composeRule.onAllNodesWithText("did not start", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun aFailureBeforeTheFirstCheckAfterAPause_stays() {
+        show()
+        containersOnNas("exited")
+        repo.failures = mapOf(nas.id to TermixApiException.NetworkError("Port in use"))
+        composeRule.onNodeWithText("Start").performClick()
+        composeRule.waitForIdle()
+        // The list on screen was old. The check that ran meanwhile ends after the start did.
+        monitoring.snapshot.value =
+            monitoring.snapshot.value.copy(lastUpdatedEpochMs = System.currentTimeMillis() + 1_000L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("plex did not start", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Try again").assertIsDisplayed()
     }
 
     @Test

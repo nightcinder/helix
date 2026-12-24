@@ -148,22 +148,6 @@ class WorkspaceActionsTest {
     }
 
     @Test
-    fun `a host that is still being read is not asked twice`() = runTest(dispatcher) {
-        advanceUntilIdle()
-        val reply = CompletableDeferred<Unit>()
-        repo.beforeReply = { reply.await() }
-        val before = repo.dockerLoads.size
-        repeat(2) { workspace.readContainersOf(setOf(HOST)) }
-        runCurrent()
-        assertEquals(before + 1, repo.dockerLoads.size)
-        reply.complete(Unit)
-        advanceUntilIdle()
-        workspace.readContainersOf(setOf(HOST))
-        advanceUntilIdle()
-        assertEquals(before + 2, repo.dockerLoads.size)
-    }
-
-    @Test
     fun `a reply after sign-out brings no row back`() = runTest(dispatcher) {
         advanceUntilIdle()
         val reply = CompletableDeferred<Unit>()

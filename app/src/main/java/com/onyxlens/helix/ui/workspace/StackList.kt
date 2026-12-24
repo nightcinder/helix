@@ -256,7 +256,7 @@ private fun Reason(text: String) {
         // Docker puts the reason at the end.
         maxLines = 10,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(end = 12.dp, bottom = 8.dp),
+        modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 
