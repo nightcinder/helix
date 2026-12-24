@@ -56,7 +56,8 @@ internal fun AlertList(
     onTerminal: ((TermixHost) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val now = checkedNow(state, canCheck = hosts.isNotEmpty(), onCheck = onCheck)
+    // At first the hosts are still on their way. Once there is a result it has to stay fresh, also without hosts.
+    val now = checkedNow(state, canCheck = hosts.isNotEmpty() || state.hasLoaded, onCheck = onCheck)
     // Only for a press: the check that runs by itself should not make the button blink.
     var pressed by remember { mutableStateOf(false) }
     LaunchedEffect(state.isLoading) { if (!state.isLoading) pressed = false }
@@ -65,7 +66,8 @@ internal fun AlertList(
             label = "Try again",
             onClick = {
                 pressed = true
-                onCheck()
+                // The check that is running is the answer to this press.
+                if (!state.isLoading) onCheck()
             },
             variant = HelixButtonVariant.Secondary,
             pending = pressed && state.isLoading,
@@ -150,7 +152,7 @@ private fun OpenAlerts(
             if (index > 0) HorizontalDivider(color = HelixDivider)
             val host = MonitoringViewModel.resolveAlertTargetHost(alert, hosts)
             val terminal = onTerminal?.takeIf { host?.enableTerminal == true }
-            TileRow(alert.title, alertLine(alert, host, now)) {
+            TileRow(alert.title, alertLine(alert, host, now), severityName(alert)) {
                 if (host != null && terminal != null) {
                     HelixButton(
                         label = "Terminal",
@@ -167,7 +169,7 @@ private fun OpenAlerts(
 }
 
 @Composable
-private fun TileRow(title: String, line: Line, action: @Composable () -> Unit) {
+private fun TileRow(title: String, line: Line, severity: String? = null, action: @Composable () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -176,7 +178,8 @@ private fun TileRow(title: String, line: Line, action: @Composable () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+        val spoken = Modifier.semantics(mergeDescendants = true) { severity?.let { stateDescription = it } }
+        Column(modifier = Modifier.weight(1f).then(spoken)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = HelixText)
             if (line.text.isNotEmpty()) {
                 Text(

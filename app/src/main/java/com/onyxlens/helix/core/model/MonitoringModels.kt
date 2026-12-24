@@ -64,6 +64,8 @@ data class MonitoringSnapshot(
     val hostUpByKey: Map<String, Boolean> = emptyMap(),
     /** Why a source did not answer, or not in full. Some or all of its alerts are missing from [alerts]. */
     val sourceErrors: Map<AlertSource, String> = emptyMap(),
+    /** The ones in [sourceErrors] that did answer, but not in full. */
+    val sourcesInPart: Set<AlertSource> = emptySet(),
     /** Sources this build or person has no server for. They neither answered nor failed. */
     val sourcesNotSetUp: Set<AlertSource> = emptySet(),
     val lastUpdatedEpochMs: Long? = null,

@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
 import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.monitoring.HostKeyMatcher
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import java.util.concurrent.TimeUnit
 
@@ -37,8 +38,16 @@ internal fun alertLine(alert: MonitoringAlert, host: TermixHost?, nowMs: Long): 
         AlertSeverity.INFO -> Tone.NORMAL
     }
     val text = parts.joinToString(", ")
-    // The name of a host keeps its own spelling; "host unknown" starts a line here.
-    return Line(if (host == null) text.replaceFirstChar { it.uppercase() } else text, tone)
+    // A name keeps its own spelling; "host unknown" is not a name, and starts a line here.
+    val named = where != HostKeyMatcher.UNATTRIBUTED_HOST
+    return Line(if (named) text else text.replaceFirstChar { it.uppercase() }, tone)
+}
+
+/** The colour of a row, for who cannot see it. */
+internal fun severityName(alert: MonitoringAlert): String = when (alert.severity) {
+    AlertSeverity.CRITICAL -> "Critical"
+    AlertSeverity.WARNING -> "Warning"
+    AlertSeverity.INFO -> "Info"
 }
 
 /** Instead of the list, when it is empty. */
@@ -56,10 +65,13 @@ internal fun sourcesLine(state: MonitoringUiState): Line {
     return when {
         asked.isEmpty() -> Line("No alert source is set up. Add Prometheus or Grafana in Settings.")
         silent.isNotEmpty() -> {
-            // Alerts from a source that also reports an error: it answered, but something is missing.
-            val inPart = state.snapshot.alerts.any { it.source in silent }
-            val how = if (inPart) "did not answer in full" else "did not answer"
-            Line("${named(silent)} $how.${theOthers(answered.size)}", Tone.WARNING)
+            val (inPart, notAtAll) = silent.partition { it in state.snapshot.sourcesInPart }
+            val said = listOfNotNull(
+                notAtAll.takeIf { it.isNotEmpty() }?.let { "${named(it)} did not answer." },
+                inPart.takeIf { it.isNotEmpty() }?.let { "${named(it)} answered only in part." },
+                theOthers(answered.size, did = if (inPart.isEmpty()) "did" else "answered in full"),
+            )
+            Line(said.joinToString(" "), Tone.WARNING)
         }
         state.watchersSetUp.isEmpty() ->
             Line("Diun answered, but it only finds newer images. Add Prometheus or Grafana in Settings.")
@@ -69,11 +81,11 @@ internal fun sourcesLine(state: MonitoringUiState): Line {
     }
 }
 
-private fun theOthers(count: Int): String = when (count) {
-    0 -> ""
-    1 -> " The other one did."
-    2 -> " The other two did."
-    else -> " The other three did."
+private fun theOthers(count: Int, did: String): String? = when (count) {
+    0 -> null
+    1 -> "The other one $did."
+    2 -> "The other two $did."
+    else -> "The other three $did."
 }
 
 private fun named(sources: List<AlertSource>): String {

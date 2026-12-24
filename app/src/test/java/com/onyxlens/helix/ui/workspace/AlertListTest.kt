@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -123,6 +124,34 @@ class AlertListTest {
         assertEquals("nothing to check with", 0, checks)
         composeRule.onNodeWithText("Try again").performClick()
         assertEquals(1, checks)
+    }
+
+    @Test
+    fun withoutHosts_aResultStaysFresh() {
+        hosts = emptyList()
+        state = loaded()
+        show()
+        assertEquals(1, checks)
+        composeRule.mainClock.advanceTimeBy(HALF_A_MINUTE)
+        composeRule.waitForIdle()
+        assertEquals(2, checks)
+    }
+
+    @Test
+    fun tryAgain_duringACheck_waitsForThatOne() {
+        state = loaded(errors = mapOf(AlertSource.GRAFANA to "HTTP 503")).copy(isLoading = true)
+        show()
+        composeRule.onNodeWithText("Try again").performClick()
+        composeRule.onNodeWithText("Try again").assertIsNotEnabled()
+        assertEquals(0, checks)
+    }
+
+    @Test
+    fun theColourOfARow_isSpokenToo() {
+        state = loaded(alert("a", "core"), alert("b", "core").copy(severity = AlertSeverity.CRITICAL))
+        show()
+        composeRule.onNode(hasText("Alert a") and hasStateDescription("Warning")).assertIsDisplayed()
+        composeRule.onNode(hasText("Alert b") and hasStateDescription("Critical")).assertIsDisplayed()
     }
 
     @Test

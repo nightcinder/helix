@@ -26,6 +26,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -163,15 +164,19 @@ object HostKeyMatcher {
 /** Which sources did not answer, and which there are not. Every other source answered. */
 private class SourceReports {
     val errors = linkedMapOf<AlertSource, String>()
+    val inPart = mutableSetOf<AlertSource>()
     val notSetUp = mutableSetOf<AlertSource>()
 
     fun prometheus(result: PrometheusFetchResult) {
         errors += result.sourceErrors
+        if (result.kumaInPart) inPart += AlertSource.UPTIME_KUMA
         if (!result.hasKuma) notSetUp += AlertSource.UPTIME_KUMA
     }
 
     fun grafana(result: GrafanaFetchResult) {
-        result.error?.let { errors[AlertSource.GRAFANA] = it }
+        val error = result.error ?: return
+        errors[AlertSource.GRAFANA] = error
+        inPart += AlertSource.GRAFANA
     }
 
     fun failed(error: Throwable, vararg sources: AlertSource) {
@@ -198,13 +203,19 @@ class MonitoringRepositoryImpl(
     override val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     private val fence = ClearFence()
+    private val checksStarted = AtomicLong()
+    private var checksRunning = 0
+
+    /** The check that the snapshot is from. Only touched inside [fence]. */
+    private var checkShown = 0L
 
     override suspend fun refresh(
         hosts: List<TermixHost>,
         wolDevices: List<WolDevice>,
     ): Result<MonitoringSnapshot> = withContext(Dispatchers.IO) {
         val startedAt = fence.mark()
-        _isLoading.value = true
+        val check = checksStarted.incrementAndGet()
+        countRunning(1)
         try {
             val resultSnapshot = supervisorScope {
                 val promDeferred = async {
@@ -327,20 +338,32 @@ class MonitoringRepositoryImpl(
                     hostMetricsByKey = hostMetricsByKey,
                     hostUpByKey = hostUpByKey,
                     sourceErrors = reports.errors.toMap(),
+                    sourcesInPart = reports.inPart.toSet(),
                     sourcesNotSetUp = reports.notSetUp.toSet(),
                     lastUpdatedEpochMs = clock(),
                 )
             }
 
-            fence.publish(startedAt) { _snapshot.value = resultSnapshot }
+            fence.publish(startedAt) {
+                // Screens check on their own, so an older check can end after a newer one.
+                if (check > checkShown) {
+                    checkShown = check
+                    _snapshot.value = resultSnapshot
+                }
+            }
             Result.success(resultSnapshot)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
         } finally {
-            _isLoading.value = false
+            countRunning(-1)
         }
+    }
+
+    private fun countRunning(change: Int) = synchronized(checksStarted) {
+        checksRunning += change
+        _isLoading.value = checksRunning > 0
     }
 
     override fun clearData() = fence.clear {

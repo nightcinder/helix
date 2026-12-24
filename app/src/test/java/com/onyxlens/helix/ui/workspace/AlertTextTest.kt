@@ -23,11 +23,13 @@ class AlertTextTest {
         silent: Set<AlertSource> = emptySet(),
         notSetUp: Set<AlertSource> = emptySet(),
         alerts: List<MonitoringAlert> = emptyList(),
+        inPart: Set<AlertSource> = emptySet(),
         loaded: Boolean = true,
     ) = MonitoringUiState(
         MonitoringSnapshot(
             alerts = alerts,
             sourceErrors = silent.associateWith { "HTTP 503" },
+            sourcesInPart = inPart,
             sourcesNotSetUp = notSetUp,
             lastUpdatedEpochMs = if (loaded) 1L else null,
         ),
@@ -89,8 +91,22 @@ class AlertTextTest {
             sourcesLine(state(silent = setOf(AlertSource.DIUN), notSetUp = all - AlertSource.DIUN)),
         )
         assertEquals(
-            Line("Grafana did not answer in full. The other three did.", Tone.WARNING),
-            sourcesLine(state(setOf(AlertSource.GRAFANA), alerts = listOf(alert.copy(source = AlertSource.GRAFANA)))),
+            Line("Grafana answered only in part. The other three answered in full.", Tone.WARNING),
+            sourcesLine(state(setOf(AlertSource.GRAFANA), inPart = setOf(AlertSource.GRAFANA))),
+        )
+        assertEquals(
+            Line(
+                "Uptime Kuma and Prometheus did not answer. Grafana answered only in part. " +
+                    "The other one answered in full.",
+                Tone.WARNING,
+            ),
+            sourcesLine(
+                state(
+                    silent = all - AlertSource.DIUN,
+                    alerts = listOf(alert.copy(source = AlertSource.GRAFANA)),
+                    inPart = setOf(AlertSource.GRAFANA),
+                ),
+            ),
         )
     }
 
@@ -125,6 +141,10 @@ class AlertTextTest {
         )
         assertEquals(
             "what repeats is said once",
+            Line("nas.example.com:9100, 94% used", Tone.ERROR),
+            alertLine(alert.copy(targetHostName = null, instance = "nas.example.com:9100"), null, now),
+        )
+        assertEquals(
             Line("Host unknown"),
             alertLine(
                 alert.copy(targetHostName = "host unknown", summary = alert.title, severity = AlertSeverity.INFO),
