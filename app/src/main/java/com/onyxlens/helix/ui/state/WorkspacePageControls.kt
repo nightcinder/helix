@@ -52,51 +52,54 @@ class WorkspacePageControls internal constructor(
 
     /** [typedIn] tells a field its own text apart from what was typed in another window. */
     fun edit(text: String, typedIn: Any? = null) = state.updateEditor {
-        if (it.readOnly || it.draft == text) return@updateEditor it
+        if (it.readOnly || it.status == EditorStatus.Checking || it.draft == text) return@updateEditor it
         // A save under way keeps its status; "Saved" and an old failure go away with the next change.
         val status = if (it.saving) it.status else EditorStatus.Idle
         it.copy(draft = text, typedIn = typedIn, askDiscard = false, status = status)
     }
 
-    /** Writes the draft back. [apply] also brings a compose stack up with the new file. */
+    /**
+     * Writes the draft back. [apply] also brings a compose stack up with it. Text that was not edited is not written,
+     * because the file on the host may be newer. It is read again instead, so only what is on screen is applied.
+     */
     fun save(apply: Boolean = false) {
         val page = state.value.page as? WorkspacePage.Editor ?: return
-        if (page.saving || page.readOnly || page.savedText == null) return
-        val text = page.draft
-        state.updateEditor { it.copy(status = EditorStatus.Saving, askDiscard = false) }
+        val stackName = (page.target as? WorkspacePage.Target.Compose)?.stackName?.takeIf { apply }
+        val somethingToDo = page.dirty || stackName != null
+        if (!page.ready || !somethingToDo) return
+        val first = if (page.dirty) EditorStatus.Saving else EditorStatus.Checking
+        state.updateEditor { it.copy(status = first, askDiscard = false) }
         scope.launch {
-            // Unchanged text is not written: the file on the host may be newer than this page.
-            val written = if (page.dirty) repo.write(page, text) else Result.success(Unit)
-            written.exceptionOrNull()?.let { error ->
-                state.updateSame(page) { it.copy(status = EditorStatus.Failed("Not saved. ${reasonOf(error)}")) }
-                return@launch
+            val problem = if (page.dirty) repo.writeProblem(page) else repo.newerOnHost(page)
+            when {
+                problem != null -> state.updateSame(page, problem)
+                stackName == null ->
+                    state.updateSame(page) { it.copy(savedText = page.draft).finished(EditorStatus.Saved) }
+                // Only signing out takes the page away before this. Then nothing is applied any more.
+                page.sameTarget(state.value.page) -> apply(page, stackName)
             }
-            val stackName = (page.target as? WorkspacePage.Target.Compose)?.stackName
-            if (!apply || stackName == null) {
-                state.updateSame(page) { it.copy(savedText = text).finished(EditorStatus.Saved) }
-                return@launch
-            }
-            // Only signing out takes the page away during a save. Then nothing is applied any more.
-            if (!page.sameTarget(state.value.page)) return@launch
-            state.updateSame(page) { it.copy(savedText = text, status = EditorStatus.Applying) }
-            val end = bringUp(page.hostId, stackName)
-            state.updateSame(page) {
-                when {
-                    // Opened again since, with a status of its own.
-                    it.status != EditorStatus.Applying -> it
-                    end == EditorStatus.Applied -> it.finished(end)
-                    else -> it.copy(status = end)
-                }
+        }
+    }
+
+    private suspend fun apply(page: WorkspacePage.Editor, stackName: String) {
+        state.updateSame(page) { it.copy(savedText = page.draft, status = EditorStatus.Applying) }
+        val end = bringUp(page.hostId, stackName, if (page.dirty) "Saved, but not applied." else "Not applied.")
+        state.updateSame(page) {
+            when {
+                // Opened again since, with a status of its own.
+                it.status != EditorStatus.Applying -> it
+                end == EditorStatus.Applied -> it.finished(end)
+                else -> it.copy(status = end)
             }
         }
     }
 
     /** Runs as an action of the stack's own row, which shows how it goes when the page is closed. */
-    private suspend fun bringUp(hostId: Long, stackName: String): EditorStatus {
+    private suspend fun bringUp(hostId: Long, stackName: String, notApplied: String): EditorStatus {
         val running = rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), RowVerb.APPLY) {
             repo.performStackAction(hostId, stackName, DockerStackAction.UP)
-        } ?: return EditorStatus.Failed("Saved, but not applied. The stack is busy with another action.")
-        return running.await()?.let { EditorStatus.Failed("Saved, but not applied. ${reasonOf(it)}") }
+        } ?: return EditorStatus.Failed("$notApplied The stack is busy with another action.")
+        return running.await()?.let { EditorStatus.Failed("$notApplied ${reasonOf(it)}") }
             ?: EditorStatus.Applied
     }
 
@@ -107,7 +110,7 @@ class WorkspacePageControls internal constructor(
     fun close() {
         val editor = state.value.page as? WorkspacePage.Editor
         when {
-            editor?.status == EditorStatus.Saving -> Unit
+            editor?.status == EditorStatus.Saving || editor?.status == EditorStatus.Checking -> Unit
             editor?.dirty == true && !editor.askDiscard -> state.updateEditor { it.copy(askDiscard = true) }
             // Back a second time means "no, stay": it must never be the way to lose the text.
             editor?.dirty == true -> keepEditing()
@@ -143,6 +146,28 @@ private suspend fun WorkspaceTreeRepository.write(page: WorkspacePage.Editor, te
         is WorkspacePage.Target.File -> writeSftpFile(page.hostId, target.entry.path, text)
         is WorkspacePage.Target.Compose -> updateStackCompose(page.hostId, target.stackName, text)
     }
+
+/** What the page becomes when its draft could not be written; null when it was. */
+private suspend fun WorkspaceTreeRepository.writeProblem(
+    page: WorkspacePage.Editor,
+): ((WorkspacePage.Editor) -> WorkspacePage.Editor)? =
+    write(page, page.draft).exceptionOrNull()?.let { error ->
+        { it.copy(status = EditorStatus.Failed("Not saved. ${reasonOf(error)}")) }
+    }
+
+/** What the page becomes when the host no longer has its text, or cannot say; null when nothing changed. */
+private suspend fun WorkspaceTreeRepository.newerOnHost(
+    page: WorkspacePage.Editor,
+): ((WorkspacePage.Editor) -> WorkspacePage.Editor)? {
+    // No field typed the new text, so every field has to take it over.
+    val now = read(page.copy(status = EditorStatus.Changed, typedIn = null))
+    val failed = now.status as? EditorStatus.Failed
+    return when {
+        failed != null -> { open -> open.copy(status = EditorStatus.Failed("Not applied. ${failed.message}")) }
+        now.savedText != page.savedText || now.readOnly -> { _ -> now }
+        else -> null
+    }
+}
 
 private fun MutableStateFlow<WorkspaceUiState>.updateEditor(
     transform: (WorkspacePage.Editor) -> WorkspacePage.Editor,

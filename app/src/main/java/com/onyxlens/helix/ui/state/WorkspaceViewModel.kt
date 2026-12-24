@@ -110,7 +110,10 @@ sealed interface WorkspacePage {
     ) : WorkspacePage {
         val readOnly: Boolean get() = locked != null
         val dirty: Boolean get() = savedText != null && draft != savedText
-        val saving: Boolean get() = status == EditorStatus.Saving || status == EditorStatus.Applying
+        val saving: Boolean get() = status in BUSY_STATUS
+
+        /** It was read, it is text, and nothing is being done with it. */
+        val ready: Boolean get() = savedText != null && !readOnly && !saving
 
         /** "Saved" is not said of text that was typed while the save ran. */
         fun finished(end: EditorStatus): Editor = copy(status = if (dirty) EditorStatus.Idle else end)
@@ -132,10 +135,18 @@ sealed interface WorkspacePage {
     }
 }
 
+private val BUSY_STATUS = setOf(EditorStatus.Saving, EditorStatus.Checking, EditorStatus.Applying)
+
 @Immutable
 sealed interface EditorStatus {
     data object Idle : EditorStatus
     data object Saving : EditorStatus
+
+    /** Reading the file again, to apply nothing that is not on screen. The text cannot be changed meanwhile. */
+    data object Checking : EditorStatus
+
+    /** The host had another text, which is on screen now. */
+    data object Changed : EditorStatus
     data object Applying : EditorStatus
     data object Saved : EditorStatus
     data object Applied : EditorStatus

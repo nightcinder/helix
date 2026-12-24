@@ -339,6 +339,83 @@ class WorkspaceActionsTest {
     }
 
     @Test
+    fun `a clean apply that cannot read the file, or finds no text, applies nothing`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        val opened = editor?.savedText
+        repo.failures = mapOf(HOST to refused)
+        workspace.pages.save(apply = true)
+        advanceUntilIdle()
+        assertEquals(EditorStatus.Failed("Not applied. port is taken"), editor?.status)
+        assertEquals("the text stays", opened, editor?.draft)
+
+        repo.failures = emptyMap()
+        repo.compose = DockerComposeFile(stackName = "core", managed = false)
+        workspace.pages.save(apply = true)
+        advanceUntilIdle()
+        assertTrue(editor?.status is EditorStatus.Failed)
+
+        repo.compose = DockerComposeFile(stackName = "core", content = "caf\uFFFD")
+        workspace.pages.save(apply = true)
+        advanceUntilIdle()
+        assertEquals(TextLock.NOT_TEXT, editor?.locked)
+        assertTrue(repo.stackActions.isEmpty())
+    }
+
+    @Test
+    fun `typing, back and a second press wait while the file is checked`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        val opened = editor?.draft
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.pages.save(apply = true)
+        runCurrent()
+        assertEquals(EditorStatus.Checking, editor?.status)
+        workspace.pages.edit("typed")
+        workspace.pages.close()
+        workspace.pages.save(apply = true)
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(opened, editor?.draft)
+        assertEquals(EditorStatus.Applied, editor?.status)
+        assertEquals(1, repo.stackActions.size)
+    }
+
+    @Test
+    fun `a clean apply on a busy stack does not say saved`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        val pull = CompletableDeferred<Unit>()
+        repo.beforeReply = { pull.await() }
+        workspace.performStackAction("core", DockerStackAction.PULL)
+        runCurrent()
+        repo.beforeReply = {}
+        workspace.pages.save(apply = true)
+        runCurrent()
+        assertEquals(
+            EditorStatus.Failed("Not applied. The stack is busy with another action."),
+            editor?.status,
+        )
+        pull.complete(Unit)
+    }
+
+    @Test
+    fun `a sign-out during the check applies nothing`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        val reply = CompletableDeferred<Unit>()
+        repo.beforeReply = { reply.await() }
+        workspace.pages.save(apply = true)
+        runCurrent()
+        repo.clearWorkspace()
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(repo.stackActions.isEmpty())
+        assertNull(workspace.uiState.value.page)
+    }
+
+    @Test
     fun `a plain save does not touch the stack`() = runTest(dispatcher) {
         workspace.openCompose("core")
         advanceUntilIdle()

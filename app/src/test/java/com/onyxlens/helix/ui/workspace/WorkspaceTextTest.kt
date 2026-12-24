@@ -120,7 +120,7 @@ class WorkspaceTextTest {
         val clean = WorkspacePage.Editor(1, WorkspacePage.Target.Compose("core"), savedText = "a", draft = "a")
         assertEquals("No changes", editorLine(clean).text)
         assertEquals("Not saved yet", editorLine(clean.copy(draft = "b")).text)
-        assertEquals("Saved and applied to core", editorLine(clean.copy(status = EditorStatus.Applied)).text)
+        assertEquals("Applied to core", editorLine(clean.copy(status = EditorStatus.Applied)).text)
         assertEquals("Discard your changes?", editorLine(clean.copy(draft = "b", askDiscard = true)).text)
         val failed = clean.copy(status = EditorStatus.Failed("Not saved. full"))
         assertEquals(Line("Not saved. full", Tone.ERROR), editorLine(failed))

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import com.onyxlens.helix.core.model.DockerComposeFile
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStack
@@ -300,7 +301,8 @@ class WorkspacePanelTest {
         composeRule.onNodeWithText("web").performClick()
         press("Edit compose, web")
         val slow = CompletableDeferred<Unit>()
-        repo.beforeReply = { slow.await() }
+        // The file is checked at once; only bringing the stack up is slow.
+        repo.beforeReply = { if (repo.stackActions.isNotEmpty()) slow.await() }
         composeRule.onNodeWithText("Apply").performClick()
         press("Back")
         composeRule.onNodeWithText("Applying").assertIsDisplayed()
@@ -312,8 +314,26 @@ class WorkspacePanelTest {
         repo.failures = emptyMap()
         press("Edit compose, web")
         composeRule.onNodeWithText("Apply").performClick()
-        composeRule.onNodeWithText("Saved and applied to web").assertIsDisplayed()
+        composeRule.onNodeWithText("Applied to web").assertIsDisplayed()
         assertEquals(List(2) { DockerStackAction.UP }, repo.stackActions.map { it.third })
+    }
+
+    @Test
+    fun aFileThatChangedOnTheHost_isShownBeforeItIsApplied() {
+        repo._stacksByHost.value = mapOf(core.id to listOf(DockerStack(name = "web", containers = listOf(running))))
+        show()
+        composeRule.onNodeWithText("web").performClick()
+        press("Edit compose, web")
+        // Typed and saved here first, so the field counts the text as its own.
+        composeRule.onNodeWithContentDescription("Contents of web").performTextReplacement("mine")
+        composeRule.onNodeWithText("Save").performClick()
+        repo.compose = DockerComposeFile(stackName = "web", content = "theirs")
+        composeRule.onNodeWithText("Apply").performClick()
+        composeRule.onNodeWithText("theirs").assertIsDisplayed()
+        assertEquals("nothing is applied unseen", 0, repo.stackActions.size)
+        composeRule.onNodeWithText("Apply").performClick()
+        composeRule.onNodeWithText("Applied to web").assertIsDisplayed()
+        assertEquals(1, repo.stackActions.size)
     }
 
     @Test

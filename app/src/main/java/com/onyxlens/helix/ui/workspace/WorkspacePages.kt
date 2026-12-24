@@ -125,7 +125,7 @@ private fun ColumnScope.EditorPage(page: WorkspacePage.Editor, viewModel: Worksp
             text = it
             viewModel.pages.edit(it, field)
         },
-        readOnly = page.readOnly,
+        readOnly = page.readOnly || page.status == EditorStatus.Checking,
         textStyle = CodeStyle,
         cursorBrush = SolidColor(HelixAction),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
@@ -192,8 +192,11 @@ internal fun editorLine(page: WorkspacePage.Editor): Line = when {
     else -> when (val status = page.status) {
         is EditorStatus.Failed -> Line(status.message, Tone.ERROR)
         EditorStatus.Saving -> Line("Saving")
-        EditorStatus.Applying -> Line("Saved. Applying it now")
-        EditorStatus.Applied -> Line("Saved and applied to ${page.title}")
+        EditorStatus.Checking -> Line("Checking the file")
+        EditorStatus.Changed ->
+            Line("This file was changed on the host. This is the new text. Nothing was applied.", Tone.WARNING)
+        EditorStatus.Applying -> Line("Applying the saved file")
+        EditorStatus.Applied -> Line("Applied to ${page.title}")
         EditorStatus.Saved -> Line("Saved")
         EditorStatus.Idle -> Line(if (page.dirty) "Not saved yet" else "No changes")
     }
