@@ -230,6 +230,30 @@ class WorkspaceActionsTest {
         assertEquals(1, repo.stackActions.size)
     }
 
+    @Test
+    fun `leaving keeps the page that says the busy stack could not be applied`() = runTest(dispatcher) {
+        workspace.openCompose("core")
+        advanceUntilIdle()
+        val restart = CompletableDeferred<Unit>()
+        repo.beforeReply = { restart.await() }
+        workspace.performStackAction("core", DockerStackAction.RESTART)
+        runCurrent()
+        val check = CompletableDeferred<Unit>()
+        repo.beforeReply = { check.await() }
+        workspace.pages.save(apply = true)
+        runCurrent()
+        workspace.pages.leave()
+        check.complete(Unit)
+        runCurrent()
+
+        val busy = EditorStatus.Failed("Not applied. The stack is busy with another action.")
+        assertEquals(busy, editor?.status)
+        restart.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("it does not close later either", busy, editor?.status)
+        assertEquals(listOf(DockerStackAction.RESTART), repo.stackActions.map { it.third })
+    }
+
     /** An open file with "changed" on its way to the host until the returned reply completes. */
     private fun TestScope.saveThatWaits(): CompletableDeferred<Unit> {
         repo.beforeReply = {}

@@ -85,25 +85,27 @@ class WorkspacePageControls internal constructor(
 
     private suspend fun apply(page: WorkspacePage.Editor, stackName: String) {
         state.updateSame(page) { it.copy(savedText = page.draft, status = EditorStatus.Applying) }
+        val notApplied = if (page.dirty) "Saved, but not applied." else "Not applied."
+        // Runs as an action of the stack's own row, which shows how it goes when the page is closed.
+        val running = rows.start(RowKey(page.hostId, RowKey.Kind.STACK, stackName), RowVerb.APPLY) {
+            repo.performStackAction(page.hostId, stackName, DockerStackAction.UP)
+        }
+        if (running == null) {
+            // The row shows the other action, so only this page can say it.
+            val busy = EditorStatus.Failed("$notApplied The stack is busy with another action.")
+            state.updateSame(page) { it.copy(status = busy, leaving = false) }
+            return
+        }
         state.leaveIfAsked()
-        val end = bringUp(page.hostId, stackName, if (page.dirty) "Saved, but not applied." else "Not applied.")
+        val failure = running.await()
         state.updateSame(page) {
             when {
                 // Opened again since, with a status of its own.
                 it.status != EditorStatus.Applying -> it
-                end == EditorStatus.Applied -> it.finished(end)
-                else -> it.copy(status = end)
+                failure != null -> it.copy(status = EditorStatus.Failed("$notApplied ${reasonOf(failure)}"))
+                else -> it.finished(EditorStatus.Applied)
             }
         }
-    }
-
-    /** Runs as an action of the stack's own row, which shows how it goes when the page is closed. */
-    private suspend fun bringUp(hostId: Long, stackName: String, notApplied: String): EditorStatus {
-        val running = rows.start(RowKey(hostId, RowKey.Kind.STACK, stackName), RowVerb.APPLY) {
-            repo.performStackAction(hostId, stackName, DockerStackAction.UP)
-        } ?: return EditorStatus.Failed("$notApplied The stack is busy with another action.")
-        return running.await()?.let { EditorStatus.Failed("$notApplied ${reasonOf(it)}") }
-            ?: EditorStatus.Applied
     }
 
     /**
