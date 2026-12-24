@@ -8,6 +8,7 @@ import com.onyxlens.helix.api.TermixApiClient
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.core.model.AuthPhase
 import com.onyxlens.helix.core.model.TerminalConnectionState
+import com.onyxlens.helix.core.model.TerminalProblem
 import com.onyxlens.helix.core.model.TerminalSessionConfig
 import com.onyxlens.helix.core.model.TerminalTarget
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
@@ -22,8 +23,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,6 +154,56 @@ class TestModeTest {
         val text = events.filterIsInstance<TerminalEvent.Output>().joinToString("") { it.data }
         assertTrue(text.contains("admin@core:~$ "))
         assertTrue(text.contains("hostname\r\ncore\r\n"))
+    }
+
+    /** The states a tab went through, after [act] on an open tab on [host]. */
+    private fun terminalStates(
+        host: String,
+        act: suspend TestScope.(FakeTerminalTransport) -> Unit,
+    ): List<TerminalEvent.StateChanged> {
+        val events = mutableListOf<TerminalEvent>()
+        runTest(UnconfinedTestDispatcher()) {
+            val transport = FakeTerminalTransport(backgroundScope)
+            backgroundScope.launch { transport.events.toList(events) }
+            transport.connect(
+                TerminalSessionConfig(tabId = "t1", target = TerminalTarget.SshHost(hostId = 1, hostName = host)),
+            )
+            act(transport)
+        }
+        return events.filterIsInstance<TerminalEvent.StateChanged>().drop(1)
+    }
+
+    @Test
+    fun terminal_showsEachWayASessionCanFail() {
+        val refused = terminalStates("lab") {}
+        assertEquals(listOf(TerminalProblem.REFUSED), refused.map { it.problem })
+
+        val off = terminalStates("desktop") { advanceTimeBy(5_000) }
+        assertEquals(listOf(TerminalProblem.REFUSED), off.map { it.problem })
+
+        val code = terminalStates("core") { it.sendInput("t1", "code\r") }
+        assertEquals(TerminalProblem.CODE_WANTED, code.last().problem)
+
+        val ended = terminalStates("core") { it.sendInput("t1", "exit\r") }
+        assertEquals(TerminalProblem.ENDED, ended.last().problem)
+    }
+
+    @Test
+    fun terminal_aDropComesBack_andSigningInUnlocks() {
+        val dropped = terminalStates("core") {
+            it.sendInput("t1", "drop\r")
+            advanceTimeBy(10_000)
+        }
+        assertEquals(listOf(0, 1, 2, 0), dropped.map { it.attempt })
+        assertEquals(TerminalConnectionState.Connected, dropped.last().state)
+
+        val locked = terminalStates("core") {
+            it.sendInput("t1", "lock\r")
+            assertEquals(TerminalConnectionState.DataExpired, it.lastState("t1")?.state)
+            it.signInAgain()
+            advanceTimeBy(5_000)
+        }
+        assertEquals(TerminalConnectionState.Connected, locked.last().state)
     }
 
     @Test

@@ -72,6 +72,35 @@ enum class TerminalConnectionState {
     Error,
 }
 
+/** Why a session has no shell. It is recorded where that is known, so nobody has to read it out of a message. */
+@Serializable
+enum class TerminalProblem {
+    /** The shell ran, and then the connection broke. */
+    LOST,
+
+    /** The connection was never made: no ticket, no route, or the server closed it at once. */
+    NO_CONNECTION,
+
+    /** Termix or the host said no. The message holds their words. */
+    REFUSED,
+    PASSWORD_WANTED,
+    PASSPHRASE_WANTED,
+    CODE_WANTED,
+    LOGIN_METHOD_REFUSED,
+
+    /** The host took the connection and never gave a shell. */
+    NO_ANSWER,
+
+    /** The shell itself ended, for example with `exit`. */
+    ENDED,
+
+    /** The key is locked, and Helix is signing in to unlock it. */
+    SIGNING_IN,
+
+    /** The user signed in again, and the key is still locked. */
+    SIGN_IN_FAILED,
+}
+
 @Immutable
 @Serializable
 data class TerminalTabState(
@@ -82,4 +111,7 @@ data class TerminalTabState(
     val size: TerminalSize = TerminalSize(),
     val sessionId: String? = null,
     val errorMessage: String? = null,
+    val problem: TerminalProblem? = null,
+    /** Which automatic try is running or next. 0 when none is counted. */
+    val attempt: Int = 0,
 )

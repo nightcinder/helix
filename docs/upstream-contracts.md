@@ -28,6 +28,16 @@ The same contracts are summarised in `core/api/TermixContracts.kt` and `core/api
 
 WebSocket terminals (`terminal/TermixWebSocketTerminalTransport.kt`): SSH on `/plugin-ws/ssh-terminal/terminal`, Docker console on `/plugin-ws/docker/console`. The `https://` base URL is rewritten to `wss://`. The console takes a shell by name (`bash`, `sh`, `ash`, `zsh`) and refuses a path.
 
+How Helix reads the frames that come back:
+- An open socket is not a shell. A tab is connected when `connected`, `ready`, `sessionCreated` or `attached` arrives, or the first output. After 90 seconds without either, Helix closes the socket. The Docker console gives up on its own SSH connection after 65.
+- `error` before the shell runs is a refusal, and Helix shows its text. The Docker console leaves the socket open after it. Helix never connects such a tab again by itself, not after a close and not after a network change, because that would repeat a refused login.
+- `password_required`, `passphrase_required`, `totp_required`, `totp_retry` and `auth_method_not_available` need an answer Helix cannot give. It closes the socket and says what the host wants.
+- `disconnected`, `exit` and `closed` mean that the shell ended.
+- `error` with "Session expired - please log in again" is how the Docker console says that the data key is locked.
+- Any other close or a broken connection is followed by up to 6 new connections, each with a new ticket. The count starts again after a shell has run for 10 seconds.
+
+The console frames were read in the source of Plugin-Docker 1.5.0. The SSH terminal frames come from use, not from its source.
+
 Authentication:
 - Every Termix call sends `Authorization: Bearer <jwt>` (`auth/TermixAuthInterceptor.kt`).
 - The JWT comes from Termix's own OIDC login, which returns to `termix-mobile://oidc-callback` (`auth/AuthentikPasskeyAuthManager.kt`). Static `tmx_` API keys are refused.
