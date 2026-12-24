@@ -306,6 +306,125 @@ class WorkspaceTreeRepositoryTest {
         assertEquals(2, fakeSftpApi.connectCount)
     }
 
+    /** Loads host 4 once, then ends both of its sessions on the server. */
+    private suspend fun loseTheSessions() {
+        fakeDockerApi.uniqueSessions = true
+        fakeSftpApi.uniqueSessions = true
+        fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
+        assertTrue(repository.refreshDockerTree(hostId = 4L).isSuccess)
+        assertTrue(repository.browseSftpDirectory(hostId = 4L, path = "/srv").isSuccess)
+        fakeDockerApi.invalidSessionIds += repository.dockerSessionsByHost.value[4L]!!.sessionId
+        fakeSftpApi.invalidSessionIds += repository.sftpSessionsByHost.value[4L]!!.sessionId
+    }
+
+    @Test
+    fun callsOnTheSameLostSession_shareOneReconnect() = runTest(testDispatcher) {
+        loseTheSessions()
+        val gate = CompletableDeferred<Unit>()
+        fakeDockerApi.connectGate = gate
+        fakeSftpApi.connectGate = gate
+
+        val calls = List(3) { async { repository.browseSftpDirectory(hostId = 4L, path = "/srv") } } +
+            List(3) { async { repository.fetchContainerLogs(hostId = 4L, containerId = "c1", tail = 10) } } +
+            async { repository.connectHostWorkspace(hostId = 4L) }
+        runCurrent()
+        assertTrue("all wait for the reconnect", calls.none { it.isCompleted })
+        gate.complete(Unit)
+
+        assertTrue(calls.all { it.await().isSuccess })
+        assertEquals("files", 2, fakeSftpApi.connectCount)
+        assertEquals("docker", 2, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun callsThatWaitForAFailedConnect_failWithIt_andTheNextTriesAgain() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        fakeDockerApi.connectGate = gate
+        fakeDockerApi.connectFailure = TermixApiException.NetworkError("The host is off")
+
+        val calls = List(3) { async { repository.refreshDockerTree(hostId = 4L) } }
+        runCurrent()
+        gate.complete(Unit)
+        calls.forEach { assertEquals("The host is off", it.await().exceptionOrNull()?.message) }
+        assertEquals(1, fakeDockerApi.connectCount)
+
+        fakeDockerApi.connectFailure = null
+        assertTrue(repository.refreshDockerTree(hostId = 4L).isSuccess)
+        assertEquals(2, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun whenTheCallThatConnectsIsCancelled_theNextOneConnects() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        fakeDockerApi.connectGate = gate
+        val first = async { repository.refreshDockerTree(hostId = 4L) }
+        runCurrent()
+        val second = async { repository.refreshDockerTree(hostId = 4L) }
+        runCurrent()
+        first.cancel()
+        runCurrent()
+        gate.complete(Unit)
+        assertTrue(second.await().isSuccess)
+        assertEquals(2, fakeDockerApi.connectCount)
+    }
+
+    @Test
+    fun signingOut_stopsCallsThatWait_andANewSessionDoesNotWaitForThem() = runTest(testDispatcher) {
+        val slow = CompletableDeferred<Unit>()
+        fakeDockerApi.connectGate = slow
+        fakeSftpApi.connectGate = slow
+        fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
+        val old = List(2) { async { repository.refreshDockerTree(hostId = 4L) } } +
+            List(2) { async { repository.browseSftpDirectory(hostId = 4L, path = "/srv") } } +
+            async { repository.performContainerAction(4L, "c1", DockerContainerAction.STOP) } +
+            async { repository.writeSftpFile(4L, "/srv/a", "text") }
+        runCurrent()
+        repository.clearWorkspace()
+        fakeDockerApi.connectGate = null
+        fakeSftpApi.connectGate = null
+
+        assertTrue(repository.refreshDockerTree(hostId = 4L).isSuccess)
+        assertTrue(repository.browseSftpDirectory(hostId = 4L, path = "/srv").isSuccess)
+        val session = repository.dockerSessionsByHost.value[4L]
+        slow.complete(Unit)
+        old.joinAll()
+
+        assertTrue(old.all { it.isCancelled })
+        assertEquals("one for each account; the calls that waited open none", 2, fakeDockerApi.connectCount)
+        assertEquals(2, fakeSftpApi.connectCount)
+        assertEquals(session, repository.dockerSessionsByHost.value[4L])
+        assertEquals("nothing runs in the next account's session", 0, fakeDockerApi.actions)
+        assertTrue(fakeSftpApi.filesByPath.isEmpty())
+    }
+
+    @Test
+    fun copyingToAnotherHost_reconnects() = runTest(testDispatcher) {
+        loseTheSessions()
+        assertTrue(repository.transferSftpFileToHost(4L, "/srv/a", 5L, "/srv/a").isSuccess)
+        assertEquals(2, fakeSftpApi.connectCount)
+    }
+
+    @Test
+    fun signingOutDuringAReconnect_leavesNoSession() = runTest(testDispatcher) {
+        fakeSftpApi.uniqueSessions = true
+        fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
+        repository.browseSftpDirectory(hostId = 4L, path = "/srv")
+        fakeSftpApi.invalidSessionIds += repository.sftpSessionsByHost.value[4L]!!.sessionId
+        val gate = CompletableDeferred<Unit>()
+        fakeSftpApi.connectGate = gate
+
+        val call = async { repository.browseSftpDirectory(hostId = 4L, path = "/srv") }
+        runCurrent()
+        assertEquals("waiting for the reconnect", 2, fakeSftpApi.connectCount)
+        repository.clearWorkspace()
+        gate.complete(Unit)
+        call.join()
+
+        assertTrue(call.isCancelled)
+        assertTrue(repository.sftpSessionsByHost.value.isEmpty())
+        assertNull(repository.lastError.value)
+    }
+
     @Test
     fun requestsStillRunningWhenTheWorkspaceIsClearedChangeNothing() = runTest(testDispatcher) {
         fakeSftpApi.entriesByPath["/srv"] = listOf(SftpEntry(name = "a", path = "/srv/a"))
@@ -347,6 +466,8 @@ class WorkspaceTreeRepositoryTest {
         var listContainersCalls = 0
         /** While set, connects, listings, logs and container actions wait for it. */
         var gate: CompletableDeferred<Unit>? = null
+        /** While set, connects wait for it. */
+        var connectGate: CompletableDeferred<Unit>? = null
         var uniqueSessions = false
         var alwaysStale = false
         val invalidSessionIds = mutableSetOf<String>()
@@ -356,11 +477,12 @@ class WorkspaceTreeRepositoryTest {
         private val composeByStack = mutableMapOf<String, String>()
 
         override suspend fun connectSsh(hostId: Long): DockerSshSession {
-            connectCount++
+            val attempt = ++connectCount
             gate?.await()
+            connectGate?.await()
             connectFailure?.let { throw it }
             return DockerSshSession(
-                sessionId = if (uniqueSessions) "docker-session-$hostId-$connectCount" else "docker-session-$hostId",
+                sessionId = if (uniqueSessions) "docker-session-$hostId-$attempt" else "docker-session-$hostId",
                 hostId = hostId,
                 connected = true,
             )
@@ -387,6 +509,7 @@ class WorkspaceTreeRepositoryTest {
 
         /** When set, Docker says no with this reason, in a reply that itself succeeds. */
         var refusal: String? = null
+        var actions = 0
 
         override suspend fun containerAction(
             sessionId: String,
@@ -394,6 +517,7 @@ class WorkspaceTreeRepositoryTest {
             action: DockerContainerAction,
         ): DockerActionResult {
             gate?.await()
+            actions++
             return DockerActionResult(
                 success = refusal == null,
                 action = action.wireName,
@@ -468,29 +592,36 @@ class WorkspaceTreeRepositoryTest {
         var uniqueSessions = false
         /** While set, listings, reads and writes wait for it. */
         var gate: CompletableDeferred<Unit>? = null
+        /** While set, connects wait for it. */
+        var connectGate: CompletableDeferred<Unit>? = null
         val invalidSessionIds = mutableSetOf<String>()
         val entriesByPath = mutableMapOf<String, List<SftpEntry>>()
         val filesByPath = mutableMapOf<String, String>()
 
         override suspend fun connect(hostId: Long): SftpSession {
-            connectCount++
+            val attempt = ++connectCount
+            connectGate?.await()
             return SftpSession(
-                sessionId = if (uniqueSessions) "sftp-session-$hostId-$connectCount" else "sftp-session-$hostId",
+                sessionId = if (uniqueSessions) "sftp-session-$hostId-$attempt" else "sftp-session-$hostId",
                 hostId = hostId,
                 homePath = "/home/user",
                 connected = true,
             )
         }
 
-        override suspend fun listFiles(sessionId: String, path: String): List<SftpEntry> {
-            gate?.await()
+        private fun checkSession(sessionId: String) {
             if (sessionId in invalidSessionIds) {
                 throw TermixApiException.HttpError(
                     httpStatus = 400,
-                    responseBody = """{"error":"SSH session not found or not connected"}""",
-                    message = "HTTP 400 from https://termix.example.com/x: SSH session not found or not connected",
+                    responseBody = """{"error":"SSH connection not established"}""",
+                    message = "HTTP 400 from https://termix.example.com/x: SSH connection not established",
                 )
             }
+        }
+
+        override suspend fun listFiles(sessionId: String, path: String): List<SftpEntry> {
+            gate?.await()
+            checkSession(sessionId)
             return entriesByPath[path] ?: throw IllegalStateException("not a directory: $path")
         }
 
@@ -534,12 +665,15 @@ class WorkspaceTreeRepositoryTest {
             sourcePath: String,
             targetHostId: Long,
             targetPath: String,
-        ): SftpTransferResult = SftpTransferResult(
-            success = true,
-            sourcePath = sourcePath,
-            targetPath = targetPath,
-            targetHostId = targetHostId,
-            bytesTransferred = 64L,
-        )
+        ): SftpTransferResult {
+            checkSession(sourceSessionId)
+            return SftpTransferResult(
+                success = true,
+                sourcePath = sourcePath,
+                targetPath = targetPath,
+                targetHostId = targetHostId,
+                bytesTransferred = 64L,
+            )
+        }
     }
 }
