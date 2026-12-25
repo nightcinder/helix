@@ -82,7 +82,7 @@ To run the unit tests and lint:
 ./gradlew --no-daemon testDebugUnitTest lintDebug
 ```
 
-Server URLs are blank by default. Use **Edit** on the sign-in screen to set the Authentik, Termix, Prometheus, and Grafana URLs. Use `HELIX_*` environment variables or Gradle properties to set build-time defaults. See [configuration](docs/configuration.md) for the full list.
+Server URLs are blank by default. On the sign-in screen, set the Authentik, Termix, Prometheus, and Grafana URLs under **Servers** and press **Save**. Use `HELIX_*` environment variables or Gradle properties to set build-time defaults. See [configuration](docs/configuration.md) for the full list.
 
 ```sh
 HELIX_AUTHENTIK_URL=https://auth.example.com \
