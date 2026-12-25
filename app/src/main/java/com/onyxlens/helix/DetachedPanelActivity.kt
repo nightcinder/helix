@@ -46,9 +46,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.di.endSignedInSession
+import com.onyxlens.helix.di.houseViewModel
 import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.ui.auth.BiometricLockHost
+import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
@@ -164,6 +166,8 @@ class DetachedPanelActivity : FragmentActivity() {
             ),
         )[TreeViewModel::class.java]
 
+        val houseViewModel = container.houseViewModel(this)
+
         setContent {
             HelixTheme {
                 TailnetLoginPrompt(container.tailnetStatus)
@@ -188,6 +192,7 @@ class DetachedPanelActivity : FragmentActivity() {
                     LocalCockpitLayoutManager provides container.cockpitLayoutManager,
                     LocalNetworkLocation provides container.networkLocation,
                     LocalHouseEnabled provides container.houseEnabled,
+                    LocalHouse provides houseViewModel,
                 ) {
                     BiometricLockHost(
                         activity = this@DetachedPanelActivity,

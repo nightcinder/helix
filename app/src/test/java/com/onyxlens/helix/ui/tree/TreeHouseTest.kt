@@ -54,7 +54,13 @@ class TreeHouseTest {
         assertEquals(TabKind.HOUSE, tabs.active?.kind)
     }
 
-    private fun show(filter: String, onOpenHouse: (() -> Unit)?) {
+    @Test
+    fun theRow_saysWhatTheHouseSays() {
+        show(filter = "", summary = "2 lights on") {}
+        composeRule.onNodeWithText("2 lights on").assertExists()
+    }
+
+    private fun show(filter: String, summary: String? = null, onOpenHouse: (() -> Unit)?) {
         composeRule.setContent {
             HelixTheme {
                 TreePane(
@@ -66,6 +72,7 @@ class TreeHouseTest {
                     onAction = { _, _ -> },
                     onRunSnippet = { _, _ -> },
                     filter = filter,
+                    houseSummary = summary,
                     onOpenHouse = onOpenHouse,
                 )
             }

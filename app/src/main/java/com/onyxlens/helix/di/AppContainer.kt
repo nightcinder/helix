@@ -41,6 +41,7 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.terminal.TerminalTransport
+import com.onyxlens.helix.house.HouseSource
 import com.onyxlens.helix.monitoring.DiunLogAlertSource
 import com.onyxlens.helix.monitoring.GrafanaAlertsClient
 import com.onyxlens.helix.monitoring.MonitoringRepositoryImpl
@@ -137,6 +138,9 @@ interface AppContainer {
 
     /** False: House has no place in any layout. */
     val houseEnabled: Boolean
+
+    /** What the House window shows and sets. Null: nothing connects this app to a house yet, and the window says so. */
+    val houseSource: HouseSource?
 
     companion object {
         /**
@@ -535,4 +539,6 @@ class DefaultAppContainer(
     }
 
     override val houseEnabled: Boolean = SiteConfig.HOUSE_URL.isNotBlank()
+
+    override val houseSource: HouseSource? = null
 }

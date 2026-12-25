@@ -48,6 +48,11 @@ object HelixIcons {
     val Account by outline("Account", "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 20.5c1-4 4-5.5 8-5.5s7 1.5 8 5.5")
     val Add by outline("Add", "M12 5v14M5 12h14")
     val ArrowUp by outline("ArrowUp", "M12 19V5M6 11l6-6 6 6")
+    val AllLights by outline(
+        "AllLights",
+        "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4" +
+            "M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4",
+    )
     val Back by outline("Back", "M15 5l-7 7 7 7", mirrored = true)
     val Bell by outline("Bell", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4")
     val Camera by outline("Camera", "M3 7h4l2-3h6l2 3h4v13H3zM12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z")
@@ -62,6 +67,7 @@ object HelixIcons {
     val Close by outline("Close", "M6 6l12 12M18 6L6 18")
     val Code by outline("Code", "M8 7l-5 5 5 5M16 7l5 5-5 5")
     val Cube by outline("Cube", "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9")
+    val Curtain by outline("Curtain", "M3 4h18M5 4v16c3-3 5-8 5-16M19 4v16c-3-3-5-8-5-16")
     val Disc by outline("Disc", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z")
     val File by outline("File", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6")
     val Folder by outline("Folder", "M3 6h6l2 2.5h10V19H3z")
@@ -86,7 +92,12 @@ object HelixIcons {
     val LockOpen by outline("LockOpen", "M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2")
     val Media by outline("Media", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5l5.5 3.5-5.5 3.5z")
     val House by outline("House", "M4 11l8-7 8 7v9h-5v-6H9v6H4z")
+    val Lamp by outline(
+        "Lamp",
+        "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z",
+    )
     val Metrics by outline("Metrics", "M4 4h16v16H4zM8 16v-3M12 16V8M16 16v-5")
+    val Minus by outline("Minus", "M6 12h12")
     val More by outline("More", "M12 5v.01M12 12v.01M12 19v.01", stroke = DOT)
     val Music by outline(
         "Music",

@@ -323,7 +323,7 @@ fun HelixPanelsHost(
                 CockpitArea.STREAM -> center(Modifier.weight(1f))
                 CockpitArea.TERMINAL -> terminal(Modifier.weight(1f))
                 CockpitArea.WORKSPACE -> rightWing(Modifier.weight(1f))
-                CockpitArea.HOUSE -> HousePanel(Modifier.weight(1f))
+                CockpitArea.HOUSE -> HousePanel(Modifier.weight(1f), everyRoom = true)
             }
         }
         return
