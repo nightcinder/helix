@@ -1169,7 +1169,8 @@ class Vt100ScreenBuffer(
     private fun scrollRegionUp(top: Int, bottom: Int, lines: Int, pushToScrollback: Boolean) {
         val validTop = top.coerceIn(0, rows - 1)
         val validBottom = bottom.coerceIn(validTop, rows - 1)
-        val count = lines.coerceAtLeast(1)
+        // The count comes from remote output; more shifts than the region has rows change nothing.
+        val count = lines.coerceIn(1, validBottom - validTop + 1)
         val canPush = pushToScrollback && validTop == 0 && !isAlternateScreen
         for (step in 0 until count) {
             val evicted = grid[validTop]
@@ -1191,7 +1192,8 @@ class Vt100ScreenBuffer(
     private fun scrollRegionDown(top: Int, bottom: Int, lines: Int) {
         val validTop = top.coerceIn(0, rows - 1)
         val validBottom = bottom.coerceIn(validTop, rows - 1)
-        val count = lines.coerceAtLeast(1)
+        // The count comes from remote output; more shifts than the region has rows change nothing.
+        val count = lines.coerceIn(1, validBottom - validTop + 1)
         for (step in 0 until count) {
             val evicted = grid[validBottom]
             for (r in validBottom downTo (validTop + 1)) {

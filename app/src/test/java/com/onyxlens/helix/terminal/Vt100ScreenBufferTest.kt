@@ -7,6 +7,24 @@ import org.junit.Test
 
 class Vt100ScreenBufferTest {
 
+    /** Remote output picks the count; an unclamped one keeps the parser worker busy for billions of steps. */
+    @Test(timeout = 5_000)
+    fun hugeScrollCounts_areClampedToTheScrollRegion() {
+        val esc = "\u001B"
+        val crlf = "\r" + "\n"
+        for (command in listOf("S", "T")) {
+            val buffer = Vt100ScreenBuffer(initialCols = 10, initialRows = 4)
+            buffer.write(listOf("a", "b", "c", "d").joinToString(crlf))
+            // Region is rows 2-3 (1-based); rows outside it must survive.
+            buffer.write("$esc[2;3r$esc[2147483647$command")
+
+            assertEquals("a", buffer.getLineText(0))
+            assertEquals("", buffer.getLineText(1))
+            assertEquals("", buffer.getLineText(2))
+            assertEquals("d", buffer.getLineText(3))
+        }
+    }
+
     @Test
     fun plainText_and_controlCharacters_crLfBackspaceTab() {
         val buffer = Vt100ScreenBuffer(initialCols = 40, initialRows = 10)
