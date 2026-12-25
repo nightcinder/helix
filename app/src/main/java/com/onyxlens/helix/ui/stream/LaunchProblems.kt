@@ -46,7 +46,15 @@ internal fun NoApps(
         "${host?.displayName ?: uiState.hostName} lists no apps",
         "Check the app list in Sunshine or Vibepollo.",
     )
-    HelixButton("Try again", viewModel::refreshApps, variant = HelixButtonVariant.Secondary, pending = view.loading)
+    HelixButton(
+        "Try again",
+        {
+            viewModel.dismissError()
+            viewModel.refreshApps()
+        },
+        variant = HelixButtonVariant.Secondary,
+        pending = view.loading,
+    )
     if (hosts.pickHere) HostRow(hosts, host?.id, viewModel::selectHost)
 }
 
