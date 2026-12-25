@@ -68,7 +68,7 @@ internal class SpotifyPlaybackCommands(
         } else {
             playWish.forgetPause()
             val played = sound.playAsked()
-            launch(refreshAfter = true) {
+            launch(refreshAfter = true, retry = { skip(next) }) {
                 (if (next) api.skipToNext() else api.skipToPrevious()).onSuccess { played() }
             }
         }
