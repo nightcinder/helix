@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun TailnetLoginPrompt(status: StateFlow<TailnetStatus>) {
     val node by status.collectAsStateWithLifecycle()
     val url = node.loginUrl
-    if (url.isBlank()) return
+    if (url.isBlank() || node.quiet) return
     val context = LocalContext.current
     var browserMissing by remember(url) { mutableStateOf(false) }
     var dismissed by remember(url, node.loginRequests) { mutableStateOf(false) }

@@ -32,5 +32,7 @@ class TailnetLoginPromptTest {
         }
 
         composeRule.onNodeWithText(loginUrl).assertIsDisplayed()
+        status.value = status.value.copy(quiet = true)
+        composeRule.onNodeWithText(loginUrl).assertDoesNotExist()
     }
 }

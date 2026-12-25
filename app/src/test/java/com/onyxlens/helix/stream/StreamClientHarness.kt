@@ -91,11 +91,13 @@ internal class FakeBridge : MoonlightNativeBridge() {
 internal class FakeTailnet : TailnetAccess {
     var prepareError: IOException? = null
     var prepCount = 0
+    val quietCalls = mutableListOf<Boolean>()
     var failPort: Int? = null
     val bound = linkedSetOf<Pair<String, Int>>()
 
-    override suspend fun prepareStream() {
+    override suspend fun prepareStream(quiet: Boolean) {
         prepCount++
+        quietCalls += quiet
         prepareError?.let { throw it }
     }
 

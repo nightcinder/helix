@@ -46,10 +46,11 @@ class DirectStreamClientTest {
         override val state = MutableStateFlow(TailnetStatus())
         override val hasHomeHost = true
         override val currentHomeForwardPort: Int? = null
-        override suspend fun prepareStream(): Unit = throw IOException("Sign in to Tailscale, then try again.")
+        override suspend fun prepareStream(quiet: Boolean): Unit =
+            throw IOException("Sign in to Tailscale, then try again.")
         override fun openStreamForward(protocol: String, port: Int) = Unit
         override fun closeStreamForward(protocol: String, port: Int) = Unit
-        override fun ensureStarted(retryOnError: Boolean) = Unit
+        override fun ensureStarted(retryOnError: Boolean, quiet: Boolean) = Unit
         override fun awaitHomeForwardPort(timeoutMs: Long) = HomeForwardResolution.Unavailable("signed out")
         override fun onNetworkChanged() = Unit
     }

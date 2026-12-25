@@ -37,6 +37,8 @@ data class ContentTab(
     val hostId: Long? = null,
     val containerId: String? = null,
     val terminalTabId: String? = null,
+    /** Of a PC that Termix did not list when the tab opened. It may list that PC later. */
+    val address: String? = null,
 )
 
 fun contentTab(
@@ -46,11 +48,13 @@ fun contentTab(
     containerId: String? = null,
     containerName: String? = null,
     terminalTabId: String? = null,
+    address: String? = null,
 ): ContentTab {
     val id = when {
         kind == TabKind.TERMINAL -> "term:${terminalTabId.orEmpty()}"
         kind.isGlobal -> kind.name.lowercase()
-        else -> listOf(kind.name.lowercase(), hostId?.toString() ?: "-", containerId ?: "-").joinToString(":")
+        else ->
+            listOf(kind.name.lowercase(), hostId?.toString() ?: address ?: "-", containerId ?: "-").joinToString(":")
     }
     val subject = containerName?.takeIf { it.isNotBlank() } ?: hostName.takeIf { it.isNotBlank() }
     val title = if (kind.isGlobal || subject == null) kind.label else "${kind.label} · $subject"
@@ -61,6 +65,7 @@ fun contentTab(
         hostId = hostId,
         containerId = containerId,
         terminalTabId = terminalTabId,
+        address = address,
     )
 }
 
@@ -166,6 +171,7 @@ fun resolveEffectiveTreeTabs(
         kind = TabKind.STREAM,
         hostId = streamHost?.id,
         hostName = streamHost?.displayName ?: streamState.session?.hostName ?: resolvedIp,
+        address = resolvedIp.takeIf { streamHost == null && it.isNotBlank() },
     )
     return tabs.open(streamTab)
 }

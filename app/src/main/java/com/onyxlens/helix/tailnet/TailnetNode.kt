@@ -29,10 +29,13 @@ data class TailnetStatus(
     val loginUrl: String = "",
     val error: IOException? = null,
     val loginRequests: Int = 0,
+    /** Only a stream that comes back by itself wants the node. Nobody is asked to sign in for that. */
+    val quiet: Boolean = false,
 )
 
 internal interface TailnetAccess {
-    suspend fun prepareStream()
+    /** [quiet] is for a call that no user made: it does not ask for a sign-in. */
+    suspend fun prepareStream(quiet: Boolean = false)
     fun openStreamForward(protocol: String, port: Int)
     fun closeStreamForward(protocol: String, port: Int)
 }
@@ -48,7 +51,9 @@ internal interface HomeTailnetAccess {
     val hasHomeHost: Boolean
     val state: StateFlow<TailnetStatus>
     val currentHomeForwardPort: Int?
-    fun ensureStarted(retryOnError: Boolean = false)
+
+    /** [quiet]: see [TailnetAccess.prepareStream]. */
+    fun ensureStarted(retryOnError: Boolean = false, quiet: Boolean = false)
     fun awaitHomeForwardPort(timeoutMs: Long = TailnetNode.HOME_WAIT_TIMEOUT_MS): HomeForwardResolution
     fun onNetworkChanged()
 }
@@ -116,30 +121,32 @@ internal class TailnetNode(
      * stream start) retries at once. Other callers (foreground refresh, home requests) retry only after
      * [startRetryCooldownMs], so a permanent start error cannot turn polling callers into a retry storm.
      */
-    override fun ensureStarted(retryOnError: Boolean) {
+    override fun ensureStarted(retryOnError: Boolean, quiet: Boolean) {
         if (host.isBlank() && homeHost.isBlank()) return
         synchronized(startLock) {
             val cooldownElapsed = clockMs() - lastStartFailureMs >= startRetryCooldownMs
             val blockedByError = status.value.error != null && !retryOnError && !cooldownElapsed
             if (monitor?.isActive != true && !blockedByError) {
-                status.value = TailnetStatus(state = "Starting")
+                status.value = TailnetStatus(state = "Starting", quiet = quiet)
                 monitor = scope.launch(ioDispatcher) {
                     if (startNode()) monitorNode()
                 }
+            } else if (!quiet) {
+                status.update { it.copy(quiet = false) }
             }
         }
     }
 
-    private suspend fun requireStreamReady() {
+    private suspend fun requireStreamReady(quiet: Boolean) {
         if (host.isBlank()) throw IOException(TAILNET_UNAVAILABLE)
-        ensureStarted(retryOnError = true)
+        ensureStarted(retryOnError = true, quiet)
         val current = withTimeoutOrNull(START_TIMEOUT_MS) {
             state.first { it.state == "Running" || it.loginUrl.isNotBlank() || it.error != null }
         }
         val failure = when {
             current == null -> IOException("Tailscale is still starting. Try again shortly.")
             current.loginUrl.isNotBlank() -> {
-                status.update { it.copy(loginRequests = it.loginRequests + 1) }
+                if (!quiet) status.update { it.copy(loginRequests = it.loginRequests + 1) }
                 IOException("Sign in to Tailscale, then try again.")
             }
             else -> current.error
@@ -153,6 +160,8 @@ internal class TailnetNode(
         val initial = status.value
         if (initial.state == "Stopped") {
             ensureStarted(retryOnError = false)
+        } else {
+            status.update { it.copy(quiet = false) }
         }
         val readyState = resolveHomeNodeState(effectiveTimeoutMs)
         return when {
@@ -249,8 +258,8 @@ internal class TailnetNode(
         }
     }
 
-    override suspend fun prepareStream() {
-        requireStreamReady()
+    override suspend fun prepareStream(quiet: Boolean) {
+        requireStreamReady(quiet)
         streamLock.withLock {
             if (pairingReady) return
             openStreamForward("tcp", NvHttp.DEFAULT_HTTP_PORT)

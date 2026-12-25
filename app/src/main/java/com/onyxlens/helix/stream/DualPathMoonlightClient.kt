@@ -183,7 +183,7 @@ internal class DualPathMoonlightClient(
         var answered = false
         try {
             if (mode == StreamTransportMode.TAILNET) setStage("Connecting to Tailscale")
-            val gateway = routes.gateway(mode, config.hostIp)
+            val gateway = routes.gateway(mode, config.hostIp, quiet = config.resumeOnly)
             if (!nativeAvailable()) {
                 failStream(StreamFailure.ENGINE, NATIVE_UNAVAILABLE_MESSAGE)
                 return

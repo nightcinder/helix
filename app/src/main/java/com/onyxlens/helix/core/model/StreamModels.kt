@@ -70,7 +70,10 @@ data class StreamConfig(
     val appTitle: String = DEFAULT_APP_TITLE,
     /** When another app is running on the host: stop it (`/cancel`) before launching [appId]. */
     val replaceRunningApp: Boolean = false,
-    /** Only take back what still runs on the host and launch nothing, for a stream that comes back by itself. */
+    /**
+     * For a stream that comes back by itself: only take back what still runs on the host. Nothing is launched but the
+     * virtual displays, which the host never lists as running.
+     */
     val resumeOnly: Boolean = false,
     /** The number of the start this belongs to, see [com.onyxlens.helix.core.stream.StreamStarts]. 0 before one. */
     val start: Long = 0,

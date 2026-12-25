@@ -247,6 +247,28 @@ class HomeNetworkLifecycleTest {
         assertTrue((res as HomeForwardResolution.Unavailable).reason.contains("Tailscale", ignoreCase = true))
     }
 
+    /** A stream that comes back by itself may go through Tailscale for a moment. Nobody asked for a sign-in then. */
+    @Test
+    fun aQuietCall_asksForNoSignIn_untilSomebodyWantsTheNode() = runTest {
+        val login = "https://login.tailscale.example/a/123"
+        val node = TailnetNode(
+            host = "pc.example.ts.net",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = FakeBackend(reportedState = "NeedsLogin", reportedLoginUrl = login),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            pollIntervalMs = 10_000L,
+        )
+        repeat(2) { assertTrue(runCatching { node.prepareStream(quiet = true) }.isFailure) }
+        assertEquals(TailnetStatus("NeedsLogin", login, loginRequests = 0, quiet = true), node.state.value)
+
+        assertTrue(runCatching { node.prepareStream() }.isFailure)
+        assertEquals(TailnetStatus("NeedsLogin", login, loginRequests = 1, quiet = false), node.state.value)
+        assertTrue(runCatching { node.prepareStream(quiet = true) }.isFailure)
+        assertEquals("a prompt that is open stays, and one that was closed too", 1, node.state.value.loginRequests)
+    }
+
     @Test
     fun coldStartFailure_retriesAfterCooldown_andIsNotBlockedUntilNetworkEvent() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

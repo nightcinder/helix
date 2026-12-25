@@ -121,7 +121,7 @@ class TreeController(
         // stopped regardless; the detached window can reconnect. The stream of another PC has a tab of its own.
         if (tab.kind == TabKind.STREAM) {
             val hosts = dashboard.uiState.value.hosts
-            val address = hosts.firstOrNull { it.id == tab.hostId }?.ip
+            val address = tab.address ?: hosts.firstOrNull { it.id == tab.hostId }?.ip
             val session = stream.uiState.value.streamState
             // The PC of the tab may have left the list. Then the one that streams tells whether it is another.
             val another = if (address != null) {

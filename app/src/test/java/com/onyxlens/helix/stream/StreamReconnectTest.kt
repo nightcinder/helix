@@ -79,6 +79,7 @@ class StreamReconnectTest {
         h.drop()
         advanceTimeBy(2_100)
         assertEquals(1, h.remoteGateway.launches)
+        assertEquals("no sign-in is asked for", listOf(true), h.tailnet.quietCalls)
         h.bridge.emit(EV_STARTED)
         assertEquals(StreamTransportMode.TAILNET, h.now.activeTransport)
     }
