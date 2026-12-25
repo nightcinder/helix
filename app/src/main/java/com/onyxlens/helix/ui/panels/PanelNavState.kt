@@ -34,22 +34,22 @@ enum class LeftTab(val title: String) {
     SNIPPETS("Snippets"),
 }
 
-enum class OverflowAction { DETACH, SESSION, REFRESH, TRACKPAD, SIGN_OUT }
+enum class OverflowAction { DETACH, SETTINGS, REFRESH, TRACKPAD, SIGN_OUT }
 
 /** One row of the overflow menu. [panelId] is set only for [OverflowAction.DETACH] rows. */
 data class OverflowEntry(val action: OverflowAction, val label: String, val panelId: String? = null)
 
 /**
- * Rows of the overflow menu in display order: Detach (Home Space only), Session, Refresh homelab, Trackpad deck
+ * Rows of the overflow menu in display order: Detach (Home Space only), Settings, Refresh homelab, Trackpad deck
  * (URXR only), Sign out.
  */
-fun overflowMenuEntries(canDetach: Boolean, hasSession: Boolean, hasTrackpad: Boolean): List<OverflowEntry> = buildList {
+fun overflowMenuEntries(canDetach: Boolean, hasTrackpad: Boolean): List<OverflowEntry> = buildList {
     if (canDetach) {
         PanelNavState.DETACHABLE_PANELS.sortedBy { it.first != "stream" }.forEach { (panelId, label) ->
             add(OverflowEntry(OverflowAction.DETACH, "Detach ${label.lowercase()}", panelId))
         }
     }
-    if (hasSession) add(OverflowEntry(OverflowAction.SESSION, "Session"))
+    add(OverflowEntry(OverflowAction.SETTINGS, "Settings"))
     add(OverflowEntry(OverflowAction.REFRESH, "Refresh homelab"))
     if (hasTrackpad) add(OverflowEntry(OverflowAction.TRACKPAD, "Trackpad deck"))
     add(OverflowEntry(OverflowAction.SIGN_OUT, "Sign out"))
@@ -76,10 +76,13 @@ data class PanelNavState(
     val rightTab: RightTab = RightTab.WORKSPACE,
     val leftTab: LeftTab = LeftTab.TERMINAL,
     val rightWing: RightWing = RightWing.WORKSPACE,
+    /** Media lies over [area] on the phone and in Home Space. Picking an area takes it away. */
+    val media: Boolean = false,
 ) {
     /** Workspace and House are also what the right wing shows, so the wing follows when one of them is picked. */
     fun selectArea(next: CockpitArea): PanelNavState = copy(
         area = next,
+        media = false,
         rightWing = RightWing.entries.firstOrNull { it.area == next } ?: rightWing,
     )
 
@@ -87,10 +90,10 @@ data class PanelNavState(
     fun selectRightTab(tab: RightTab): PanelNavState = copy(rightTab = tab).selectArea(CockpitArea.WORKSPACE)
 
     /** Picking a terminal-wing tab also brings the terminal area to the front. */
-    fun selectLeftTab(tab: LeftTab): PanelNavState = copy(leftTab = tab, area = CockpitArea.TERMINAL)
+    fun selectLeftTab(tab: LeftTab): PanelNavState = copy(leftTab = tab).selectArea(CockpitArea.TERMINAL)
 
     /** After a docker console / SSH tab is opened the terminal should be visible. */
-    fun showTerminal(): PanelNavState = copy(area = CockpitArea.TERMINAL, leftTab = LeftTab.TERMINAL)
+    fun showTerminal(): PanelNavState = selectLeftTab(LeftTab.TERMINAL)
 
     /**
      * Opens Workspace at its alerts. A page with logs or an editor covers them, so whoever calls this also closes
@@ -99,7 +102,7 @@ data class PanelNavState(
     fun showAlerts(): PanelNavState = selectRightTab(RightTab.ALERTS)
 
     val alertsInFront: Boolean
-        get() = area == CockpitArea.WORKSPACE && rightTab == RightTab.ALERTS
+        get() = !media && area == CockpitArea.WORKSPACE && rightTab == RightTab.ALERTS
 
     /** The same in Full Space, where the wing counts and not the area. */
     val alertsInWing: Boolean
@@ -109,16 +112,19 @@ data class PanelNavState(
     val isSplitArea: Boolean
         get() = area == CockpitArea.TERMINAL || area == CockpitArea.WORKSPACE
 
-    fun toSaveable(): List<Int> = listOf(area.ordinal, rightTab.ordinal, leftTab.ordinal, rightWing.ordinal)
+    fun toSaveable(): List<Int> =
+        listOf(area.ordinal, rightTab.ordinal, leftTab.ordinal, rightWing.ordinal, if (media) 1 else 0)
 
     companion object {
         /** Versions before House saved no right wing. */
         private const val SAVED_BEFORE_HOUSE = 3
-        private const val SAVED_NOW = 4
+        /** Then Media was a window and no place. */
+        private const val SAVED_BEFORE_MEDIA = 4
+        private const val SAVED_NOW = 5
 
         /** Null when [values] make no place, or a place that this build does not have. */
         fun fromSaveable(values: List<Int>, houseEnabled: Boolean = false): PanelNavState? {
-            if (values.size != SAVED_BEFORE_HOUSE && values.size != SAVED_NOW) return null
+            if (values.size !in SAVED_BEFORE_HOUSE..SAVED_NOW) return null
             val area = CockpitArea.entries.getOrNull(values[0])?.takeIf { it in cockpitAreas(houseEnabled) }
             val wing = RightWing.entries.getOrNull(values.getOrElse(SAVED_BEFORE_HOUSE) { 0 })
             return PanelNavState(
@@ -126,6 +132,7 @@ data class PanelNavState(
                 rightTab = RightTab.entries.getOrNull(values[1]) ?: return null,
                 leftTab = LeftTab.entries.getOrNull(values[2]) ?: return null,
                 rightWing = (wing ?: return null).takeIf { houseEnabled } ?: RightWing.WORKSPACE,
+                media = values.getOrNull(SAVED_BEFORE_MEDIA) == 1,
             )
         }
 

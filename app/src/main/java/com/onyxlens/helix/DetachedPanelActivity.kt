@@ -35,7 +35,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightWingPanel
+import com.onyxlens.helix.ui.parts.HelixMenuHost
+import com.onyxlens.helix.ui.parts.PageOver
+import com.onyxlens.helix.ui.settings.LocalWindowSettings
+import com.onyxlens.helix.ui.settings.SettingsPanel
+import com.onyxlens.helix.ui.settings.SettingsState
+import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.rememberLaunchHosts
 import com.onyxlens.helix.ui.theme.HelixIcons
@@ -177,6 +184,7 @@ class DetachedPanelActivity : ComponentActivity() {
                     }.distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = false)
 
+                val settings = rememberSettingsState()
                 val title = when (panelId) {
                     PANEL_WORKSPACE -> "HELIX · WORKSPACE"
                     PANEL_STREAM -> "HELIX · STREAM"
@@ -188,8 +196,10 @@ class DetachedPanelActivity : ComponentActivity() {
                     LocalNetworkLocation provides container.networkLocation,
                     LocalHouseEnabled provides container.houseEnabled,
                     LocalHouse provides houseViewModel,
+                    LocalWindowSettings provides settings,
                 ) {
-                    Column(Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
+                    HelixMenuHost(modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         if (!isActivelyStreaming) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -208,7 +218,7 @@ class DetachedPanelActivity : ComponentActivity() {
                                         fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.titleSmall,
                                     )
-                                    IconButton(onClick = { finish() }) {
+                                    IconButton(onClick = { settings.leave { finish() } }) {
                                         Icon(
                                             imageVector = HelixIcons.Close,
                                             contentDescription = "Close Window",
@@ -237,12 +247,15 @@ class DetachedPanelActivity : ComponentActivity() {
                                             monitoringViewModel = monitoringViewModel,
                                         )
                                     } else {
-                                        DetachedWorkspace(
-                                            dashboardViewModel = dashboardViewModel,
-                                            workspaceViewModel = workspaceViewModel,
-                                            monitoringViewModel = monitoringViewModel,
-                                            terminalViewModel = terminalViewModel,
-                                        )
+                                        // Only Tree opens them here. They come along when the layout changes.
+                                        WithSettings(settings, streamViewModel, dashboardViewModel) {
+                                            DetachedWorkspace(
+                                                dashboardViewModel = dashboardViewModel,
+                                                workspaceViewModel = workspaceViewModel,
+                                                monitoringViewModel = monitoringViewModel,
+                                                terminalViewModel = terminalViewModel,
+                                            )
+                                        }
                                     }
                                 }
 
@@ -263,6 +276,7 @@ class DetachedPanelActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -289,6 +303,27 @@ class DetachedPanelActivity : ComponentActivity() {
             context.startActivity(intent)
         }
     }
+}
+
+/** A window of its own, with the settings of that window over its [content]. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun WithSettings(
+    settings: SettingsState,
+    streamViewModel: StreamViewModel,
+    dashboardViewModel: DashboardViewModel,
+    content: @Composable () -> Unit,
+) {
+    val streaming by streamViewModel.uiState.collectSliceWithLifecycle { isInAppStreaming(it.streamState) }
+    PageOver(
+        page = settings.takeIf { it.isOpen },
+        sameWhen = { it },
+        // A stream can start under the page from another window, and a wait for a PC goes on under it.
+        keepContent = true,
+        keysBack = streaming,
+        pageContent = { SettingsPanel(dashboardViewModel, it) },
+        content = content,
+    )
 }
 
 /** Workspace in a window of its own. A console or a terminal opens as a tab in the shared terminal. */

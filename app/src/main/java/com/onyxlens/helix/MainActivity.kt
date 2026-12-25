@@ -47,6 +47,8 @@ import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
+import com.onyxlens.helix.ui.settings.LocalWindowSettings
+import com.onyxlens.helix.ui.settings.rememberSettingsState
 import kotlinx.coroutines.launch
 import com.onyxlens.helix.ui.spatial.LocalUrxrCursorController
 import com.onyxlens.helix.ui.spatial.LocalUrxrScreenshot
@@ -246,6 +248,8 @@ class MainActivity : ComponentActivity() {
                     LocalEmbeddedMediaHost provides mediaChooserHost,
                     LocalUrxrCursorController provides cursorController,
                     LocalUrxrScreenshot provides screenshotController,
+                    // Above the phone and the glasses, which share them.
+                    LocalWindowSettings provides rememberSettingsState(),
                 ) {
                     // `enabled` deliberately ignores auth: the glasses window and its ViewTree owners stay attached
                     // through sign-in changes, which is the crash fix. What the glasses may *show* is gated inside the

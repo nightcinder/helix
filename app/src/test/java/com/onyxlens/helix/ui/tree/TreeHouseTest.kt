@@ -39,8 +39,8 @@ class TreeHouseTest {
 
     @Test
     fun theFilter_appliesToTheRowToo() {
-        assertTrue(houseMatches(" hou"))
-        assertFalse(houseMatches("nas"))
+        assertTrue(rowMatches(HOUSE_LABEL, " hou"))
+        assertFalse(rowMatches(HOUSE_LABEL, "nas"))
         show(filter = "nas") {}
         composeRule.onNodeWithText("House").assertDoesNotExist()
     }

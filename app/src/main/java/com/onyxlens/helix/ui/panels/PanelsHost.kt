@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -35,8 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import com.onyxlens.helix.ui.cockpit.CockpitDock
 import com.onyxlens.helix.ui.cockpit.DockRank
@@ -48,10 +43,14 @@ import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
-import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.house.HousePanel
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
+import com.onyxlens.helix.ui.parts.PageOver
 import com.onyxlens.helix.ui.parts.onEveryPress
+import com.onyxlens.helix.ui.settings.SettingsPanel
+import com.onyxlens.helix.ui.settings.SettingsSection
+import com.onyxlens.helix.ui.settings.SettingsState
+import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
@@ -64,7 +63,6 @@ import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.HelixHeader
-import com.onyxlens.helix.ui.theme.HelixEdge
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.HelixPanel
@@ -108,49 +106,14 @@ fun HelixPanelsHost(
     var nav by rememberSaveable(initialArea, stateSaver = navSaver) {
         mutableStateOf(PanelNavState(area = initialArea))
     }
-    var showSession by rememberSaveable { mutableStateOf(false) }
-    var showMedia by rememberSaveable { mutableStateOf(false) }
+    val settings = rememberSettingsState()
     val mediaHost = LocalEmbeddedMediaHost.current
     val mediaAvailable = mediaHost.isAvailable()
-    // 2D / Home Space media: the same slot content as Full Space, in a dialog (video needs Full Space).
-    if (showMedia && !inFullSpace && mediaAvailable) {
-        // A video that was started in here does not go on after it is closed.
-        DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
-        Dialog(
-            onDismissRequest = { showMedia = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Surface(
-                color = HelixPanel,
-                shape = RoundedCornerShape(PanelCorner),
-                border = HelixEdge.Panel,
-                modifier = Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.85f),
-            ) {
-                mediaHost.Content(
-                    EmbeddedMediaState(
-                        placement = MediaPlacement.COMPACT,
-                        hasVideo = false,
-                        canPlayVideo = false,
-                        onOpenSettings = { showMedia = false; showSession = true },
-                        onToggleExpand = {},
-                    ),
-                    Modifier.fillMaxSize(),
-                )
-            }
-        }
-    }
-    if (showSession && !inFullSpace) {
-        SessionDialog(
-            dashboardViewModel = dashboardViewModel,
-            onClose = { showSession = false },
-        )
-    }
     if (inFullSpace) {
         AndroidXrCockpitScreen(
             nav = nav,
             onNavChange = { nav = it },
-            showSession = showSession,
-            onShowSession = { showSession = it },
+            settings = settings,
             spatialViewModel = spatialViewModel,
             dashboardViewModel = dashboardViewModel,
             streamViewModel = streamViewModel,
@@ -181,21 +144,25 @@ fun HelixPanelsHost(
         streamControlsVisibility(it.streamState).any
     }
     val streamUnderWay by streamViewModel.uiState.collectSliceWithLifecycle { isStreamUnderWay(it.streamState) }
+    val cover = when {
+        settings.isOpen -> CoverPage.SETTINGS
+        nav.media && mediaAvailable -> CoverPage.MEDIA
+        else -> null
+    }
     // Phone or tablet in landscape with a stream running: system bars and bottom navigation step aside.
-    val immersive = landscapeImmersive(phone, screenWidthDp, screenHeightDp, streaming, nav.area)
+    val immersive = landscapeImmersive(phone, screenWidthDp, screenHeightDp, streaming && cover == null, nav.area)
     var immersiveChromeShown by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(immersive) { if (immersive) immersiveChromeShown = false }
     val hideChrome = immersive && !immersiveChromeShown
     // Detach rows exist only in Home Space; the Trackpad row only while URXR glasses are connected.
     val overflowEntries = overflowMenuEntries(
         canDetach = !phone,
-        hasSession = true,
         hasTrackpad = onOpenTrackpad != null,
     )
     val onOverflow: (OverflowEntry) -> Unit = { entry ->
         when (entry.action) {
             OverflowAction.DETACH -> entry.panelId?.let { onDetachWindow(it) }
-            OverflowAction.SESSION -> showSession = true
+            OverflowAction.SETTINGS -> settings.open()
             OverflowAction.REFRESH -> {
                 dashboardViewModel.refreshHomelabData()
                 workspaceViewModel.refresh()
@@ -216,16 +183,8 @@ fun HelixPanelsHost(
             it.activeAlertCount to it.hasCriticalAlerts
         }?.value ?: (0 to false)
         val tabsSlot: @Composable () -> Unit = {
-            AreaTabs(
-                areas = areas,
-                selected = nav.area,
-                onSelect = { nav = nav.selectArea(it) },
-                modifier = Modifier.dockRank(DockRank.TABS),
-            )
-            // The dock never named the display backend the panels render into. It is there when there is room for it.
-            DockWhole(modifier = Modifier.dockRank(DockRank.DISPLAY)) {
-                val displayBackend by dashboardViewModel.uiState.collectSliceWithLifecycle { it.displayBackend }
-                DisplayBackendPill(displayBackend)
+            HomeTabs(areas, nav.area.takeIf { cover == null }, dashboardViewModel) { area ->
+                settings.leave { nav = nav.selectArea(area) }
             }
         }
         val controlsSlot: @Composable () -> Unit = {
@@ -245,16 +204,18 @@ fun HelixPanelsHost(
                 chipAtStart = !areaTabs,
                 leading = if (areaTabs) tabsSlot else null,
                 // Phone has Media in the bottom bar.
-                mediaSelected = showMedia,
+                mediaSelected = cover == CoverPage.MEDIA,
                 onToggleMedia = if (areaTabs && mediaAvailable) {
-                    { showMedia = !showMedia }
+                    { settings.leave { nav = nav.copy(media = cover != CoverPage.MEDIA) } }
                 } else null,
                 alertCount = alertSummary.first,
                 hasCriticalAlerts = alertSummary.second,
-                alertsSelected = nav.alertsInFront,
+                alertsSelected = cover == null && nav.alertsInFront,
                 onOpenAlerts = {
-                    nav = nav.showAlerts()
-                    workspaceViewModel.pages.leave()
+                    settings.leave {
+                        nav = nav.showAlerts()
+                        workspaceViewModel.pages.leave()
+                    }
                 },
                 streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                 onToggleSpace = if (isAndroidXr) onRequestFullSpace else null,
@@ -319,15 +280,31 @@ fun HelixPanelsHost(
         )
     }
 
+    val pages: @Composable (Modifier, @Composable () -> Unit) -> Unit = { m, area ->
+        CockpitPages(
+            cover = cover,
+            settings = settings,
+            dashboardViewModel = dashboardViewModel,
+            onLeaveMedia = { nav = nav.copy(media = false) },
+            // Only the stream has a picture that must not be built again.
+            keepContent = nav.area == CockpitArea.STREAM,
+            streaming = streaming,
+            modifier = m,
+            content = area,
+        )
+    }
+
     if (isAndroidXr) {
         // Android XR Home Space: ONE panel, the areas as top-level tabs.
         Column(modifier = modifier.fillMaxSize()) {
             header(areaTabs = true)
-            when (nav.area) {
-                CockpitArea.STREAM -> center(Modifier.weight(1f))
-                CockpitArea.TERMINAL -> terminal(Modifier.weight(1f))
-                CockpitArea.WORKSPACE -> rightWing(Modifier.weight(1f))
-                CockpitArea.HOUSE -> HousePanel(Modifier.weight(1f), everyRoom = true)
+            pages(Modifier.weight(1f)) {
+                when (nav.area) {
+                    CockpitArea.STREAM -> center(Modifier.fillMaxSize())
+                    CockpitArea.TERMINAL -> terminal(Modifier.fillMaxSize())
+                    CockpitArea.WORKSPACE -> rightWing(Modifier.fillMaxSize())
+                    CockpitArea.HOUSE -> HousePanel(Modifier.fillMaxSize(), everyRoom = true)
+                }
             }
         }
         return
@@ -344,17 +321,17 @@ fun HelixPanelsHost(
                 item(
                     icon = { Icon(area.icon(), contentDescription = area.title) },
                     label = { androidx.compose.material3.Text(area.title) },
-                    selected = nav.area == area,
-                    onClick = { nav = nav.selectArea(area) },
+                    selected = cover == null && nav.area == area,
+                    onClick = { settings.leave { nav = nav.selectArea(area) } },
                 )
             }
-            // Media is not an area: it opens the media dialog, so it is selected while that dialog shows.
+            // Media lies over the area that was open, and Back returns to that one.
             if (mediaAvailable) {
                 item(
                     icon = { Icon(HelixIcons.Media, contentDescription = "Media") },
                     label = { androidx.compose.material3.Text("Media") },
-                    selected = showMedia,
-                    onClick = { showMedia = !showMedia },
+                    selected = cover == CoverPage.MEDIA,
+                    onClick = { settings.leave { nav = nav.copy(media = true) } },
                 )
             }
         },
@@ -384,21 +361,23 @@ fun HelixPanelsHost(
             ) {
                 header(areaTabs = false)
             }
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val split = maxWidth >= WIDE_BREAKPOINT && nav.isSplitArea
-                // Each page has one place here for one and for two halves. In another place Compose would build it
-                // anew when the phone turns, without its focus, the keyboard and everything it remembers.
-                Row(modifier = Modifier.fillMaxSize()) {
-                    val half = Modifier.weight(1f).fillMaxHeight()
-                    if (nav.area == CockpitArea.STREAM) center(half)
-                    if (split || nav.area == CockpitArea.TERMINAL) {
-                        terminal(half.onEveryPress { nav = nav.selectArea(CockpitArea.TERMINAL) })
-                    }
-                    if (split || nav.area == CockpitArea.WORKSPACE) {
-                        rightWing(half.onEveryPress { nav = nav.selectArea(CockpitArea.WORKSPACE) })
-                    }
-                    if (nav.area == CockpitArea.HOUSE) {
-                        HousePanel(half)
+            pages(Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val split = maxWidth >= WIDE_BREAKPOINT && nav.isSplitArea
+                    // Each page has one place here for one and for two halves. In another place Compose would build it
+                    // anew when the phone turns, without its focus, the keyboard and everything it remembers.
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        val half = Modifier.weight(1f).fillMaxHeight()
+                        if (nav.area == CockpitArea.STREAM) center(half)
+                        if (split || nav.area == CockpitArea.TERMINAL) {
+                            terminal(half.onEveryPress { nav = nav.selectArea(CockpitArea.TERMINAL) })
+                        }
+                        if (split || nav.area == CockpitArea.WORKSPACE) {
+                            rightWing(half.onEveryPress { nav = nav.selectArea(CockpitArea.WORKSPACE) })
+                        }
+                        if (nav.area == CockpitArea.HOUSE) {
+                            HousePanel(half)
+                        }
                     }
                 }
             }
@@ -424,4 +403,71 @@ private fun HeaderStatusBarsLeaf(
     val errorMessage by dashboardViewModel.uiState.collectSliceWithLifecycle { it.errorMessage }
     HeaderLoadingBar(dashLoading || monLoading)
     errorMessage?.let { ErrorBanner(message = it, onDismiss = dashboardViewModel::clearError) }
+}
+
+/** The areas of Home Space as tabs, and the display the panels render into: two items of the dock, in its order. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun HomeTabs(
+    areas: List<CockpitArea>,
+    selected: CockpitArea?,
+    dashboardViewModel: DashboardViewModel,
+    onSelect: (CockpitArea) -> Unit,
+) {
+    AreaTabs(areas, selected, onSelect, modifier = Modifier.dockRank(DockRank.TABS))
+    // The dock never named the display backend the panels render into. It is there when there is room for it.
+    DockWhole(modifier = Modifier.dockRank(DockRank.DISPLAY)) {
+        val displayBackend by dashboardViewModel.uiState.collectSliceWithLifecycle { it.displayBackend }
+        DisplayBackendPill(displayBackend)
+    }
+}
+
+/** What can lie over the areas of the phone and of Home Space. */
+private enum class CoverPage { MEDIA, SETTINGS }
+
+/** An area with Media or Settings over it. Everything is part of the panel, so nothing here opens a window. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun CockpitPages(
+    cover: CoverPage?,
+    settings: SettingsState,
+    dashboardViewModel: DashboardViewModel,
+    onLeaveMedia: () -> Unit,
+    keepContent: Boolean,
+    streaming: Boolean,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    PageOver(
+        page = cover,
+        sameWhen = { it },
+        keepContent = keepContent,
+        keysBack = streaming,
+        modifier = modifier,
+        pageContent = { page ->
+            when (page) {
+                CoverPage.SETTINGS -> SettingsPanel(dashboardViewModel, settings)
+                CoverPage.MEDIA -> {
+                    val mediaHost = LocalEmbeddedMediaHost.current
+                    // A video that was started in here does not go on after it is closed.
+                    DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
+                    Surface(color = HelixPanel, modifier = Modifier.fillMaxSize()) {
+                        MediaArea(
+                            host = mediaHost,
+                            // Video needs Full Space.
+                            state = EmbeddedMediaState(
+                                placement = MediaPlacement.COMPACT,
+                                hasVideo = false,
+                                canPlayVideo = false,
+                                onOpenSettings = { settings.open(SettingsSection.MEDIA) },
+                                onToggleExpand = {},
+                            ),
+                            onBack = onLeaveMedia,
+                        )
+                    }
+                }
+            }
+        },
+        content = content,
+    )
 }

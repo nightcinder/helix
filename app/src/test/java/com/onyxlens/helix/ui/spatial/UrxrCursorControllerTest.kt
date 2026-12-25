@@ -431,5 +431,27 @@ class UrxrCursorControllerTest {
         assertFalse(activeVideo.showLeftTerminal)
         assertEquals(UrxrCenterSlot.MEDIA, activeVideo.center)
         assertEquals(UrxrRightSlot.MOONLIGHT_COMPACT, activeVideo.right)
+
+        val settingsOverMedia = urxrCockpitLayout(
+            terminalRequested = true,
+            workspaceRequested = true,
+            mediaOpen = true,
+            mediaExpanded = false,
+            hasVideo = false,
+            settingsOpen = true,
+        )
+        assertEquals(UrxrCenterSlot.MOONLIGHT, settingsOverMedia.center)
+        assertEquals(UrxrRightSlot.SETTINGS, settingsOverMedia.right)
+
+        val settingsBesideVideo = urxrCockpitLayout(
+            terminalRequested = true,
+            workspaceRequested = true,
+            mediaOpen = true,
+            mediaExpanded = false,
+            hasVideo = true,
+            settingsOpen = true,
+        )
+        assertEquals(UrxrCenterSlot.MEDIA, settingsBesideVideo.center)
+        assertEquals(UrxrRightSlot.SETTINGS, settingsBesideVideo.right)
     }
 }

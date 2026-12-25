@@ -15,9 +15,7 @@ import com.onyxlens.helix.core.model.TextLock
 import com.onyxlens.helix.core.model.editable
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.ui.tree.ContentTab
-import com.onyxlens.helix.ui.tree.NodeAction
 import com.onyxlens.helix.ui.tree.TabsState
-import com.onyxlens.helix.ui.tree.TreeNode
 import com.onyxlens.helix.ui.tree.mergeMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,14 +35,8 @@ data class FileEdit(
     val path: String,
     val name: String,
     val content: String,
-    /** Set when a save would damage the file. It can only be read then. */
+    /** Set when the file could not be read as plain text. */
     val lock: TextLock? = null,
-)
-
-@Immutable
-data class PendingNodeConfirmation(
-    val node: TreeNode,
-    val action: NodeAction,
 )
 
 @Immutable
@@ -61,8 +53,6 @@ data class TreeUiState(
     val streamPoppedOut: Boolean = false,
     val treeVisible: Boolean = true,
     val tabsVisible: Boolean = true,
-    val showSessionModal: Boolean = false,
-    val pendingNodeConfirmation: PendingNodeConfirmation? = null,
     val message: String? = null,
     val hostFilter: String = "",
     /**
@@ -230,16 +220,6 @@ class TreeViewModel(
         }
     }
 
-    fun saveFile(edit: FileEdit, content: String) {
-        if (edit.lock != null) return
-        viewModelScope.launch {
-            workspaceRepo.writeSftpFile(edit.hostId, edit.path, content).fold(
-                onSuccess = { dismissFile() },
-                onFailure = { e -> postMessage("Save ${edit.name} failed: ${e.message}") },
-            )
-        }
-    }
-
     fun dismissFile() {
         _uiState.update { it.copy(fileEdit = null) }
     }
@@ -268,18 +248,6 @@ class TreeViewModel(
 
     fun setTabsVisible(visible: Boolean) {
         _uiState.update { it.copy(tabsVisible = visible) }
-    }
-
-    fun setShowSessionModal(show: Boolean) {
-        _uiState.update { it.copy(showSessionModal = show) }
-    }
-
-    fun requestNodeConfirmation(node: TreeNode, action: NodeAction) {
-        _uiState.update { it.copy(pendingNodeConfirmation = PendingNodeConfirmation(node, action)) }
-    }
-
-    fun dismissNodeConfirmation() {
-        _uiState.update { it.copy(pendingNodeConfirmation = null) }
     }
 
     fun setHostFilter(filter: String) {

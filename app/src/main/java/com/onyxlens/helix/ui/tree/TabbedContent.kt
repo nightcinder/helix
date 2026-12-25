@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -24,12 +22,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,12 +64,22 @@ import androidx.compose.foundation.layout.width
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.ui.auth.AuthScreen
+import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
+import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
+import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.dashboard.MetricGaugeCard
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
 import com.onyxlens.helix.ui.house.HousePanel
+import com.onyxlens.helix.ui.panels.MediaArea
+import com.onyxlens.helix.ui.parts.PageOver
+import com.onyxlens.helix.ui.parts.PanelPage
+import com.onyxlens.helix.ui.parts.PanelPages
+import com.onyxlens.helix.ui.parts.rememberKeepInSight
+import com.onyxlens.helix.ui.settings.SettingsPanel
+import com.onyxlens.helix.ui.settings.SettingsSection
+import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.FileEdit
@@ -81,8 +89,10 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
+import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.stream.isFromAnotherPcThan
+import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.workspace.AlertList
@@ -104,8 +114,9 @@ class TabEnv(
     val onToggleStreamPopOut: (() -> Unit)? = null,
     val monitoringState: MonitoringUiState = MonitoringUiState(),
     val onOpenHostTerminal: (TermixHost) -> Unit = {},
-    val suppressDialogsInFullSpace: Boolean = false,
     val onShowStream: (TermixHost) -> Unit,
+    val settings: SettingsState = SettingsState(),
+    val onOpenSettings: (SettingsSection) -> Unit = {},
 )
 
 enum class TabPivotAction(val label: String) {
@@ -125,9 +136,10 @@ fun TabKind.icon(): ImageVector = when (this) {
     TabKind.STREAM -> HelixIcons.Screen
     TabKind.METRICS -> HelixIcons.Metrics
     TabKind.ALERTS -> HelixIcons.Bell
-    TabKind.SESSION -> HelixIcons.Shield
+    TabKind.SETTINGS -> HelixIcons.Settings
     TabKind.SNIPPETS -> HelixIcons.Code
     TabKind.HOUSE -> HelixIcons.House
+    TabKind.MEDIA -> HelixIcons.Media
 }
 
 /**
@@ -144,6 +156,7 @@ fun OpenTabsStrip(
     hasCriticalAlerts: Boolean = false,
 ) {
     if (tabs.tabs.isEmpty()) return
+    val row = rememberKeepInSight()
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Text(
             "Open tabs (${tabs.tabs.size})",
@@ -152,14 +165,14 @@ fun OpenTabsStrip(
             modifier = Modifier.padding(start = 12.dp, top = 6.dp),
         )
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(6.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(row.scroll).padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             tabs.tabs.forEach { tab ->
                 val selected = tab.id == tabs.activeId
                 val colors = helixItemColors(selected, idleContainer = HelixTile)
                 Surface(
-                    modifier = Modifier
+                    modifier = (if (selected) row.child else Modifier)
                         .clip(RoundedCornerShape(CornerMedium))
                         .selectable(selected = selected, role = Role.Tab) {
                             onSelect(tab)
@@ -205,6 +218,7 @@ fun TabbedContent(
     emptyContent: (@Composable () -> Unit)? = null,
     content: @Composable (ContentTab) -> Unit,
 ) {
+    val row = rememberKeepInSight()
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             modifier = Modifier
@@ -220,7 +234,7 @@ fun TabbedContent(
                 }
             }
             Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                modifier = Modifier.weight(1f).horizontalScroll(row.scroll),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -232,6 +246,7 @@ fun TabbedContent(
                         hasCriticalAlerts = hasCriticalAlerts,
                         onSelect = { onSelect(tab) },
                         onClose = { onClose(tab) },
+                        modifier = if (tab.id == tabs.activeId) row.child else Modifier,
                     )
                 }
             }
@@ -311,10 +326,11 @@ private fun ContentTabChip(
     hasCriticalAlerts: Boolean,
     onSelect: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier,
 ) {
     val colors = helixItemColors(selected, idleContainer = HelixTile)
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(CornerMedium))
             .selectable(selected = selected, role = Role.Tab, onClick = onSelect),
         color = colors.container,
@@ -348,6 +364,28 @@ private fun ContentTabChip(
     }
 }
 
+/**
+ * The content of the active tab. Settings and Media lie over the tab that was open before them, so that the picture of
+ * a running stream is not built again.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+fun TabPages(active: ContentTab, tabs: List<ContentTab>, env: TabEnv) {
+    var lastWorked by remember { mutableStateOf<ContentTab?>(null) }
+    SideEffect { if (!active.kind.isAside) lastWorked = active }
+    val under = if (active.kind.isAside) lastWorked?.takeIf { last -> tabs.any { it.id == last.id } } else active
+    val streaming by env.stream.uiState.collectSliceWithLifecycle { isInAppStreaming(it.streamState) }
+    PageOver(
+        page = active.takeIf { it.kind.isAside },
+        sameWhen = { it.id },
+        keepContent = under?.kind == TabKind.STREAM,
+        keysBack = streaming,
+        pageContent = { TabContent(it, env) },
+    ) {
+        if (under != null) TabContent(under, env)
+    }
+}
+
 @Composable
 fun TabContent(tab: ContentTab, env: TabEnv) {
     when (tab.kind) {
@@ -359,15 +397,22 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
         TabKind.ALERTS -> AlertsTabContent(env)
         TabKind.SNIPPETS -> SnippetsTabContent(env)
         TabKind.HOUSE -> HousePanel()
-        TabKind.SESSION -> AuthScreen(
-            sessionState = env.dashboardState.authState,
-            isLoading = env.dashboardState.isLoading,
-            errorMessage = env.dashboardState.errorMessage,
-            onSignInPasskey = { env.dashboard.signInWithPasskey(it) },
-            onSilentRefresh = { env.dashboard.silentRefresh() },
-            onSignOut = { env.dashboard.signOut() },
-            onUpdateConfig = { env.dashboard.updateAuthentikConfig(it) },
-        )
+        TabKind.MEDIA -> {
+            val mediaHost = LocalEmbeddedMediaHost.current
+            DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
+            MediaArea(
+                host = mediaHost,
+                state = EmbeddedMediaState(
+                    placement = MediaPlacement.COMPACT,
+                    hasVideo = false,
+                    // Tree has no other place to enlarge a video to.
+                    canPlayVideo = false,
+                    onOpenSettings = { env.onOpenSettings(SettingsSection.MEDIA) },
+                    onToggleExpand = {},
+                ),
+            )
+        }
+        TabKind.SETTINGS -> SettingsPanel(env.dashboard, env.settings, closable = false)
     }
 }
 
@@ -457,56 +502,55 @@ private fun FilesTabContent(tab: ContentTab, env: TabEnv) {
     val entries = env.treeState.sftpEntriesByHost[hostId].orEmpty()
     LaunchedEffect(tab.id) { env.tree.browse(hostId, path) }
 
-    Box(Modifier.fillMaxSize().padding(12.dp)) {
-        SftpFileManagerPanel(
-            currentPath = path,
-            entries = entries,
-            onBrowse = { env.tree.browse(hostId, it) },
-            onOpenFile = { env.tree.openFile(hostId, it) },
-        )
-    }
-
-    if (!env.suppressDialogsInFullSpace) {
-        env.treeState.fileEdit?.takeIf { it.hostId == hostId }?.let { edit ->
-        var text by remember(edit.path, edit.content) { mutableStateOf(edit.content) }
-        AlertDialog(
-            onDismissRequest = { env.tree.dismissFile() },
-            title = { Text(fileTitle(edit), color = HelixText) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(edit.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    edit.lock?.let {
-                        Text(it.reason, style = MaterialTheme.typography.bodyMedium, color = HelixWarning)
-                    }
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        readOnly = edit.lock != null,
-                        modifier = Modifier.fillMaxWidth().height(300.dp),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    )
-                }
-            },
-            confirmButton = {
-                if (edit.lock == null) {
-                    Button(
-                        onClick = { env.tree.saveFile(edit, text) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HelixAction,
-                            contentColor = HelixOnAction,
-                        ),
-                    ) { Text("Save") }
-                }
-            },
-            dismissButton = { TextButton(onClick = { env.tree.dismissFile() }) { Text(closeFileLabel(edit)) } },
-        )
+    PanelPages(
+        page = env.treeState.fileEdit?.takeIf { it.hostId == hostId },
+        sameWhen = { it.path },
+        pageContent = { FileViewer(it, env.tree::dismissFile) },
+    ) {
+        Box(Modifier.fillMaxSize().padding(12.dp)) {
+            SftpFileManagerPanel(
+                currentPath = path,
+                entries = entries,
+                onBrowse = { env.tree.browse(hostId, it) },
+                onOpenFile = { env.tree.openFile(hostId, it) },
+            )
         }
     }
 }
 
-internal fun fileTitle(edit: FileEdit): String = if (edit.lock == null) "Edit: ${edit.name}" else edit.name
-
-internal fun closeFileLabel(edit: FileEdit): String = if (edit.lock == null) "Cancel" else "Close"
+/** Ordinary files in Tree are read-only, shown in a page over the file list. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun FileViewer(edit: FileEdit, onClose: () -> Unit) {
+    PanelPage(title = edit.name, onBack = onClose) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                edit.path,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            edit.lock?.let { Text(it.reason, style = MaterialTheme.typography.bodyMedium, color = HelixWarning) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(CornerMedium))
+                    .background(HelixPanel)
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = edit.content,
+                    color = HelixText,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun LogsTabContent(tab: ContentTab, env: TabEnv) {

@@ -64,7 +64,6 @@ class SpatialWingLayoutTest {
     @Test
     fun whatStandsBeforeTheCentre_staysBetweenTheWings() {
         listOf(CENTRE_MIN_WIDTH_DP, 660, 1248).forEach { width ->
-            assertTrue("at $width", SESSION_WIDTH_DP / 2 < innerEdge(width))
             assertTrue("at $width", SLOT_WIDTH_DP / 2 < innerEdge(width))
         }
     }

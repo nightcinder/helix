@@ -15,12 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -35,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +41,8 @@ import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
+import com.onyxlens.helix.ui.parts.HelixMenu
+import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixFontFamily
 import com.onyxlens.helix.ui.theme.HelixIcons
@@ -74,12 +73,16 @@ fun TreePane(
     modifier: Modifier = Modifier,
     filter: String = "",
     onFilterChange: (String) -> Unit = {},
-    onRequestConfirm: ((TreeNode, NodeAction) -> Unit)? = null,
     houseSelected: Boolean = false,
     /** Under the name of House. Null while no house says anything. */
     houseSummary: String? = null,
     /** Null: this build has no House, so there is no row for it. */
     onOpenHouse: (() -> Unit)? = null,
+    mediaSelected: Boolean = false,
+    /** What plays, or why nothing does. */
+    mediaSummary: String? = null,
+    /** Null: this window has no Media. */
+    onOpenMedia: (() -> Unit)? = null,
 ) {
     Surface(modifier) {
       Column(Modifier.fillMaxSize()) {
@@ -99,8 +102,13 @@ fun TreePane(
             singleLine = true,
             shape = RoundedCornerShape(CornerMedium),
         )
-        // House is no host: it has no address, no status and no menu, so it is a row of its own above them.
-        if (onOpenHouse != null && houseMatches(filter)) HouseRow(houseSelected, houseSummary, onOpenHouse)
+        // House and Media are no hosts: no address, no status and no menu, so they are rows of their own above them.
+        if (onOpenHouse != null && rowMatches(HOUSE_LABEL, filter)) {
+            PlaceRow(HOUSE_LABEL, HelixIcons.House, houseSelected, houseSummary, onOpenHouse)
+        }
+        if (onOpenMedia != null && rowMatches(MEDIA_LABEL, filter)) {
+            PlaceRow(MEDIA_LABEL, HelixIcons.Media, mediaSelected, mediaSummary, onOpenMedia)
+        }
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
@@ -123,7 +131,6 @@ fun TreePane(
                         onTap = { onTap(row) },
                         onAction = { onAction(row.node, it) },
                         onRunSnippet = onRunSnippet,
-                        onRequestConfirm = onRequestConfirm?.let { cb -> { action -> cb(row.node, action) } },
                     )
                 }
             }
@@ -132,13 +139,14 @@ fun TreePane(
     }
 }
 
-private const val HOUSE_LABEL = "House"
+internal const val HOUSE_LABEL = "House"
+internal const val MEDIA_LABEL = "Media"
 
-internal fun houseMatches(filter: String): Boolean = HOUSE_LABEL.contains(filter.trim(), ignoreCase = true)
+internal fun rowMatches(label: String, filter: String): Boolean = label.contains(filter.trim(), ignoreCase = true)
 
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-private fun HouseRow(selected: Boolean, summary: String?, onOpen: () -> Unit) {
+private fun PlaceRow(label: String, icon: ImageVector, selected: Boolean, summary: String?, onOpen: () -> Unit) {
     val colors = helixItemColors(selected)
     Row(
         modifier = Modifier
@@ -152,16 +160,22 @@ private fun HouseRow(selected: Boolean, summary: String?, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(HelixIcons.House, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
         Column(Modifier.padding(vertical = 8.dp)) {
             Text(
-                HOUSE_LABEL,
+                label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.content,
             )
             if (summary != null) {
-                Text(summary, style = MaterialTheme.typography.labelSmall, color = colors.secondary, maxLines = 1)
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -185,32 +199,41 @@ private fun TreeRowItem(
     onTap: () -> Unit,
     onAction: (NodeAction) -> Unit,
     onRunSnippet: ((Long, Long) -> Unit)?,
-    onRequestConfirm: ((NodeAction) -> Unit)? = null,
 ) {
     val node = row.node
     var pendingConfirm by remember { mutableStateOf<NodeAction?>(null) }
-    pendingConfirm?.let { action ->
-        AlertDialog(
-            onDismissRequest = { pendingConfirm = null },
-            title = { Text(actionLabel(node, action)) },
-            text = { Text(confirmationMessage(node)) },
-            confirmButton = {
-                TextButton(onClick = {
+    val triggerAction: (NodeAction) -> Unit = { action ->
+        if (needsConfirmation(node, action)) pendingConfirm = action else onAction(action)
+    }
+    Column {
+        TreeRowLine(row, loading, highlighted, snippets, onTap, triggerAction, onRunSnippet)
+        pendingConfirm?.let { action ->
+            // Under the row that asked. The row keeps its place, so a second press lands on it, not on the answer.
+            TreeQuestion(
+                node = node,
+                action = action,
+                onConfirm = {
                     pendingConfirm = null
                     onAction(action)
-                }) { Text("Confirm", color = HelixError) }
-            },
-            dismissButton = { TextButton(onClick = { pendingConfirm = null }) { Text("Cancel") } },
-        )
-    }
-    val triggerAction: (NodeAction) -> Unit = { action ->
-        if (needsConfirmation(node, action)) {
-            if (onRequestConfirm != null) onRequestConfirm(action) else pendingConfirm = action
-        } else {
-            onAction(action)
+                },
+                onCancel = { pendingConfirm = null },
+            )
         }
     }
+}
 
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun TreeRowLine(
+    row: TreeRow,
+    loading: Boolean,
+    highlighted: Boolean,
+    snippets: List<TermixSnippet>,
+    onTap: () -> Unit,
+    triggerAction: (NodeAction) -> Unit,
+    onRunSnippet: ((Long, Long) -> Unit)?,
+) {
+    val node = row.node
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,39 +255,8 @@ private fun TreeRowItem(
                 )
             }
         }
-        when (node) {
-            is TreeNode.Host -> Icon(HelixIcons.Host, null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
-            is TreeNode.Stack -> Icon(HelixIcons.Stack, null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
-            is TreeNode.Container -> HelixStatusDot(
-                if (node.container.isRunning) HelixStatus.Healthy else HelixStatus.Error,
-            )
-        }
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(
-                text = node.label,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (node is TreeNode.Container) FontWeight.Normal else FontWeight.SemiBold,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val subtitle = when (node) {
-                is TreeNode.Host -> node.host.displayAddress
-                is TreeNode.Stack -> "${node.running}/${node.total} running"
-                is TreeNode.Container -> node.container.image
-            }
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = if (node is TreeNode.Stack) HelixFontFamily else FontFamily.Monospace,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        NodeIcon(node)
+        NodeText(node, Modifier.weight(1f).padding(vertical = 8.dp))
         if (node is TreeNode.Host) {
             if (loading) {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = HelixAction)
@@ -279,6 +271,49 @@ private fun TreeRowItem(
             onTriggerAction = triggerAction,
             onRunSnippet = onRunSnippet,
         )
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun NodeIcon(node: TreeNode) {
+    when (node) {
+        is TreeNode.Host -> Icon(HelixIcons.Host, null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
+        is TreeNode.Stack -> Icon(HelixIcons.Stack, null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
+        is TreeNode.Container -> HelixStatusDot(
+            if (node.container.isRunning) HelixStatus.Healthy else HelixStatus.Error,
+        )
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun NodeText(node: TreeNode, modifier: Modifier) {
+    Column(modifier) {
+        Text(
+            text = node.label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (node is TreeNode.Container) FontWeight.Normal else FontWeight.SemiBold,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val subtitle = when (node) {
+            is TreeNode.Host -> node.host.displayAddress
+            is TreeNode.Stack -> "${node.running}/${node.total} running"
+            is TreeNode.Container -> node.container.image
+        }
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = if (node is TreeNode.Stack) HelixFontFamily else FontFamily.Monospace,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -393,18 +428,13 @@ private fun NodeOverflowMenu(
                 modifier = Modifier.size(18.dp),
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = close) {
+        HelixMenu(expanded = open, onDismiss = close) {
             if (snippetMode) {
-                DropdownMenuItem(text = { Text("Back") }, onClick = { snippetMode = false })
-                if (snippets.isEmpty()) {
-                    DropdownMenuItem(
-                        text = { Text("No snippets in Termix", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        onClick = close,
-                    )
-                }
+                HelixMenuItem("Back", onClick = { snippetMode = false }, icon = HelixIcons.Back)
+                if (snippets.isEmpty()) HelixMenuItem("No snippets in Termix", onClick = close, enabled = false)
                 snippets.forEach { snippet ->
-                    DropdownMenuItem(
-                        text = { Text(snippet.name) },
+                    HelixMenuItem(
+                        snippet.name,
                         enabled = onRunSnippet != null,
                         onClick = {
                             onRunSnippet?.invoke(node.hostId, snippet.id)
@@ -414,8 +444,8 @@ private fun NodeOverflowMenu(
                 }
             } else {
                 actionsFor(node).forEach { action ->
-                    DropdownMenuItem(
-                        text = { Text(actionLabel(node, action)) },
+                    HelixMenuItem(
+                        actionLabel(node, action),
                         onClick = {
                             close()
                             onTriggerAction(action)
@@ -423,8 +453,8 @@ private fun NodeOverflowMenu(
                     )
                 }
                 if (node is TreeNode.Host) {
-                    DropdownMenuItem(
-                        text = { Text(if (onRunSnippet == null) "A snippet is running" else "Run snippet…") },
+                    HelixMenuItem(
+                        if (onRunSnippet == null) "A snippet is running" else "Run snippet…",
                         enabled = onRunSnippet != null,
                         onClick = { snippetMode = true },
                     )

@@ -12,6 +12,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Density
+import androidx.xr.compose.subspace.layout.SpatialResizeEventType
+import androidx.xr.compose.unit.IntVolumeSize
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import kotlin.math.roundToInt
@@ -36,6 +39,12 @@ internal data class CentrePanelState(
     /** The user has let go of the resize handle at this size. */
     val onResized: (CentreSize) -> Unit,
 )
+
+/** The resize handle at [size] in pixels. Only letting go of it counts: until then the panel itself has not changed. */
+internal fun CentrePanelState.onHandle(event: SpatialResizeEventType, size: IntVolumeSize, density: Density) {
+    if (event != SpatialResizeEventType.End) return
+    onResized(with(density) { CentreSize(size.width.toDp().value.roundToInt(), size.height.toDp().value.roundToInt()) })
+}
 
 private val CentreSizeConverter = TwoWayConverter<CentreSize, AnimationVector2D>(
     convertToVector = { AnimationVector2D(it.widthDp.toFloat(), it.heightDp.toFloat()) },

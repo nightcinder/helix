@@ -140,7 +140,7 @@ class UrxrBackHandlerTest {
         composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertExists()
 
         composeRule.onNodeWithContentDescription("Menu").performClick()
-        composeRule.onNodeWithText("Session").performClick()
+        composeRule.onNodeWithText("Settings").performClick()
         composeRule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertDoesNotExist()
     }
@@ -185,7 +185,7 @@ class UrxrBackHandlerTest {
         }
         composeRule.onNodeWithContentDescription("House, hidden").performClick()
         composeRule.onNodeWithContentDescription("Menu").performClick()
-        composeRule.onNodeWithText("Session").performClick()
+        composeRule.onNodeWithText("Settings").performClick()
         composeRule.onNodeWithText("House is not connected yet").assertDoesNotExist()
         // The settings are in its column: the first press brings House back.
         composeRule.onNodeWithContentDescription("House, hidden").performClick()

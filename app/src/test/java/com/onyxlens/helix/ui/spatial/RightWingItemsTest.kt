@@ -17,6 +17,7 @@ import com.onyxlens.helix.ui.panels.CockpitArea
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightTab
 import com.onyxlens.helix.ui.panels.RightWing
+import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.Assert.assertEquals
@@ -40,6 +41,7 @@ class RightWingItemsTest {
     private val spatial = SpatialViewModel(DisplayBackendDetector(FakeSpatialProbe(xrPresent = true)))
     private var nav by mutableStateOf(PanelNavState(area = CockpitArea.STREAM))
     private var mode by mutableStateOf(MediaSlotMode.MUSIC)
+    private val settings = SettingsState()
 
     private val wingWanted: Boolean
         get() = spatial.uiState.value.panels[SpatialPanelId.RIGHT_WORKSPACE]?.visible != false
@@ -48,7 +50,7 @@ class RightWingItemsTest {
     fun showDock() = composeRule.setContent {
         val panels by spatial.uiState.collectAsState()
         val requested = panels.panels[SpatialPanelId.RIGHT_WORKSPACE]?.visible != false
-        val items = RightWingItems(nav, requested, mode) { next, wingVisible ->
+        val items = RightWingItems({ nav }, requested, mode, settings) { next, wingVisible ->
             spatial.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, wingVisible)
             nav = next
         }
@@ -59,7 +61,7 @@ class RightWingItemsTest {
                 houseSelected = items.isSelected(RightWing.HOUSE),
                 onToggleHouse = { items.press(RightWing.HOUSE) },
                 alertsSelected = items.alertsSelected,
-                onOpenAlerts = items::pressAlerts,
+                onOpenAlerts = { items.pressAlerts() },
             )
         }
     }
@@ -138,5 +140,18 @@ class RightWingItemsTest {
         assertLit("Workspace")
         assertEquals(RightTab.ALERTS, nav.rightTab)
         assertEquals(CockpitArea.WORKSPACE, nav.area)
+    }
+
+    @Test
+    fun settings_openTheWingEvenWhileWatching_andADockPressClosesThem() {
+        composeRule.runOnIdle { mode = MediaSlotMode.WATCHING }
+        composeRule.runOnIdle { settings.open() }
+        val openItems = RightWingItems({ nav }, false, MediaSlotMode.WATCHING, settings) { _, _ -> }
+        assertTrue(openItems.wingVisible)
+        assertLit()
+
+        press("House")
+        assertFalse(settings.isOpen)
+        assertEquals(RightWing.HOUSE, nav.rightWing)
     }
 }

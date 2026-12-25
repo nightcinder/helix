@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,15 +96,20 @@ import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
+import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
 import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.house.wholeHouseLights
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.resolveHostStatus
+import com.onyxlens.helix.ui.settings.SettingsSection
+import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
 import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
 import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
+import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
+import com.onyxlens.helix.ui.spotify.spotifyLine
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
@@ -134,6 +138,8 @@ class TreeWiring(
     val env: TabEnv,
     val treePane: @Composable (Modifier, () -> Unit) -> Unit,
     val tabsPane: @Composable (Modifier, (() -> Unit)?) -> Unit,
+    /** Shows the settings tab, at a page or as it was left. */
+    val openSettings: (SettingsSection?) -> Unit,
 )
 
 /**
@@ -150,13 +156,32 @@ fun rememberTreeWiring(
     treeUiState: TreeUiState,
     monitoringViewModel: MonitoringViewModel?,
     effectiveTabs: TabsState = treeUiState.tabs,
-    inFullSpace: Boolean = false,
     onToggleStreamPopOut: (() -> Unit)? = null,
     monitoringUiState: MonitoringUiState = MonitoringUiState(),
     onEnsureTabsVisible: (() -> Unit)? = null,
 ): TreeWiring {
     val controller = remember(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel) {
         TreeController(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel)
+    }
+    val settings = rememberSettingsState()
+    val showSettings = {
+        controller.openGlobal(TabKind.SETTINGS)
+        onEnsureTabsVisible?.invoke()
+    }
+    val openSettings: (SettingsSection?) -> Unit = { section ->
+        settings.open(section)
+        showSettings()
+    }
+    // The tab follows the settings of the window: another layout or Back can have opened or closed them.
+    val settingsTab = effectiveTabs.tabs.firstOrNull { it.kind == TabKind.SETTINGS }
+    LaunchedEffect(settings.isOpen, settingsTab == null) {
+        when {
+            settings.isOpen && settingsTab == null -> showSettings()
+            !settings.isOpen && settingsTab != null -> controller.close(settingsTab)
+        }
+    }
+    val closeTab: (ContentTab) -> Unit = { tab ->
+        if (tab.kind == TabKind.SETTINGS) settings.leave() else controller.close(tab)
     }
     val terminalTabs by remember(terminalViewModel) {
         terminalViewModel.uiState.map { it.tabs }.distinctUntilChanged()
@@ -201,7 +226,7 @@ fun rememberTreeWiring(
         stream = streamViewModel,
         dashboard = dashboardViewModel,
         dashboardState = dashboardUiState,
-        onCloseTab = controller::close,
+        onCloseTab = closeTab,
         onShowStream = { controller.select(it.streamTab()) },
         onToggleStreamPopOut = onToggleStreamPopOut,
         monitoring = monitoringViewModel,
@@ -211,12 +236,15 @@ fun rememberTreeWiring(
                 onEnsureTabsVisible?.invoke()
             }
         },
-        suppressDialogsInFullSpace = inFullSpace,
+        settings = settings,
+        onOpenSettings = openSettings,
     )
     val preferredStreamHost = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
         ?: dashboardUiState.hosts.firstOrNull()
     val houseEnabled = LocalHouseEnabled.current
     val houseSummary = LocalHouse.current?.uiState?.collectSliceWithLifecycle { it.wholeHouseLights() }?.value
+    val mediaAvailable = LocalEmbeddedMediaHost.current.isAvailable()
+    val song = LocalSpotifyViewModel.current?.uiState?.collectSliceWithLifecycle(selector = ::spotifyLine)?.value
     val treePane: @Composable (Modifier, () -> Unit) -> Unit = { mod, afterOpen ->
         TreePane(
             rows = rows,
@@ -229,16 +257,22 @@ fun rememberTreeWiring(
             modifier = mod,
             filter = treeUiState.hostFilter,
             onFilterChange = treeViewModel::setHostFilter,
-            onRequestConfirm = if (inFullSpace) {
-                { node, action -> treeViewModel.requestNodeConfirmation(node, action) }
-            } else {
-                null
-            },
             houseSelected = activeTab?.kind == TabKind.HOUSE,
             houseSummary = houseSummary,
             onOpenHouse = if (houseEnabled) {
                 {
                     controller.openGlobal(TabKind.HOUSE)
+                    onEnsureTabsVisible?.invoke()
+                    afterOpen()
+                }
+            } else {
+                null
+            },
+            mediaSelected = activeTab?.kind == TabKind.MEDIA,
+            mediaSummary = song,
+            onOpenMedia = if (mediaAvailable) {
+                {
+                    controller.openGlobal(TabKind.MEDIA)
                     onEnsureTabsVisible?.invoke()
                     afterOpen()
                 }
@@ -251,7 +285,7 @@ fun rememberTreeWiring(
         TabbedContent(
             tabs = effectiveTabs,
             onSelect = controller::select,
-            onClose = controller::close,
+            onClose = closeTab,
             onBack = onBack,
             modifier = mod,
             alertCount = monitoringUiState.activeAlertCount,
@@ -312,9 +346,9 @@ fun rememberTreeWiring(
                     onOpenSnippets = { controller.openGlobal(TabKind.SNIPPETS) },
                 )
             },
-        ) { tab -> TabContent(tab, env) }
+        ) { tab -> TabPages(tab, effectiveTabs.tabs, env) }
     }
-    return TreeWiring(controller, env, treePane, tabsPane)
+    return TreeWiring(controller, env, treePane, tabsPane, openSettings)
 }
 
 @Composable
@@ -469,7 +503,6 @@ fun HelixTreeApp(
         treeViewModel = treeViewModel,
         treeUiState = treeUiState,
         effectiveTabs = effectiveTabs,
-        inFullSpace = inFullSpace,
         onToggleStreamPopOut = if (inFullSpace) {
             { treeViewModel.setStreamPoppedOut(!treeUiState.streamPoppedOut) }
         } else {
@@ -530,12 +563,9 @@ fun HelixTreeApp(
                     afterOpen()
                 }
             },
-            onSession = {
-                if (inFullSpace) {
-                    treeViewModel.setShowSessionModal(true)
-                } else if (controller.openGlobal(TabKind.SESSION)) {
-                    afterOpen()
-                }
+            onSettings = {
+                wiring.openSettings(null)
+                afterOpen()
             },
             trailing = {
                 if (spatialUiState.isUrxrGlasses) {
@@ -561,8 +591,6 @@ fun HelixTreeApp(
     when {
         inFullSpace -> FullSpaceLayout(
             spatialViewModel = spatialViewModel,
-            dashboardViewModel = dashboardViewModel,
-            dashboardUiState = dashboardUiState,
             streamViewport = streamViewport,
             treeViewModel = treeViewModel,
             treeState = treeUiState,
@@ -581,10 +609,7 @@ fun HelixTreeApp(
                     treeViewModel.setTabsVisible(true)
                 }
             },
-            onConfirmPendingNode = { pending ->
-                controller.perform(pending.node, pending.action)
-                treeViewModel.dismissNodeConfirmation()
-            },
+            onOpenSettings = { wiring.openSettings(null) },
             topBar = { topBar({}, it) },
             banners = banners,
             treePane = wiring.treePane,
@@ -802,8 +827,6 @@ private fun HomeSpaceLayout(
 @Composable
 private fun FullSpaceLayout(
     spatialViewModel: SpatialViewModel,
-    dashboardViewModel: DashboardViewModel,
-    dashboardUiState: DashboardUiState,
     streamViewport: StreamViewportState,
     treeViewModel: TreeViewModel,
     treeState: TreeUiState,
@@ -813,7 +836,7 @@ private fun FullSpaceLayout(
     hasCriticalAlerts: Boolean,
     onOpenStream: () -> Unit,
     onOpenAlerts: () -> Unit,
-    onConfirmPendingNode: (com.onyxlens.helix.ui.state.PendingNodeConfirmation) -> Unit,
+    onOpenSettings: () -> Unit,
     topBar: @Composable (@Composable RowScope.() -> Unit) -> Unit,
     banners: @Composable () -> Unit,
     treePane: @Composable (Modifier, () -> Unit) -> Unit,
@@ -843,13 +866,13 @@ private fun FullSpaceLayout(
     // Capture fresh state & callbacks for Orbiter subcomposition (Orbiter lambdas can capture stale closures).
     val currentTreeVisible by rememberUpdatedState(treeVisible)
     val currentTabsVisible by rememberUpdatedState(tabsVisible)
-    val currentShowSession by rememberUpdatedState(treeState.showSessionModal)
     val currentStreamPoppedOut by rememberUpdatedState(treeState.streamPoppedOut)
     val currentCanPopOutStream by rememberUpdatedState(
         effectiveTabs.active?.kind == TabKind.STREAM || treeState.streamPoppedOut,
     )
     val currentOnOpenStream by rememberUpdatedState(onOpenStream)
     val currentOnOpenAlerts by rememberUpdatedState(onOpenAlerts)
+    val currentOnOpenSettings by rememberUpdatedState(onOpenSettings)
     val currentOnRequestHomeSpace by rememberUpdatedState(onRequestHomeSpace)
     val currentOnRecenter by rememberUpdatedState(onRecenter)
 
@@ -857,14 +880,13 @@ private fun FullSpaceLayout(
         FullSpaceControls(
             treeVisible = currentTreeVisible,
             tabsVisible = currentTabsVisible,
-            showSession = currentShowSession,
             canPopOutStream = currentCanPopOutStream,
             streamPoppedOut = currentStreamPoppedOut,
             alertCount = alertCount,
             hasCriticalAlerts = hasCriticalAlerts,
             onOpenStream = { currentOnOpenStream() },
             onOpenAlerts = { currentOnOpenAlerts() },
-            onToggleSession = { treeViewModel.setShowSessionModal(!currentShowSession) },
+            onOpenSettings = { currentOnOpenSettings() },
             onToggleStreamPopOut = { treeViewModel.setStreamPoppedOut(!currentStreamPoppedOut) },
             onToggleTree = { treeViewModel.toggleTreeVisible() },
             onToggleTabs = { treeViewModel.toggleTabsVisible() },
@@ -961,167 +983,6 @@ private fun FullSpaceLayout(
                 }
             }
         }
-
-        if (treeState.showSessionModal) SpatialPanel(
-            modifier = SubspaceModifier
-                .width(780.dp)
-                .height(580.dp)
-                .offset(0.dp, 0.dp, 180.dp)
-                .movable()
-                .resizable(),
-        ) {
-            Surface(
-                color = FULL_SPACE_SURFACE_COLOR,
-                shape = RoundedCornerShape(CornerLarge),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconButton(onClick = { treeViewModel.setShowSessionModal(false) }) {
-                            Icon(HelixIcons.Close, contentDescription = "Close session")
-                        }
-                        Text(
-                            text = "Session, Passkey & Layout",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                    }
-                    AuthScreen(
-                        sessionState = dashboardUiState.authState,
-                        isLoading = dashboardUiState.isLoading,
-                        errorMessage = dashboardUiState.errorMessage,
-                        onSignInPasskey = { dashboardViewModel.signInWithPasskey(it) },
-                        onSilentRefresh = { dashboardViewModel.silentRefresh() },
-                        onSignOut = {
-                            treeViewModel.setShowSessionModal(false)
-                            dashboardViewModel.signOut()
-                        },
-                        onUpdateConfig = { dashboardViewModel.updateAuthentikConfig(it) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        treeState.pendingNodeConfirmation?.let { pending ->
-            SpatialPanel(
-                modifier = SubspaceModifier
-                    .width(520.dp)
-                    .height(240.dp)
-                    .offset(0.dp, 0.dp, 200.dp)
-                    .movable(),
-            ) {
-                Surface(
-                    color = FULL_SPACE_SURFACE_COLOR,
-                    shape = RoundedCornerShape(CornerLarge),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = actionLabel(pending.node, pending.action),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = HelixText,
-                            )
-                            Text(
-                                text = confirmationMessage(pending.node),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(onClick = { treeViewModel.dismissNodeConfirmation() }) {
-                                Text("Cancel")
-                            }
-                            Button(
-                                onClick = { onConfirmPendingNode(pending) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                ),
-                            ) {
-                                Text("Confirm")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        treeState.fileEdit?.let { edit ->
-            SpatialPanel(
-                modifier = SubspaceModifier
-                    .width(680.dp)
-                    .height(480.dp)
-                    .offset(0.dp, 0.dp, 190.dp)
-                    .movable()
-                    .resizable(),
-            ) {
-                var text by remember(edit.path, edit.content) { mutableStateOf(edit.content) }
-                Surface(
-                    color = FULL_SPACE_SURFACE_COLOR,
-                    shape = RoundedCornerShape(CornerLarge),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = fileTitle(edit),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = HelixText,
-                        )
-                        Text(
-                            text = edit.path,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        edit.lock?.let {
-                            Text(it.reason, style = MaterialTheme.typography.bodyMedium, color = HelixWarning)
-                        }
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            readOnly = edit.lock != null,
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(onClick = { treeViewModel.dismissFile() }) {
-                                Text(closeFileLabel(edit))
-                            }
-                            if (edit.lock == null) {
-                                Button(
-                                    onClick = { treeViewModel.saveFile(edit, text) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = HelixAction,
-                                        contentColor = HelixOnAction,
-                                    ),
-                                ) {
-                                    Text("Save")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1129,14 +990,13 @@ private fun FullSpaceLayout(
 private fun FullSpaceControls(
     treeVisible: Boolean,
     tabsVisible: Boolean,
-    showSession: Boolean,
     canPopOutStream: Boolean,
     streamPoppedOut: Boolean,
     alertCount: Int,
     hasCriticalAlerts: Boolean,
     onOpenStream: () -> Unit,
     onOpenAlerts: () -> Unit,
-    onToggleSession: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleStreamPopOut: () -> Unit,
     onToggleTree: () -> Unit,
     onToggleTabs: () -> Unit,
@@ -1205,7 +1065,7 @@ private fun FullSpaceControls(
                     )
                 }
             }
-            PanelToggle(if (showSession) "Hide Session" else "Session", onToggleSession)
+            PanelToggle("Settings", onOpenSettings)
             if (canPopOutStream) {
                 PanelToggle(if (streamPoppedOut) "Dock Stream" else "Pop Out", onToggleStreamPopOut)
             }
@@ -1257,7 +1117,7 @@ private fun HelixTopBar(
     onRefresh: () -> Unit,
     onAlerts: () -> Unit,
     onSnippets: () -> Unit,
-    onSession: () -> Unit,
+    onSettings: () -> Unit,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
@@ -1321,7 +1181,7 @@ private fun HelixTopBar(
                     }
                 }
                 BarIcon(HelixIcons.Code, "Snippets", onSnippets)
-                BarIcon(HelixIcons.Shield, "Session and sign out", onSession)
+                BarIcon(HelixIcons.Settings, "Settings", onSettings)
             }
         }
     }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,7 +22,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.parts.HelixMenuItem
-import com.onyxlens.helix.ui.settings.SettingsScreen
 import com.onyxlens.helix.ui.cockpit.DockRow
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.DockWhole
@@ -71,7 +69,6 @@ import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 import com.onyxlens.helix.ui.workspace.WorkspacePanel
 import kotlin.math.roundToInt
 import androidx.compose.runtime.compositionLocalOf
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -134,45 +131,6 @@ fun ErrorBanner(message: String, onDismiss: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-/**
- * Session management as a full-size dialog, so opening it never tears down the stream SurfaceView or the
- * terminal underneath.
- */
-@Composable
-fun SessionDialog(
-    dashboardViewModel: DashboardViewModel,
-    onClose: () -> Unit,
-) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-            SessionPanel(dashboardViewModel, onClose)
-        }
-    }
-}
-
-/** Session management (silent refresh, Authentik config, sign out) reachable while signed in. */
-@Composable
-fun SessionPanel(
-    dashboardViewModel: DashboardViewModel,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-    SettingsScreen(
-        sessionState = dashboardUiState.authState,
-        isLoading = dashboardUiState.isLoading,
-        errorMessage = dashboardUiState.errorMessage,
-        onSilentRefresh = dashboardViewModel::silentRefresh,
-        onSignOut = dashboardViewModel::signOut,
-        onUpdateConfig = dashboardViewModel::updateAuthentikConfig,
-        onClose = onClose,
-        modifier = modifier,
-    )
-}
-
 /** Nav icon for each cockpit area, shared by the Home Space tabs and the phone bottom bar. */
 internal fun CockpitArea.icon(): ImageVector = when (this) {
     CockpitArea.STREAM -> HelixIcons.Screen
@@ -188,7 +146,8 @@ internal fun CockpitArea.icon(): ImageVector = when (this) {
 @Composable
 fun AreaTabs(
     areas: List<CockpitArea>,
-    selected: CockpitArea,
+    /** Null while a page that is none of them covers the panel. */
+    selected: CockpitArea?,
     onSelect: (CockpitArea) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -196,7 +155,7 @@ fun AreaTabs(
     val reduced = rememberReducedMotion()
     // Measured tab span (x, width) in px, so the indicator can travel between tabs.
     val spans = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
-    val span = spans[areas.indexOf(selected)]
+    val span = selected?.let { spans[areas.indexOf(it)] }
     val spec = if (reduced) snap<Dp>() else tween<Dp>(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing)
     val indicatorX by animateDpAsState(with(density) { (span?.first ?: 0).toDp() }, spec, label = "tabIndicatorX")
     val indicatorW by animateDpAsState(with(density) { (span?.second ?: 0).toDp() }, spec, label = "tabIndicatorW")

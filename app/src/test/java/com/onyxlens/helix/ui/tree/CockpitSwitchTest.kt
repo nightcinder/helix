@@ -130,17 +130,15 @@ class CockpitSwitchTest {
         assertEquals(1, treeVm.uiState.value.tabs.tabs.size)
         assertEquals(tabId, treeVm.uiState.value.tabs.active?.terminalTabId)
 
-        // Toggle Tree visibility & modals -> shared SpatialViewModel panels stay untouched
+        // Toggle Tree visibility -> shared SpatialViewModel panels stay untouched
         val beforeCenter = spatialVm.uiState.value.panels[SpatialPanelId.CENTER_DESKTOP]
         val beforeLeft = spatialVm.uiState.value.panels[SpatialPanelId.LEFT_TERMINAL]
 
         treeVm.toggleTreeVisible()
         treeVm.toggleTabsVisible()
-        treeVm.setShowSessionModal(true)
 
         assertFalse(treeVm.uiState.value.treeVisible)
         assertFalse(treeVm.uiState.value.tabsVisible)
-        assertTrue(treeVm.uiState.value.showSessionModal)
         assertEquals(beforeCenter, spatialVm.uiState.value.panels[SpatialPanelId.CENTER_DESKTOP])
         assertEquals(beforeLeft, spatialVm.uiState.value.panels[SpatialPanelId.LEFT_TERMINAL])
     }

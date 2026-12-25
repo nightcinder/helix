@@ -15,13 +15,17 @@ enum class TabKind(val label: String) {
     STREAM("Stream"),
     METRICS("Metrics"),
     ALERTS("Alerts"),
-    SESSION("Session"),
+    SETTINGS("Settings"),
     SNIPPETS("Snippets"),
     HOUSE("House"),
+    MEDIA("Media"),
     ;
 
     /** Global tabs are not bound to a tree node and exist at most once. */
-    val isGlobal: Boolean get() = this == ALERTS || this == SESSION || this == SNIPPETS || this == HOUSE
+    val isGlobal: Boolean get() = this in setOf(ALERTS, SETTINGS, SNIPPETS, HOUSE, MEDIA)
+
+    /** Opened for a moment, over what the user works with. A running stream stays under it. */
+    val isAside: Boolean get() = this == SETTINGS || this == MEDIA
 }
 
 /**
