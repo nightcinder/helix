@@ -204,6 +204,11 @@ class LaunchViewTest {
         assertEquals(LaunchView.NoApps(loading = false), view(picked(apps = empty)))
         assertEquals(LaunchView.NoApps(loading = true), view(picked(apps = empty.copy(status = AppListStatus.Loading))))
         assertTrue(view(picked(apps = empty.copy(status = AppListStatus.Error))) is LaunchView.Ready)
+
+        // Only this screen can read the list again, so it also comes before the error of a start that failed.
+        val refused = error(StreamFailure.REFUSED, "Host has no apps to stream")
+        assertEquals(LaunchView.NoApps(loading = false), view(picked(refused, empty)))
+        assertTrue(view(picked(refused, empty.copy(status = AppListStatus.Error))) is LaunchView.Failed)
     }
 
     @Test

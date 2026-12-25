@@ -263,6 +263,22 @@ class LaunchScreenTest {
     }
 
     @Test
+    fun aPcWithoutApps_isReadAgain_andTheOldErrorDoesNotComeBack() {
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop), 0)) }
+        show()
+        press("Start")
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(emptyList(), 0)) }
+        client.fail(StreamFailure.REFUSED, "Host has no apps to stream", hostIp = desk.ip)
+        composeRule.waitForIdle()
+        shows("desk lists no apps")
+
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop), 0)) }
+        press("Try again")
+        shows("Start")
+        showsNot("Host has no apps to stream")
+    }
+
+    @Test
     fun connecting_canBeCancelled() {
         show()
         client._state.value =
