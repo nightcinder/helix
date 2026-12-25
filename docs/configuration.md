@@ -4,8 +4,8 @@ Helix has no built-in servers. Every value below is optional and blank by defaul
 
 You can set them in two ways:
 
-- On the sign-in screen, use **Edit** to set the Authentik, Termix, Prometheus, and Grafana URLs. Once signed in, they
-  are under Settings, **Servers**.
+- On the sign-in screen, set the Authentik, Termix, Prometheus, and Grafana URLs under **Servers** and press **Save**.
+  Once signed in, they are under Settings, **Servers**.
   Set the Tailscale streaming and home proxy hosts at build time.
 - **At build time:** set environment variables (or Gradle properties, `-PNAME=value` or
   `~/.gradle/gradle.properties`) when you build. They become the app's defaults. No deployment value lives in

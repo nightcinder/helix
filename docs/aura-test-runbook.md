@@ -54,7 +54,7 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 5. In the **Media** panel, tap **Spotify**. **Pass:** the Spotify page opens in the panel.
 6. First time only: **Connect Spotify** (OAuth2 PKCE). **Pass:** the browser round trip returns via `com.onyxlens.helix://spotify-callback` and the library shows.
 7. Play a song, pause, skip and click on the time bar. **Pass:** playback follows.
-8. Tap **Change source**. **Pass:** the source chooser is back and the music keeps playing.
+8. Hide **Media** and open it again. **Pass:** the Spotify page is back and the music keeps playing.
 
 ### D. Media3 video panel (1B and 1C)
 9. Media panel: sign in to Jellyfin (Quick Connect) and Plex (PIN). **Pass:** both show signed in.
