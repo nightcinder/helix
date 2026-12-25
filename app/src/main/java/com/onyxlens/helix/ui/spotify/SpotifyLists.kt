@@ -113,7 +113,7 @@ private fun CollectionPage(
                 )
                 if (songs.isNotEmpty()) {
                     Text(
-                        songCount(songs.size),
+                        collectionCount(songs.size, collection.trackCount),
                         style = MaterialTheme.typography.bodyMedium,
                         color = HelixTextSecondary,
                     )

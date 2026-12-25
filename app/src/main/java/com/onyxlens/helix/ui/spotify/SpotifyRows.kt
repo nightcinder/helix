@@ -137,6 +137,10 @@ internal fun AlbumRow(
     onPlay = { viewModel.playAlbum(album) },
 )
 
+/** Helix reads the first [read] songs of a long playlist or album. "Play all" plays the rest too. */
+internal fun collectionCount(read: Int, all: Int?): String =
+    if (all != null && all > read) "$read of ${songCount(all)}" else songCount(read)
+
 internal fun songCount(count: Int): String = if (count == 1) "1 song" else "$count songs"
 
 @Composable

@@ -8,6 +8,7 @@ internal class SpotifyPollPace {
     private var wait = EVERY_S
     private var failures = 0
     private var refused = false
+    private var untold: Throwable? = null
 
     /** Call once a second. True when it is time to ask. */
     fun tick(): Boolean {
@@ -16,21 +17,28 @@ internal class SpotifyPollPace {
         return true
     }
 
-    /** Takes the outcome of a poll. True for the first failure in a row, which is the one to tell the user about. */
-    fun failed(error: Throwable?): Boolean {
+    /** Takes the outcome of a poll. */
+    fun ended(error: Throwable?) {
         // Nothing plays: a normal answer.
         if (error == null || error is SpotifyApiException.NotFound) {
             reset()
-            return false
+            return
         }
-        failures++
+        if (++failures == 1 || untold != null) untold = error
         refused = error is SpotifyApiException.Unauthorized || error is SpotifyApiException.Forbidden
         wait = if (error is SpotifyApiException.RateLimited) {
             (error.retryAfterSeconds ?: SLOWEST_S).coerceAtLeast(EVERY_S)
         } else {
             (EVERY_S shl failures.coerceAtMost(MAX_DOUBLINGS)).coerceAtMost(SLOWEST_S)
         }
-        return failures == 1
+    }
+
+    /** The failure that the user has to hear about: once for all failures in a row. Null after it was taken. */
+    fun takeNews(): Throwable? = untold.also { untold = null }
+
+    /** Nobody looked for a while, so what is on screen is old. */
+    fun askSoon() {
+        if (!refused) wait = 1
     }
 
     /** The user did something that worked, or asked for another try. */
@@ -38,6 +46,7 @@ internal class SpotifyPollPace {
         wait = EVERY_S
         failures = 0
         refused = false
+        untold = null
     }
 
     private companion object {

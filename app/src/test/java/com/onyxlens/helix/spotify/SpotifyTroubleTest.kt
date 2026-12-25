@@ -125,6 +125,27 @@ class SpotifyTroubleTest {
     }
 
     @Test
+    fun aRefusedPoll_isSaidLater_whenAnotherLineIsInTheWay() = runTest {
+        val vm = signedIn()
+        spotify.answers[FakeSpotify.SEARCH] = { status(502) }
+        vm.updateSearchQuery("a")
+        vm.submitSearch()
+        vm.await { it.message != null }
+        spotify.answers[FakeSpotify.PLAYING] = { status(403) }
+        spotify.asked.clear()
+        vm.start()
+        advanceTimeBy(5_500)
+        while (FakeSpotify.PLAYING !in spotify.asked) letAnswersArrive(5)
+        letAnswersArrive()
+        assertEquals(SpotifyNoticeTopic.SEARCH, vm.uiState.value.noticeTopic)
+        vm.dismissMessage()
+        assertEquals(SpotifyNoticeTopic.POLL, vm.uiState.value.noticeTopic)
+        vm.dismissMessage()
+        assertNull(vm.uiState.value.message)
+        vm.stop()
+    }
+
+    @Test
     fun aPollThatWorksAgain_takesItsLineBack() = runTest {
         val vm = signedIn()
         spotify.answers[FakeSpotify.PLAYING] = { status(502) }
@@ -293,5 +314,18 @@ class SpotifyTroubleTest {
         assertTrue(song.uri in vm.uiState.value.queuedUris)
         vm.refreshQueue()
         vm.await { it.queuedUris.isEmpty() }
+    }
+
+    @Test
+    fun theMarkOfAQueuedSong_goes_whenItPlays() = runTest {
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("other", playing = true) }
+        val vm = signedIn()
+        vm.addToQueue(song)
+        vm.await { song.uri in it.queuedUris && !it.isQueueLoading }
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson(song.id, playing = true) }
+        vm.start()
+        advanceTimeBy(5_500)
+        vm.await { it.nowPlaying?.track?.uri == song.uri && it.queuedUris.isEmpty() }
+        vm.stop()
     }
 }

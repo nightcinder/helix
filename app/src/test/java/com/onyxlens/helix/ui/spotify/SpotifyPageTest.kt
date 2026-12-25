@@ -34,11 +34,14 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import com.onyxlens.helix.spotify.SpotifyAuthState
 import com.onyxlens.helix.spotify.trackJson
+import com.onyxlens.helix.ui.cockpit.MusicSlot
 import com.onyxlens.helix.ui.parts.RailDetail
 import com.onyxlens.helix.ui.parts.RailItem
 import com.onyxlens.helix.ui.theme.HelixTheme
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,6 +57,7 @@ import org.robolectric.annotation.Config
 
 private const val PLAYLISTS = "GET /v1/me/playlists"
 private const val WAIT_MS = 5_000L
+private const val POLL_ANSWER_MS = 20L
 
 /** What the Spotify page shows in each state, and what a click asks of Spotify. */
 @RunWith(RobolectricTestRunner::class)
@@ -382,5 +386,32 @@ class SpotifyPageTest {
         rig.answers["GET /v1/search"] = 200 to """{"tracks":{"items":[${trackJson("t9", "Found")}]}}"""
         composeRule.onNodeWithText("Retry").assertIsEnabled().performClick()
         waitForText("Found")
+    }
+
+    @Test
+    fun aLongPlaylist_saysHowMuchOfItIsShown() {
+        assertEquals("50 of 200 songs", collectionCount(read = 50, all = 200))
+        assertEquals("1 song", collectionCount(read = 1, all = 1))
+        assertEquals("50 songs", collectionCount(read = 50, all = null))
+    }
+
+    @Test
+    fun inTheBackground_nothingIsAsked_andAfterItAtOnce() {
+        val model = rig.viewModel
+        composeRule.setContent { HelixTheme { MusicSlot(model) } }
+        waitFor { !model.uiState.value.isLoading }
+        fun polls(seconds: Long): Int {
+            rig.asked.clear()
+            repeat(seconds.toInt()) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+                Thread.sleep(POLL_ANSWER_MS)
+            }
+            return rig.asked.count { it.endsWith("currently-playing") }
+        }
+        assertTrue(polls(12) > 0)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals(0, polls(20))
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertEquals(1, polls(2))
     }
 }

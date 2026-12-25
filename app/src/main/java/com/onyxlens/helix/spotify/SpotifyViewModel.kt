@@ -35,6 +35,8 @@ data class OpenCollection(
     val title: String,
     val contextUri: String,
     val tracks: List<SpotifyTrack> = emptyList(),
+    /** All songs of it, when Spotify said so. [tracks] holds the first ones only. */
+    val trackCount: Int? = null,
     val isLoading: Boolean = false,
     /** The songs could not be read, so an empty [tracks] says nothing about the collection. */
     val failed: Boolean = false,
@@ -227,7 +229,6 @@ class SpotifyViewModel(
         uiState = _uiState,
         scope = { signedInWork },
         nextPlayerTurn = { ++playerTurn },
-        currentPlayerTurn = { playerTurn },
         onWorked = ::worked,
         onRefreshNowPlaying = ::readNowPlaying,
         onFailure = { e, retry -> fail(e, playerCommand = true, topic = SpotifyNoticeTopic.PLAYBACK, retry = retry) },
@@ -290,6 +291,7 @@ class SpotifyViewModel(
         if (watchers > 0) return
         pollJob?.cancel()
         pollJob = null
+        pollPace.askSoon()
         localPlayer.stop()
     }
 
@@ -445,8 +447,18 @@ class SpotifyViewModel(
         return api.currentlyPlaying().onSuccess { np ->
             if (turn != playerTurn) return@onSuccess
             playback.pendingSeekOriginMs = null
-            _uiState.update { if (it.isSignedIn) it.copy(nowPlaying = np) else it }
+            val before = _uiState.value.nowPlaying?.track?.uri
+            val shown = np?.copy(isPlaying = playback.shownPlaying(np.isPlaying))
+            _uiState.update { if (it.isSignedIn) it.copy(nowPlaying = shown) else it }
+            if (np != null && np.track?.uri != before) followTheQueue(np.track?.uri)
         }
+    }
+
+    /** [nowPlaying] began, so the queue moved on, and the marks of what was added to it are old. */
+    private fun followTheQueue(nowPlaying: String?) {
+        if (_uiState.value.queuedUris.isEmpty()) return
+        _uiState.update { s -> s.copy(queuedUris = s.queuedUris - setOfNotNull(nowPlaying)) }
+        readQueue(justAdded = null, byItself = true)
     }
 
     private fun readNowPlaying() {
@@ -455,31 +467,43 @@ class SpotifyViewModel(
             val answer = askPlayer()
             answer.onSuccess { np -> np?.track?.uri?.let { syncSavedFlags(listOf(it)) } }
             val error = answer.exceptionOrNull()
-            val isNew = pollPace.failed(error)
+            pollPace.ended(error)
             // This runs every few seconds. It speaks once, not over something else, and takes its own line back.
-            if (error != null && isNew && _uiState.value.message == null) {
-                fail(error, topic = SpotifyNoticeTopic.POLL, retry = ::readNowPlaying)
-            } else if (error == null && _uiState.value.noticeTopic == SpotifyNoticeTopic.POLL) {
+            if (error != null) {
+                tellPollFailure()
+            } else if (_uiState.value.noticeTopic == SpotifyNoticeTopic.POLL) {
                 tell(null)
             }
         }
     }
 
-    fun openPlaylist(playlist: SpotifyPlaylist): Unit =
-        openTracks(playlist.name, playlist.uri, { api.playlistTracks(playlist.id) }) { openPlaylist(playlist) }
+    /** As soon as the line is free. */
+    private fun tellPollFailure() {
+        if (_uiState.value.message != null) return
+        val error = pollPace.takeNews() ?: return
+        fail(error, topic = SpotifyNoticeTopic.POLL, retry = ::readNowPlaying)
+    }
 
-    fun openAlbum(album: SpotifyAlbum): Unit =
-        openTracks(album.name, album.uri, { api.albumTracks(album.id, albumName = album.name) }) { openAlbum(album) }
+    fun openPlaylist(playlist: SpotifyPlaylist) {
+        val again = { openPlaylist(playlist) }
+        openTracks(playlist.name, playlist.uri, playlist.trackCount, { api.playlistTracks(playlist.id) }, again)
+    }
+
+    fun openAlbum(album: SpotifyAlbum) {
+        val again = { openAlbum(album) }
+        openTracks(album.name, album.uri, album.trackCount, { api.albumTracks(album.id, album.name) }, again)
+    }
 
     private fun openTracks(
         title: String,
         contextUri: String,
+        trackCount: Int?,
         load: suspend () -> Result<List<SpotifyTrack>>,
         openAgain: () -> Unit,
     ) {
         collectionJob?.cancel()
         openAgainAction = openAgain
-        val empty = OpenCollection(title = title, contextUri = contextUri)
+        val empty = OpenCollection(title = title, contextUri = contextUri, trackCount = trackCount)
         _uiState.update { it.copy(openCollection = empty.copy(isLoading = true)) }
         collectionJob = signedInWork.launch {
             load()
@@ -532,8 +556,11 @@ class SpotifyViewModel(
 
     fun refreshQueue() = readQueue(justAdded = null)
 
-    /** [justAdded] may be missing from the answer, because Spotify needs a moment for it. */
-    private fun readQueue(justAdded: String?) {
+    /**
+     * [justAdded] may be missing from the answer, because Spotify needs a moment for it. A read that nobody asked for,
+     * [byItself], says only on the Queue tab that it failed, and takes away no line of something else.
+     */
+    private fun readQueue(justAdded: String?, byItself: Boolean = false) {
         queueJob?.cancel()
         _uiState.update { it.copy(isQueueLoading = true) }
         queueJob = signedInWork.launch {
@@ -550,8 +577,8 @@ class SpotifyViewModel(
             val current = answer.getOrNull()?.currentlyPlaying?.takeIf { pTurn == playerTurn }
             _uiState.update { mergeQueueResult(it, songs, current, justAdded) }
             if (error != null && songs == null) {
-                fail(error, topic = SpotifyNoticeTopic.QUEUE, retry = ::refreshQueue)
-            } else if (justAdded == null || _uiState.value.noticeTopic == SpotifyNoticeTopic.QUEUE) {
+                if (!byItself) fail(error, topic = SpotifyNoticeTopic.QUEUE, retry = ::refreshQueue)
+            } else if (justAdded == null && !byItself || _uiState.value.noticeTopic == SpotifyNoticeTopic.QUEUE) {
                 worked()
             }
         }
@@ -658,6 +685,7 @@ class SpotifyViewModel(
                 noticeTopic = if (line != null) topic else null,
             )
         }
+        if (line == null) tellPollFailure()
     }
 
     private fun fail(

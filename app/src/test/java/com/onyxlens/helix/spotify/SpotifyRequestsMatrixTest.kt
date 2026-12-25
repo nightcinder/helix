@@ -247,22 +247,19 @@ class SpotifyRequestsMatrixTest {
     }
 
     @Test
-    fun failedPlay_withSecondPressBeforeAnswer_repeatsPlayAsLabelled() = runTest {
+    fun aPress_isShownAtOnce_andTakenBackWhenItFails() = runTest {
         spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = false) }
         val vm = signedIn()
-        var attempts = 0
-        spotify.answers[FakeSpotify.PLAY] = {
-            if (attempts++ == 0) status(502).setHeadersDelay(LATE_MS, TimeUnit.MILLISECONDS)
-            else status(502)
-        }
+        spotify.answers[FakeSpotify.PLAY] = { status(502).setHeadersDelay(LATE_MS, TimeUnit.MILLISECONDS) }
         spotify.asked.clear()
-        // Button says Play; user presses twice before the first failing answer arrives.
         vm.togglePlayPause()
+        assertEquals("the button says Pause now", true, vm.uiState.value.nowPlaying?.isPlaying)
+        vm.await { it.message != null }
+        assertEquals("and Play again", false, vm.uiState.value.nowPlaying?.isPlaying)
         vm.togglePlayPause()
         letAnswersArrive(1_000)
         val sent = spotify.asked.filter { it == FakeSpotify.PLAY || it == FakeSpotify.PAUSE }
         assertEquals(listOf(FakeSpotify.PLAY, FakeSpotify.PLAY), sent)
-        assertTrue(vm.uiState.value.message != null)
     }
 
     @Test

@@ -17,22 +17,24 @@ class ArtworkOfTheSongTest {
     fun oneSong_keepsOnePicture() {
         val art = ArtworkOfTheSong()
         val first = picture()
-        assertSame(first, art.of("Song", "Album") { first })
-        assertSame(first, art.of("Song", "Album") { picture() })
+        assertSame(first, art.of("Song", "Artist", "Album") { first })
+        assertSame(first, art.of("Song", "Artist", "Album") { picture() })
     }
 
     @Test
     fun aPictureThatComesLater_isTaken() {
         val art = ArtworkOfTheSong()
-        assertNull(art.of("Song", "Album") { null })
+        assertNull(art.of("Song", "Artist", "Album") { null })
         val later = picture()
-        assertSame(later, art.of("Song", "Album") { later })
+        assertSame(later, art.of("Song", "Artist", "Album") { later })
     }
 
     @Test
     fun anotherSong_doesNotKeepTheOldPicture() {
         val art = ArtworkOfTheSong()
-        art.of("Song", "Album") { picture() }
-        assertNull(art.of("Next", "Album") { null })
+        art.of("Song", "Artist", "Album") { picture() }
+        assertNull(art.of("Next", "Artist", "Album") { null })
+        art.of("Intro", "Artist", "") { picture() }
+        assertNull(art.of("Intro", "Somebody else", "") { null })
     }
 }

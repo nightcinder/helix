@@ -1,6 +1,7 @@
 package com.onyxlens.helix.spotify
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SpotifyPlayWishTest {
@@ -8,29 +9,38 @@ class SpotifyPlayWishTest {
     private val wish = SpotifyPlayWish { nowMs }
 
     @Test
-    fun eachPress_isTheOppositeOfTheOneBefore_whileSpotifyStillShowsTheOldState() {
-        listOf(true, false).forEach { shown ->
-            var expected = !shown
-            repeat(4) {
-                assertEquals(expected, wish.nextPress(shown))
-                wish.asked(expected)
-                expected = !expected
-            }
-            wish.asked(null)
+    fun theWish_isShown_untilSpotifyHadTimeToTell() {
+        for (asked in listOf(true, false)) {
+            val number = wish.asked(asked)
+            nowMs += 60_000
+            assertEquals("its answer is still on the way", asked, wish.shown(!asked))
+            wish.worked(number, asked)
+            nowMs += 4_000
+            assertEquals(asked, wish.shown(!asked))
+            nowMs += 1
+            assertEquals(!asked, wish.shown(!asked))
         }
     }
 
     @Test
-    fun whatSpotifySays_countsAgainLater_andWithoutAWish() {
-        for (asked in listOf(true, false)) for (shown in listOf(true, false)) {
-            wish.asked(asked)
-            nowMs += 5_000
-            assertEquals(!asked, wish.nextPress(shown))
-            nowMs += 1
-            assertEquals(!shown, wish.nextPress(shown))
-            wish.asked(asked)
-            wish.asked(null)
-            assertEquals(!shown, wish.nextPress(shown))
-        }
+    fun aWishThatFails_givesBackWhatWasTrueBefore_unlessAnotherOneCame() {
+        wish.shown(false)
+        val play = wish.asked(true)
+        val pause = wish.asked(false)
+        assertNull(wish.failed(play))
+        assertEquals(false, wish.failed(pause))
+
+        wish.worked(wish.asked(true), true)
+        assertEquals("the music that was started plays on", true, wish.failed(wish.asked(false)))
+    }
+
+    @Test
+    fun anotherSong_endsOnlyAPause() {
+        wish.asked(false)
+        wish.forgetPause()
+        assertEquals(true, wish.shown(true))
+        wish.asked(true)
+        wish.forgetPause()
+        assertEquals(true, wish.shown(false))
     }
 }

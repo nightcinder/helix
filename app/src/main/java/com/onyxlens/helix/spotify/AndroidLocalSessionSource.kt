@@ -54,12 +54,13 @@ class AndroidLocalSessionSource(context: Context) : LocalSessionSource {
                 (it.position + elapsed).coerceAtLeast(0L)
             } ?: 0L
             val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+            val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
             val album = md?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty()
             return LocalPlaybackSnapshot(
                 title = title,
-                artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
+                artist = artist,
                 album = album,
-                artwork = art.of(title, album) {
+                artwork = art.of(title, artist, album) {
                     md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                         ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                         ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
@@ -88,12 +89,13 @@ class AndroidLocalSessionSource(context: Context) : LocalSessionSource {
  * tick look like a change of song.
  */
 internal class ArtworkOfTheSong {
-    private var song: Pair<String, String>? = null
+    private var song: Triple<String, String, String>? = null
     private var picture: Bitmap? = null
 
-    fun of(title: String, album: String, read: () -> Bitmap?): Bitmap? {
-        if (song != title to album) {
-            song = title to album
+    fun of(title: String, artist: String, album: String, read: () -> Bitmap?): Bitmap? {
+        val asked = Triple(title, artist, album)
+        if (song != asked) {
+            song = asked
             picture = null
         }
         // The picture often comes a moment after the title.
