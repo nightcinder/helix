@@ -322,7 +322,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             runCatching { authManager.updateConfig(config) }.onFailure { error ->
                 if (error is CancellationException) throw error
-                _uiState.update { it.copy(errorMessage = "The addresses are not saved. ${error.message.orEmpty()}".trim()) }
+                val why = error.message.orEmpty()
+                _uiState.update { it.copy(errorMessage = "The addresses are not saved. $why".trim()) }
             }
         }
     }

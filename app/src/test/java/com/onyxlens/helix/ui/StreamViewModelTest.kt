@@ -51,9 +51,6 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
     override val telemetry: StateFlow<StreamTelemetry> = _telemetry.asStateFlow()
 
     override val choices = MutableStateFlow<StreamConfig?>(null)
-    override fun choose(config: StreamConfig) {
-        choices.value = config
-    }
 
     var lastConnectedConfig: StreamConfig? = null
     var isConnected = false

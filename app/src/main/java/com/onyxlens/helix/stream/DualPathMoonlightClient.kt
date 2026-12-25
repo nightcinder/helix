@@ -108,12 +108,7 @@ internal class DualPathMoonlightClient(
     private val _telemetry = MutableStateFlow(StreamTelemetry())
     override val telemetry: StateFlow<StreamTelemetry> = _telemetry.asStateFlow()
 
-    private val _choices = MutableStateFlow<StreamConfig?>(null)
-    override val choices: StateFlow<StreamConfig?> = _choices.asStateFlow()
-
-    override fun choose(config: StreamConfig) {
-        _choices.value = config
-    }
+    override val choices = MutableStateFlow<StreamConfig?>(null)
 
     /** Tells the record of the session what has happened. True when that changed anything. */
     private fun on(event: StreamSession.() -> StreamSession): Boolean = synchronized(sessionLock) {

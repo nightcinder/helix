@@ -487,7 +487,7 @@ class StreamViewModel(
         if (updated == _uiState.value.config) return
         _uiState.update { it.copy(config = updated) }
         // Every window gets it now. The stream can need a moment, and more can be chosen meanwhile.
-        streamClient.choose(updated)
+        streamClient.choices.value = updated
         // A stream that runs starts again with this, and then it is the one that was asked for here.
         send { streamClient.updateConfig(updated.copy(start = nextStart())) }
     }

@@ -107,6 +107,7 @@ class SettingsPagesTest {
     private val stream by lazy { StreamViewModel(client, FakeClipboardBridge()) }
     private val spotify = SpotifyRig(signedIn = false, clientId = "")
     private val state = SettingsState()
+    private lateinit var dashboard: DashboardViewModel
     private val layout by lazy { CockpitLayoutManager(NoStore, composeRule.activity.lifecycleScope) }
     private var width by mutableIntStateOf(WIDE)
 
@@ -117,7 +118,7 @@ class SettingsPagesTest {
         this.width = width
         state.open(section)
         val displays = DisplayBackendDetector(FakeSpatialProbe())
-        val dashboard = DashboardViewModel(manager, FakeHomelabRepository(), displays)
+        dashboard = DashboardViewModel(manager, FakeHomelabRepository(), displays)
         composeRule.setContent {
             HelixTheme {
                 CompositionLocalProvider(
