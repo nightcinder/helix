@@ -654,7 +654,6 @@
     <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$networkTxBytesPerSec = if (hasValidTermixSample) (base.networkTxBytesPerSec ?: prom.networkTxBytesPerSec) else (prom.networkTxBytesPerSec ?: base.networkTxBytesPerSec)</ID>
     <ID>MaxLineLength:DashboardViewModel.kt:DashboardViewModel$uptimeSeconds = if (hasValidTermixSample) (base.uptimeSeconds?.takeIf { it &gt; 0L } ?: prom.uptimeSeconds ?: base.uptimeSeconds) else (prom.uptimeSeconds ?: base.uptimeSeconds)</ID>
     <ID>MaxLineLength:DashboardViewModelTest.kt:FakeHomelabRepository$override suspend</ID>
-    <ID>MaxLineLength:DetachedPanelActivity.kt:DetachedPanelActivity$streamUiState.streamState.activeTransport != com.onyxlens.helix.core.model.StreamTransportMode.EXTERNAL_NATIVE</ID>
     <ID>MaxLineLength:DetachedPanelActivity.kt:DetachedPanelActivity$streamUiState.streamState.status == com.onyxlens.helix.core.model.StreamConnectionStatus.Connected</ID>
     <ID>MaxLineLength:DiunLogAlertSourceTest.kt:DiunLogAlertSourceTest$val muxLine = "\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u005F2026-11-23T23:00:34Z Mon, 23 Nov 2026 18:00:34 EST INF New image found image=ghcr.io/authelia/authelia:4.38"</ID>
     <ID>MaxLineLength:DiunLogAlertSourceTest.kt:DiunLogAlertSourceTest.&lt;no name provided&gt;$override suspend</ID>
@@ -854,7 +853,6 @@
     <ID>MaxLineLength:SpotifyWebApiTest.kt:SpotifyWebApiTest$assertEquals("""{"context_uri":"spotify:playlist:p1","offset":{"uri":"spotify:track:t2"}}""", playCtx.body.readUtf8())</ID>
     <ID>MaxLineLength:StreamContracts.kt:MoonlightStreamClient$/** Lists the host's apps / virtual displays for the pre-stream picker. Throws [java.io.IOException] when unreachable. */</ID>
     <ID>MaxLineLength:StreamControls.kt:color = if (status.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant</ID>
-    <ID>MaxLineLength:StreamControlsTest.kt:StreamControlsTest$assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)).any)</ID>
     <ID>MaxLineLength:StreamControlsTest.kt:StreamControlsTest$assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connecting, StreamTransportMode.DIRECT_UDP)).any)</ID>
     <ID>MaxLineLength:StreamHeroCopy.kt:"unknownhost" in lower || "unable to resolve" in lower || "no address associated" in lower -&gt; "Cannot find $name"</ID>
     <ID>MaxLineLength:StreamHeroCopy.kt:primaryLabel = if (needsPairing || status == StreamConnectionStatus.NotPaired) "Pair and start" else "Start stream"</ID>

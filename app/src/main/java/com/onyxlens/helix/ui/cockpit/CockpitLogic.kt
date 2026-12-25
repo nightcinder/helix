@@ -104,10 +104,9 @@ fun chipPopoverFields(
         when (transport) {
             StreamTransportMode.DIRECT_UDP -> add(ChipField("Transport", "Direct UDP"))
             StreamTransportMode.TAILNET -> add(ChipField("Transport", "Tailscale"))
-            StreamTransportMode.EXTERNAL_NATIVE -> add(ChipField("Transport", "Artemis"))
             StreamTransportMode.AUTO -> Unit
         }
-        if (transport != StreamTransportMode.EXTERNAL_NATIVE) add(ChipField("Codec", codec.name))
+        add(ChipField("Codec", codec.name))
         telemetry.fps.takeIf { it > 0.0 }?.let { add(ChipField("FPS", it.toInt().toString())) }
         telemetry.bitrateKbps.takeIf { it > 0 }?.let { add(ChipField("Mbps", "%.1f".format(it / 1000.0))) }
         telemetry.rttMs.takeIf { it > 0 }?.let { add(ChipField("RTT", "$it ms")) }

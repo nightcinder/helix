@@ -72,19 +72,11 @@ class CockpitSwitchTest {
             assertEquals(desktop.id, resolved.active?.hostId)
         }
 
-        // Disconnected or EXTERNAL_NATIVE does not hijack active tab
+        // Disconnected does not hijack active tab
         val disconnected = StreamUiState(
             streamState = StreamConnectionState(status = StreamConnectionStatus.Disconnected),
         )
         assertEquals(existingTabs, resolveEffectiveTreeTabs(existingTabs, disconnected, listOf(desktop)))
-
-        val externalNative = StreamUiState(
-            streamState = StreamConnectionState(
-                status = StreamConnectionStatus.Connected,
-                activeTransport = StreamTransportMode.EXTERNAL_NATIVE,
-            ),
-        )
-        assertEquals(existingTabs, resolveEffectiveTreeTabs(existingTabs, externalNative, listOf(desktop)))
     }
 
     @Test

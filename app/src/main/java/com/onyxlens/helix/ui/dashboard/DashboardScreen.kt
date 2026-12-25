@@ -36,7 +36,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.core.model.StreamConnectionStatus
-import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
@@ -217,7 +216,7 @@ internal fun isActiveMoonlightStream(streamUiState: StreamUiState): Boolean {
     val activeStatus = s.status == StreamConnectionStatus.Connecting ||
         s.status == StreamConnectionStatus.Pairing ||
         s.status == StreamConnectionStatus.Connected
-    return activeStatus && s.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+    return activeStatus
 }
 
 internal fun resolvePanelsInitialArea(

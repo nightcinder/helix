@@ -93,7 +93,6 @@ import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
 import com.onyxlens.helix.DetachedPanelActivity
 import com.onyxlens.helix.core.model.SnippetExecutionResult
-import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
@@ -829,8 +828,7 @@ private fun FullSpaceLayout(
         minWidthDp = 1120,
         maxWidthDp = 1680,
     )
-    val isActivelyStreaming = isStreamUnderWay(streamViewport.streamState) &&
-        streamViewport.streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+    val isActivelyStreaming = isStreamUnderWay(streamViewport.streamState)
 
     val treeVisible = treeState.treeVisible
     val tabsVisible = treeState.tabsVisible
