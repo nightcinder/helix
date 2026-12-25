@@ -490,6 +490,22 @@ class WakeAndStartTest {
     }
 
     @Test
+    fun aWindowThatClosesWhileTheStartIsHandedOver_endsItOnceItLands() = runTest {
+        val landing = CompletableDeferred<Unit>()
+        client.connectGate = landing
+        client.takesStreams = { true }
+        val store = ViewModelStore().apply { put("stream", viewModel) }
+        wakeUp()
+        store.clear()
+        runCurrent()
+        assertEquals("there is nothing to end yet", 0, client.disconnects)
+        landing.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("it went through", 1, client.connects)
+        assertEquals(StreamConnectionStatus.Disconnected, client.state.value.status)
+    }
+
+    @Test
     fun aWindowThatCloses_leavesTheStreamOfAnotherAlone() = runTest {
         client.keepsConnecting = true
         client.takesStreams = { true }
