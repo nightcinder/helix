@@ -12,14 +12,28 @@ import kotlinx.coroutines.launch
 internal class SpotifyOneSound(private val isOn: () -> Boolean) {
     var video: VideoSound? = null
 
-    var turn = 0
-        private set
+    private var turn = 0
 
-    /** A press that has Spotify play over the Web API. Run what comes back once Spotify has taken it. */
-    fun playAsked(): () -> Unit {
-        val mine = ++turn
-        val videos = video.takeIf { isOn() } ?: return {}
-        return { if (mine == turn) videos.musicStarted() }
+    /** The turn of the last play over the Web API that did not fail. */
+    private var playTurn = 0
+
+    /** The newest press asked Spotify to play, also when Spotify's answers do not show it yet. */
+    val isMusicNewest: Boolean get() = turn > 0 && playTurn == turn
+
+    /** A press that has Spotify play over the Web API. A second try of it is a new press. */
+    fun playAsked(): PlayTurn {
+        playTurn = ++turn
+        return PlayTurn(turn, video.takeIf { isOn() })
+    }
+
+    inner class PlayTurn(private val mine: Int, private val videos: VideoSound?) {
+        fun taken() {
+            if (mine == turn) videos?.musicStarted()
+        }
+
+        fun failed() {
+            if (mine == playTurn) playTurn = 0
+        }
     }
 
     /** The music of this device was told to play. It does not answer, so the command counts. */
@@ -53,9 +67,9 @@ internal class SpotifyVideoPause(
     private val report: (Throwable?) -> Unit,
 ) {
     fun run() {
-        val newest = sound.videoStarted()
         // A play that Helix has sent may not show in Spotify's answers yet.
-        val playAsked = playback.pendingPlayKey != null || uiState.value.nowPlaying?.isPlaying == true
+        val playAsked = sound.isMusicNewest || uiState.value.nowPlaying?.isPlaying == true
+        val newest = sound.videoStarted()
         // The same song pressed again is a new wish now.
         playback.pendingPlayKey = null
         localPlayer.refresh()
@@ -81,8 +95,9 @@ internal class SpotifyVideoPause(
         val saysStill = answer.isSuccess && answer.getOrNull()?.isPlaying != true
         if (saysStill && !playAsked) return Result.success(false)
         val paused = api.pausePlayback().map { true }
-        // Spotify refuses to pause what does not play.
-        return if (saysStill && paused.exceptionOrNull() is SpotifyApiException.Forbidden) Result.success(false) else paused
+        // Spotify refuses to pause what does not play. After any other failure the music can still start.
+        val nothingPlays = saysStill && paused.exceptionOrNull() is SpotifyApiException.Forbidden
+        return if (nothingPlays) Result.success(false) else paused
     }
 
     private companion object {

@@ -213,6 +213,46 @@ class SpotifyOneSoundTest {
     }
 
     @Test
+    fun aSkipThatFailedBeforeAVideo_pausesTheVideoWhenARetryWorks() = runTest {
+        val vm = signedIn()
+        spotify.answers[SKIP] = { status(502) }
+        vm.skipNext()
+        vm.await { it.canRetry }
+        vm.pauseIfPlaying()
+        letAnswersArrive()
+        vm.retry()
+        letAnswersArrive()
+        assertEquals(emptyList<String>(), events.toList())
+
+        spotify.answers.remove(SKIP)
+        vm.retry()
+        letAnswersArrive()
+        assertEquals(listOf("videoPauses"), events.toList())
+    }
+
+    @Test
+    fun pauseThatFailsWhileAPlayIsOnItsWay_isSaid_whateverFailed() = runTest {
+        for (code in listOf(429, 500)) {
+            val vm = signedIn()
+            spotify.answers[FakeSpotify.PAUSE] = { status(code) }
+            vm.playTrack(song)
+            vm.pauseIfPlaying()
+            vm.await { it.noticeTopic == SpotifyNoticeTopic.VIDEO && it.canRetry }
+        }
+    }
+
+    @Test
+    fun aSkipThatSpotifyDoesNotShowYet_isPausedForTheVideo() = runTest {
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = false) }
+        val vm = signedIn()
+        vm.skipNext()
+        vm.pauseIfPlaying()
+        letAnswersArrive()
+        assertEquals(1, spotify.timesAsked(FakeSpotify.PAUSE))
+        assertEquals(emptyList<String>(), events.toList())
+    }
+
+    @Test
     fun videoStartedWhilePlayIsOnItsWay_wins() = runTest {
         val vm = signedIn()
         val answer = CountDownLatch(1)
@@ -314,3 +354,5 @@ class SpotifyOneSoundTest {
         assertEquals(emptyList<String>(), events.toList())
     }
 }
+
+private const val SKIP = "POST /v1/me/player/next"

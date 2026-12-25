@@ -68,8 +68,8 @@ internal class SpotifyPlaybackCommands(
         } else {
             playWish.forgetPause()
             val played = sound.playAsked()
-            launch(refreshAfter = true, retry = { skip(next) }) {
-                (if (next) api.skipToNext() else api.skipToPrevious()).onSuccess { played() }
+            launch(refreshAfter = true, onFailure = played::failed, retry = { skip(next) }) {
+                (if (next) api.skipToNext() else api.skipToPrevious()).onSuccess { played.taken() }
             }
         }
     }
@@ -146,10 +146,11 @@ internal class SpotifyPlaybackCommands(
             result
                 .onSuccess {
                     if (wish != null) playWish.worked(wish, leaves)
-                    played?.invoke()
+                    played?.taken()
                     onSucceeded(refreshAfter)
                 }
                 .onFailure { e ->
+                    played?.failed()
                     wish?.let(playWish::failed)?.let(::showPlaying)
                     onFailure()
                     this@SpotifyPlaybackCommands.onFailure(e) {
