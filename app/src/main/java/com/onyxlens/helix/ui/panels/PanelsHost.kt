@@ -50,6 +50,7 @@ import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.house.HousePanel
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
+import com.onyxlens.helix.ui.parts.onEveryPress
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
@@ -381,18 +382,20 @@ fun HelixPanelsHost(
                 header(areaTabs = false)
             }
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val wide = maxWidth >= WIDE_BREAKPOINT
-                if (wide && nav.isSplitArea) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        terminal(Modifier.weight(1f))
-                        rightWing(Modifier.weight(1f))
+                val split = maxWidth >= WIDE_BREAKPOINT && nav.isSplitArea
+                // Each page has one place here for one and for two halves. In another place Compose would build it
+                // anew when the phone turns, without its focus, the keyboard and everything it remembers.
+                Row(modifier = Modifier.fillMaxSize()) {
+                    val half = Modifier.weight(1f).fillMaxHeight()
+                    if (nav.area == CockpitArea.STREAM) center(half)
+                    if (split || nav.area == CockpitArea.TERMINAL) {
+                        terminal(half.onEveryPress { nav = nav.selectArea(CockpitArea.TERMINAL) })
                     }
-                } else {
-                    when (nav.area) {
-                        CockpitArea.STREAM -> center(Modifier.fillMaxSize())
-                        CockpitArea.TERMINAL -> terminal(Modifier.fillMaxSize())
-                        CockpitArea.WORKSPACE -> rightWing(Modifier.fillMaxSize())
-                        CockpitArea.HOUSE -> HousePanel()
+                    if (split || nav.area == CockpitArea.WORKSPACE) {
+                        rightWing(half.onEveryPress { nav = nav.selectArea(CockpitArea.WORKSPACE) })
+                    }
+                    if (nav.area == CockpitArea.HOUSE) {
+                        HousePanel(half)
                     }
                 }
             }

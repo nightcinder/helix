@@ -132,6 +132,7 @@ class FakeHomelabRepository : HomelabRepository {
 
     var wakeDeviceCalledWith: Triple<String?, String?, Long?>? = null
     var executeSnippetCalledWith: Pair<Long, Long>? = null
+    var executeSnippetFailure: Throwable? = null
 
     var dashboardRefreshes = 0
 
@@ -174,6 +175,7 @@ class FakeHomelabRepository : HomelabRepository {
 
     override suspend fun executeSnippet(snippetId: Long, hostId: Long, resolveSecretsFirst: Boolean): Result<SnippetExecutionResult> {
         executeSnippetCalledWith = Pair(snippetId, hostId)
+        executeSnippetFailure?.let { return Result.failure(it) }
         return Result.success(
             SnippetExecutionResult(
                 snippetId = snippetId,

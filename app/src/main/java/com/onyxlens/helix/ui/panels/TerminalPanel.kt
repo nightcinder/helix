@@ -1,5 +1,6 @@
 package com.onyxlens.helix.ui.panels
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +23,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +43,11 @@ import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.resolveHostStatus
+import com.onyxlens.helix.ui.snippets.SnippetFailure
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.state.SnippetRun
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.terminal.TerminalScreen
@@ -69,37 +72,29 @@ fun TerminalPanel(
         it.activeTab?.target?.hostId
     }
     val snippetsOpen = nav.leftTab == LeftTab.SNIPPETS
+    LaunchedEffect(snippetsOpen) { if (!snippetsOpen) dashboardViewModel.snippets.close() }
+    BackHandler(enabled = snippetsOpen) { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }
     Column(modifier = modifier.fillMaxSize()) {
         if (snippetsOpen) {
             val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-            // The active terminal tab's host is only the starting value. A pick lasts while Snippets is open.
-            var pickedHostId by rememberSaveable { mutableStateOf<Long?>(null) }
-            val targetHostId = PanelNavState.snippetTargetHostId(
-                pickedHostId = pickedHostId,
-                activeTabHostId = activeTabHostId,
-                selectedHostId = dashboardUiState.selectedHost?.id,
-            )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SectionLabel("Snippets", modifier = Modifier.weight(1f))
-                TextButton(onClick = { onNavChange(nav.copy(leftTab = LeftTab.TERMINAL)) }) {
+                TextButton(onClick = { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }) {
                     Text("Back to terminal", color = HelixText)
                 }
             }
             SnippetsScreen(
+                state = dashboardViewModel.snippets,
                 snippets = dashboardUiState.snippets,
                 hosts = dashboardUiState.hosts,
-                selectedHostId = targetHostId,
-                lastOutput = dashboardUiState.lastSnippetOutput,
-                isLoading = dashboardUiState.isLoading,
-                onSelectHost = {
-                    pickedHostId = it
-                    dashboardViewModel.selectHost(it)
-                },
+                firstHostId = PanelNavState.firstSnippetHostId(activeTabHostId, dashboardUiState.selectedHost?.id),
+                run = dashboardUiState.snippetRun,
                 onExecuteSnippet = dashboardViewModel::executeSnippet,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                onDismissOutput = dashboardViewModel::clearSnippetOutput,
             )
         } else {
             SnippetResultLeaf(dashboardViewModel = dashboardViewModel)
@@ -112,7 +107,7 @@ fun TerminalPanel(
                         dashboardViewModel = dashboardViewModel,
                         monitoringViewModel = monitoringViewModel,
                         showSnippets = showSnippets,
-                        onOpenSnippets = { onNavChange(nav.copy(leftTab = LeftTab.SNIPPETS)) },
+                        onOpenSnippets = { onNavChange(nav.selectLeftTab(LeftTab.SNIPPETS)) },
                     )
                 },
             )
@@ -123,13 +118,16 @@ fun TerminalPanel(
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 private fun SnippetResultLeaf(dashboardViewModel: DashboardViewModel) {
-    val lastSnippetOutput by dashboardViewModel.uiState.collectSliceWithLifecycle {
-        it.lastSnippetOutput
+    val run by dashboardViewModel.uiState.collectSliceWithLifecycle { it.snippetRun }
+    when (val ended = run) {
+        is SnippetRun.Answered -> SnippetResultCard(ended.result, dashboardViewModel::clearSnippetOutput)
+        is SnippetRun.Failed -> SnippetFailure(
+            ended.reason,
+            onDismiss = dashboardViewModel::clearSnippetOutput,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        SnippetRun.Idle, is SnippetRun.Running -> Unit
     }
-    SnippetResultCard(
-        lastResult = lastSnippetOutput,
-        onDismissResult = dashboardViewModel::clearSnippetOutput,
-    )
 }
 
 @Suppress("FunctionNaming") // Compose UI conventions.

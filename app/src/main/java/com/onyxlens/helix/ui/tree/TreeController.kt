@@ -114,6 +114,7 @@ class TreeController(
         // window (another Activity with its own StreamViewModel) is showing the same session, so it is
         // stopped regardless; the detached window can reconnect.
         if (tab.kind == TabKind.STREAM) stream.disconnect()
+        if (tab.kind == TabKind.SNIPPETS) dashboard.snippets.close()
         tree.closeTab(tab.id)
     }
 

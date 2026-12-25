@@ -74,7 +74,6 @@ import com.onyxlens.helix.ui.dashboard.MetricGaugeCard
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
 import com.onyxlens.helix.ui.house.HousePanel
-import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.FileEdit
@@ -357,15 +356,7 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
         TabKind.STREAM -> StreamTabContent(env)
         TabKind.METRICS -> MetricsTabContent(tab, env)
         TabKind.ALERTS -> AlertsTabContent(env)
-        TabKind.SNIPPETS -> SnippetsScreen(
-            snippets = env.dashboardState.snippets,
-            hosts = env.dashboardState.hosts,
-            selectedHostId = env.dashboardState.selectedHostId,
-            lastOutput = env.dashboardState.lastSnippetOutput,
-            isLoading = env.dashboardState.isLoading,
-            onSelectHost = { env.dashboard.selectHost(it) },
-            onExecuteSnippet = { snippetId, hostId -> env.dashboard.executeSnippet(snippetId, hostId) },
-        )
+        TabKind.SNIPPETS -> SnippetsTabContent(env)
         TabKind.HOUSE -> HousePanel()
         TabKind.SESSION -> AuthScreen(
             sessionState = env.dashboardState.authState,

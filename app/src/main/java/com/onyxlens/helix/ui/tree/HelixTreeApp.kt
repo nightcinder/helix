@@ -47,6 +47,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.parts.onEveryPress
+import com.onyxlens.helix.ui.snippets.snippetResultTitle
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerSmall
@@ -110,6 +112,7 @@ import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.state.SnippetRun
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
@@ -680,11 +683,22 @@ private fun TreeBanners(
     treeViewModel: TreeViewModel,
     treeUiState: TreeUiState,
 ) {
+    val onSnippets = treeUiState.tabs.active?.kind == TabKind.SNIPPETS
+    val snippetFailure = (dashboardUiState.snippetRun as? SnippetRun.Failed)?.reason
     StatusBanners(
         wol = dashboardUiState.wolStatus,
         snippet = dashboardUiState.lastSnippetOutput,
-        error = dashboardUiState.errorMessage,
-        onClearError = { dashboardViewModel.clearError() },
+        // The Snippets page shows its own output and failure.
+        showSnippet = !onSnippets,
+        snippetTitle = { snippetResultTitle(it, dashboardUiState.snippets, dashboardUiState.hosts) },
+        error = dashboardUiState.errorMessage ?: snippetFailure.takeUnless { onSnippets },
+        onClearError = {
+            if (dashboardUiState.errorMessage != null) {
+                dashboardViewModel.clearError()
+            } else {
+                dashboardViewModel.clearSnippetOutput()
+            }
+        },
         message = treeUiState.message,
         onClearMessage = { treeViewModel.clearMessage() },
     )
@@ -748,7 +762,9 @@ private fun AdaptiveTreeLayout(
             detailPane = {
                 AnimatedPane {
                     tabsPane(
-                        Modifier.fillMaxSize(),
+                        Modifier.fillMaxSize().onEveryPress {
+                            if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.Detail) showDetail()
+                        },
                         if (singlePane) {
                             { scope.launch { navigator.navigateBack() } }
                         } else {
@@ -1326,6 +1342,8 @@ private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, descr
 private fun StatusBanners(
     wol: WolWakeResult?,
     snippet: SnippetExecutionResult?,
+    showSnippet: Boolean,
+    snippetTitle: (SnippetExecutionResult) -> String,
     error: String?,
     onClearError: () -> Unit,
     message: String?,
@@ -1348,9 +1366,9 @@ private fun StatusBanners(
             ) { dismissedWol = event.id }
         }
     }
-    AnimatedVisibility(visible = snippetEvent != null && snippetEvent.id != dismissedSnippet) {
+    AnimatedVisibility(visible = showSnippet && snippetEvent != null && snippetEvent.id != dismissedSnippet) {
         snippetEvent?.let { event ->
-            SnippetBanner(event.value) { dismissedSnippet = event.id }
+            SnippetBanner(event.value, snippetTitle(event.value)) { dismissedSnippet = event.id }
         }
     }
     AnimatedVisibility(visible = error != null) { error?.let { Banner(it, HelixError, onDismiss = onClearError) } }
@@ -1363,7 +1381,7 @@ private fun StatusBanners(
 
 /** Full snippet output in a scrollable, monospace box. */
 @Composable
-private fun SnippetBanner(result: SnippetExecutionResult, onDismiss: () -> Unit) {
+private fun SnippetBanner(result: SnippetExecutionResult, title: String, onDismiss: () -> Unit) {
     val color = if (result.success) HelixHealthy else HelixError
     Column(
         Modifier
@@ -1373,7 +1391,7 @@ private fun SnippetBanner(result: SnippetExecutionResult, onDismiss: () -> Unit)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                "Snippet ${if (result.success) "ok" else "failed"}" + (result.exitCode?.let { " (exit $it)" } ?: ""),
+                title,
                 color = color,
                 style = MaterialTheme.typography.labelLarge,
             )

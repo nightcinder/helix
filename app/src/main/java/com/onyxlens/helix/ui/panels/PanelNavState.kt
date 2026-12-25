@@ -150,11 +150,8 @@ data class PanelNavState(
         fun workspaceHostToSync(dashboardSelectedId: Long?, workspaceSelectedId: Long?): Long? =
             dashboardSelectedId?.takeIf { it != workspaceSelectedId }
 
-        /**
-         * The host a snippet runs on: the one picked in the open Snippets view, else the active terminal tab's
-         * host, else the selected host.
-         */
-        fun snippetTargetHostId(pickedHostId: Long?, activeTabHostId: Long?, selectedHostId: Long?): Long? =
-            pickedHostId ?: activeTabHostId ?: selectedHostId
+        /** The host that Snippets begins with: that of the active terminal tab, else the selected one. */
+        fun firstSnippetHostId(activeTabHostId: Long?, selectedHostId: Long?): Long? =
+            activeTabHostId ?: selectedHostId
     }
 }
