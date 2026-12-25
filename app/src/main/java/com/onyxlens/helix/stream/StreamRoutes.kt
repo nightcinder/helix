@@ -63,7 +63,8 @@ internal class StreamRoutes(
             true
         } catch (e: IOException) {
             when (e.toFailure(answered = false)) {
-                StreamFailure.NO_ANSWER -> false
+                // Tailscale may only need a moment, and the PC behind it was not asked. See [outOfReach].
+                StreamFailure.NO_ANSWER, StreamFailure.TAILSCALE -> false
                 // Auto only came here because the direct way is closed, and that may be because the PC is still off.
                 StreamFailure.AWAY_FROM_HOME -> config.transportMode != StreamTransportMode.AUTO
                 else -> true
@@ -73,7 +74,14 @@ internal class StreamRoutes(
 
     /** See [com.onyxlens.helix.core.stream.StreamReach.outOfReach]. */
     suspend fun outOfReach(config: StreamConfig): Boolean =
-        awayRefusal(config.hostIp) != null && resolve(config) == StreamTransportMode.TAILNET
+        resolve(config) == StreamTransportMode.TAILNET && !opens(config.hostIp)
+
+    private suspend fun opens(hostIp: String): Boolean = try {
+        gateway(StreamTransportMode.TAILNET, hostIp)
+        true
+    } catch (_: StreamRouteException) {
+        false
+    }
 
     /** Why [hostIp] cannot be reached over the relay, or null when it can. */
     fun awayRefusal(hostIp: String): String? =

@@ -694,7 +694,8 @@ class DirectStreamClientTest {
             val forced = other.copy(transportMode = StreamTransportMode.TAILNET)
             assertTrue("no other way will open up", h.client.answers(forced))
             h.tailnet.prepareError = IOException("Sign in to Tailscale, then try again.")
-            assertTrue("a start says what to do", h.client.answers(h.config))
+            assertFalse("Tailscale is not ready, and nobody asked the PC", h.client.answers(h.config))
+            assertTrue(h.client.outOfReach(h.config))
 
             assertEquals(0, h.gateway.launches + h.remoteGateway.launches)
             assertEquals(StreamConnectionStatus.Disconnected, h.client.state.value.status)

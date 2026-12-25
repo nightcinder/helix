@@ -1,13 +1,16 @@
 package com.onyxlens.helix.ui.state
 
 import com.onyxlens.helix.core.model.HostStatus
+import com.onyxlens.helix.core.model.MonitoringSnapshot
 import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.stream.WakeFailure
 import com.onyxlens.helix.core.stream.WakeRefusal
+import com.onyxlens.helix.monitoring.HostKeyMatcher
 import com.onyxlens.helix.ui.FakeAuthManager
 import com.onyxlens.helix.ui.FakeHomelabRepository
+import com.onyxlens.helix.ui.FakeMonitoringRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -70,6 +73,17 @@ class TermixPcWakerTest {
         assertEquals(true, waker.isUp(desk))
         repository.dashboardError = TermixApiException.NetworkError("timeout")
         assertNull("an old answer is not an answer", waker.isUp(desk))
+    }
+
+    /** Termix says nothing about this PC. The monitoring found it down before the wake and has to look again. */
+    @Test
+    fun aPcThatOnlyTheMonitoringKnows_isLookedAtAgain() = runTest {
+        val key = HostKeyMatcher.canonicalKeyForHost(desk)
+        val monitoring = FakeMonitoringRepository()
+        monitoring._snapshot.value = MonitoringSnapshot(hostUpByKey = mapOf(key to false))
+        monitoring.onRefresh = { MonitoringSnapshot(hostUpByKey = mapOf(key to true)) }
+        repository._hosts.value = listOf(desk.copy(status = HostStatus.UNKNOWN))
+        assertEquals(true, TermixPcWaker(auth, repository, monitoring).isUp(desk))
     }
 
     @Test

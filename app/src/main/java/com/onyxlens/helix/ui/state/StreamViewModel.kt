@@ -35,6 +35,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 
 enum class AppListStatus { Idle, Loading, Loaded, Unpaired, Error }
 
@@ -332,6 +335,16 @@ class StreamViewModel(
         job.cancel()
         send { job.join() }
         if (start != null) endSession(setOf(start))
+    }
+
+    /** The window is gone, and with it the scope that would end a start of a wait: nobody looks at that one. */
+    override fun onCleared() {
+        val start = wait?.startUnderWay ?: return
+        val job = waitJob
+        CoroutineScope(Dispatchers.Main.immediate + NonCancellable).launch {
+            job?.join()
+            if (streamClient.state.value.session?.start == start) streamClient.disconnect()
+        }
     }
 
     private var launchScreens = 0

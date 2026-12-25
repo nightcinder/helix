@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.onyxlens.helix.BuildConfig
 import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.StreamConnectionStatus
@@ -157,9 +158,10 @@ private fun BeforeTheStream(
     launchHosts: @Composable () -> LaunchHosts,
     focus: StreamFocus,
 ) {
-    DisposableEffect(viewModel) {
+    // Also gone when Helix is in the background: the screen stays composed then.
+    LifecycleStartEffect(viewModel) {
         viewModel.onLaunchScreen(shown = true)
-        onDispose { viewModel.onLaunchScreen(shown = false) }
+        onStopOrDispose { viewModel.onLaunchScreen(shown = false) }
     }
     var settings by remember { mutableStateOf(false) }
     val location = LocalNetworkLocation.current?.collectSliceWithLifecycle { it }?.value

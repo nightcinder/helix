@@ -94,11 +94,13 @@ internal data class WakeWait(
     /**
      * The PC was asked whether it takes a stream. One that is [outOfReach] is started all the same once Termix has
      * said for a while that it is on: more waiting does not help then, and the start says why. Before that the PC
-     * may still be off, and the direct way may open when it is on. [number] is for the start, if there is one.
+     * may still be off, and the way may open when it is on. When Termix says nothing at all, the last seconds are for
+     * that start: "did not wake" would be a guess. [number] is for the start, if there is one.
      */
     fun pcAsked(answers: Boolean, outOfReach: Boolean, number: Long): WakeWait {
         val upForLong = upSince != null && seconds - upSince >= UP_FOR_LONG_SECONDS
-        val startNow = answers || (outOfReach && upForLong)
+        val lastChance = seenUp == null && seconds >= WAIT_SECONDS - LAST_SECONDS
+        val startNow = answers || (outOfReach && (upForLong || lastChance))
         if (phase != WakePhase.WAITING || !startNow) return this
         return copy(phase = WakePhase.ASKED, starts = starts + 1, start = number)
     }
@@ -138,6 +140,8 @@ internal data class WakeWait(
         /** Sunshine needs some seconds after its PC is up. */
         const val UP_FOR_LONG_SECONDS = 20
 
+        /** Long enough for one more question to a PC that lets it time out. */
+        const val LAST_SECONDS = 20
 
         /** A PC that has just woken up answers before it can stream. The other failures need the user. */
         private val WORTH_ANOTHER_START = setOf(

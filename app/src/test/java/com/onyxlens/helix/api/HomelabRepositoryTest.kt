@@ -252,6 +252,7 @@ class HomelabRepositoryTest {
         assertTrue(result.exceptionOrNull() is TermixApiException.HttpError)
         val error = result.exceptionOrNull() as TermixApiException.HttpError
         assertEquals(404, error.httpStatus)
+        assertNull("whoever asked for the wake shows it", repository.lastError.value)
     }
 
     @Test

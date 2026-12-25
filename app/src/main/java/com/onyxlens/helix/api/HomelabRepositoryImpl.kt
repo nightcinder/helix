@@ -318,7 +318,7 @@ class HomelabRepositoryImpl(
             )
             succeed(startedAt, result)
         } catch (t: Throwable) {
-            fail(startedAt, t)
+            failToCaller(startedAt, t)
         }
     }
 

@@ -62,6 +62,9 @@ internal fun canWake(host: TermixHost, devices: List<WolDevice>): Boolean =
         host.effectiveHomelabProfile?.wolMacAddress != null ||
         devices.any { it.hostId == host.id }
 
-/** The one rule for a Wake button, wherever it is: [host] is down, and there is a way to wake it. */
+/**
+ * The rule for a Wake button beside a host: [host] is down, and there is a way to wake it. A stream that got no answer
+ * offers Wake also when Termix says that the PC is on.
+ */
 internal fun offersWake(host: TermixHost, status: HostStatus, devices: List<WolDevice>): Boolean =
     showWakeBolt(status) && canWake(host, devices)

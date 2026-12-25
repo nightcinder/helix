@@ -156,7 +156,7 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    /** A PC that answers but cannot say yet whether it knows this device is still starting. */
+    /** A PC that answers but does not say whether it knows this device: it is still starting, or it changed. */
     private suspend fun checkPairing(gateway: NvGateway, host: String): PairingCheck = try {
         gateway.checkPairing(host)
     } catch (e: NvHttpException) {

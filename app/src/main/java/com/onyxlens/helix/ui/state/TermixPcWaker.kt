@@ -48,6 +48,8 @@ internal class TermixPcWaker(
 
     override suspend fun isUp(host: TermixHost): Boolean? {
         if (repository.refreshDashboard().isFailure) return null
+        // Termix itself does not know every PC. For those the monitoring has to look again, or its old answer stays.
+        monitoringRepository?.refresh(repository.hosts.value, repository.wolDevices.value)
         val now = repository.hosts.value.firstOrNull { it.id == host.id }
         val upByKey = monitoringRepository?.snapshot?.value?.hostUpByKey.orEmpty()
         // A PC that Termix no longer lists may be on all the same.

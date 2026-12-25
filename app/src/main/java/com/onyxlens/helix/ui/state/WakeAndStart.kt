@@ -93,7 +93,7 @@ internal class WakeAndStart(
         if (wait.value.phase != WakePhase.WAITING) return
         val asked = config()
         val answers = client.answers(asked)
-        val outOfReach = !answers && wait.value.seenUp == true && client.outOfReach(asked)
+        val outOfReach = !answers && wait.value.seenUp != false && client.outOfReach(asked)
         // The answer took a while, and another window may have been quicker.
         on { sessionIs(client.state.value) }
         on { pcAsked(answers, outOfReach, nextStart()) }

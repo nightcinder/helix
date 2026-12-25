@@ -25,8 +25,8 @@ interface StreamReach {
     suspend fun answers(config: StreamConfig): Boolean = true
 
     /**
-     * True when no way leads from here to the PC even if it is on: the device is away, and Tailscale ends at another
-     * PC. Only the direct way could still open, for example through a VPN.
+     * True when no way leads from here to the PC even if it is on: the device is away, and Tailscale is not ready or
+     * ends at another PC. That can change, for example when Tailscale is up or a VPN opens the direct way.
      */
     suspend fun outOfReach(config: StreamConfig): Boolean = false
 

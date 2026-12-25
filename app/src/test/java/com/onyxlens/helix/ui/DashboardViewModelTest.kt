@@ -569,7 +569,7 @@ class DashboardViewModelTest {
     }
 }
 
-private class FakeMonitoringRepository : MonitoringRepository {
+class FakeMonitoringRepository : MonitoringRepository {
     val _snapshot = MutableStateFlow(MonitoringSnapshot())
     override val snapshot: StateFlow<MonitoringSnapshot> = _snapshot.asStateFlow()
 
@@ -579,12 +579,16 @@ private class FakeMonitoringRepository : MonitoringRepository {
     var refreshCalls = 0
     var loginRetries = 0
 
+    /** What a refresh finds; null when nothing has changed. */
+    var onRefresh: (() -> MonitoringSnapshot)? = null
+
     override fun retryLogins() {
         loginRetries++
     }
 
     override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>): Result<MonitoringSnapshot> {
         refreshCalls++
+        onRefresh?.let { _snapshot.value = it() }
         return Result.success(_snapshot.value)
     }
 

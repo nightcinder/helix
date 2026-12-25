@@ -1,8 +1,10 @@
 package com.onyxlens.helix.ui.state
 
+import androidx.lifecycle.ViewModelStore
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
+import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.TermixHost
@@ -379,6 +381,34 @@ class WakeAndStartTest {
         muchLater()
         assertNull(wake)
         assertEquals(0, client.connects)
+    }
+
+    /** The window is gone, and with it everything that could end the start later. */
+    @Test
+    fun aWindowThatClosesDuringTheStart_endsIt() = runTest {
+        client.keepsConnecting = true
+        client.takesStreams = { true }
+        val store = ViewModelStore().apply { put("stream", viewModel) }
+        wakeUp()
+        assertEquals(true, (wake as WakeState.Waiting).starting)
+        store.clear()
+        muchLater()
+        assertEquals(1, client.disconnects)
+    }
+
+    @Test
+    fun aWindowThatCloses_leavesTheStreamOfAnotherAlone() = runTest {
+        client.keepsConnecting = true
+        client.takesStreams = { true }
+        val store = ViewModelStore().apply { put("stream", viewModel) }
+        wakeUp()
+        store.clear()
+        client._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            session = StreamConfig(hostIp = desk.ip, start = 999),
+        )
+        muchLater()
+        assertEquals(0, client.disconnects)
     }
 
     @Test
