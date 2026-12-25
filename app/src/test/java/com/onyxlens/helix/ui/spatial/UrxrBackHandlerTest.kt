@@ -9,11 +9,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.lifecycle.lifecycleScope
@@ -42,6 +45,8 @@ import com.onyxlens.helix.ui.FakeMoonlightStreamClient
 import com.onyxlens.helix.ui.FakeSpatialProbe
 import com.onyxlens.helix.ui.FakeTerminalTransport
 import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
+import com.onyxlens.helix.ui.cockpit.EmbeddedMediaHost
+import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
@@ -194,6 +199,60 @@ class UrxrBackHandlerTest {
         composeRule.onNodeWithText("House is not connected yet").assertDoesNotExist()
     }
 
+    @Test
+    fun unsavedSettingsOnGlasses_asksOnBackDockItemsAndSignOut() {
+        val window = composeRule.runOnUiThread {
+            cockpitWindow(
+                session = AuthSessionState(isAuthenticated = true),
+                houseEnabled = true,
+                mediaHost = stubMediaHost(),
+            ).apply { show() }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
+        composeRule.onNodeWithContentDescription("Termix").performTextReplacement("https://typed.example.com")
+        composeRule.waitForIdle()
+
+        // Glasses Back: 1st Back asks before leaving; 2nd Back dismisses the question and keeps Settings open.
+        composeRule.runOnUiThread { window.press(KeyEvent.KEYCODE_BACK) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        composeRule.runOnUiThread { window.press(KeyEvent.KEYCODE_BACK) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Leave without saving?").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Close settings").assertExists()
+
+        // Dock items: Workspace, House, Media, Alerts all ask first.
+        for (wayOut in listOf(
+            { composeRule.onNodeWithContentDescription("Workspace, hidden").performClick() },
+            { composeRule.onNodeWithContentDescription("House, hidden").performClick() },
+            { composeRule.onNodeWithContentDescription("Media, hidden").performClick() },
+            { composeRule.onNodeWithContentDescription("Alerts", substring = true).performClick() },
+        )) {
+            wayOut()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Leave without saving?").assertExists()
+            composeRule.onNodeWithText("Keep editing").performClick()
+            composeRule.waitForIdle()
+        }
+
+        // Menu Sign out asks before signing out.
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Sign out").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Sign out of Helix?").assertExists()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+
+        // Leaving via dock House clears settings and shows House.
+        composeRule.onNodeWithContentDescription("House, hidden").performClick()
+        composeRule.onNodeWithText("Leave").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("House is not connected yet").assertExists()
+    }
+
     private fun Dialog.press(keyCode: Int) {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
@@ -203,11 +262,13 @@ class UrxrBackHandlerTest {
     private fun cockpitWindow(
         session: AuthSessionState = AuthSessionState(),
         houseEnabled: Boolean = false,
-    ): UrxrCockpitPresentation = cockpitWindow(MutableStateFlow(session), houseEnabled)
+        mediaHost: EmbeddedMediaHost? = null,
+    ): UrxrCockpitPresentation = cockpitWindow(MutableStateFlow(session), houseEnabled, mediaHost)
 
     private fun cockpitWindow(
         authSession: MutableStateFlow<AuthSessionState>,
         houseEnabled: Boolean = false,
+        mediaHost: EmbeddedMediaHost? = null,
     ): UrxrCockpitPresentation {
         val activity = composeRule.activity
         val displays = activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -233,8 +294,23 @@ class UrxrBackHandlerTest {
                 },
                 displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
             ),
+            mediaChooserHost = mediaHost,
             houseEnabled = houseEnabled,
         )
+    }
+
+    private fun stubMediaHost() = object : EmbeddedMediaHost {
+        override val id: String = "media"
+        override val providesOwnVideoSurface: Boolean = true
+
+        @Composable
+        override fun isAvailable(): Boolean = true
+
+        @Composable
+        override fun hasVideo(): Boolean = false
+
+        @Composable
+        override fun Content(state: EmbeddedMediaState, modifier: Modifier) = Text("Media", modifier)
     }
 
     private fun showWindow(content: @Composable () -> Unit): UrxrPresentationOwner {

@@ -42,7 +42,7 @@ import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.settings.LocalWindowSettings
-import com.onyxlens.helix.ui.settings.rememberSettingsState
+import com.onyxlens.helix.ui.settings.rememberWindowSettings
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
@@ -145,8 +145,10 @@ fun DashboardScreen(
     val glasses = spatialUiState.isUrxrGlasses
     val leaveDeck = { activeSpatialVm.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) }
     val deckShown = shouldShowTrackpadDeck(spatialUiState, spatialUiState.dismissedTrackpadKey)
-    // Above the deck and both layouts, so that none of them coming or going drops the open settings.
-    val settings = rememberSettingsState()
+    // Above the deck and both layouts, so that none of them coming or going drops what was typed.
+    val uncover = { if (deckShown) leaveDeck() }
+    // Glasses that show the cockpit show the question too, and need the trackpad to answer it.
+    val settings = rememberWindowSettings(uncover = { if (!spatialUiState.urxrPresentationActive) uncover() })
     if (deckShown) {
         Box(modifier = modifier.fillMaxSize()) {
             PixelTrackpadDeck(

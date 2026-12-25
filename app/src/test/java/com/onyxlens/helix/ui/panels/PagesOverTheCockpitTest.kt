@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.core.model.AuthSessionState
@@ -80,6 +81,8 @@ class PagesOverTheCockpitTest {
 
     private val auth = FakeAuthManager().apply { _sessionState.value = AuthSessionState(isAuthenticated = true) }
     private val client = FakeMoonlightStreamClient()
+    private val core = TermixHost(id = 1L, name = "core", ip = "192.0.2.10")
+    private val stream by lazy { StreamViewModel(client, FakeClipboardBridge()) }
     private val plezy = StubMediaHost("plezy", video = true)
     private val spotify = StubMediaHost("spotify", video = false)
 
@@ -172,12 +175,44 @@ class PagesOverTheCockpitTest {
         item("Media").performClick()
         composeRule.onNodeWithText("Media settings").performClick()
         composeRule.onNodeWithText("Plezy").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Back to settings sections").assertExists()
+        composeRule.onNodeWithText("All settings").assertExists()
         // From the page to the list, and from there to Media.
         back()
         composeRule.onNodeWithContentDescription("Close settings").assertExists()
         back()
         composeRule.onNodeWithText("Plezy").assertExists()
+    }
+
+    @Test
+    fun streamSettings_openStreamPage_andUnsavedTextAsksOnEveryDockWayOut() {
+        stream.selectHost(core)
+        show()
+        composeRule.onNodeWithContentDescription("Stream settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("All settings").performClick()
+        composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
+        composeRule.onNodeWithContentDescription("Termix").performTextReplacement("https://typed.example.com")
+        composeRule.waitForIdle()
+
+        // Dock area tab, dock Media, and header Alerts all ask before dropping typed text.
+        for (wayOut in listOf(
+            { item("Workspace").performClick() },
+            { item("Media").performClick() },
+            { composeRule.onNodeWithContentDescription("Alerts", substring = true).performClick() },
+        )) {
+            wayOut()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Leave without saving?").assertExists()
+            composeRule.onNodeWithText("Keep editing").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Close settings").assertExists()
+        }
+
+        item("Workspace").performClick()
+        composeRule.onNodeWithText("Leave").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Close settings").assertDoesNotExist()
+        isInFront("Workspace").assertExists()
     }
 
     @Test
@@ -277,15 +312,12 @@ class PagesOverTheCockpitTest {
         val displays = DisplayBackendDetector(FakeSpatialProbe())
         val dashboard = DashboardViewModel(
             authManager = auth,
-            repository = FakeHomelabRepository().apply {
-                _hosts.value = listOf(TermixHost(id = 1L, name = "core", ip = "192.0.2.10"))
-            },
+            repository = FakeHomelabRepository().apply { _hosts.value = listOf(core) },
             displayBackendDetector = displays,
         )
         val buffers = TerminalBufferRegistry(composeRule.activity.lifecycleScope)
         val terminal = TerminalViewModel(FakeTerminalTransport(), repo, buffers)
         val workspace = WorkspaceViewModel(repo)
-        val stream = StreamViewModel(client, FakeClipboardBridge())
         val spatial = SpatialViewModel(displays)
         val media = MediaChooserHost(plezy = plezy, helix = spotify)
         composeRule.setContent {

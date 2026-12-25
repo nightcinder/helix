@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.house.HouseViewModel
+import com.onyxlens.helix.tailnet.TailnetStatus
 import com.onyxlens.helix.ui.layout.CockpitLayoutManager
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.house.HousePanel
@@ -80,11 +81,14 @@ import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
 import com.onyxlens.helix.ui.parts.HelixMenuHost
+import com.onyxlens.helix.ui.settings.CanOpenSettings
+import com.onyxlens.helix.ui.settings.ForgetAtSignOut
 import com.onyxlens.helix.ui.settings.LocalWindowSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.settings.rememberSettingsState
+import com.onyxlens.helix.ui.tailnet.LocalTailnetStatus
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSlice
 import androidx.lifecycle.Lifecycle
@@ -499,11 +503,13 @@ fun UrxrExternalCockpit(
                             shape = RoundedCornerShape(if (isActivelyStreaming) 0.dp else PanelCorner),
                             border = if (isActivelyStreaming) null else HelixEdge.Panel,
                         ) {
-                            CenterPanel(
-                                streamViewModel = streamViewModel,
-                                dashboardViewModel = dashboardViewModel,
-                                monitoringViewModel = monitoringViewModel,
-                            )
+                            CanOpenSettings(settings::open) {
+                                CenterPanel(
+                                    streamViewModel = streamViewModel,
+                                    dashboardViewModel = dashboardViewModel,
+                                    monitoringViewModel = monitoringViewModel,
+                                )
+                            }
                         }
                     }
 
@@ -569,7 +575,7 @@ fun UrxrExternalCockpit(
 
                     UrxrRightSlot.SETTINGS -> {
                         UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
-                            SettingsPanel(dashboardViewModel, settings)
+                            SettingsPanel(dashboardViewModel, streamViewModel, settings)
                         }
                     }
 
@@ -616,11 +622,13 @@ fun UrxrExternalCockpit(
                             border = HelixEdge.Panel,
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
-                                CenterPanel(
-                                    streamViewModel = streamViewModel,
-                                    dashboardViewModel = dashboardViewModel,
-                                    monitoringViewModel = monitoringViewModel,
-                                )
+                                CanOpenSettings(settings::open) {
+                                    CenterPanel(
+                                        streamViewModel = streamViewModel,
+                                        dashboardViewModel = dashboardViewModel,
+                                        monitoringViewModel = monitoringViewModel,
+                                    )
+                                }
                                 // While the video holds the centre by itself, clearing mediaExpanded would do
                                 // nothing. Hide the button then.
                                 if (!videoSwap) {
@@ -683,7 +691,7 @@ private fun UrxrOverflowMenu(
                 dashboardViewModel.refreshHomelabData()
                 workspaceViewModel.refresh()
             }
-            OverflowAction.SIGN_OUT -> dashboardViewModel.signOut()
+            OverflowAction.SIGN_OUT -> settings.askToSignOut(dashboardViewModel::signOut)
             OverflowAction.DETACH, OverflowAction.TRACKPAD -> Unit
         }
     }
@@ -1121,6 +1129,7 @@ class UrxrCockpitPresentation(
     private val networkLocation: StateFlow<NetworkLocation>? = null,
     private val houseEnabled: Boolean = false,
     private val houseViewModel: HouseViewModel? = null,
+    private val tailnetStatus: StateFlow<TailnetStatus>? = null,
     private val preferredDisplayModeId: Int? = null,
     preferredRefreshRateHz: Float? = null,
     /** Belongs to the phone's window: this one is built again each time the glasses are plugged in. */
@@ -1180,6 +1189,7 @@ class UrxrCockpitPresentation(
                 CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides presentationOwner) {
                     HelixTheme {
                         val session by authSession.collectAsState()
+                        ForgetAtSignOut(settings, session.isAuthenticated)
                         val content = urxrPresentationContent(isAuthenticated = session.isAuthenticated)
                         if (content != UrxrPresentationContent.COCKPIT) {
                             UrxrPresentationMessage(text = stringResource(R.string.urxr_signed_out))
@@ -1194,6 +1204,7 @@ class UrxrCockpitPresentation(
                             LocalNetworkLocation provides networkLocation,
                             LocalHouseEnabled provides houseEnabled,
                             LocalHouse provides houseViewModel,
+                            LocalTailnetStatus provides tailnetStatus,
                             LocalWindowSettings provides settings,
                         ) {
                             Box(modifier = Modifier.fillMaxSize().preferredWindowFrameRate(activeRefreshRateHz)) {
@@ -1307,7 +1318,8 @@ fun UrxrPresentationHostEffect(
     val networkLocation = LocalNetworkLocation.current
     val houseEnabled = LocalHouseEnabled.current
     val houseViewModel = LocalHouse.current
-    // The ones of the phone: what is open on the glasses stays when they are unplugged.
+    val tailnetStatus = LocalTailnetStatus.current
+    // The ones of the phone: what was typed on the glasses is still there when they are unplugged.
     val settings = rememberSettingsState()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -1362,6 +1374,7 @@ fun UrxrPresentationHostEffect(
                 networkLocation = networkLocation,
                 houseEnabled = houseEnabled,
                 houseViewModel = houseViewModel,
+                tailnetStatus = tailnetStatus,
                 preferredDisplayModeId = preferredMode?.modeId,
                 preferredRefreshRateHz = preferredMode?.refreshRate,
                 settings = settings,

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
@@ -47,6 +46,7 @@ import com.onyxlens.helix.ui.house.HousePanel
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.parts.PageOver
 import com.onyxlens.helix.ui.parts.onEveryPress
+import com.onyxlens.helix.ui.settings.CanOpenSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
@@ -65,7 +65,6 @@ import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.HelixHeader
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixMotion
-import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 
@@ -168,7 +167,7 @@ fun HelixPanelsHost(
                 workspaceViewModel.refresh()
             }
             OverflowAction.TRACKPAD -> onOpenTrackpad?.invoke()
-            OverflowAction.SIGN_OUT -> dashboardViewModel.signOut()
+            OverflowAction.SIGN_OUT -> settings.askToSignOut(dashboardViewModel::signOut)
         }
     }
 
@@ -231,13 +230,15 @@ fun HelixPanelsHost(
     }
 
     val center: @Composable (Modifier) -> Unit = { m ->
-        CenterPanel(
-            streamViewModel = streamViewModel,
-            dashboardViewModel = dashboardViewModel,
-            monitoringViewModel = monitoringViewModel,
-            modifier = m,
-            phone = phone,
-        )
+        CanOpenSettings(settings::open) {
+            CenterPanel(
+                streamViewModel = streamViewModel,
+                dashboardViewModel = dashboardViewModel,
+                monitoringViewModel = monitoringViewModel,
+                modifier = m,
+                phone = phone,
+            )
+        }
     }
     val terminal: @Composable (Modifier) -> Unit = { m ->
         TerminalPanel(
@@ -285,6 +286,7 @@ fun HelixPanelsHost(
             cover = cover,
             settings = settings,
             dashboardViewModel = dashboardViewModel,
+            streamViewModel = streamViewModel,
             onLeaveMedia = { nav = nav.copy(media = false) },
             pictureUnder = streaming && nav.area == CockpitArea.STREAM,
             modifier = m,
@@ -430,6 +432,7 @@ private fun CockpitPages(
     cover: CoverPage?,
     settings: SettingsState,
     dashboardViewModel: DashboardViewModel,
+    streamViewModel: StreamViewModel,
     onLeaveMedia: () -> Unit,
     pictureUnder: Boolean,
     modifier: Modifier,
@@ -442,7 +445,7 @@ private fun CockpitPages(
         modifier = modifier,
         pageContent = { page ->
             when (page) {
-                CoverPage.SETTINGS -> SettingsPanel(dashboardViewModel, settings)
+                CoverPage.SETTINGS -> SettingsPanel(dashboardViewModel, streamViewModel, settings)
                 CoverPage.MEDIA -> {
                     val mediaHost = LocalEmbeddedMediaHost.current
                     // A video that was started in here does not go on after it is closed.

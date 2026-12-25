@@ -263,7 +263,12 @@ class DashboardViewModel(
 
     fun updateAuthentikConfig(config: AuthentikConfig) {
         viewModelScope.launch {
-            authManager.updateConfig(config)
+            clearError()
+            runCatching { authManager.updateConfig(config) }.onFailure { error ->
+                if (error is CancellationException) throw error
+                val why = error.message.orEmpty()
+                _uiState.update { it.copy(errorMessage = "The addresses are not saved. $why".trim()) }
+            }
         }
     }
 

@@ -80,6 +80,15 @@ data class StreamConfig(
     val width: Int get() = resolution.width
     val height: Int get() = resolution.height
 
+    /** This PC and app, with the choices of the Stream page in [other]. Those count for every PC and every window. */
+    fun withChoicesOf(other: StreamConfig): StreamConfig = copy(
+        fps = other.fps,
+        bitrateKbps = other.bitrateKbps,
+        codec = other.codec,
+        resolution = other.resolution,
+        transportMode = other.transportMode,
+    )
+
     companion object {
         const val DEFAULT_APP_TITLE = "Desktop"
         /** Build-time default stream host (HELIX_STREAM_HOST); blank until a Termix host is picked. */

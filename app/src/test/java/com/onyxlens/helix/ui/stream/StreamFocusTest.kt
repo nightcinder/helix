@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +29,6 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -51,6 +51,7 @@ import com.onyxlens.helix.core.stream.WakeRefusal
 import com.onyxlens.helix.ui.FakeClipboardBridge
 import com.onyxlens.helix.ui.FakeMoonlightStreamClient
 import com.onyxlens.helix.ui.parts.HelixMenuHost
+import com.onyxlens.helix.ui.parts.PageOver
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -92,6 +93,7 @@ class StreamFocusTest {
     private val field = FocusRequester()
     private var entersInTheField = 0
     private var streamShown by mutableStateOf(true)
+    private var pageOpen by mutableStateOf(false)
 
     @Composable
     private fun Field() {
@@ -116,7 +118,15 @@ class StreamFocusTest {
                     Row {
                         Field()
                         Box(Modifier.size(660.dp, 680.dp).testTag(STREAM)) {
-                            if (streamShown) StreamScreen(viewModel, launchHosts = { hosts }, controlsInHeader = true)
+                            PageOver(
+                                page = Unit.takeIf { pageOpen },
+                                sameWhen = { it },
+                                pageContent = { Text("Settings") },
+                            ) {
+                                if (streamShown) {
+                                    StreamScreen(viewModel, launchHosts = { hosts }, controlsInHeader = true)
+                                }
+                            }
                         }
                     }
                 }
@@ -274,12 +284,11 @@ class StreamFocusTest {
     }
 
     @Test
-    fun theSettingsClose_whileSomebodyTypes() {
+    fun aPageOverTheStreamCloses_whileSomebodyTypes() {
+        pageOpen = true
         show()
-        composeRule.onNodeWithContentDescription("Stream settings").performClick()
-        composeRule.waitForIdle()
         typeInTheField()
-        composeRule.onNodeWithContentDescription("Back").performClick()
+        pageOpen = false
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Start").assertExists()
         enterStaysInTheField()

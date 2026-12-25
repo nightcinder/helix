@@ -8,6 +8,7 @@ import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** What came of asking a PC whether it takes a stream. */
@@ -52,6 +53,12 @@ interface MoonlightStreamClient : StreamReach {
     val state: StateFlow<StreamConnectionState>
     val telemetry: StateFlow<StreamTelemetry>
 
+    /**
+     * Holds the choices of the Stream page as some window made them last; null before the first one.
+     * [updateConfig] brings them to a stream that runs.
+     */
+    val choices: MutableStateFlow<StreamConfig?>
+
     suspend fun connect(config: StreamConfig = StreamConfig())
 
     /**
@@ -88,6 +95,10 @@ interface MoonlightStreamClient : StreamReach {
 
     suspend fun sendInput(event: StreamInputEvent)
 
+    /**
+     * A stream that runs from the same PC starts again with the choices in [config],
+     * with the app it has. One from another PC is left alone.
+     */
     suspend fun updateConfig(config: StreamConfig)
 }
 

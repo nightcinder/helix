@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -92,7 +93,7 @@ data class StreamUiState(
 }
 
 /**
- * Non-telemetry slice of [StreamUiState] observed by `StreamScreen`, `LaunchScreen`, and `StreamSettingsSheet`.
+ * Non-telemetry slice of [StreamUiState] observed by `StreamScreen`, `LaunchScreen`, and the Stream settings page.
  * Keeps high-frequency [StreamTelemetry] ticks from recomposing the video surface or launch/settings chrome.
  */
 @Immutable
@@ -150,6 +151,16 @@ class StreamViewModel(
         observeStreamState()
         observeTelemetry()
         observeClipboardState()
+        observeChoices()
+    }
+
+    /** What another window chose on its Stream page shows here as well. */
+    private fun observeChoices() {
+        viewModelScope.launch {
+            streamClient.choices.filterNotNull().collect { chosen ->
+                _uiState.update { it.copy(config = it.config.withChoicesOf(chosen)) }
+            }
+        }
     }
 
     private fun observeStreamState() {
@@ -216,6 +227,7 @@ class StreamViewModel(
                 selectedHost = host,
                 config = config,
                 appPicker = if (samePc) it.appPicker else AppPickerState(),
+                confirmingForgetPairing = it.confirmingForgetPairing && samePc,
                 errorMessage = it.errorMessage.takeIf { samePc },
                 awayRefusal = streamClient.awayRefusal(address),
             )
@@ -455,7 +467,10 @@ class StreamViewModel(
     }
 
     private fun change(updated: StreamConfig) {
+        if (updated == _uiState.value.config) return
         _uiState.update { it.copy(config = updated) }
+        // Every window gets it now. The stream can need a moment, and more can be chosen meanwhile.
+        streamClient.choices.value = updated
         // A stream that runs starts again with this, and then it is the one that was asked for here.
         send { streamClient.updateConfig(updated.copy(start = nextStart())) }
     }

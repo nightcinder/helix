@@ -19,7 +19,7 @@ class SpotifyClientConfig(
             store.remove(KEY_OVERRIDE)
             return true
         }
-        if (!CLIENT_ID_REGEX.matches(id)) return false
+        if (!isClientId(id)) return false
         store.putString(KEY_OVERRIDE, id)
         return true
     }
@@ -31,5 +31,7 @@ class SpotifyClientConfig(
     companion object {
         const val KEY_OVERRIDE = "spotify.client_id_override"
         private val CLIENT_ID_REGEX = Regex("[A-Za-z0-9]{8,64}")
+
+        fun isClientId(id: String): Boolean = CLIENT_ID_REGEX.matches(id)
     }
 }

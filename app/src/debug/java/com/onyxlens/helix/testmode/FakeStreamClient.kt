@@ -69,6 +69,8 @@ internal class FakeStreamClient(
     private val _telemetry = MutableStateFlow(StreamTelemetry())
     override val telemetry: StateFlow<StreamTelemetry> = _telemetry.asStateFlow()
 
+    override val choices = MutableStateFlow<StreamConfig?>(null)
+
     private val paired = MutableStateFlow(setOf(CORE, LAB))
     private val openApp = MutableStateFlow(mapOf(LAB to GAME.id))
     private val awake = MutableStateFlow(setOf(CORE, NAS, LAB))
@@ -147,7 +149,7 @@ internal class FakeStreamClient(
     override suspend fun updateConfig(config: StreamConfig) {
         val running = _state.value.session ?: return
         if (_state.value.status != StreamConnectionStatus.Connected || running.hostIp != config.hostIp) return
-        connect(config.copy(appId = running.appId, appTitle = running.appTitle))
+        connect(running.withChoicesOf(config))
     }
 
     override fun attachSurface(surface: Surface) = Unit

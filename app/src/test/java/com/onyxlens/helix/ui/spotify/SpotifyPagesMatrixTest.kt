@@ -20,7 +20,7 @@ import com.onyxlens.helix.spotify.SpotifyTab
 import com.onyxlens.helix.spotify.SpotifyUiState
 import com.onyxlens.helix.spotify.tokenJson
 import com.onyxlens.helix.spotify.trackJson
-import com.onyxlens.helix.ui.settings.CardAction
+import com.onyxlens.helix.ui.settings.SpotifyAction
 import com.onyxlens.helix.ui.settings.MediaPage as SettingsMediaPage
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.After
@@ -194,9 +194,9 @@ class SpotifyPagesMatrixTest {
         val model = rig.viewModel
         model.signIn {}
         waitFor { model.uiState.value.auth == SpotifyAuthState.Authorizing }
-        composeRule.setContent { HelixTheme { SettingsMediaPage(model, onOpenAdvanced = {}) } }
+        composeRule.setContent { HelixTheme { SettingsMediaPage(model, onSetUp = {}) } }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(CardAction.SIGN_IN.label).assertIsEnabled()
+        composeRule.onNodeWithText(SpotifyAction.CONNECT.label).assertIsEnabled()
     }
 
     @Test

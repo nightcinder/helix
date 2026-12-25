@@ -45,8 +45,8 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
 import com.onyxlens.helix.ui.panels.NetworkLocation
-import com.onyxlens.helix.ui.parts.PanelPage
-import com.onyxlens.helix.ui.parts.PanelPages
+import com.onyxlens.helix.ui.settings.LocalOpenSettings
+import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
@@ -64,7 +64,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val LOCATION_WAIT_MS = 2_000L
 
 /**
- * The stream. While no picture runs, the launch screen covers the black area; the stream settings are a page over it.
+ * The stream. While no picture runs, the launch screen covers the black area.
  * [launchHosts] gives the PCs and how they are right now, see [rememberLaunchHosts]. It is only called while the launch
  * screen shows. There is no default: without it the screen would say things about a PC that are long past.
  * [controlsInHeader] is true where the layout's header / dock hosts the streaming controls (Keys, Clipboard,
@@ -151,7 +151,7 @@ private fun SlimControlBar(viewModel: StreamViewModel) {
     }
 }
 
-/** The launch screen, and the settings as a page over it. Nothing here opens a window. */
+/** The launch screen. Its settings are a page of the layout around it. */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 private fun BeforeTheStream(
@@ -165,26 +165,16 @@ private fun BeforeTheStream(
         viewModel.onLaunchScreen(shown = true)
         onStopOrDispose { viewModel.onLaunchScreen(shown = false) }
     }
-    var settings by remember { mutableStateOf(false) }
+    val openSettings = LocalOpenSettings.current
     val location = LocalNetworkLocation.current?.collectSliceWithLifecycle { it }?.value
-    PanelPages(
-        page = if (settings) Unit else null,
-        sameWhen = { it },
-        pageContent = {
-            PanelPage(title = "Stream settings", onBack = { settings = false }) {
-                StreamSettingsSheet(viewModel, uiState, Modifier.fillMaxSize())
-            }
-        },
-    ) {
-        LaunchScreen(
-            viewModel = viewModel,
-            uiState = uiState,
-            hosts = launchHosts(),
-            away = location == NetworkLocation.WAN,
-            onOpenSettings = { settings = true },
-            focus = focus,
-        )
-    }
+    LaunchScreen(
+        viewModel = viewModel,
+        uiState = uiState,
+        hosts = launchHosts(),
+        away = location == NetworkLocation.WAN,
+        onOpenSettings = { openSettings(SettingsSection.STREAM) },
+        focus = focus,
+    )
 }
 
 /** The video at the shape of the stream, with the touch and keyboard layer on top. */
