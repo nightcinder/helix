@@ -1,6 +1,5 @@
 package com.onyxlens.helix.spotify
 
-import com.onyxlens.helix.auth.BiometricLockManager
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
@@ -114,19 +113,6 @@ class SpotifyAuthServiceTest {
         assertEquals(SpotifyCallbackResult.SignedIn, env.auth.handleCallback(cb))
         assertTrue(env.auth.handleCallback(cb) is SpotifyCallbackResult.Rejected)
         assertEquals(1, server.requestCount)
-    }
-
-    @Test
-    fun callbackIsConsumedWhileBiometricLockIsLocked() = runTest {
-        val lock = BiometricLockManager(deviceSupportsAuth = { true })
-        lock.lockNow(isAuthenticated = true)
-        assertTrue(lock.state.value.isLocked)
-
-        val env = TestEnv(server, this)
-        server.enqueue(MockResponse().setBody(tokenJson("access-locked")))
-        assertEquals(SpotifyCallbackResult.SignedIn, env.signInVia())
-        assertNull(env.store.getString(SpotifyAuthService.KEY_PENDING_STATE))
-        assertTrue(lock.state.value.isLocked)
     }
 
     @Test

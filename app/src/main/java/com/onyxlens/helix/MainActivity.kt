@@ -7,6 +7,7 @@ import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -38,7 +38,6 @@ import com.onyxlens.helix.spatial.ExternalDisplayWatcher
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.spotify.shouldAutoPauseSpotify
-import com.onyxlens.helix.ui.auth.BiometricLockHost
 import com.onyxlens.helix.ui.cockpit.PlezyHostBridge
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.dashboard.DashboardDestination
@@ -68,7 +67,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
 
     private lateinit var appContainer: AppContainer
     private lateinit var dashboardViewModel: DashboardViewModel
@@ -202,9 +201,6 @@ class MainActivity : FragmentActivity() {
         setContent {
             HelixTheme {
                 TailnetLoginPrompt(appContainer.tailnetStatus, appContainer.moonlightStreamClient.state)
-                val isAuthenticated by dashboardViewModel.uiState.collectSliceWithLifecycle {
-                    it.authState.isAuthenticated
-                }
                 val isAndroidXr by spatialViewModel.uiState.collectSliceWithLifecycle {
                     it.isAndroidXr
                 }
@@ -254,16 +250,14 @@ class MainActivity : FragmentActivity() {
                     LocalUrxrCursorController provides cursorController,
                     LocalUrxrScreenshot provides screenshotController,
                 ) {
-                    // Outside BiometricLockHost on purpose, and `enabled` deliberately ignores auth: the glasses
-                    // window and its ViewTree owners stay attached through lock and sign-in changes, which is the
-                    // crash fix. What the glasses may *show* is gated inside the presentation composition
-                    // (urxrPresentationContent): cockpit only when signed in and unlocked, otherwise a panel
-                    // saying to unlock or sign in on the phone. Attaching the glasses never demands a fingerprint.
+                    // `enabled` deliberately ignores auth: the glasses window and its ViewTree owners stay attached
+                    // through sign-in changes, which is the crash fix. What the glasses may *show* is gated inside the
+                    // presentation composition (urxrPresentationContent): cockpit only when signed in, otherwise a
+                    // panel saying to sign in on the phone.
                     UrxrPresentationHostEffect(
                         presentationManager = appContainer.urxrPresentationManager,
                         enabled = !isAndroidXr,
                         authSession = appContainer.authManager.sessionState,
-                        lockState = appContainer.biometricLockManager.state,
                         streamViewModel = streamViewModel,
                         streamUiState = streamViewModel.uiState,
                         terminalViewModel = terminalViewModel,
@@ -277,46 +271,39 @@ class MainActivity : FragmentActivity() {
                         mediaChooserHost = mediaChooserHost,
                         spotifyViewModel = spotifyViewModel,
                     )
-                    BiometricLockHost(
-                        activity = this@MainActivity,
-                        lockManager = appContainer.biometricLockManager,
-                        isAuthenticated = isAuthenticated,
-                        onSignOut = { dashboardViewModel.signOut() },
+                    DashboardScreen(
+                        viewModel = dashboardViewModel,
+                        terminalViewModel = terminalViewModel,
+                        workspaceViewModel = workspaceViewModel,
+                        streamViewModel = streamViewModel,
+                        spatialViewModel = spatialViewModel,
+                        monitoringViewModel = monitoringViewModel,
+                        treeViewModel = treeViewModel,
                         modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz),
-                    ) {
-                        DashboardScreen(
-                            viewModel = dashboardViewModel,
-                            terminalViewModel = terminalViewModel,
-                            workspaceViewModel = workspaceViewModel,
-                            streamViewModel = streamViewModel,
-                            spatialViewModel = spatialViewModel,
-                            monitoringViewModel = monitoringViewModel,
-                            treeViewModel = treeViewModel,
-                            initialDestination = initialDestination,
-                            initialPanelId = initialPanelId,
-                            onDetachWindow = { panelId -> launchDetachedPanelWindow(panelId) },
-                            onRequestFullSpace = {
-                                lifecycleScope.launch {
-                                    runCatching { requestFullSpace() }
-                                        .onSuccess { res ->
-                                            if (res is SpaceRequestResult.Success) {
-                                                spatialViewModel.setFullSpace()
-                                            }
+                        initialDestination = initialDestination,
+                        initialPanelId = initialPanelId,
+                        onDetachWindow = { panelId -> launchDetachedPanelWindow(panelId) },
+                        onRequestFullSpace = {
+                            lifecycleScope.launch {
+                                runCatching { requestFullSpace() }
+                                    .onSuccess { res ->
+                                        if (res is SpaceRequestResult.Success) {
+                                            spatialViewModel.setFullSpace()
                                         }
-                                }
-                            },
-                            onRequestHomeSpace = {
-                                lifecycleScope.launch {
-                                    runCatching { requestHomeSpace() }
-                                        .onSuccess { res ->
-                                            if (res is SpaceRequestResult.Success) {
-                                                spatialViewModel.setHomeSpace()
-                                            }
+                                    }
+                            }
+                        },
+                        onRequestHomeSpace = {
+                            lifecycleScope.launch {
+                                runCatching { requestHomeSpace() }
+                                    .onSuccess { res ->
+                                        if (res is SpaceRequestResult.Success) {
+                                            spatialViewModel.setHomeSpace()
                                         }
-                                }
-                            },
-                        )
-                    }
+                                    }
+                            }
+                        },
+                    )
                 }
             }
         }

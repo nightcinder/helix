@@ -4,7 +4,6 @@
   <CurrentIssues>
     <ID>ComplexCondition:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$result.callbackUri == null &amp;&amp; stoppedOn != null &amp;&amp; stoppedOn.host == cfg.authentikBaseUrl.toHostOrSelf() &amp;&amp; (stoppedOn.encodedPath.startsWith("/if/flow/") || stoppedOn.encodedPath.startsWith("/api/v3/flows/executor/"))</ID>
     <ID>ComplexCondition:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$result.callbackUri == null &amp;&amp; stoppedOn.host == cfg.authentikBaseUrl.toHostOrSelf() &amp;&amp; (stoppedOn.encodedPath.startsWith("/if/flow/") || stoppedOn.encodedPath.startsWith("/api/v3/flows/executor/"))</ID>
-    <ID>ComplexCondition:BiometricLockManager.kt:BiometricLockManager$isAuthenticated &amp;&amp; current.enabled &amp;&amp; !current.isLocked &amp;&amp; !promptInFlight</ID>
     <ID>ComplexCondition:DashboardScreen.kt:spatialViewModel == null || spatialUiState == null || streamViewModel == null || streamUiState == null || terminalViewModel == null || terminalUiState == null || workspaceViewModel == null || workspaceUiState == null</ID>
     <ID>ComplexCondition:DashboardViewModel.kt:DashboardViewModel$prom.gpuUtilizationPercent != null || prom.gpuTemperatureCelsius != null || prom.gpuMemoryUsedBytes != null || prom.gpuMemoryTotalBytes != null || prom.gpuPowerWatts != null</ID>
     <ID>ComplexCondition:DiunLogAlertSource.kt:DiunLogAlertSource.Companion$line.length &gt;= 8 &amp;&amp; (line[0] == '\u0001' || line[0] == '\u0002') &amp;&amp; line[1] == '\u0000' &amp;&amp; line[2] == '\u0000' &amp;&amp; line[3] == '\u0000'</ID>
@@ -82,9 +81,6 @@
     <ID>FunctionNaming:AuthScreen.kt:@Composable fun DekStatusRow</ID>
     <ID>FunctionNaming:AuthScreen.kt:@Composable fun HostStatusRow</ID>
     <ID>FunctionNaming:AuthScreen.kt:@Composable internal fun CockpitLayoutCard</ID>
-    <ID>FunctionNaming:AuthScreen.kt:@Composable internal fun SessionLockCard</ID>
-    <ID>FunctionNaming:BiometricLockGate.kt:@Composable fun BiometricLockHost</ID>
-    <ID>FunctionNaming:BiometricLockGate.kt:@Composable fun BiometricLockOverlay</ID>
     <ID>FunctionNaming:CockpitDock.kt:@Composable fun CockpitDock</ID>
     <ID>FunctionNaming:CockpitDock.kt:@Composable fun DockActionButton</ID>
     <ID>FunctionNaming:CockpitDock.kt:@Composable fun SectionLabel</ID>
@@ -252,7 +248,6 @@
     <ID>LongMethod:AndroidXrCockpitScreen.kt:@Composable fun AndroidXrCockpitScreen</ID>
     <ID>LongMethod:AuthScreen.kt:@Composable fun AuthScreen</ID>
     <ID>LongMethod:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeAuthentikFlow: FollowResult</ID>
-    <ID>LongMethod:BiometricLockGate.kt:@Composable fun BiometricLockOverlay</ID>
     <ID>LongMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
     <ID>LongMethod:DashboardViewModelTest.kt:DashboardViewModelTest$@Test fun monitoringMerge_nonLinuxZeroTermixSampleDoesNotClobberPrometheusTelemetry</ID>
     <ID>LongMethod:DashboardViewModelTest.kt:DashboardViewModelTest$@Test fun monitoringMerge_populatesDiskGpuEsxiMetricsAndResolvesUnknownHostStatuses</ID>
@@ -978,7 +973,6 @@
     <ID>ReturnCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$override suspend fun refreshSessionIfNeeded: Result&lt;AuthTokens&gt;</ID>
     <ID>ReturnCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun completeAuthentikFlow: FollowResult</ID>
     <ID>ReturnCount:AuthentikPasskeyAuthManager.kt:AuthentikPasskeyAuthManager$private suspend fun followThroughAuthentik: FollowResult</ID>
-    <ID>ReturnCount:BiometricLockManager.kt:BiometricLockManager$fun onActivityStarted</ID>
     <ID>ReturnCount:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
     <ID>ReturnCount:DiunLogAlertSource.kt:DiunLogAlertSource$suspend fun fetchDiunAlerts: List&lt;MonitoringAlert&gt;</ID>
     <ID>ReturnCount:DockerApiClient.kt:DockerApiClient$private fun &lt;T&gt; decodeList: List&lt;T&gt;</ID>
@@ -1106,7 +1100,7 @@
     <ID>TooManyFunctions:EncryptedCookieJar.kt:EncryptedCookieJar : CookieJar</ID>
     <ID>TooManyFunctions:HelixTreeApp.kt:com.onyxlens.helix.ui.tree.HelixTreeApp.kt</ID>
     <ID>TooManyFunctions:HomelabRepositoryImpl.kt:HomelabRepositoryImpl : HomelabRepository</ID>
-    <ID>TooManyFunctions:MainActivity.kt:MainActivity : FragmentActivity</ID>
+    <ID>TooManyFunctions:MainActivity.kt:MainActivity : ComponentActivity</ID>
     <ID>TooManyFunctions:MoonlightNativeBridge.kt:MoonlightNativeBridge</ID>
     <ID>TooManyFunctions:NvHttp.kt:NvHttp : PairingTransportNvHostApi</ID>
     <ID>TooManyFunctions:PanelsUi.kt:com.onyxlens.helix.ui.panels.PanelsUi.kt</ID>

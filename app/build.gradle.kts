@@ -266,7 +266,6 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive.navigation)
 
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.biometric)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

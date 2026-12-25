@@ -64,8 +64,7 @@ interface SpotifyTokenSource {
 }
 
 /**
- * Zero-secret OAuth2 PKCE service. Deliberately independent of `BiometricLockManager`: the callback is consumed
- * (and the one-shot state/verifier cleared) even while the session is biometric-locked.
+ * Zero-secret OAuth2 PKCE service.
  */
 class SpotifyAuthService(
     private val client: OkHttpClient,

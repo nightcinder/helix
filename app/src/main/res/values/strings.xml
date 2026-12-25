@@ -7,7 +7,6 @@
     <string name="media_source_youtube">YouTube</string>
     <string name="media_source_youtube_soon">YouTube: coming soon</string>
     <string name="media_change_source">Change source</string>
-    <string name="urxr_locked_on_phone">Unlock Helix on the phone</string>
     <string name="urxr_signed_out">Signed out on the phone. Sign in to Helix to use the glasses.</string>
     <item type="id" name="urxr_capture_surface_name" />
     <string name="urxr_capture_action">Capture</string>

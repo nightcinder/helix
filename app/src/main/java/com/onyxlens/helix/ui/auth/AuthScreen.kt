@@ -68,7 +68,6 @@ fun AuthScreen(
     onSignOut: () -> Unit,
     onUpdateConfig: (AuthentikConfig) -> Unit,
     modifier: Modifier = Modifier,
-    onLockNow: (() -> Unit)? = null,
     layoutMode: CockpitLayoutMode? = null,
     onSelectLayoutMode: (CockpitLayoutMode) -> Unit = {},
 ) {
@@ -368,14 +367,6 @@ fun AuthScreen(
                 },
             )
 
-            val envLockManager = LocalBiometricLockManager.current
-            val resolvedLockNow: (() -> Unit)? = onLockNow ?: envLockManager?.let { manager ->
-                { manager.lockNow(true) }
-            }
-            if (sessionState.isAuthenticated && resolvedLockNow != null) {
-                SessionLockCard(onLockNow = resolvedLockNow)
-            }
-
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
@@ -418,44 +409,6 @@ internal fun CockpitLayoutCard(
                     onClick = { onSelectMode(CockpitLayoutMode.TREE) },
                     label = { Text("Tree") },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SessionLockCard(
-    onLockNow: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        border = HelixEdge.Tile,
-        shape = RoundedCornerShape(CornerLarge),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "Session Lock",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            )
-            Text(
-                text = "Lock Helix now and require biometric or device PIN to resume.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = onLockNow,
-                shape = RoundedCornerShape(CornerMedium),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(HelixIcons.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Lock Now")
             }
         }
     }
