@@ -7,8 +7,7 @@ import kotlinx.serialization.Serializable
 enum class StreamTransportMode(val displayName: String) {
     AUTO("Auto (Direct / Tailscale)"),
     DIRECT_UDP("Direct UDP (LAN / WireGuard)"),
-    TAILNET("Tailscale"),
-    EXTERNAL_NATIVE("External Moonlight / Artemis");
+    TAILNET("Tailscale");
 
     val inApp: Boolean get() = this == DIRECT_UDP || this == TAILNET
 }

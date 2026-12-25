@@ -1,7 +1,6 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.runtime.Immutable
-import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.core.model.TerminalTarget
 import com.onyxlens.helix.core.model.TermixHost
@@ -156,7 +155,7 @@ data class TabsState(
 
 /**
  * Synchronously resolves frame-1 Tree tabs when switching from Panels to Tree while an in-app
- * Moonlight stream is under way (`activeTransport != EXTERNAL_NATIVE`).
+ * Moonlight stream is under way.
  */
 fun resolveEffectiveTreeTabs(
     tabs: TabsState,
@@ -175,8 +174,7 @@ fun resolveEffectiveTreeTabs(
     targetHostIp: String,
     hosts: List<TermixHost>,
 ): TabsState {
-    val isActiveStream = isStreamUnderWay(streamState) &&
-        streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+    val isActiveStream = isStreamUnderWay(streamState)
     if (!isActiveStream || tabs.active?.kind == TabKind.STREAM) {
         return tabs
     }

@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,11 +22,14 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.onyxlens.helix.auth.BiometricLockState
+import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.TermixHost
@@ -45,6 +49,8 @@ import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,6 +93,44 @@ class UrxrBackHandlerTest {
         composeRule.runOnUiThread { window.press(KeyEvent.KEYCODE_BACK) }
         composeRule.waitForIdle()
         assertTrue(window.isShowing)
+    }
+
+    @Test
+    fun windowAndOwnersStayAttachedAcrossSignInChanges() {
+        val session = MutableStateFlow(AuthSessionState(isAuthenticated = false))
+        val signedOutMessage = composeRule.activity.getString(R.string.urxr_signed_out)
+        val window = composeRule.runOnUiThread { cockpitWindow(session).apply { show() } }
+        composeRule.waitForIdle()
+        val decor = window.window!!.decorView
+        val lifecycleOwner = decor.findViewTreeLifecycleOwner()
+        val vmStoreOwner = decor.findViewTreeViewModelStoreOwner()
+        val savedStateOwner = decor.findViewTreeSavedStateRegistryOwner()
+        val backOwner = decor.findViewTreeOnBackPressedDispatcherOwner()
+        assertNotNull(lifecycleOwner)
+        assertNotNull(vmStoreOwner)
+        assertNotNull(savedStateOwner)
+        assertNotNull(backOwner)
+        composeRule.onNodeWithText(signedOutMessage).assertExists()
+
+        session.value = AuthSessionState(isAuthenticated = true)
+        composeRule.waitForIdle()
+        assertTrue(window.isShowing)
+        assertSame(lifecycleOwner, decor.findViewTreeLifecycleOwner())
+        assertSame(vmStoreOwner, decor.findViewTreeViewModelStoreOwner())
+        assertSame(savedStateOwner, decor.findViewTreeSavedStateRegistryOwner())
+        assertSame(backOwner, decor.findViewTreeOnBackPressedDispatcherOwner())
+        composeRule.onNodeWithContentDescription("Alerts", substring = true).assertExists()
+        composeRule.onNodeWithText(signedOutMessage).assertDoesNotExist()
+
+        session.value = AuthSessionState(isAuthenticated = false)
+        composeRule.waitForIdle()
+        assertTrue(window.isShowing)
+        assertSame(lifecycleOwner, decor.findViewTreeLifecycleOwner())
+        assertSame(vmStoreOwner, decor.findViewTreeViewModelStoreOwner())
+        assertSame(savedStateOwner, decor.findViewTreeSavedStateRegistryOwner())
+        assertSame(backOwner, decor.findViewTreeOnBackPressedDispatcherOwner())
+        composeRule.onNodeWithContentDescription("Alerts", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(signedOutMessage).assertExists()
     }
 
     @Test
@@ -159,6 +203,11 @@ class UrxrBackHandlerTest {
     private fun cockpitWindow(
         session: AuthSessionState = AuthSessionState(),
         houseEnabled: Boolean = false,
+    ): UrxrCockpitPresentation = cockpitWindow(MutableStateFlow(session), houseEnabled)
+
+    private fun cockpitWindow(
+        authSession: MutableStateFlow<AuthSessionState>,
+        houseEnabled: Boolean = false,
     ): UrxrCockpitPresentation {
         val activity = composeRule.activity
         val displays = activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -170,8 +219,7 @@ class UrxrBackHandlerTest {
         return UrxrCockpitPresentation(
             outerContext = activity,
             display = displays.getDisplay(ShadowDisplayManager.addDisplay("w1920dp-h1080dp")),
-            authSession = MutableStateFlow(session),
-            lockState = MutableStateFlow(BiometricLockState()),
+            authSession = authSession,
             streamViewModel = stream,
             streamUiState = stream.uiState,
             terminalViewModel = terminal,

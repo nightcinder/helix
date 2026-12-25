@@ -4,11 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
-import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +49,6 @@ import com.onyxlens.helix.di.endSignedInSession
 import com.onyxlens.helix.di.houseViewModel
 import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
-import com.onyxlens.helix.ui.auth.BiometricLockHost
 import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
@@ -72,7 +71,7 @@ import kotlinx.coroutines.withContext
  * Dedicated standard-launch activity for detached Home Space multi-window panels
  * (Terminal or XPipe Workspace), sharing the active [AppContainer] session state.
  */
-class DetachedPanelActivity : FragmentActivity() {
+class DetachedPanelActivity : ComponentActivity() {
 
     private var terminalViewModel: TerminalViewModel? = null
     private var appContainer: AppContainer? = null
@@ -171,9 +170,6 @@ class DetachedPanelActivity : FragmentActivity() {
         setContent {
             HelixTheme {
                 TailnetLoginPrompt(container.tailnetStatus, container.moonlightStreamClient.state)
-                val isAuthenticated by remember(dashboardViewModel) {
-                    dashboardViewModel.uiState.map { it.authState.isAuthenticated }.distinctUntilChanged()
-                }.collectAsStateWithLifecycle(initialValue = false)
                 val isActivelyStreaming by remember(streamViewModel, panelId) {
                     streamViewModel.uiState.map { ui ->
                         panelId == PANEL_STREAM &&
@@ -193,14 +189,7 @@ class DetachedPanelActivity : FragmentActivity() {
                     LocalHouseEnabled provides container.houseEnabled,
                     LocalHouse provides houseViewModel,
                 ) {
-                    BiometricLockHost(
-                        activity = this@DetachedPanelActivity,
-                        lockManager = container.biometricLockManager,
-                        isAuthenticated = isAuthenticated,
-                        onSignOut = { dashboardViewModel.signOut() },
-                        modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz),
-                    ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
                         if (!isActivelyStreaming) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -274,7 +263,6 @@ class DetachedPanelActivity : FragmentActivity() {
                                 )
                             }
                         }
-                    }
                     }
                 }
             }

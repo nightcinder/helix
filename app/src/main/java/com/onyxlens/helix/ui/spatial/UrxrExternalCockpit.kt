@@ -97,7 +97,6 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.onyxlens.helix.R
-import com.onyxlens.helix.auth.BiometricLockState
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.spatial.DisplayModeCandidate
 import com.onyxlens.helix.spatial.UrxrPresentationManager
@@ -991,27 +990,23 @@ internal enum class UrxrPresentationContent {
     /** Not signed in to Helix: no session content on the glasses. */
     SIGNED_OUT,
 
-    /** Signed in, but the phone lock is engaged: no session content on the glasses. */
-    LOCKED,
-
-    /** Signed in and unlocked: the cockpit. */
+    /** Signed in: the cockpit. */
     COCKPIT,
 }
 
 /**
  * Access rule for the glasses display.
  *
- * The Presentation window and its ViewTree owners stay attached across lock and sign-in changes (see
+ * The Presentation window and its ViewTree owners stay attached across sign-in changes (see
  * [UrxrPresentationHostEffect]); that stability is the crash fix, so the access gate belongs in the content.
  * Only [UrxrPresentationContent.COCKPIT] renders terminals, workspace, streams or monitoring.
  */
 internal fun urxrPresentationContent(
     isAuthenticated: Boolean,
-    isLocked: Boolean,
-): UrxrPresentationContent = when {
-    !isAuthenticated -> UrxrPresentationContent.SIGNED_OUT
-    isLocked -> UrxrPresentationContent.LOCKED
-    else -> UrxrPresentationContent.COCKPIT
+): UrxrPresentationContent = if (isAuthenticated) {
+    UrxrPresentationContent.COCKPIT
+} else {
+    UrxrPresentationContent.SIGNED_OUT
 }
 
 /**
@@ -1070,7 +1065,6 @@ class UrxrCockpitPresentation(
     outerContext: Context,
     display: Display,
     private val authSession: StateFlow<AuthSessionState>,
-    private val lockState: StateFlow<BiometricLockState>,
     private val streamViewModel: StreamViewModel,
     // Flows, not snapshots: the Presentation outlives the state it was created with, so it must keep observing.
     private val streamUiState: StateFlow<StreamUiState>,
@@ -1144,21 +1138,9 @@ class UrxrCockpitPresentation(
                 CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides presentationOwner) {
                     HelixTheme {
                         val session by authSession.collectAsState()
-                        val locked by lockState.collectAsState()
-                        val content = urxrPresentationContent(
-                            isAuthenticated = session.isAuthenticated,
-                            // Same rule as BiometricLockHost on the phone: the lock only applies once signed in.
-                            isLocked = locked.isLocked && session.isAuthenticated,
-                        )
+                        val content = urxrPresentationContent(isAuthenticated = session.isAuthenticated)
                         if (content != UrxrPresentationContent.COCKPIT) {
-                            UrxrPresentationMessage(
-                                text = stringResource(
-                                    when (content) {
-                                        UrxrPresentationContent.SIGNED_OUT -> R.string.urxr_signed_out
-                                        else -> R.string.urxr_locked_on_phone
-                                    },
-                                ),
-                            )
+                            UrxrPresentationMessage(text = stringResource(R.string.urxr_signed_out))
                             return@HelixTheme
                         }
                         val providedMediaHost = mediaChooserHost ?: LocalEmbeddedMediaHost.current
@@ -1229,7 +1211,7 @@ class UrxrCockpitPresentation(
 }
 
 /**
- * Full-screen message shown on the glasses instead of the cockpit while Helix is locked or signed out.
+ * Full-screen message shown on the glasses instead of the cockpit while Helix is signed out.
  */
 @Composable
 private fun UrxrPresentationMessage(text: String) {
@@ -1256,16 +1238,14 @@ private fun UrxrPresentationMessage(text: String) {
  * Observes external presentation displays via [DisplayManager] and mounts [UrxrCockpitPresentation] while
  * [enabled] is true, wiring [mediaChooserHost], [spotifyViewModel] and [cursorController] into the glasses window.
  *
- * [authSession] and [lockState] do not control whether the window exists: the window and its owners stay
- * attached so nothing swaps wholesale at unlock. They control what the window renders, see
- * [urxrPresentationContent].
+ * [authSession] does not control whether the window exists: the window and its owners stay attached so nothing
+ * swaps wholesale at sign-in. It controls what the window renders, see [urxrPresentationContent].
  */
 @Composable
 fun UrxrPresentationHostEffect(
     presentationManager: UrxrPresentationManager,
     enabled: Boolean,
     authSession: StateFlow<AuthSessionState>,
-    lockState: StateFlow<BiometricLockState>,
     streamViewModel: StreamViewModel,
     streamUiState: StateFlow<StreamUiState>,
     terminalViewModel: TerminalViewModel,
@@ -1322,7 +1302,6 @@ fun UrxrPresentationHostEffect(
                 outerContext = context,
                 display = display,
                 authSession = authSession,
-                lockState = lockState,
                 streamViewModel = streamViewModel,
                 streamUiState = streamUiState,
                 terminalViewModel = terminalViewModel,

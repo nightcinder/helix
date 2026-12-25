@@ -15,7 +15,6 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.R
-import com.onyxlens.helix.auth.BiometricLockState
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.spatial.ExternalDisplayDescriptor
@@ -117,7 +116,6 @@ class TrackpadDeckInsetsTest {
             outerContext = composeRule.activity,
             display = displays.getDisplay(ShadowDisplayManager.addDisplay("w1920dp-h1080dp")),
             authSession = MutableStateFlow(AuthSessionState()),
-            lockState = MutableStateFlow(BiometricLockState()),
             streamViewModel = stream,
             streamUiState = stream.uiState,
             terminalViewModel = terminal,

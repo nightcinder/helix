@@ -78,6 +78,6 @@ class SpatialWingLayoutTest {
         assertFalse(large(StreamConnectionStatus.Connecting))
         assertFalse(large(StreamConnectionStatus.Pairing))
         assertFalse(large(StreamConnectionStatus.Disconnected))
-        assertFalse(large(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE))
+        assertFalse(large(StreamConnectionStatus.Connected, StreamTransportMode.AUTO))
     }
 }

@@ -31,8 +31,8 @@ class StreamControlsTest {
     fun nothingShowsWhileNothingStreamsInHelix() {
         assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connecting, StreamTransportMode.DIRECT_UDP)).any)
         assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Disconnected, StreamTransportMode.AUTO)).any)
-        assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)).any)
-        assertFalse(isInAppStreaming(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)))
+        assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.AUTO)).any)
+        assertFalse(isInAppStreaming(state(StreamConnectionStatus.Connected, StreamTransportMode.AUTO)))
         assertTrue(isInAppStreaming(state(StreamConnectionStatus.Connected, StreamTransportMode.TAILNET)))
     }
 
@@ -49,7 +49,7 @@ class StreamControlsTest {
             ),
             underWay.toSet(),
         )
-        assertFalse(isStreamUnderWay(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)))
+        assertFalse(isStreamUnderWay(state(StreamConnectionStatus.Connected, StreamTransportMode.AUTO)))
     }
 
     @Test

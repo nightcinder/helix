@@ -29,7 +29,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import com.onyxlens.helix.auth.BiometricLockState
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TermixHost
@@ -292,7 +291,6 @@ class PhysicalKeyboardAndTabFocusTest {
                 outerContext = activity,
                 display = displays.getDisplay(ShadowDisplayManager.addDisplay("w1920dp-h1080dp")),
                 authSession = MutableStateFlow(AuthSessionState(isAuthenticated = true, username = "demo")),
-                lockState = MutableStateFlow(BiometricLockState()),
                 streamViewModel = deps.stream,
                 streamUiState = deps.stream.uiState,
                 terminalViewModel = deps.terminal,
