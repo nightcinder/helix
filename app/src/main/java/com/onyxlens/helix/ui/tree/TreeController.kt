@@ -148,9 +148,7 @@ class TreeController(
         tree.openTab(tab)
         when (tab.kind) {
             TabKind.TERMINAL -> tab.terminalTabId?.let { terminal.selectTab(it) }
-            TabKind.STREAM -> tab.hostId?.let { id ->
-                dashboard.uiState.value.hosts.firstOrNull { it.id == id }?.let { stream.selectHost(it) }
-            }
+            TabKind.STREAM -> tab.streamPc(dashboard.uiState.value.hosts)?.let { stream.selectHost(it) }
             else -> Unit
         }
     }

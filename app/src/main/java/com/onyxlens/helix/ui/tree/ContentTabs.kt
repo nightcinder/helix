@@ -69,6 +69,23 @@ fun contentTab(
     )
 }
 
+/** The PC of a stream tab. One that Termix does not list has no id, only the address and name that the tab keeps. */
+internal fun ContentTab.streamPc(hosts: List<TermixHost>): TermixHost? =
+    hosts.firstOrNull { if (hostId != null) it.id == hostId else it.ip == address }
+        ?: address?.let { unlistedPc(it, title.substringAfter(" · ", it)) }
+
+internal fun unlistedPc(address: String, name: String?): TermixHost =
+    TermixHost(id = NOT_IN_TERMIX, name = name ?: address, ip = address)
+
+/** The tab for the stream of this PC. */
+internal fun TermixHost.streamTab(): ContentTab = if (id == NOT_IN_TERMIX) {
+    contentTab(TabKind.STREAM, hostName = displayName, address = ip)
+} else {
+    contentTab(TabKind.STREAM, id, displayName)
+}
+
+private const val NOT_IN_TERMIX = 0L
+
 /** Content tab wrapping a terminal ViewModel tab that may have been opened outside the tree. */
 fun terminalContentTab(tab: TerminalTabState): ContentTab {
     val target = tab.target
@@ -136,7 +153,7 @@ data class TabsState(
 
 /**
  * Synchronously resolves frame-1 Tree tabs when switching from Panels to Tree while an in-app
- * Moonlight stream is Connecting, Pairing, or Connected (`activeTransport != EXTERNAL_NATIVE`).
+ * Moonlight stream is under way (`activeTransport != EXTERNAL_NATIVE`).
  */
 fun resolveEffectiveTreeTabs(
     tabs: TabsState,

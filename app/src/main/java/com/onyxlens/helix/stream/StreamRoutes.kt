@@ -81,11 +81,8 @@ internal class StreamRoutes(
     fun awayRefusal(hostIp: String): String? =
         if (tailnetTarget == null) TAILNET_UNAVAILABLE else tailnetTarget.refusal(hostIp)
 
-    /**
-     * The gateway that reaches [hostIp] over [mode]. Throws when the relay would end at a different PC. A [quiet] call
-     * comes from no user, so it opens no sign-in.
-     */
-    suspend fun gateway(mode: StreamTransportMode, hostIp: String, quiet: Boolean = false): NvGateway {
+    /** The gateway that reaches [hostIp] over [mode]. Throws when the relay would end at a different PC. */
+    suspend fun gateway(mode: StreamTransportMode, hostIp: String): NvGateway {
         if (mode != StreamTransportMode.TAILNET) return directGateway
         val access = tailnet
         val gateway = tailnetGateway
@@ -94,7 +91,7 @@ internal class StreamRoutes(
             throw StreamRouteException(StreamFailure.AWAY_FROM_HOME, refusal ?: TAILNET_UNAVAILABLE)
         }
         try {
-            access.prepareStream(quiet)
+            access.prepareStream()
         } catch (e: IOException) {
             val loginUrl = (access as? HomeTailnetAccess)?.state?.value?.loginUrl?.takeIf { it.isNotBlank() }
             val failure = if (loginUrl != null) StreamFailure.TAILSCALE_SIGN_IN else StreamFailure.TAILSCALE

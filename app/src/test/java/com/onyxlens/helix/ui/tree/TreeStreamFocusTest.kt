@@ -177,6 +177,27 @@ class TreeStreamFocusTest {
         assertEquals("its stream ends with it", 1, streamClient.disconnects)
     }
 
+    @Test
+    fun theTabOfAPcThatTermixDoesNotList_showsItsStreamAgain_afterAnotherTab() {
+        homelab._hosts.value = listOf(desktop)
+        tree.openTab(contentTab(TabKind.STREAM, desktop.id, desktop.name))
+        streamClient._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            activeTransport = StreamTransportMode.DIRECT_UDP,
+            targetHostIp = core.ip,
+            session = StreamConfig(hostIp = core.ip, hostName = core.name, start = 7),
+        )
+        showTree()
+        assertEquals("the stream that runs goes first", "Stream · core", tree.uiState.value.tabs.active?.title)
+
+        composeRule.onNodeWithText("Stream · ${desktop.name}").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("core is streaming").assertExists()
+        composeRule.onNodeWithText("Stream · ${core.name}").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("core is streaming").assertDoesNotExist()
+        assertEquals(0, streamClient.disconnects)
+    }
+
     /** Checks both the selected tab and what is drawn: the screen used to draw the stream over another tab. */
     private fun assertShown(message: String, kind: TabKind) {
         assertEquals(message, kind, tree.uiState.value.tabs.active?.kind)

@@ -201,7 +201,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             HelixTheme {
-                TailnetLoginPrompt(appContainer.tailnetStatus)
+                TailnetLoginPrompt(appContainer.tailnetStatus, appContainer.moonlightStreamClient.state)
                 val isAuthenticated by dashboardViewModel.uiState.collectSliceWithLifecycle {
                     it.authState.isAuthenticated
                 }

@@ -115,7 +115,7 @@ class UnifiedClipboardBridgeTest {
             val liveAdapter = InMemoryClipboardAdapter()
             var prepared = 0
             val tailnet = object : TailnetAccess {
-                override suspend fun prepareStream(quiet: Boolean) { prepared++ }
+                override suspend fun prepareStream() { prepared++ }
                 override fun openStreamForward(protocol: String, port: Int) = error("Unexpected media relay")
                 override fun closeStreamForward(protocol: String, port: Int) = error("Unexpected media relay")
             }

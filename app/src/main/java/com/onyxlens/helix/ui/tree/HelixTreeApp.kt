@@ -203,7 +203,7 @@ fun rememberTreeWiring(
         dashboard = dashboardViewModel,
         dashboardState = dashboardUiState,
         onCloseTab = controller::close,
-        onShowStream = { controller.select(contentTab(TabKind.STREAM, it.id, it.displayName)) },
+        onShowStream = { controller.select(it.streamTab()) },
         onToggleStreamPopOut = onToggleStreamPopOut,
         monitoring = monitoringViewModel,
         monitoringState = monitoringUiState,

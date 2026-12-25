@@ -73,7 +73,7 @@ class HomeRoutingPolicyAndNetworkTest {
         override val state: StateFlow<TailnetStatus> = MutableStateFlow(TailnetStatus(state = "Running"))
         var startedCount = 0
 
-        override fun ensureStarted(retryOnError: Boolean, quiet: Boolean) {
+        override fun ensureStarted(retryOnError: Boolean) {
             startedCount++
         }
 

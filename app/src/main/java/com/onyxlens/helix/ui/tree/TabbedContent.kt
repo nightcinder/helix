@@ -404,12 +404,16 @@ internal fun TreeStream(env: TabEnv) {
  */
 private fun TabEnv.pickPcOf(tab: ContentTab) {
     val hosts = dashboard.uiState.value.hosts
-    val host = hosts.firstOrNull { it.id == tab.hostId } ?: return
+    val host = tab.streamPc(hosts) ?: return
     val now = stream.uiState.value
     val pickedStreams = now.streamState.isFromAnotherPcThan(host.ip) &&
         !now.streamState.isFromAnotherPcThan(now.config.hostIp)
-    val streaming = hosts.firstOrNull { pickedStreams && it.ip == now.config.hostIp }
-    if (streaming != null) onShowStream(streaming) else stream.selectHost(host)
+    if (pickedStreams) {
+        val address = now.config.hostIp
+        onShowStream(hosts.firstOrNull { it.ip == address } ?: unlistedPc(address, now.hostName))
+    } else {
+        stream.selectHost(host)
+    }
 }
 
 @Composable

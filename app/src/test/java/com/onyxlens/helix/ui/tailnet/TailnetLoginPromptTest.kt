@@ -3,6 +3,10 @@ package com.onyxlens.helix.ui.tailnet
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.onyxlens.helix.core.model.StreamConnectionState
+import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.tailnet.TailnetStatus
 import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,14 +29,27 @@ class TailnetLoginPromptTest {
             TailnetStatus(state = "NeedsLogin", loginUrl = loginUrl),
         )
 
+        val stream = MutableStateFlow(StreamConnectionState())
         composeRule.setContent {
             HelixTheme {
-                TailnetLoginPrompt(status)
+                TailnetLoginPrompt(status, stream)
             }
         }
 
         composeRule.onNodeWithText(loginUrl).assertIsDisplayed()
-        status.value = status.value.copy(quiet = true)
+
+        val streams = StreamConnectionState(activeTransport = StreamTransportMode.DIRECT_UDP)
+        for (now in listOf(StreamConnectionStatus.Connected, StreamConnectionStatus.Reconnecting)) {
+            stream.value = streams.copy(status = now)
+            composeRule.onNodeWithText(loginUrl).assertDoesNotExist()
+        }
+        stream.value = StreamConnectionState()
+        composeRule.onNodeWithText(loginUrl).assertIsDisplayed()
+
+        composeRule.onNodeWithText("Later").performClick()
+        stream.value = streams.copy(status = StreamConnectionStatus.Connected)
+        composeRule.waitForIdle()
+        stream.value = StreamConnectionState()
         composeRule.onNodeWithText(loginUrl).assertDoesNotExist()
     }
 }

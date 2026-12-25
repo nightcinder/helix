@@ -170,7 +170,7 @@ class DetachedPanelActivity : FragmentActivity() {
 
         setContent {
             HelixTheme {
-                TailnetLoginPrompt(container.tailnetStatus)
+                TailnetLoginPrompt(container.tailnetStatus, container.moonlightStreamClient.state)
                 val isAuthenticated by remember(dashboardViewModel) {
                     dashboardViewModel.uiState.map { it.authState.isAuthenticated }.distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = false)
