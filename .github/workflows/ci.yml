@@ -78,7 +78,7 @@ jobs:
 
       - uses: ./.github/actions/build-tsnet
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           # zizmor: ignore[cache-poisoning] -- the cache is off on tag refs; the workflow has no tag trigger now.
           cache-disabled: ${{ runner.environment != 'github-hosted' || startsWith(github.ref, 'refs/tags/') }}
@@ -194,7 +194,7 @@ jobs:
       # hits the cache entry that job saved; it builds only if the entry is missing (see the action).
       - uses: ./.github/actions/plezy-aar
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           # zizmor: ignore[cache-poisoning] -- the cache is off on tag refs; the workflow has no tag trigger now.
           cache-disabled: ${{ runner.environment != 'github-hosted' || startsWith(github.ref, 'refs/tags/') }}
