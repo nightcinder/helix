@@ -6,11 +6,11 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
-import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.stream.nv.DefaultNvGateway
 import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.state.WakeState
 
 /** A PC on the launch screen. [canWake] is true when Termix or the build knows how to wake it. */
 @Immutable
@@ -28,9 +28,8 @@ data class LaunchHosts(
     /** True when the last call to Termix failed, so an empty list proves nothing. */
     val failed: Boolean,
     val onRefresh: () -> Unit,
+    /** Wakes the PC and starts the stream by itself when it is up. */
     val onWake: (TermixHost) -> Unit,
-    /** What became of the last wake that was sent. */
-    val wake: WolWakeResult? = null,
 ) {
     /** The PCs to pick from on the launch screen. */
     val choices: List<LaunchHost> get() = if (pickHere) hosts else emptyList()
@@ -54,8 +53,12 @@ internal sealed interface LaunchView {
     /** There are PCs, but none was picked. */
     data object ChooseHost : LaunchView
 
-    /** [hint] is the one line under Start. */
-    data class Ready(val hint: String?, val down: Boolean) : LaunchView
+    /** [hint] is the one line under Start. With [wakeFirst] Start wakes the PC and waits for it. */
+    data class Ready(val hint: String?, val wakeFirst: Boolean) : LaunchView
+
+    data class Waking(val title: String, val detail: String, val progress: Float) : LaunchView
+
+    data class NotAwake(val title: String, val detail: String, val technical: String? = null) : LaunchView
 
     data class NoApps(val loading: Boolean) : LaunchView
 
@@ -113,6 +116,18 @@ internal fun launchView(
     hosts: LaunchHosts,
     askedAboutApp: Boolean,
     away: Boolean,
+): LaunchView = when {
+    // Why a PC did not wake is old news once a stream is under way.
+    ui.wake is WakeState.Failed && ui.streamState.status.isUnderWay -> sessionView(ui, hosts, askedAboutApp, away)
+    ui.wake != null && ui.streamState.status != StreamConnectionStatus.Pairing -> wakeView(ui.wake)
+    else -> sessionView(ui, hosts, askedAboutApp, away)
+}
+
+private fun sessionView(
+    ui: StreamViewportState,
+    hosts: LaunchHosts,
+    askedAboutApp: Boolean,
+    away: Boolean,
 ): LaunchView = when (ui.streamState.status) {
     StreamConnectionStatus.Pairing -> LaunchView.Pairing(ui.streamState.pairingPin.orEmpty())
     // Connected is only seen here while the screen fades out over the first picture.
@@ -141,7 +156,7 @@ private fun restingView(
         askedAboutApp && otherAppRunning(ui) -> LaunchView.AppRunning(ui.appPicker.catalog?.runningApp?.title)
         else -> LaunchView.Ready(
             hint = readyHint(ui, name, host, away, session.errorMessage.takeIf { aboutThisHost }),
-            down = host?.isDown == true,
+            wakeFirst = startWakes(ui, host),
         )
     }
 }
@@ -168,6 +183,10 @@ private fun failedView(ui: StreamViewportState, name: String, host: LaunchHost?)
 private fun startRefusal(ui: StreamViewportState): String? =
     ui.awayRefusal.takeIf { ui.config.transportMode == StreamTransportMode.TAILNET }
 
+/** Waking a PC that no stream can reach would lead nowhere. */
+private fun startWakes(ui: StreamViewportState, host: LaunchHost?): Boolean =
+    host != null && host.isDown && host.canWake && startRefusal(ui) == null
+
 /** The way the stream takes from away. With the direct path there is nothing to say about it. */
 private fun wayHint(ui: StreamViewportState): String? = when (ui.config.transportMode) {
     StreamTransportMode.TAILNET -> "Away from home, through Tailscale"
@@ -184,11 +203,11 @@ private fun readyHint(
 ): String? {
     val picker = ui.appPicker
     val refusal = startRefusal(ui)
+    val down = downHint(host)
     return when {
         ended != null -> ended
         refusal != null -> refusal
-        host?.status == HostStatus.SLEEPING -> "Asleep"
-        host?.status == HostStatus.OFFLINE -> "Off or asleep"
+        down != null -> down
         ui.streamState.status == StreamConnectionStatus.NotPaired || picker.status == AppListStatus.Unpaired ->
             "Not paired yet. Start shows a PIN to type on $name."
         picker.status == AppListStatus.Error -> "$name did not send its app list. Start opens ${ui.config.appTitle}."

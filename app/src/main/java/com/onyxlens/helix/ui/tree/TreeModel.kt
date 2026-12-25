@@ -6,6 +6,8 @@ import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.model.WolDevice
+import com.onyxlens.helix.ui.stream.offersWake
 
 /** A node of the connection tree: host > Docker stack > container. */
 @Immutable
@@ -14,7 +16,12 @@ sealed interface TreeNode {
     val hostId: Long
     val label: String
 
-    data class Host(val host: TermixHost, val status: HostStatus) : TreeNode {
+    /** [offersWake] is true when the host is down and there is a way to wake it. */
+    data class Host(
+        val host: TermixHost,
+        val status: HostStatus,
+        val offersWake: Boolean = false,
+    ) : TreeNode {
         override val key get() = hostKey(host.id)
         override val hostId get() = host.id
         override val label get() = host.displayName
@@ -119,6 +126,16 @@ fun flattenTree(
     return rows
 }
 
+/** Offers Wake for the hosts that [devices] or the build can wake, as the launch screen does. */
+internal fun List<TreeRow>.withWakeFor(devices: List<WolDevice>): List<TreeRow> = map { row ->
+    val node = row.node
+    if (node is TreeNode.Host) {
+        row.copy(node = node.copy(offersWake = offersWake(node.host, node.status, devices)))
+    } else {
+        row
+    }
+}
+
 private fun containerRow(host: TermixHost, container: DockerContainer, depth: Int) = TreeRow(
     node = TreeNode.Container(host.id, host.displayName, container),
     depth = depth,
@@ -146,19 +163,13 @@ enum class NodeAction(val label: String) {
 fun isStreamHost(host: TermixHost): Boolean =
     SiteConfig.isRecommendedStreamHost(host.name, host.displayName)
 
-fun canWake(host: TermixHost, status: HostStatus): Boolean =
-    host.macAddress != null ||
-        host.effectiveHomelabProfile?.wolMacAddress != null ||
-        status == HostStatus.OFFLINE ||
-        status == HostStatus.SLEEPING
-
 fun actionsFor(node: TreeNode): List<NodeAction> = when (node) {
     is TreeNode.Host -> buildList {
         add(NodeAction.TERMINAL)
         add(NodeAction.FILES)
         add(NodeAction.METRICS)
         add(NodeAction.STREAM)
-        if (canWake(node.host, node.status)) add(NodeAction.WAKE)
+        if (node.offersWake) add(NodeAction.WAKE)
         add(NodeAction.REFRESH)
     }
     is TreeNode.Stack -> listOf(

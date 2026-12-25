@@ -3,6 +3,7 @@ package com.onyxlens.helix.stream
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.stream.nv.NvHttpException
 import java.io.IOException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
 
 /**
@@ -16,9 +17,23 @@ internal fun IOException.inWords(answered: Boolean = false): String = when (this
     else -> null
 } ?: if (answered) "The PC stopped answering." else "The PC did not answer."
 
-/** Where it went wrong. Only a PC that never said a word counts as one that does not answer. */
+private const val FIRST_SERVER_ERROR = 500
+
+/** The host failed at it, which can pass. Without a code of the host the client itself found out that it cannot be. */
+private val NvHttpException.isServerTrouble: Boolean get() = statusCode >= FIRST_SERVER_ERROR
+
+/** True for a certificate that is not the one from the pairing. Any other trouble with the connection can pass. */
+private val SSLException.isAboutTheCertificate: Boolean
+    get() = generateSequence<Throwable>(this) { it.cause }.any { it is CertificateException }
+
+/**
+ * Where it went wrong. Only a PC that never said a word counts as one that does not answer. One that did, and then
+ * failed in a way that can pass, is not ready yet.
+ */
 internal fun IOException.toFailure(answered: Boolean): StreamFailure = when {
     this is StreamRouteException -> failure
-    this is NvHttpException || this is SSLException || answered -> StreamFailure.REFUSED
+    this is NvHttpException -> if (isServerTrouble) StreamFailure.NOT_READY else StreamFailure.REFUSED
+    this is SSLException -> if (isAboutTheCertificate) StreamFailure.REFUSED else StreamFailure.NOT_READY
+    answered -> StreamFailure.NOT_READY
     else -> StreamFailure.NO_ANSWER
 }

@@ -24,6 +24,7 @@ import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.core.monitoring.MonitoringRepository
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
+import com.onyxlens.helix.core.stream.PcWaker
 import com.onyxlens.helix.monitoring.HostKeyMatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -108,6 +109,9 @@ class DashboardViewModel(
 
     /** Each window has its own. */
     val snippets = SnippetsState()
+
+    /** Wakes PCs for the stream. What becomes of such a wake is said there and not in [uiState]. */
+    val pcWaker: PcWaker = TermixPcWaker(authManager, repository, monitoringRepository)
 
     private var metricsHeartbeatJob: Job? = null
     private var lastSnippetRunId: Long = 0L

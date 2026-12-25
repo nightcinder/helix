@@ -3,6 +3,8 @@ package com.onyxlens.helix.ui.stream
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamFailure
+import com.onyxlens.helix.core.stream.WakeFailure
+import com.onyxlens.helix.ui.state.WakeState
 
 /** The words for a failure. They follow from where it happened, not from what the error text looks like. */
 internal fun failureCopy(session: StreamConnectionState, name: String, app: String, host: LaunchHost?): FailureCopy {
@@ -10,6 +12,7 @@ internal fun failureCopy(session: StreamConnectionState, name: String, app: Stri
     val copy = when (session.failure) {
         StreamFailure.NO_ANSWER -> noAnswer(name, host)
         StreamFailure.REFUSED -> FailureCopy("$name did not start ${session.targetApp ?: "the stream"}", reason)
+        StreamFailure.NOT_READY -> FailureCopy("$name is not ready to stream", reason)
         StreamFailure.AWAY_FROM_HOME -> FailureCopy("$name cannot stream from here", reason)
         StreamFailure.TAILSCALE, StreamFailure.TAILSCALE_SIGN_IN -> FailureCopy("Tailscale is not ready", reason)
         StreamFailure.ENGINE ->
@@ -43,5 +46,53 @@ private fun noAnswer(name: String, host: LaunchHost?) = FailureCopy(
         "It may be asleep or off the network."
     },
     retry = "Retry",
-    offerWake = host != null && (host.canWake || host.isDown),
+    offerWake = host?.canWake == true,
 )
+
+/** What to know about a PC that is not on, or null when it is on or nobody can tell. */
+internal fun downHint(host: LaunchHost?): String? = when {
+    host == null || !host.isDown -> null
+    !host.canWake -> "Off or asleep. Helix has no way to wake it."
+    host.status == HostStatus.SLEEPING -> "Asleep"
+    else -> "Off or asleep"
+}
+
+internal fun wakeView(wake: WakeState): LaunchView {
+    val name = wake.host.displayName
+    return when (wake) {
+        is WakeState.Waiting -> LaunchView.Waking(
+            title = "Waking $name",
+            detail = when {
+                wake.starting -> "It is up. Starting video"
+                wake.noWay -> "Helix cannot reach $name from here yet. It keeps trying."
+                wake.seenUp == true -> "Termix says it is on. Waiting for Sunshine or Vibepollo."
+                wake.seenUp == null -> "Termix does not answer. Helix keeps asking $name itself."
+                else -> "It can take up to two minutes."
+            },
+            progress = wake.progress,
+        )
+        is WakeState.Failed -> notAwake(wake.failure, name, wake.reason)
+    }
+}
+
+private fun notAwake(failure: WakeFailure, name: String, reason: String?) = when (failure) {
+    WakeFailure.NO_DEVICE ->
+        LaunchView.NotAwake("Termix cannot wake $name", "Add it to the Wake-on-LAN devices in Termix.")
+    WakeFailure.REFUSED -> LaunchView.NotAwake("Termix did not wake $name", reason ?: "It gave no reason.")
+    WakeFailure.NOT_SENT ->
+        LaunchView.NotAwake("Termix did not answer", "The wake may not have gone out.", technical = reason)
+    WakeFailure.UNREADABLE ->
+        LaunchView.NotAwake("Helix could not read the answer of Termix", "The wake may have gone out.")
+    WakeFailure.DID_NOT_WAKE -> LaunchView.NotAwake("$name did not wake", "It may be off or unplugged.")
+    WakeFailure.UNKNOWN ->
+        LaunchView.NotAwake("$name did not wake", "Termix did not answer either, so it may still be on its way.")
+    WakeFailure.NO_WAY ->
+        LaunchView.NotAwake("Helix cannot reach $name from here", "It may also still be off.", technical = reason)
+    WakeFailure.ON_BUT_NO_WAY ->
+        LaunchView.NotAwake("Helix cannot reach $name from here", "Termix says it is on.", technical = reason)
+    WakeFailure.NOT_STREAMING ->
+        LaunchView.NotAwake(
+            "$name is on, but does not stream",
+            "Check that Sunshine or Vibepollo is running, and that this device can reach $name.",
+        )
+}

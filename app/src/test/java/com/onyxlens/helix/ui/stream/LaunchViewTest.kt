@@ -9,9 +9,11 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.WakeFailure
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.AppPickerState
 import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.state.WakeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -62,7 +64,7 @@ class LaunchViewTest {
     ) = StreamConnectionState(
         status = StreamConnectionStatus.Error,
         targetHostIp = ip,
-        targetApp = "Desktop",
+        session = StreamConfig(hostIp = ip, appTitle = "Desktop"),
         errorMessage = message,
         failure = failure,
         loginUrl = login,
@@ -100,11 +102,17 @@ class LaunchViewTest {
 
     @Test
     fun aPcThatIsOff_saysSoAndCanStillBeStarted() {
-        val asleep = view(picked(), hosts(HostStatus.SLEEPING)) as LaunchView.Ready
-        assertEquals("Asleep", asleep.hint)
-        assertTrue(asleep.down)
-        assertEquals("Off or asleep", hint(view(picked(), hosts(HostStatus.OFFLINE))))
-        assertFalse((view(picked(), hosts(HostStatus.UNKNOWN)) as LaunchView.Ready).down)
+        fun ready(status: HostStatus, canWake: Boolean) =
+            view(picked(), hosts(status, canWake)) as LaunchView.Ready
+        assertEquals(LaunchView.Ready("Asleep", wakeFirst = true), ready(HostStatus.SLEEPING, true))
+        assertEquals(LaunchView.Ready("Off or asleep", wakeFirst = true), ready(HostStatus.OFFLINE, true))
+        for (status in listOf(HostStatus.SLEEPING, HostStatus.OFFLINE)) {
+            val noWay = ready(status, false)
+            assertEquals("Off or asleep. Helix has no way to wake it.", noWay.hint)
+            assertFalse(noWay.wakeFirst)
+        }
+        assertFalse(ready(HostStatus.UNKNOWN, true).wakeFirst)
+        assertFalse(ready(HostStatus.ONLINE, true).wakeFirst)
         assertNull(hint(view(picked())))
     }
 
@@ -119,6 +127,18 @@ class LaunchViewTest {
                 assertNull("the direct way may be open", hint(view(ui, away = away)))
             }
         }
+    }
+
+    @Test
+    fun aSleepingPc_isOnlyLeftAsleepWhereNoStreamCanReachIt() {
+        fun ready(path: StreamTransportMode) = view(
+            picked(awayRefusal = "Only nas can stream away from home.", path = path),
+            hosts(HostStatus.SLEEPING, canWake = true),
+            away = true,
+        ) as LaunchView.Ready
+        assertTrue(ready(StreamTransportMode.AUTO).wakeFirst)
+        assertTrue(ready(StreamTransportMode.DIRECT_UDP).wakeFirst)
+        assertFalse(ready(StreamTransportMode.TAILNET).wakeFirst)
     }
 
     @Test
@@ -153,7 +173,7 @@ class LaunchViewTest {
             val now = hosts(HostStatus.ONLINE, pickHere = pickHere)
             assertNull(hint(view(atThePick, now)))
             assertEquals("desk", launchHost(atThePick, now)?.host?.displayName)
-            assertEquals("Off or asleep", hint(view(picked(), hosts(HostStatus.OFFLINE, pickHere = pickHere))))
+            assertEquals("Off or asleep", hint(view(picked(), hosts(HostStatus.OFFLINE, true, pickHere = pickHere))))
         }
     }
 
@@ -185,13 +205,14 @@ class LaunchViewTest {
     /** The refusal reads the list again, and that chooses another app. */
     @Test
     fun anAppThatLeftThePc_isTheOneThatDidNotStart() {
-        val steam = error(StreamFailure.REFUSED, "Steam is not on the PC any more.").copy(targetApp = "Steam")
+        val steam = error(StreamFailure.REFUSED, "Steam is not on the PC any more.")
+            .copy(session = StreamConfig(hostIp = desk.ip, appTitle = "Steam"))
         val copy = failure(picked(steam))
         assertEquals("desk did not start Steam", copy.title)
         assertEquals("Steam is not on the PC any more.", copy.detail)
         assertEquals("the button says what it opens", "Open Desktop", copy.retry)
         assertEquals("Try again", failure(picked(error(StreamFailure.REFUSED))).retry)
-        assertEquals("desk did not start the stream", failure(picked(steam.copy(targetApp = null))).title)
+        assertEquals("desk did not start the stream", failure(picked(steam.copy(session = null))).title)
     }
 
     @Test
@@ -204,6 +225,11 @@ class LaunchViewTest {
         assertEquals(LaunchView.NoApps(loading = false), view(picked(apps = empty)))
         assertEquals(LaunchView.NoApps(loading = true), view(picked(apps = empty.copy(status = AppListStatus.Loading))))
         assertTrue(view(picked(apps = empty.copy(status = AppListStatus.Error))) is LaunchView.Ready)
+
+        // Only this screen can read the list again, so it also comes before the error of a start that failed.
+        val refused = error(StreamFailure.REFUSED, "Host has no apps to stream")
+        assertEquals(LaunchView.NoApps(loading = false), view(picked(refused, empty)))
+        assertTrue(view(picked(refused, empty.copy(status = AppListStatus.Error))) is LaunchView.Failed)
     }
 
     @Test
@@ -236,7 +262,7 @@ class LaunchViewTest {
 
     @Test
     fun noAnswer_speaksOfThePcAndNeverOfTailscale() {
-        val copy = failure(picked(error(StreamFailure.NO_ANSWER, "failed to connect")), hosts(HostStatus.OFFLINE))
+        val copy = failure(picked(error(StreamFailure.NO_ANSWER, "failed to connect")), hosts(HostStatus.OFFLINE, true))
         assertEquals("desk did not respond", copy.title)
         assertEquals("It may be asleep or off the network.", copy.detail)
         assertNull("the raw error stays in the log", copy.technical)
@@ -293,6 +319,40 @@ class LaunchViewTest {
     fun anUnpairedPc_saysWhatStartWillDo() {
         val unpaired = AppPickerState(AppListStatus.Unpaired)
         assertEquals("Not paired yet. Start shows a PIN to type on desk.", hint(view(picked(apps = unpaired))))
+    }
+
+    @Test
+    fun aWait_saysWhatIsKnownAndEndsInAPinWhenThePcAsksForOne() {
+        fun waiting(wake: WakeState.Waiting) =
+            view(picked(error(StreamFailure.NO_ANSWER)).copy(wake = wake)) as LaunchView.Waking
+        val wake = WakeState.Waiting(desk, progress = 0.5f)
+        assertEquals(LaunchView.Waking("Waking desk", "It can take up to two minutes.", 0.5f), waiting(wake))
+        assertEquals("It is up. Starting video", waiting(wake.copy(starting = true)).detail)
+        assertTrue(waiting(wake.copy(seenUp = true)).detail.startsWith("Termix says it is on."))
+        assertTrue(waiting(wake.copy(seenUp = null)).detail.startsWith("Termix does not answer."))
+
+        val pairing = StreamConnectionState(StreamConnectionStatus.Pairing, targetHostIp = desk.ip, pairingPin = "4821")
+        assertEquals(LaunchView.Pairing("4821"), view(picked(pairing).copy(wake = wake.copy(starting = true))))
+    }
+
+    @Test
+    fun aWakeThatFailed_doesNotHideAStreamThatStarts() {
+        val failed = WakeState.Failed(desk, WakeFailure.DID_NOT_WAKE)
+        val connecting = StreamConnectionState(StreamConnectionStatus.Connecting, targetHostIp = nas.ip)
+        assertEquals(LaunchView.Connecting(null), view(picked(connecting).copy(wake = failed)))
+        assertTrue(view(picked().copy(wake = failed)) is LaunchView.NotAwake)
+    }
+
+    @Test
+    fun everyWakeThatEndsWithoutAStream_hasWordsOfItsOwn() {
+        val views = WakeFailure.entries.map { failure ->
+            wakeView(WakeState.Failed(desk, failure, "Termix's words")) as LaunchView.NotAwake
+        }
+        assertEquals(views.size, views.map { it.title to it.detail }.toSet().size)
+        assertEquals(
+            LaunchView.NotAwake("Termix did not wake desk", "Termix's words"),
+            wakeView(WakeState.Failed(desk, WakeFailure.REFUSED, "Termix's words")),
+        )
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.onyxlens.helix.ui.stream
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.onyxlens.helix.core.model.HealthSummary
 import com.onyxlens.helix.core.model.HostHealthItem
 import com.onyxlens.helix.core.model.HostStatus
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,7 +56,10 @@ class RememberLaunchHostsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val desk = TermixHost(id = 3, name = "desk", ip = "192.0.2.20", status = HostStatus.OFFLINE)
     private val nas = TermixHost(id = 2, name = "nas", ip = "192.0.2.30", status = HostStatus.ONLINE)
-    private val repository = FakeHomelabRepository().apply { _hosts.value = listOf(desk, nas) }
+    private val repository = FakeHomelabRepository().apply {
+        _hosts.value = listOf(desk, nas)
+        _wolDevices.value = listOf(WolDevice(id = 9, hostId = 3, name = "desk"))
+    }
     private val client = FakeMoonlightStreamClient()
     private val stream by lazy { StreamViewModel(client, FakeClipboardBridge()) }
     private val dashboard by lazy {
@@ -87,6 +92,7 @@ class RememberLaunchHostsTest {
 
     private fun theStatusFollowsTermix() {
         composeRule.onNodeWithText("Off or asleep").assertIsDisplayed()
+        composeRule.onNodeWithText("Wake and start").assertIsDisplayed()
         // The health check sees it first. The host itself still has the old status.
         val healthy = HostHealthItem(hostId = desk.id, hostName = desk.name, healthy = true, status = "ok")
         repository._healthSummary.value = HealthSummary(hosts = listOf(healthy))
@@ -110,6 +116,16 @@ class RememberLaunchHostsTest {
         composeRule.waitForIdle()
         theStatusFollowsTermix()
         composeRule.onNodeWithText("nas").assertIsDisplayed()
+    }
+
+    @Test
+    fun inTree_aSleepingPcIsWokenAndStreamedToo() {
+        stream.selectHost(desk)
+        showInTree()
+        composeRule.onNodeWithText("Wake and start").performClick()
+        composeRule.waitForIdle()
+        assertEquals(3L, repository.wakeDeviceCalledWith?.third)
+        assertEquals(desk.ip, client.lastConnectedConfig?.hostIp)
     }
 
     @Test

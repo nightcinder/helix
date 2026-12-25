@@ -136,13 +136,17 @@ class FakeHomelabRepository : HomelabRepository {
     var executeSnippetFailure: Throwable? = null
 
     var dashboardRefreshes = 0
+    var dashboardError: TermixApiException? = null
+
+    /** What Termix says to a wake; null sends it. */
+    var wakeAnswer: Result<WolWakeResult>? = null
 
     /** False is a host that answers without any numbers, or not at all. */
     var hasMetrics = true
 
     override suspend fun refreshDashboard(): Result<Unit> {
         dashboardRefreshes++
-        return Result.success(Unit)
+        return dashboardError?.let { Result.failure(it) } ?: Result.success(Unit)
     }
 
     override suspend fun refreshHosts(): Result<List<TermixHost>> = Result.success(_hosts.value)
@@ -162,6 +166,7 @@ class FakeHomelabRepository : HomelabRepository {
 
     override suspend fun wakeDevice(macAddress: String?, hostName: String?, hostId: Long?): Result<WolWakeResult> {
         wakeDeviceCalledWith = Triple(macAddress, hostName, hostId)
+        wakeAnswer?.let { return it }
         return Result.success(
             WolWakeResult(
                 success = true,
@@ -564,7 +569,7 @@ class DashboardViewModelTest {
     }
 }
 
-private class FakeMonitoringRepository : MonitoringRepository {
+class FakeMonitoringRepository : MonitoringRepository {
     val _snapshot = MutableStateFlow(MonitoringSnapshot())
     override val snapshot: StateFlow<MonitoringSnapshot> = _snapshot.asStateFlow()
 
@@ -574,12 +579,16 @@ private class FakeMonitoringRepository : MonitoringRepository {
     var refreshCalls = 0
     var loginRetries = 0
 
+    /** What a refresh finds; null when nothing has changed. */
+    var onRefresh: (() -> MonitoringSnapshot)? = null
+
     override fun retryLogins() {
         loginRetries++
     }
 
     override suspend fun refresh(hosts: List<TermixHost>, wolDevices: List<WolDevice>): Result<MonitoringSnapshot> {
         refreshCalls++
+        onRefresh?.let { _snapshot.value = it() }
         return Result.success(_snapshot.value)
     }
 

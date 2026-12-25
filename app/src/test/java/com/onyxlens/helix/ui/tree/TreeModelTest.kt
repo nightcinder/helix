@@ -5,12 +5,14 @@ import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.model.WolDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TreeModelTest {
+
     init {
         TestSite.apply()
     }
@@ -76,9 +78,28 @@ class TreeModelTest {
         val coreActions = actionsFor(TreeNode.Host(core, HostStatus.ONLINE))
         // Stream is offered on every host; desktop is only highlighted.
         assertTrue(NodeAction.STREAM in coreActions)
+    }
 
-        assertTrue(NodeAction.WAKE in actionsFor(TreeNode.Host(workstation, HostStatus.ONLINE)))
-        assertTrue(NodeAction.WAKE in actionsFor(TreeNode.Host(core, HostStatus.SLEEPING)))
+    /** Wake is offered where the launch screen offers it: for a host that is down and that something can wake. */
+    @Test
+    fun wakeIsOnlyOfferedWhereItCanWork() {
+        val box = TermixHost(id = 4, name = "box", ip = "192.0.2.4")
+        val devices = listOf(WolDevice(id = 9, hostId = box.id))
+        for (status in HostStatus.entries) {
+            val down = status in setOf(HostStatus.OFFLINE, HostStatus.SLEEPING)
+            val seen = mapOf(
+                "its own address" to offered(workstation, status, emptyList()),
+                "a device in Termix" to offered(box, status, devices),
+                "no way" to offered(box.copy(id = 5), status, devices),
+            )
+            val expected = mapOf("its own address" to down, "a device in Termix" to down, "no way" to false)
+            assertEquals(status.name, expected, seen)
+        }
+    }
+
+    private fun offered(host: TermixHost, status: HostStatus, devices: List<WolDevice>): Boolean {
+        val rows = flattenTree(listOf(host), emptyMap(), emptyMap(), emptySet()) { status }.withWakeFor(devices)
+        return NodeAction.WAKE in actionsFor(rows.single().node)
     }
 
     @Test

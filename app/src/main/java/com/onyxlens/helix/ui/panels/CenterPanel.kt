@@ -25,6 +25,8 @@ fun CenterPanel(
         modifier = modifier.fillMaxSize(),
         controlsInHeader = true,
         phone = phone,
-        launchHosts = { rememberLaunchHosts(dashboardViewModel, monitoringViewModel, pickHere = true) },
+        launchHosts = {
+            rememberLaunchHosts(streamViewModel, dashboardViewModel, monitoringViewModel, pickHere = true)
+        },
     )
 }

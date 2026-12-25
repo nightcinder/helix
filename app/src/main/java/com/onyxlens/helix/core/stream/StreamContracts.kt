@@ -10,6 +10,22 @@ import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
 import kotlinx.coroutines.flow.StateFlow
 
+/** What came of asking a PC whether it takes a stream. */
+sealed interface PcAnswer {
+    /** It takes streams, or the way to it needs the user, because a start then says what to do. */
+    data object Ready : PcAnswer
+
+    /** There is a way to it, and nothing answers. */
+    data object Silent : PcAnswer
+
+    /**
+     * It could not be asked: the device is away, and Tailscale is not ready or ends at another PC. So nobody here can
+     * tell whether the PC is on. That can change, when Tailscale is up or a VPN opens the direct way. [reason] is
+     * written for the screen.
+     */
+    data class NoWay(val reason: String) : PcAnswer
+}
+
 /** Whether, and over which way, a PC can be reached from where the device is now. */
 interface StreamReach {
     /**
@@ -17,6 +33,9 @@ interface StreamReach {
      * Tailscale is not tried for it. The client asks again for every route, because the device moves.
      */
     fun setAtHomeCheck(atHome: suspend () -> Boolean) {}
+
+    /** Asks once whether a stream can start now. Never starts anything. */
+    suspend fun ask(config: StreamConfig): PcAnswer = PcAnswer.Ready
 
     /** Why Tailscale cannot reach [hostIp], or null when it can. The direct way may be open all the same. */
     fun awayRefusal(hostIp: String): String? = null
@@ -34,6 +53,16 @@ interface MoonlightStreamClient : StreamReach {
     val telemetry: StateFlow<StreamTelemetry>
 
     suspend fun connect(config: StreamConfig = StreamConfig())
+
+    /**
+     * Starts [config] only while no other stream is under way, and says whether it did. For a start that nobody presses
+     * a button for at that moment: it must not take the place of one that somebody just asked for.
+     */
+    suspend fun connectIfFree(config: StreamConfig): Boolean {
+        if (state.value.status.isUnderWay) return false
+        connect(config)
+        return true
+    }
 
     suspend fun disconnect()
 

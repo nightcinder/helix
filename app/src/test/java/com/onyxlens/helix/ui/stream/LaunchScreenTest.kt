@@ -37,6 +37,9 @@ import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.PcWaker
+import com.onyxlens.helix.core.stream.WakeFailure
+import com.onyxlens.helix.core.stream.WakeRefusal
 import com.onyxlens.helix.ui.FakeClipboardBridge
 import com.onyxlens.helix.ui.FakeMoonlightStreamClient
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
@@ -44,6 +47,7 @@ import com.onyxlens.helix.ui.panels.NetworkLocation
 import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -72,6 +76,13 @@ class LaunchScreenTest {
 
     private val client = FakeMoonlightStreamClient()
     private val viewModel by lazy { StreamViewModel(client, FakeClipboardBridge()) }
+    private val waker = object : PcWaker {
+        override val signedIn = MutableStateFlow(true)
+        var refusal: WakeRefusal? = null
+        var wakes = 0
+        override suspend fun wake(host: TermixHost): WakeRefusal? = refusal.also { wakes++ }
+        override suspend fun isUp(host: TermixHost): Boolean? = false
+    }
     private val location = MutableStateFlow(NetworkLocation.LAN)
     private val opened = mutableListOf<String>()
     private var browserWorks = true
@@ -237,7 +248,8 @@ class LaunchScreenTest {
         show()
         press("Start")
         press("Close it and open Desktop")
-        client.fail(StreamFailure.REFUSED, "The PC did not close the app", hostIp = desk.ip)
+        val asked = client.lastConnectedConfig
+        client.fail(StreamFailure.REFUSED, "The PC did not close the app", desk.ip, session = asked)
         composeRule.waitForIdle()
         shows("Game is running on desk")
         shows("desk did not start Desktop")
@@ -255,11 +267,28 @@ class LaunchScreenTest {
         press("Start")
         assertEquals(game.id, client.lastConnectedConfig?.appId)
         client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop), 0)) }
-        client.fail(StreamFailure.REFUSED, "Game is not on the PC any more.", hostIp = desk.ip)
+        val asked = client.lastConnectedConfig
+        client.fail(StreamFailure.REFUSED, "Game is not on the PC any more.", desk.ip, session = asked)
         composeRule.waitForIdle()
         shows("desk did not start Game")
         press("Open Desktop")
         assertEquals(desktop.id, client.lastConnectedConfig?.appId)
+    }
+
+    @Test
+    fun aPcWithoutApps_isReadAgain_andTheOldErrorDoesNotComeBack() {
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop), 0)) }
+        show()
+        press("Start")
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(emptyList(), 0)) }
+        client.fail(StreamFailure.REFUSED, "Host has no apps to stream", hostIp = desk.ip)
+        composeRule.waitForIdle()
+        shows("desk lists no apps")
+
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop), 0)) }
+        press("Try again")
+        shows("Start")
+        showsNot("Host has no apps to stream")
     }
 
     @Test
@@ -296,6 +325,57 @@ class LaunchScreenTest {
         assertEquals(listOf(desk), woken)
         press("Retry")
         assertEquals(desk.ip, client.lastConnectedConfig?.hostIp)
+    }
+
+    @Test
+    fun aPcThatIsOff_isWokenByTheOneButton() {
+        hosts = hosts.copy(hosts = listOf(LaunchHost(desk, HostStatus.SLEEPING, canWake = true)))
+        show()
+        shows("Asleep")
+        showsNot("Start")
+        press("Wake and start")
+        assertEquals(listOf(desk), woken)
+        assertNull("nothing is started before it is up", client.lastConnectedConfig)
+    }
+
+    @Test
+    fun aWaitCanBeCancelled_andAFailedWakeTriedAgain() {
+        client.takesStreams = { awaitCancellation() }
+        hosts = hosts.copy(onWake = { viewModel.wakeAndStart(it, waker) })
+        show()
+        composeRule.runOnIdle { viewModel.wakeAndStart(desk, waker) }
+        composeRule.waitForIdle()
+        shows("Waking desk")
+        assertTrue("the screen stays on during the wait", view.keepScreenOn)
+        press("Cancel")
+        shows("Start")
+
+        waker.refusal = WakeRefusal(WakeFailure.NO_DEVICE)
+        composeRule.runOnIdle { viewModel.wakeAndStart(desk, waker) }
+        composeRule.waitForIdle()
+        shows("Termix cannot wake desk")
+        val before = waker.wakes
+        press("Try again")
+        assertEquals(before + 1, waker.wakes)
+        press("Not now")
+        shows("Start")
+    }
+
+    /** Termix cannot wake it, and it only looks down: it takes streams all the same. */
+    @Test
+    fun aWakeThatFailed_leavesAPlainStart() {
+        show()
+        for (failure in WakeFailure.entries) {
+            waker.refusal = WakeRefusal(failure)
+            composeRule.runOnIdle { viewModel.wakeAndStart(desk, waker) }
+            composeRule.waitForIdle()
+            val before = client.connects
+            press("Start without waking")
+            assertEquals("$failure", before + 1, client.connects)
+            assertEquals(desk.ip, client.lastConnectedConfig?.hostIp)
+            composeRule.runOnIdle { viewModel.disconnect() }
+            composeRule.waitForIdle()
+        }
     }
 
     @Test

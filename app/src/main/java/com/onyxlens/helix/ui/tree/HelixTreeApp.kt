@@ -174,6 +174,7 @@ fun rememberTreeWiring(
         treeUiState.hostFilter,
         health,
         hostUpByKey,
+        dashboardUiState.wolDevices,
     ) {
         flattenTree(
             hosts = dashboardUiState.hosts,
@@ -184,7 +185,7 @@ fun rememberTreeWiring(
                 resolveHostStatus(host = host, health = health, hostUpByKey = hostUpByKey)
             },
             query = treeUiState.hostFilter,
-        )
+        ).withWakeFor(dashboardUiState.wolDevices)
     }
     val activeTab = effectiveTabs.active
     val highlight = remember(activeTab) {
