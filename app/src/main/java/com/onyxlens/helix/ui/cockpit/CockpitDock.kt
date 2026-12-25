@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.TrackRecomposition
@@ -79,6 +80,8 @@ data class DockStreamChip(
     val fields: List<ChipField>,
     /** The longest [label] of this kind. The dock leaves room for it, so that a changing label moves nothing. */
     val widestLabel: String = label,
+    /** The label has numbers that change all the time, so the chip is always as wide as [widestLabel]. */
+    val hasNumbers: Boolean = false,
 )
 
 /**
@@ -312,7 +315,12 @@ private fun StreamStatusChip(chip: DockStreamChip) {
         ) {
             StatusIconView(chip.icon, color)
             val style = MaterialTheme.typography.labelLarge
-            DockChipText(widest = chip.widestLabel, style = style, modifier = Modifier.dockFlexible()) {
+            DockChipText(
+                widest = chip.widestLabel,
+                style = style,
+                hold = chip.hasNumbers,
+                modifier = Modifier.dockFlexible(),
+            ) {
                 Text(
                     text = chip.label,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -383,6 +391,7 @@ fun dockStreamChip(ui: com.onyxlens.helix.ui.state.StreamUiState, network: Strin
             telemetry = ui.telemetry,
         ),
         widestLabel = widestChipLabel(ui.hostName, status),
+        hasNumbers = status == StreamConnectionStatus.Connected,
     )
 }
 

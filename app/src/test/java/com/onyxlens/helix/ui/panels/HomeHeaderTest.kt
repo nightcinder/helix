@@ -36,6 +36,7 @@ import com.onyxlens.helix.ui.cockpit.EmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.assertButtonsInView
+import com.onyxlens.helix.ui.cockpit.buttonSpan
 import com.onyxlens.helix.ui.cockpit.dockWidths
 import com.onyxlens.helix.ui.cockpit.drawnLabels
 import com.onyxlens.helix.ui.state.DashboardViewModel
@@ -133,6 +134,24 @@ class HomeHeaderTest {
     }
 
     @Test
+    fun theTabsStandAtTheStart_andTheButtonsAtTheEnd() {
+        show(xr = true)
+        assertTrue(composeRule.buttonSpan("Stream").start <= EDGE_DP)
+        assertTrue(composeRule.buttonSpan("Menu").endInclusive >= WIDEST_DP - EDGE_DP)
+        // The room is between the two, so the chip stands with the buttons.
+        assertTrue(composeRule.buttonSpan("Stream status").start > WIDEST_DP / 2)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun onAPhone_theChipStandsAtTheStart_andTheButtonsAtTheEnd() {
+        show(xr = false)
+        assertTrue(composeRule.buttonSpan("Stream status").start <= EDGE_DP)
+        assertTrue(composeRule.buttonSpan("Alerts, 12 active").start > PHONE_NARROWEST_DP / 2)
+        assertTrue(composeRule.buttonSpan("Menu").endInclusive >= PHONE_NARROWEST_DP - EDGE_DP)
+    }
+
+    @Test
     fun theHeaderOfAPhone_isInViewFrom360() {
         show(xr = false)
         dockWidths(PHONE_NARROWEST_DP, WIDEST_DP).forEach { width ->
@@ -211,6 +230,7 @@ class HomeHeaderTest {
 
     private companion object {
         const val WIDEST_DP = 1600
+        const val EDGE_DP = 24
         const val HOME_NARROWEST_DP = 480
         const val HOME_IN_ONE_ROW_DP = 600
         const val PHONE_NARROWEST_DP = 360

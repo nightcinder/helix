@@ -148,17 +148,18 @@ class CockpitDockFitTest {
     }
 
     @Test
-    fun newNumbersInTheChip_moveNoLabel() {
+    fun newNumbersInTheChip_moveNothing() {
         show()
         startStream(fps = 9.0, rttMs = 1)
         val widths = dockWidths(NARROWEST_DP, WIDEST_DP)
-        fun labels() = widths.map { width ->
+        fun dock() = widths.map { width ->
             setWidth(width)
-            composeRule.drawnLabels(STREAM_LABELS + TOGGLE_LABELS)
+            val places = (BUTTONS + STREAM_LABELS).map(composeRule::buttonSpan)
+            composeRule.drawnLabels(STREAM_LABELS + TOGGLE_LABELS) to places
         }
-        val before = labels()
+        val before = dock()
         startStream(fps = 120.0, rttMs = 188)
-        assertEquals(before, labels())
+        assertEquals(before, dock())
     }
 
     @Test

@@ -61,8 +61,9 @@ private val IntrinsicMeasurable.dockData: DockItemData
 
 /**
  * A row that finds out from the room it gets which of its items show their labels. It asks each item for its largest
- * and its smallest width and gives it one of the two; [fitDockRow] and [splitDock] have the rules. An item can be a
- * DockRow itself. All of this happens while measuring, so there is no frame with the wrong choice.
+ * and its smallest width and gives it one of the two, or all the room that is left if it is flexible; [fitDockRow] and
+ * [splitDock] have the rules. An item can be a DockRow itself. All of this happens while measuring, so there is no
+ * frame with the wrong choice.
  */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
@@ -164,28 +165,31 @@ private object WholePolicy : MeasurePolicy {
 
 /**
  * The text of the status chip. It asks for the width of [widest] and not of the text it has: the text changes all the
- * time during a stream, and the labels of the dock must not come and go with it. Short of room it ends in an ellipsis.
+ * time during a stream, and the labels of the dock must not come and go with it. With [hold] it also takes that width,
+ * so that nothing beside it moves. Short of room it ends in an ellipsis.
  */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun DockChipText(
     widest: String,
     style: TextStyle,
+    hold: Boolean,
     modifier: Modifier = Modifier,
     text: @Composable () -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
     val widestPx = remember(measurer, widest, style) { measurer.measure(widest, style, maxLines = 1).size.width }
-    Layout(text, modifier, remember(widestPx) { ChipTextPolicy(widestPx) })
+    Layout(text, modifier, remember(widestPx, hold) { ChipTextPolicy(widestPx, hold) })
 }
 
-private class ChipTextPolicy(private val widestPx: Int) : MeasurePolicy {
+private class ChipTextPolicy(private val widestPx: Int, private val hold: Boolean) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val item = measurables.first()
         val needed = minOf(ShortestText.roundToPx(), item.maxIntrinsicWidth(Constraints.Infinity))
         if (constraints.maxWidth < needed) return layout(0, 0) {}
         val placeable = item.measure(constraints.copy(minWidth = 0, minHeight = 0))
-        return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        val held = if (hold) minOf(widestPx, constraints.maxWidth) else 0
+        return layout(maxOf(placeable.width, held), placeable.height) { placeable.placeRelative(0, 0) }
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = 0

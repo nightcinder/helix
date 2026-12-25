@@ -35,6 +35,12 @@ internal fun ComposeContentTestRule.assertButtonsInView(names: List<String>, wid
     }
 }
 
+/** Where the button with this description is, from side to side. */
+internal fun ComposeContentTestRule.buttonSpan(name: String): ClosedFloatingPointRange<Float> {
+    val node = onAllNodes(hasClickAction() and isNamed(name)).fetchSemanticsNodes().minBy { it.positionInRoot.y }
+    return node.positionInRoot.x..node.positionInRoot.x + node.size.width
+}
+
 /** A dock item is described by its name, or by its name and its state. */
 private fun isNamed(name: String) = SemanticsMatcher("is named $name") { node ->
     node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {

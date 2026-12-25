@@ -20,7 +20,7 @@ internal enum class DockRank(
     DISPLAY(leads = true),
 }
 
-/** The widths a dock item can have: [full], with its label, or [smallest]. A [flexible] one takes any between them. */
+/** The widths a dock item can have: [full], with its label, or [smallest]. A [flexible] one takes what is left. */
 internal data class DockItemWidths(
     val smallest: Int,
     val full: Int,
