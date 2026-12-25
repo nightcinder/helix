@@ -96,7 +96,9 @@ class CockpitLogicTest {
 
     @Test
     fun mediaModesAndSidePanels() {
-        assertEquals(MediaSlotMode.MUSIC, mediaSlotMode(hasVideo = false, watching = true))
+        // An enlarged video stays where it is when it is paused.
+        assertEquals(MediaSlotMode.WATCHING, mediaSlotMode(hasVideo = false, watching = true))
+        assertEquals(MediaSlotMode.MUSIC, mediaSlotMode(hasVideo = false, watching = false))
         assertEquals(MediaSlotMode.VIDEO_MINI, mediaSlotMode(hasVideo = true, watching = false))
         assertEquals(MediaSlotMode.WATCHING, mediaSlotMode(hasVideo = true, watching = true))
         assertFalse(sidePanelVisible(true, MediaSlotMode.WATCHING))

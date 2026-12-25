@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -21,6 +22,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.edde746.plezy.exoplayer.ExoPlayerPlugin
+import com.edde746.plezy.mpv.MpvPlayerPlugin
 import com.edde746.plezy.shared.PlezyEmbedding
 import com.onyxlens.helix.R
 import io.flutter.embedding.android.ExclusiveAppComponent
@@ -29,6 +32,8 @@ import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
 
 /**
@@ -46,7 +51,11 @@ import io.flutter.plugin.platform.PlatformPlugin
  * does nothing, so it cannot undo the new placement's attachment.
  */
 @Stable
-class PlezyMediaHost(private val activity: Activity, private val lifecycle: Lifecycle) : EmbeddedMediaHost {
+class PlezyMediaHost(
+    private val activity: Activity,
+    private val lifecycle: Lifecycle,
+    private val onVideoStarted: () -> Unit = {},
+) : EmbeddedMediaHost {
     override val id: String = "plezy"
 
     override val providesOwnVideoSurface: Boolean = true
@@ -57,9 +66,17 @@ class PlezyMediaHost(private val activity: Activity, private val lifecycle: Life
     @Composable
     override fun hasVideo(): Boolean = PlezyEngine.videoActive
 
+    override fun pauseVideo() {
+        val plugins = FlutterEngineCache.getInstance().get(PlezyEngine.ENGINE_ID)?.plugins ?: return
+        pausePlezyPlayers(
+            exo = plugins.get(ExoPlayerPlugin::class.java) as? ExoPlayerPlugin,
+            mpv = plugins.get(MpvPlayerPlugin::class.java) as? MpvPlayerPlugin,
+        )
+    }
+
     @Composable
     override fun Content(state: EmbeddedMediaState, modifier: Modifier) {
-        val holder = remember { PlezyViewHolder(activity, lifecycle) }
+        val holder = remember { PlezyViewHolder(activity, lifecycle, onVideoStarted) }
         DisposableEffect(holder) {
             holder.attach()
             onDispose { holder.release() }
@@ -73,7 +90,7 @@ class PlezyMediaHost(private val activity: Activity, private val lifecycle: Life
 
 /** Process-wide cached FlutterEngine for Plezy plus the "video is up" flag the cockpit slot reads. */
 object PlezyEngine {
-    private const val ENGINE_ID = "plezy"
+    internal const val ENGINE_ID = "plezy"
 
     var videoActive by mutableStateOf(false)
         internal set
@@ -98,6 +115,28 @@ object PlezyEngine {
     /** The engine, only while a Plezy slot owns it (so non-Plezy hosts never touch it). */
     internal fun activeEngine(): FlutterEngine? =
         if (currentHolder != null) FlutterEngineCache.getInstance().get(ENGINE_ID) else null
+}
+
+/**
+ * Pauses the video in Plezy's two players, with the calls Plezy's own screen makes. Plezy then shows the pause and does
+ * not start again by itself. A player without a video has nothing to do.
+ */
+internal fun pausePlezyPlayers(exo: MethodChannel.MethodCallHandler?, mpv: MethodChannel.MethodCallHandler?) {
+    exo?.onMethodCall(MethodCall("pause", null), PauseAnswer)
+    mpv?.onMethodCall(MethodCall("setProperty", mapOf("name" to "pause", "value" to "yes")), PauseAnswer)
+}
+
+private object PauseAnswer : MethodChannel.Result {
+    override fun success(result: Any?) = Unit
+
+    // Also the answer of a player that has no video.
+    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+        Log.d("PlezyMediaHost", "pause: $errorCode $errorMessage")
+    }
+
+    override fun notImplemented() {
+        Log.w("PlezyMediaHost", "Plezy's player does not know how to pause")
+    }
 }
 
 /**
@@ -126,7 +165,11 @@ object PlezyHostBridge {
 }
 
 /** Owns the FlutterView and the FrameLayout it shares with Plezy's video SurfaceViews, for one placement. */
-internal class PlezyViewHolder(private val activity: Activity, private val lifecycle: Lifecycle) {
+internal class PlezyViewHolder(
+    private val activity: Activity,
+    private val lifecycle: Lifecycle,
+    onVideoStarted: () -> Unit,
+) {
     private var token = 0L
     private var engine: FlutterEngine? = null
     private var platformPlugin: PlatformPlugin? = null
@@ -168,14 +211,12 @@ internal class PlezyViewHolder(private val activity: Activity, private val lifec
         )
     }
 
+    private val videoViews = PlezyVideoViews(flutterView, { PlezyEngine.ownership.isOwner(token) }, onVideoStarted)
+
     val root: FrameLayout = FrameLayout(activity).apply {
         setTag(R.id.urxr_capture_surface_name, R.string.urxr_capture_plezy_layer)
         addView(flutterView)
-        setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
-            // Plezy adds its video container (FlutterView stays last) while a video is on screen.
-            override fun onChildViewAdded(parent: View?, child: View?) = syncVideoActive()
-            override fun onChildViewRemoved(parent: View?, child: View?) = syncVideoActive()
-        })
+        setOnHierarchyChangeListener(videoViews)
     }
 
     private val lifecycleObserver = LifecycleEventObserver { _, event ->
@@ -190,11 +231,6 @@ internal class PlezyViewHolder(private val activity: Activity, private val lifec
         }
     }
 
-    private fun syncVideoActive() {
-        // Only the owning placement drives the flag; a stale root's child changes must not clobber it.
-        if (PlezyEngine.ownership.isOwner(token)) PlezyEngine.videoActive = root.childCount > 1
-    }
-
     /** Called from a DisposableEffect (apply phase), never during composition. */
     fun attach() {
         val eng = PlezyEngine.get(activity)
@@ -202,10 +238,12 @@ internal class PlezyViewHolder(private val activity: Activity, private val lifec
         token = PlezyEngine.ownership.claim()
         val previous = PlezyEngine.currentHolder
         PlezyEngine.currentHolder = this
+        videoViews.moving = true
         previous?.takeIf { it !== this }?.handOffTo(this)
 
         PlezyEmbedding.surfaceRoot = root
         PlezyEmbedding.adoptParkedVideo(root)
+        videoViews.moving = false
         (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(backCallback)
         backCallback.isEnabled = focused
         flutterView.attachToFlutterEngine(eng)
@@ -213,7 +251,7 @@ internal class PlezyViewHolder(private val activity: Activity, private val lifec
         platformPlugin = PlatformPlugin(activity, eng.platformChannel, platformDelegate)
         // Adding the observer replays the current lifecycle state, so a resumed host sends appIsResumed() here.
         lifecycle.addObserver(lifecycleObserver)
-        syncVideoActive()
+        videoViews.sync(root)
     }
 
     /** The new owner has claimed; tear down this placement's view and move the video container across. */
@@ -246,5 +284,33 @@ internal class PlezyViewHolder(private val activity: Activity, private val lifec
         engine?.lifecycleChannel?.appIsInactive()
         engine?.activityControlSurface?.detachFromActivityForConfigChanges()
         detachView()
+    }
+}
+
+/**
+ * Watches the views beside the FlutterView: Plezy adds its video container while a video is on screen. A container that
+ * Plezy adds is a video that starts. One that Helix brings along from the last placement ([moving]) is not.
+ */
+internal class PlezyVideoViews(
+    private val flutterView: View,
+    private val isOwner: () -> Boolean,
+    private val onStarted: () -> Unit,
+) : ViewGroup.OnHierarchyChangeListener {
+    var moving = false
+
+    override fun onChildViewAdded(parent: View?, child: View?) {
+        if (child === flutterView || !isOwner()) return
+        sync(parent as ViewGroup)
+        if (!moving) onStarted()
+    }
+
+    override fun onChildViewRemoved(parent: View?, child: View?) {
+        if (child !== flutterView) sync(parent as ViewGroup)
+    }
+
+    /** Only the owning placement drives the flag; a stale root's child changes must not clobber it. */
+    fun sync(root: ViewGroup) {
+        if (!isOwner()) return
+        PlezyEngine.videoActive = root.childCount > 1
     }
 }

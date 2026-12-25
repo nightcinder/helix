@@ -11,9 +11,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.core.content.IntentCompat
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +37,6 @@ import com.onyxlens.helix.spatial.DisplayRefreshRatePolicy
 import com.onyxlens.helix.spatial.ExternalDisplayWatcher
 import com.onyxlens.helix.spatial.preferredWindowFrameRate
 import com.onyxlens.helix.spotify.SpotifyViewModel
-import com.onyxlens.helix.spotify.shouldAutoPauseSpotify
 import com.onyxlens.helix.ui.auth.BiometricLockHost
 import com.onyxlens.helix.ui.cockpit.PlezyHostBridge
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
@@ -211,26 +210,22 @@ class MainActivity : FragmentActivity() {
 
                 val mediaChooserHost = remember {
                     com.onyxlens.helix.ui.cockpit.MediaChooserHost(
-                        plezy = com.onyxlens.helix.ui.cockpit.PlezyMediaHost(this@MainActivity, lifecycle),
+                        plezy = com.onyxlens.helix.ui.cockpit.PlezyMediaHost(
+                            activity = this@MainActivity,
+                            lifecycle = lifecycle,
+                            onVideoStarted = spotifyViewModel::pauseIfPlaying,
+                        ),
                         youtube = com.onyxlens.helix.ui.cockpit.YouTubeWebViewHost(
                             lifecycle = lifecycle,
                             sponsorBlockClient = appContainer.sponsorBlockClient,
+                            onVideoStarted = spotifyViewModel::pauseIfPlaying,
                         ),
                     )
                 }
-                val mediaVideoActive = mediaChooserHost.hasVideo()
-                var previousMediaVideoActive by remember { mutableStateOf(false) }
-                LaunchedEffect(mediaVideoActive) {
-                    if (
-                        shouldAutoPauseSpotify(
-                            wasVideoActive = previousMediaVideoActive,
-                            isVideoActive = mediaVideoActive,
-                            pauseOnVideoStart = spotifyViewModel.uiState.value.pauseOnVideoStart,
-                        )
-                    ) {
-                        spotifyViewModel.pauseIfPlaying()
-                    }
-                    previousMediaVideoActive = mediaVideoActive
+                // Play on Spotify pauses the video in Helix.
+                DisposableEffect(mediaChooserHost) {
+                    spotifyViewModel.video = mediaChooserHost
+                    onDispose { spotifyViewModel.video = null }
                 }
                 val cursorController = remember {
                     UrxrCursorController(

@@ -47,15 +47,6 @@ class SpotifyAutoPauseTest {
     }
 
     @Test
-    fun shouldAutoPauseSpotifyOnlyTriggersOnVideoStartWhenEnabled() {
-        assertTrue(shouldAutoPauseSpotify(wasVideoActive = false, isVideoActive = true, pauseOnVideoStart = true))
-        assertFalse(shouldAutoPauseSpotify(wasVideoActive = true, isVideoActive = true, pauseOnVideoStart = true))
-        assertFalse(shouldAutoPauseSpotify(wasVideoActive = true, isVideoActive = false, pauseOnVideoStart = true))
-        assertFalse(shouldAutoPauseSpotify(wasVideoActive = false, isVideoActive = false, pauseOnVideoStart = true))
-        assertFalse(shouldAutoPauseSpotify(wasVideoActive = false, isVideoActive = true, pauseOnVideoStart = false))
-    }
-
-    @Test
     fun localSpotifyPlayerPauseIfPlayingOnlyPausesActivePlayingSession() {
         val playing = LocalSpotifyPlayerTest.FakeSession(playing = true)
         val localPlaying = LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource(session = playing))
@@ -111,6 +102,8 @@ class SpotifyAutoPauseTest {
         await(vm) { !it.isLoading && it.nowPlaying?.isPlaying == true }
 
         val requestsBefore = server.requestCount
+        // Asked first what plays, then paused, then asked again.
+        server.enqueue(MockResponse().setBody("""{"is_playing":true,"progress_ms":11000}"""))
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(MockResponse().setResponseCode(204))
 

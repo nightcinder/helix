@@ -28,7 +28,7 @@ enum class SpotifyLibraryFilter { PLAYLISTS, ALBUMS }
 enum class SpotifyList { PLAYLISTS, ALBUMS, LIKED, QUEUE }
 
 /** What the current top error notice is about, so only the matching list hides its own Retry. */
-enum class SpotifyNoticeTopic { BROWSE, COLLECTION, LIKED, SEARCH, QUEUE, PLAYBACK, LIKE, POLL, AUTH }
+enum class SpotifyNoticeTopic { BROWSE, COLLECTION, LIKED, SEARCH, QUEUE, PLAYBACK, LIKE, POLL, AUTH, VIDEO }
 
 @Immutable
 data class OpenCollection(
@@ -110,13 +110,6 @@ fun resolveNowPlaying(
         trackForLike = track,
     )
 }
-
-/** Returns true only on the false->true video start transition when auto-pause is enabled. */
-fun shouldAutoPauseSpotify(
-    wasVideoActive: Boolean,
-    isVideoActive: Boolean,
-    pauseOnVideoStart: Boolean,
-): Boolean = !wasVideoActive && isVideoActive && pauseOnVideoStart
 
 /** Formats track position/duration in `m:ss` (or `h:mm:ss` >= 1 hour) for tabular-numeral transport readouts. */
 fun formatSpotifyDuration(ms: Long): String {
@@ -223,6 +216,10 @@ class SpotifyViewModel(
     private val checkedSavedUris = mutableSetOf<String>()
     private val pausePrefLock = Any()
     private var hasUserToggledPausePref = false
+    private val sound = SpotifyOneSound { _uiState.value.pauseOnVideoStart }
+
+    /** The videos in Helix, which pause when the music is started here. */
+    var video: VideoSound? by sound::video
     private val playback = SpotifyPlaybackCommands(
         api = api,
         localPlayer = localPlayer,
@@ -232,8 +229,11 @@ class SpotifyViewModel(
         onWorked = ::worked,
         onRefreshNowPlaying = ::readNowPlaying,
         onFailure = { e, retry -> fail(e, playerCommand = true, topic = SpotifyNoticeTopic.PLAYBACK, retry = retry) },
+        sound = sound,
         clockMs = clockMs,
     )
+    private val videoPause =
+        SpotifyVideoPause(api, localPlayer, _uiState, playback, sound, { signedInWork }, ::tellNotPaused)
 
     init {
         viewModelScope.launch {
@@ -323,17 +323,17 @@ class SpotifyViewModel(
         }
     }
 
-    /** Pauses active Spotify playback when auto-pause is enabled, preferring the local headset session. */
+    /** A video starts: pauses the music, when the switch for that is on. The local headset session goes first. */
     fun pauseIfPlaying() {
-        if (!_uiState.value.pauseOnVideoStart) return
-        localPlayer.refresh()
-        if (localPlayer.pauseIfPlaying()) return
-        if (
-            localPlayer.state.value !is LocalPlayerState.Active &&
-            _uiState.value.isSignedIn &&
-            _uiState.value.nowPlaying?.isPlaying == true
-        ) {
-            playback.launch(refreshAfter = true, leaves = false) { api.pausePlayback() }
+        if (_uiState.value.pauseOnVideoStart) videoPause.run()
+    }
+
+    private fun tellNotPaused(error: Throwable?) {
+        if (error != null) {
+            val line = "Spotify could not be paused for the video. ${spotifyProblem(error, playerCommand = true)}"
+            tell(line, topic = SpotifyNoticeTopic.VIDEO, retry = ::pauseIfPlaying)
+        } else if (_uiState.value.noticeTopic == SpotifyNoticeTopic.VIDEO) {
+            tell(null)
         }
     }
 

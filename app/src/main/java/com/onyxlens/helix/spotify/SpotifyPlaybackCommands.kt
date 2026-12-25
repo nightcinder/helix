@@ -20,6 +20,7 @@ internal class SpotifyPlaybackCommands(
     private val onWorked: () -> Unit,
     private val onRefreshNowPlaying: () -> Unit,
     private val onFailure: (Throwable, () -> Unit) -> Unit,
+    private val sound: SpotifyOneSound,
     clockMs: () -> Long,
 ) {
     /** Spotify does not promise an order, so a command waits for the one before it. */
@@ -32,7 +33,7 @@ internal class SpotifyPlaybackCommands(
     private var seeks = 0
 
     /** Key of the play command currently in flight, so double-pressing the same button sends once. */
-    private var pendingPlayKey: String? = null
+    internal var pendingPlayKey: String? = null
 
     private val useLocal: Boolean
         get() = localPlayer.state.value is LocalPlayerState.Active || !uiState.value.isSignedIn
@@ -47,7 +48,7 @@ internal class SpotifyPlaybackCommands(
 
     fun togglePlayPause() {
         if (useLocal) {
-            localPlayer.togglePlayPause()
+            localPlayer.togglePlayPause()?.let { if (it) sound.playSent() else sound.pauseAsked() }
             return
         }
         val play = uiState.value.nowPlaying?.isPlaying != true
@@ -62,11 +63,23 @@ internal class SpotifyPlaybackCommands(
 
     fun skip(next: Boolean) {
         if (useLocal) {
-            if (next) localPlayer.next() else localPlayer.previous()
+            val sent = if (next) localPlayer.next() else localPlayer.previous()
+            if (sent) sound.playSent()
         } else {
             playWish.forgetPause()
-            launch(refreshAfter = true) { if (next) api.skipToNext() else api.skipToPrevious() }
+            val played = sound.playAsked()
+            launch(refreshAfter = true) {
+                (if (next) api.skipToNext() else api.skipToPrevious()).onSuccess { played() }
+            }
         }
+    }
+
+    /** A video made Spotify pause on another device, so the button offers to play. */
+    fun pausedForVideo() {
+        playWish.worked(playWish.asked(false), false)
+        showPlaying(false)
+        nextPlayerTurn()
+        onRefreshNowPlaying()
     }
 
     fun seekTo(positionMs: Long) {
@@ -121,6 +134,8 @@ internal class SpotifyPlaybackCommands(
         block: suspend () -> Result<Unit>,
     ) {
         val wish = leaves?.let(playWish::asked)
+        val played = if (leaves == true) sound.playAsked() else null
+        if (leaves == false) sound.pauseAsked()
         if (leaves != null) showPlaying(leaves)
         scope().launch {
             val result = try {
@@ -131,6 +146,7 @@ internal class SpotifyPlaybackCommands(
             result
                 .onSuccess {
                     if (wish != null) playWish.worked(wish, leaves)
+                    played?.invoke()
                     onSucceeded(refreshAfter)
                 }
                 .onFailure { e ->

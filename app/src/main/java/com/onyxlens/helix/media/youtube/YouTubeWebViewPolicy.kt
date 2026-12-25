@@ -139,6 +139,39 @@ fun buildSponsorBlockBootstrapJs(): String = """
 })();
 """.trimIndent()
 
+/** Pauses every video of the page, and calls off a [RESUME_VIDEO_JS] that still waits. */
+internal const val PAUSE_VIDEOS_JS = """
+(function() {
+  window.__helixResume = false;
+  document.querySelectorAll('video').forEach(function(v) { if (!v.paused) v.pause(); });
+})();
+"""
+
+/**
+ * Plays the video on after its view moved. A page that was told it is hidden may pause, so this waits until the page
+ * counts as visible. It answers through the bridge, behind what the page reported during the move.
+ */
+internal const val RESUME_VIDEO_JS = """
+(function() {
+  window.__helixResume = true;
+  function go() {
+    if (!window.__helixResume) return;
+    window.__helixResume = false;
+    var v = document.querySelector('video');
+    function answer() { window.HelixYouTube.onResumed(!!(v && !v.paused && !v.ended)); }
+    var started = v && v.paused ? v.play() : null;
+    // play() may still be refused after it returns, so the answer waits for its outcome.
+    if (started && started.then) started.then(answer, answer); else answer();
+  }
+  if (document.visibilityState !== 'hidden') return go();
+  document.addEventListener('visibilitychange', function seen() {
+    if (document.visibilityState === 'hidden') return;
+    document.removeEventListener('visibilitychange', seen);
+    go();
+  });
+})();
+"""
+
 /**
  * Serializes validated [videoId] and numeric skip intervals `[startSec, endSec]` into JS without embedding raw strings.
  */

@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -145,9 +146,13 @@ fun AndroidXrCockpitScreen(
     val mediaHost = LocalEmbeddedMediaHost.current
     val hasVideo = mediaHost.hasVideo()
 
-    // State B ("Watching") is entered with Expand and left with Shrink / Swap back or when playback stops.
+    // State B ("Watching") is entered with Enlarge and left with Shrink, with the video page, or when a stream starts.
     var watching by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(hasVideo) { if (!hasVideo) watching = false }
+    LaunchedEffect(streamUnderWay) { if (streamUnderWay) watching = false }
+    val pageOpen = mediaHost.pageOpen
+    LaunchedEffect(pageOpen) { if (!pageOpen) watching = false }
+    // The video stops with the screen it is on, also when Full Space is left.
+    DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
     val mode = mediaSlotMode(hasVideo = hasVideo, watching = watching)
 
     val streamSized by streamViewModel.uiState.collectSliceWithLifecycle { needsStreamSize(it.streamState) }
@@ -160,7 +165,19 @@ fun AndroidXrCockpitScreen(
     // Media is off by default: missing from the map means hidden.
     val mediaVisible = spatialUiState.panels[SpatialPanelId.FLOATING_MEDIA]?.visible == true
     val mediaAvailable = mediaHost.isAvailable()
-    val slotLayout = mediaSlotLayout(mode, mediaVisible, mediaAvailable, mediaHost.providesOwnVideoSurface)
+    val slotLayout = mediaSlotLayout(
+        mode = mode,
+        mediaVisible = mediaVisible,
+        available = mediaAvailable,
+        hostProvidesOwnSurface = mediaHost.providesOwnVideoSurface,
+        streaming = streamUnderWay,
+    )
+    LaunchedEffect(mediaVisible) {
+        if (!mediaVisible) {
+            watching = false
+            mediaHost.pauseVideo()
+        }
+    }
 
     // Keep Orbiter subcomposition reading fresh nav state & callbacks (Orbiter lambdas can capture stale closures).
     val currentNav by rememberUpdatedState(nav)
@@ -177,6 +194,9 @@ fun AndroidXrCockpitScreen(
             placement = placement,
             hasVideo = hasVideo,
             canPlayVideo = true,
+            pageInCentre = placement == MediaPlacement.COMPACT && watching,
+            // While a stream runs, the centre stays with it.
+            canResize = placement == MediaPlacement.CENTER || !streamUnderWay,
             onOpenSettings = { currentOnShowSession(true) },
             onToggleExpand = { watching = placement == MediaPlacement.COMPACT },
         )
@@ -380,32 +400,22 @@ fun AndroidXrCockpitScreen(
         }
 
         // 5. Unified media slot.
-        //   A (music): compact now-playing bar + source chips in a small panel under the centre slot.
-        //   C (video): the slot expands to hold the embedded video host with its controls.
-        //   B (watching): the video takes the centre slot and the Moonlight stream drops into the small slot.
-        if (slotLayout.compact == CompactSlotKind.CONTENT) SpatialPanel(
-            modifier = SubspaceModifier
-                .width(SLOT_WIDTH_DP.dp)
-                .height(MUSIC_SLOT_HEIGHT_DP.dp)
-                .offset(0.dp, (slotTopDp - MUSIC_SLOT_HEIGHT_DP / 2).dp, 10.dp)
-                .movable()
-                .resizable(),
-        ) {
-            Surface(
-                color = HelixPanel,
-                shape = RoundedCornerShape(PanelCorner),
-                border = HelixEdge.Panel,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                mediaHost.Content(slotState(MediaPlacement.COMPACT), Modifier.fillMaxSize())
-            }
-        }
+        //   A (music): the list of sources with Spotify beside it, in a small panel under the centre slot.
+        //   C (video): a video plays in the same panel, a little higher.
+        //   B (watching): the video takes the centre slot. The small panel keeps the list and Spotify, or takes the
+        //   Moonlight stream while one runs.
+        // One panel for both heights, so that a video that starts does not build its page anew.
         // A host that draws its own video (an embedded client) gets a video-height panel instead of Helix's surface.
-        if (slotLayout.compact == CompactSlotKind.CONTENT_WITH_VIDEO) SpatialPanel(
+        val slotHeightDp = if (slotLayout.compact == CompactSlotKind.CONTENT_WITH_VIDEO) {
+            VIDEO_MINI_PANEL_HEIGHT_DP
+        } else {
+            MUSIC_SLOT_HEIGHT_DP
+        }
+        if (slotLayout.compact != CompactSlotKind.NONE) SpatialPanel(
             modifier = SubspaceModifier
                 .width(SLOT_WIDTH_DP.dp)
-                .height(VIDEO_MINI_PANEL_HEIGHT_DP.dp)
-                .offset(0.dp, (slotTopDp - VIDEO_MINI_PANEL_HEIGHT_DP / 2).dp, 10.dp)
+                .height(slotHeightDp.dp)
+                .offset(0.dp, (slotTopDp - slotHeightDp / 2).dp, 10.dp)
                 .movable()
                 .resizable(),
         ) {

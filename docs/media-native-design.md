@@ -2,6 +2,14 @@ Status 2026-11-26: the native media browser (sections on browse UI, Plex/Jellyfi
 
 Status 2026-11-29: the native Media3 video bar (`Media3PlayerController`, `MediaPlayerController`, `MediaViewModel`, `VideoControlsBar`, `SurfacePlacement`) and Live TV/IPTV settings referenced below have been removed from `:app` (Issues #43/#44). Embedded Plezy (`MediaChooserHost` + `PlezyMediaHost`) owns Plex/Jellyfin video playback, and `HelixMediaHost` is music-only (Spotify).
 
+Status 2026-12-25: how the Media panel works now. It takes the place of the slot states, the source chooser and the Expand button described below.
+
+- **Panel.** Plezy, YouTube and Spotify are a list, with Spotify beside it. Plezy and YouTube each open as a page over the panel, with one bar above the video (Back; on YouTube also Skip sponsors and Reload; Enlarge). Back goes back inside YouTube first. Leaving a page, hiding Media or closing the screen stops its video.
+- **Enlarge and Shrink.** Without a stream, Enlarge puts the video page in the centre and the list with Spotify stays in the Media panel. In Full Space Enlarge is not offered while a stream runs, and a stream that starts takes the centre back. On the URXR glasses a video that starts while a stream runs takes the centre by itself, as before; without a stream only Enlarge moves it.
+- **One sound at a time,** while "pause Spotify for video" is on. A video that starts pauses Spotify: the Spotify app on this device if it has a player, else what the account plays elsewhere (asked first, then paused). A pause that fails is said on the Spotify page with a Retry. Play or skip on Spotify in Helix pauses the video: for another device only once Spotify has taken the command, for the app on this device once the command is sent (it sends no answer). Neither side starts again by itself. A play pressed outside Helix is not seen.
+- **How a video is stopped.** Through its own player: YouTube's page is asked to pause, and Plezy's two players get the pause calls Plezy's own screen makes (`pausePlezyPlayers`). Audio focus is not used for it.
+- **Moves.** A YouTube view that changes places leaves the window. If its video was playing, Helix asks the page to play on once it is visible again.
+
 # Native media module: design and build plan
 
 Status: design only, no app code yet. Base: `main` at `b7dbe18` (cockpit redesign, unified Media slot).
