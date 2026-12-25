@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalProblem
 import com.onyxlens.helix.core.model.TerminalSessionConfig
 import com.onyxlens.helix.core.model.TerminalTarget
+import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.terminal.TerminalTransportHarness.Companion.TAB
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +24,8 @@ import org.robolectric.annotation.Config
 
 private const val LONG_MS = 300_000L
 private const val STABLE_MS = TermixWebSocketTerminalTransport.STABLE_SHELL_MS
+private val SSH = TerminalTarget.SshHost(hostId = 1, hostName = "core")
+private val SSH_LIMIT_MS = TermixWebSocketTerminalTransport.silenceLimitMs(SSH)
 
 /** What a tab says about its connection, and which connections are made again without being asked. */
 @RunWith(RobolectricTestRunner::class)
@@ -150,7 +153,7 @@ class TerminalStatesTest {
         val h = TerminalTransportHarness(this)
         val socket = h.connect()
         socket.open()
-        wait(TermixWebSocketTerminalTransport.SHELL_WAIT_MS - 1)
+        wait(SSH_LIMIT_MS - 1)
         assertEquals(TerminalConnectionState.Connecting, h.last().state)
         wait(1)
         assertEquals(TerminalProblem.NO_ANSWER, h.last().problem)
@@ -161,6 +164,50 @@ class TerminalStatesTest {
         wait(LONG_MS)
         assertEquals(TerminalProblem.NO_ANSWER, h.last().problem)
         assertEquals(1, h.sockets.size)
+    }
+
+    /** Termix gives each step of a login its own time, and says which step it is at. */
+    @Test
+    fun aSlowLoginThatGoesOn_isNotCutOff() = runTest {
+        val h = TerminalTransportHarness(this)
+        val socket = h.connect()
+        socket.open()
+        repeat(3) {
+            wait(SSH_LIMIT_MS - 1)
+            socket.says("""{"type":"connection_log","data":{"stage":"auth","message":"Authenticating"}}""")
+        }
+        runCurrent()
+        assertEquals(TerminalConnectionState.Connecting, h.last().state)
+        assertTrue("SSH takes as long as Termix waits", SSH_LIMIT_MS > 120_000)
+
+        wait(SSH_LIMIT_MS)
+        assertEquals(TerminalProblem.NO_ANSWER, h.last().problem)
+    }
+
+    @Test
+    fun aFrameThatHelixDoesNotKnow_isNoShellAndIsNotPrinted() = runTest {
+        val h = TerminalTransportHarness(this)
+        val socket = h.connect()
+        socket.open()
+        socket.says("""{"type":"cwd","data":"/srv"}""")
+        runCurrent()
+        assertEquals(TerminalConnectionState.Connecting, h.last().state)
+        assertTrue(h.events.none { it is TerminalEvent.Output })
+        assertFalse(h.transport.trySendInput(TAB, "ls"))
+    }
+
+    @Test
+    fun aFirstTicketThatCannotBeHad_isTriedAgain() = runTest {
+        val h = TerminalTransportHarness(this)
+        h.ticketFails = true
+        h.transport.connect(config())
+        runCurrent()
+        assertEquals(TerminalProblem.NO_CONNECTION, h.last().problem)
+        h.ticketFails = false
+        wait(1_000)
+        h.sockets.single().shell()
+        runCurrent()
+        assertEquals(TerminalConnectionState.Connected, h.last().state)
     }
 
     @Test
@@ -269,7 +316,7 @@ class TerminalStatesTest {
     fun aShellThatEnded_saysSo_andIsNotReopenedByANetworkChange() = runTest {
         val h = TerminalTransportHarness(this)
         h.connect().shell()
-        h.sockets.last().says("""{"type":"disconnected","message":"Console session ended"}""")
+        h.sockets.last().says("""{"type":"session_ended","code":0}""")
         runCurrent()
         assertEquals(TerminalProblem.ENDED, h.last().problem)
 
@@ -303,8 +350,5 @@ class TerminalStatesTest {
         assertFalse(h.transport.trySendInput(TAB, "ls"))
     }
 
-    private fun config() = TerminalSessionConfig(
-        tabId = TAB,
-        target = TerminalTarget.SshHost(hostId = 1, hostName = "core"),
-    )
+    private fun config() = TerminalSessionConfig(tabId = TAB, target = SSH)
 }

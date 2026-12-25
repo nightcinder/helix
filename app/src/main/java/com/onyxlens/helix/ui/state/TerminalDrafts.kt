@@ -36,20 +36,27 @@ class TerminalDrafts {
     }
 
     fun append(tabId: String, text: String) {
-        write(tabId, textOf(tabId) + text)
+        write(tabId, textOf(tabId) + withPlainBreaks(text))
         fieldOpen = true
     }
 
-    /** Keeps [typed] keys as text. Backspace works on the text. Enter, arrows and the like have no shell to go to. */
+    /**
+     * Keeps [typed] keys as text. Backspace works on the text, and Enter starts the next line: two commands must not
+     * become one. Arrows and the like have no shell to go to.
+     */
     fun keepTyped(tabId: String, typed: String) {
         if (typed.startsWith(ESCAPE)) return
         if (typed.all { it == DELETE }) {
             write(tabId, textOf(tabId).dropLast(typed.length))
             return
         }
-        val text = typed.filter { it >= ' ' && it != DELETE }
-        if (text.isNotEmpty()) append(tabId, text)
+        val text = withPlainBreaks(typed).filter { (it >= ' ' && it != DELETE) || it == '\n' }
+        val onlyEnter = text.all { it == '\n' }
+        if (!onlyEnter || textOf(tabId).isNotEmpty()) append(tabId, text)
     }
+
+    /** The keyboard and the clipboard end a line in different ways. */
+    private fun withPlainBreaks(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')
 
     fun keepOnly(tabIds: Set<String>) {
         texts.keys.toList().forEach { if (it !in tabIds) texts.remove(it) }

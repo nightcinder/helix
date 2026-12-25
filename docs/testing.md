@@ -64,7 +64,7 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | `lab`, terminal | Refuses the login. |
 | Terminal, type `drop` | The connection breaks and comes back after two tries, 6 seconds later. |
 | Terminal, type `exit` | The session ends. |
-| Terminal, type `lock` | The key locks. "Sign in again" unlocks it after 2 seconds. |
+| Terminal, type `lock` | The key locks. |
 | Terminal, type `code` | The host asks for a login code, which Helix cannot give. |
 
 The replies copy the source of Plugin-Docker 1.5.0, Plugin-File-Manager 1.5.0, Plugin-Host-Metrics 1.6.1 and plugin-sdk 2.13.1. After a Termix upgrade, compare them again (see `docs/upstream-contracts.md`). A delayed reply also honours the read timeout of the client that asked.

@@ -418,8 +418,10 @@ class TerminalViewModel(
         val activeId = _uiState.value.activeTabId ?: return
         if (drafts.textOf(activeId).isBlank() || !isConnected(activeId)) return
         val text = drafts.take(activeId)
+        // The Enter behind the last line is the one that this press sends.
+        val lines = text.trimEnd('\n')
         viewModelScope.launch {
-            val payload = if ('\n' in text) encodePaste(text) + ENTER else withModifiers(text + ENTER)
+            val payload = if ('\n' in lines) encodePaste(lines) + ENTER else withModifiers(lines + ENTER)
             if (!transport.trySendInput(activeId, payload)) drafts.putBack(activeId, text)
         }
     }

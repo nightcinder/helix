@@ -98,10 +98,11 @@ class TerminalUnsentTextTest {
     @Test
     fun keysTypedWithoutAShell_becomeTextInTheField() = runTest(dispatcher) {
         val tab = open()
+        viewModel.sendRawInput("\r")
+        assertEquals("an Enter with nothing before it", "", viewModel.drafts.textOf(tab))
         viewModel.sendInput("l")
         viewModel.sendInput("st")
         viewModel.sendRawInput(DELETE)
-        viewModel.sendRawInput("\r")
         viewModel.sendRawInput("\u001B[A")
         viewModel.sendSpecialKey(SpecialTerminalKey.CTRL_C)
         viewModel.pasteText(" -la")
@@ -109,6 +110,72 @@ class TerminalUnsentTextTest {
         assertEquals("ls -la", viewModel.drafts.textOf(tab))
         assertTrue(viewModel.drafts.fieldOpen)
         assertTrue(transport.sent.isEmpty())
+    }
+
+    /** Each way in which a line can end: the box of the screen, a keyboard, a paste. */
+    @Test
+    fun linesTypedWithoutAShell_stayApart_andAreSentOnlyWhenAsked() = runTest(dispatcher) {
+        val tab = open()
+        say(tab, TerminalConnectionState.Disconnected, TerminalProblem.ENDED)
+        viewModel.sendInput("cd /tmp\r")
+        viewModel.sendInput("ls")
+        viewModel.sendRawInput("\r")
+        viewModel.pasteText("pwd\r\n")
+        viewModel.pasteText("id\r")
+        advanceUntilIdle()
+        val lines = listOf("cd /tmp", "ls", "pwd", "id").joinToString("\n")
+        assertEquals(lines + "\n", viewModel.drafts.textOf(tab))
+
+        say(tab, TerminalConnectionState.Connected)
+        assertTrue(transport.sent.isEmpty())
+        viewModel.sendDraft()
+        advanceUntilIdle()
+        assertEquals("one Enter at the end", listOf(tab to lines + "\r"), transport.sent)
+    }
+
+    @Test
+    fun oneLineWithItsEnter_isSentAsOneLine() = runTest(dispatcher) {
+        val tab = open()
+        viewModel.sendInput("ls\r")
+        say(tab, TerminalConnectionState.Connected)
+        viewModel.sendDraft()
+        advanceUntilIdle()
+        assertEquals(listOf(tab to "ls\r"), transport.sent)
+    }
+
+    @Test
+    fun aLineTheConnectionDoesNotTake_keepsItsEnter() = runTest(dispatcher) {
+        val tab = open()
+        say(tab, TerminalConnectionState.Connected)
+        transport.taking = false
+        viewModel.sendInput("cd /tmp\r")
+        viewModel.sendInput("ls\r")
+        advanceUntilIdle()
+        assertEquals("cd /tmp\nls\n", viewModel.drafts.textOf(tab))
+    }
+
+    @Test
+    fun reconnect_isForTheTabInFront_andSigningInIsForAll() = runTest(dispatcher) {
+        val first = open("core")
+        val second = open("nas")
+        viewModel.reconnect()
+        viewModel.selectTab(first)
+        viewModel.reconnect()
+        advanceUntilIdle()
+        assertEquals(listOf(second, first), transport.reconnected)
+        assertEquals(0, transport.signIns)
+
+        viewModel.signInAgain()
+        advanceUntilIdle()
+        assertEquals(1, transport.signIns)
+        assertEquals(2, transport.reconnected.size)
+    }
+
+    @Test
+    fun withoutATab_reconnectDoesNothing() = runTest(dispatcher) {
+        viewModel.reconnect()
+        advanceUntilIdle()
+        assertTrue(transport.reconnected.isEmpty())
     }
 
     @Test

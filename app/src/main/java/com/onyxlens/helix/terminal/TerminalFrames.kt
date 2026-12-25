@@ -44,16 +44,6 @@ internal fun detachTmuxFrame(): JsonObject = buildJsonObject {
     putJsonObject("data") {}
 }
 
-internal fun attachSessionFrame(sessionId: String, size: TerminalSize): JsonObject = buildJsonObject {
-    put("type", "attachSession")
-    put("sessionId", sessionId)
-    putJsonObject("data") {
-        put("sessionId", sessionId)
-        put("cols", size.cols)
-        put("rows", size.rows)
-    }
-}
-
 internal fun buildHandshakeJson(config: TerminalSessionConfig, json: Json): String {
     val cols = config.size.cols.coerceAtLeast(1)
     val rows = config.size.rows.coerceAtLeast(1)

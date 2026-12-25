@@ -91,8 +91,17 @@ enum class TerminalProblem {
     /** The host took the connection and never gave a shell. */
     NO_ANSWER,
 
+    /** The host needs a step that only Termix's own page has, such as accepting its key or a sign-in in the browser. */
+    TERMIX_STEP_WANTED,
+
     /** The shell itself ended, for example with `exit`. */
     ENDED,
+
+    /** The shell is gone and nobody said why: it was killed, or the host closed the connection. */
+    SHELL_GONE,
+
+    /** Another client opened this session. Taking it back would take it away there. */
+    TAKEN_OVER,
 
     /** The key is locked, and Helix is signing in to unlock it. */
     SIGNING_IN,

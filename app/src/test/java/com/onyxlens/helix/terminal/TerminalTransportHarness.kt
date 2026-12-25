@@ -19,6 +19,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
@@ -56,7 +57,12 @@ internal class ScriptedSocket(private val request: Request, private val listener
 
     fun closes(code: Int = 1000, reason: String = "") = listener.onClosed(this, code, reason)
 
-    fun breaks() = listener.onFailure(this, java.io.IOException("reset"), null)
+    /** With [status] the server answered the handshake with that instead of a socket. */
+    fun breaks(status: Int? = null) = listener.onFailure(
+        this,
+        IOException("reset"),
+        status?.let { Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(it).message("No").build() },
+    )
 }
 
 /** The real transport with a scripted server, on the clock of [test]. */
@@ -67,6 +73,7 @@ internal class TerminalTransportHarness(test: TestScope, signIn: (suspend () -> 
 
     /** While this is set, a ticket request waits for it. */
     var ticketGate: CompletableDeferred<Unit>? = null
+    var ticketFails = false
 
     val transport = TermixWebSocketTerminalTransport(
         client = WebSocket.Factory { request, listener -> ScriptedSocket(request, listener).also { sockets += it } },
@@ -86,8 +93,13 @@ internal class TerminalTransportHarness(test: TestScope, signIn: (suspend () -> 
 
     fun last(tabId: String = TAB): TerminalEvent.StateChanged = states(tabId).last()
 
-    suspend fun connect(tabId: String = TAB): ScriptedSocket {
-        transport.connect(TerminalSessionConfig(tabId, TerminalTarget.SshHost(hostId = 1, hostName = "core")))
+    suspend fun connect(tabId: String = TAB, console: Boolean = false): ScriptedSocket {
+        val target = if (console) {
+            TerminalTarget.DockerConsole(hostId = 1, hostName = "core", containerId = "c1", containerName = "web")
+        } else {
+            TerminalTarget.SshHost(hostId = 1, hostName = "core")
+        }
+        transport.connect(TerminalSessionConfig(tabId, target))
         return sockets.last()
     }
 
@@ -97,7 +109,7 @@ internal class TerminalTransportHarness(test: TestScope, signIn: (suspend () -> 
         arrayOf(TermixApi::class.java),
     ) { _, method, args ->
         check(method.name == "createWsTicket") { method.name }
-        val gate = ticketGate ?: return@newProxyInstance WsTicket(ticket = "ticket")
+        val gate = ticketGate ?: return@newProxyInstance WsTicket(ticket = if (ticketFails) "" else "ticket")
         val waiting = args.last() as Continuation<WsTicket>
         gate.invokeOnCompletion { waiting.resume(WsTicket(ticket = "ticket")) }
         COROUTINE_SUSPENDED
