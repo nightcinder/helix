@@ -274,7 +274,8 @@ class TermixWebSocketTerminalTransportTest {
         val firstMsg = serverMessages.first()
         assertTrue(firstMsg.contains(""""type":"connect""""))
         assertTrue(firstMsg.contains(""""containerId":"abc123def456""""))
-        assertTrue(firstMsg.contains(""""shell":"/bin/bash""""))
+        // By name: Termix answers "Invalid shell" to a path.
+        assertTrue(firstMsg.contains(""""shell":"bash""""))
 
         assertTrue(
             collectedEvents.any {

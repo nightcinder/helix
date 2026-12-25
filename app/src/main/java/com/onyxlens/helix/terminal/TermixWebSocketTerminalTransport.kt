@@ -875,7 +875,8 @@ private fun buildHandshakeJson(config: TerminalSessionConfig, json: Json): Strin
                     if (target.hostName.isNotBlank()) put("name", target.hostName)
                 }
                 put("containerId", target.containerId)
-                put("shell", target.shell.ifBlank { "/bin/sh" })
+                // Termix refuses a path here ("Invalid shell"): it knows bash, sh, ash and zsh by name.
+                put("shell", target.shell.substringAfterLast('/').ifBlank { "sh" })
                 put("cols", cols)
                 put("rows", rows)
             }
