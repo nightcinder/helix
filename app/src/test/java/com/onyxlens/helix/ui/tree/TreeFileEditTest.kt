@@ -17,7 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-/** Tree must not save a file back that it could not read as text. */
+/** Ordinary files in Tree are read-only and never write back to the host. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TreeFileEditTest {
 
@@ -31,7 +31,7 @@ class TreeFileEditTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun aFileThatIsNotText_isOnlyRead() = runTest {
+    fun aFileThatIsNotText_marksItsLockAndNeverWrites() = runTest {
         val tree = TreeViewModel(repo)
         listOf(
             SftpFileContent(path = entry.path, content = "G1szMm1vaw==", encoding = "base64"),
@@ -39,21 +39,25 @@ class TreeFileEditTest {
         ).forEach {
             repo.file = it
             tree.openFile(1, entry)
-            val edit = checkNotNull(tree.uiState.value.fileEdit)
-            assertEquals(TextLock.NOT_TEXT, edit.lock)
-            assertEquals("app.log", fileTitle(edit))
-            assertEquals("Close", closeFileLabel(edit))
-            tree.saveFile(edit, "changed")
+            val open = checkNotNull(tree.uiState.value.fileEdit)
+            assertEquals(TextLock.NOT_TEXT, open.lock)
+            assertEquals("app.log", open.name)
+            tree.dismissFile()
+            assertNull(tree.uiState.value.fileEdit)
             assertNull(repo.lastWrittenFile)
         }
     }
 
     @Test
-    fun aTextFile_isStillSaved() = runTest {
+    fun aTextFile_opensForReadingAndClosesCleanly() = runTest {
         val tree = TreeViewModel(repo)
+        repo.file = SftpFileContent(path = entry.path, content = "hello")
         tree.openFile(1, entry)
-        tree.saveFile(checkNotNull(tree.uiState.value.fileEdit), "changed")
-        assertEquals(Triple(1L, "/app.log", "changed"), repo.lastWrittenFile)
+        val open = checkNotNull(tree.uiState.value.fileEdit)
+        assertNull(open.lock)
+        assertEquals("hello", open.content)
+        tree.dismissFile()
         assertNull(tree.uiState.value.fileEdit)
+        assertNull(repo.lastWrittenFile)
     }
 }

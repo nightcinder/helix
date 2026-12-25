@@ -10,7 +10,6 @@ import android.view.Display
 import android.view.WindowManager
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
@@ -71,16 +70,21 @@ import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.panels.CenterPanel
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
+import com.onyxlens.helix.ui.panels.MediaArea
 import com.onyxlens.helix.ui.panels.NetworkLocation
 import com.onyxlens.helix.ui.panels.OverflowAction
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightTab
 import com.onyxlens.helix.ui.panels.RightWingPanel
-import com.onyxlens.helix.ui.panels.SessionPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
 import com.onyxlens.helix.ui.parts.HelixMenuHost
+import com.onyxlens.helix.ui.settings.LocalWindowSettings
+import com.onyxlens.helix.ui.settings.SettingsPanel
+import com.onyxlens.helix.ui.settings.SettingsSection
+import com.onyxlens.helix.ui.settings.SettingsState
+import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSlice
 import androidx.lifecycle.Lifecycle
@@ -176,7 +180,7 @@ data class UrxrCockpitLayout(
  * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column.
  *   With [railBesideVideo] (a video page in the centre and no stream) the Media list takes the right column instead.
  * - Terminal steps aside while active video occupies the centre column.
- * - Settings take the right column from Workspace or House, and give it back when they close.
+ * - Settings take the right column from whatever is in it, and give it back when they close.
  */
 fun urxrCockpitLayout(
     terminalRequested: Boolean,
@@ -192,7 +196,18 @@ fun urxrCockpitLayout(
         return UrxrCockpitLayout(
             showLeftTerminal = terminalRequested && !hasVideo,
             center = UrxrCenterSlot.MEDIA,
-            right = if (railBesideVideo) UrxrRightSlot.MEDIA_COMPACT else UrxrRightSlot.MOONLIGHT_COMPACT,
+            right = when {
+                settingsOpen -> UrxrRightSlot.SETTINGS
+                railBesideVideo -> UrxrRightSlot.MEDIA_COMPACT
+                else -> UrxrRightSlot.MOONLIGHT_COMPACT
+            },
+        )
+    }
+    if (settingsOpen) {
+        return UrxrCockpitLayout(
+            showLeftTerminal = terminalRequested,
+            center = UrxrCenterSlot.MOONLIGHT,
+            right = UrxrRightSlot.SETTINGS,
         )
     }
     if (mediaOpen) {
@@ -206,7 +221,6 @@ fun urxrCockpitLayout(
         showLeftTerminal = terminalRequested,
         center = UrxrCenterSlot.MOONLIGHT,
         right = when {
-            settingsOpen -> UrxrRightSlot.SETTINGS
             houseRequested -> UrxrRightSlot.HOUSE
             workspaceRequested -> UrxrRightSlot.WORKSPACE
             else -> UrxrRightSlot.NONE
@@ -242,7 +256,7 @@ fun UrxrExternalCockpit(
     var houseRequested by remember { mutableStateOf(false) }
     var mediaOpen by remember(initialMediaOpen) { mutableStateOf(initialMediaOpen) }
     var mediaExpanded by remember { mutableStateOf(false) }
-    var settingsOpen by remember { mutableStateOf(false) }
+    val settings = rememberSettingsState()
     // Only the tabs inside the two wings are used here: all columns show at once, so there is no area to pick.
     var nav by remember { mutableStateOf(PanelNavState()) }
     val showTerminalTab = {
@@ -306,10 +320,13 @@ fun UrxrExternalCockpit(
         mediaOpen = mediaOpen && mediaAvailable,
         mediaExpanded = mediaExpanded,
         hasVideo = videoSwap || (mediaExpanded && hasVideo),
-        settingsOpen = settingsOpen,
+        settingsOpen = settings.isOpen,
         houseRequested = houseRequested && houseEnabled,
         railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
     )
+    val mediaInFront = layout.right == UrxrRightSlot.MEDIA_COMPACT || layout.center == UrxrCenterSlot.MEDIA
+    // Settings can take the column of a video. Nobody could see or stop it then.
+    LaunchedEffect(mediaInFront) { if (!mediaInFront) mediaHost.pauseVideo() }
 
     val streamSlice by streamViewModel.uiState.collectSlice {
         Triple(
@@ -327,6 +344,7 @@ fun UrxrExternalCockpit(
     }?.value ?: (0 to false)
     val reducedMotion = rememberReducedMotion()
 
+    // Null while no column shows the stream: what stands in its place gets the pointer and the keys then.
     var moonlightRawBounds by remember { mutableStateOf<UrxrRect?>(null) }
     val aspectRatio = resolution.aspectRatio
     val remoteWidth = resolution.width
@@ -351,7 +369,7 @@ fun UrxrExternalCockpit(
             pageInCentre = placement == MediaPlacement.COMPACT && layout.center == UrxrCenterSlot.MEDIA,
             // Nothing gives the centre back while the video holds it by itself.
             canResize = placement == MediaPlacement.COMPACT || !videoSwap,
-            onOpenSettings = {},
+            onOpenSettings = { settings.open(SettingsSection.MEDIA) },
             onToggleExpand = { mediaExpanded = placement == MediaPlacement.COMPACT },
         )
     }
@@ -383,26 +401,28 @@ fun UrxrExternalCockpit(
                 workspaceSelected = layout.right == UrxrRightSlot.WORKSPACE,
                 onToggleWorkspace = {
                     // House, media or settings are in its column: the first press brings Workspace back.
-                    workspaceRequested = layout.right != UrxrRightSlot.WORKSPACE
-                    houseRequested = false
-                    mediaOpen = false
-                    settingsOpen = false
+                    settings.leave {
+                        workspaceRequested = layout.right != UrxrRightSlot.WORKSPACE
+                        houseRequested = false
+                        mediaOpen = false
+                    }
                 },
                 houseSelected = layout.right == UrxrRightSlot.HOUSE,
                 onToggleHouse = if (houseEnabled) {
                     {
-                        houseRequested = layout.right != UrxrRightSlot.HOUSE
-                        // Pressing the lit one empties the column, as with Workspace.
-                        workspaceRequested = false
-                        mediaOpen = false
-                        settingsOpen = false
+                        settings.leave {
+                            houseRequested = layout.right != UrxrRightSlot.HOUSE
+                            // Pressing the lit one empties the column, as with Workspace.
+                            workspaceRequested = false
+                            mediaOpen = false
+                        }
                     }
                 } else {
                     null
                 },
-                mediaSelected = mediaOpen && mediaAvailable,
+                mediaSelected = mediaInFront,
                 onToggleMedia = if (mediaAvailable) {
-                    { mediaOpen = !mediaOpen }
+                    { settings.leave { mediaOpen = !mediaInFront } }
                 } else {
                     null
                 },
@@ -410,18 +430,16 @@ fun UrxrExternalCockpit(
                 hasCriticalAlerts = alertSummary.second,
                 alertsSelected = layout.right == UrxrRightSlot.WORKSPACE && nav.rightTab == RightTab.ALERTS,
                 onOpenAlerts = {
-                    nav = nav.showAlerts()
-                    workspaceViewModel.pages.leave()
-                    workspaceRequested = true
-                    houseRequested = false
-                    mediaOpen = false
-                    settingsOpen = false
-                },
-                overflow = {
-                    UrxrOverflowMenu(dashboardViewModel, workspaceViewModel) {
-                        settingsOpen = true
+                    settings.leave {
+                        nav = nav.showAlerts()
+                        workspaceViewModel.pages.leave()
+                        workspaceRequested = true
+                        houseRequested = false
                         mediaOpen = false
                     }
+                },
+                overflow = {
+                    UrxrOverflowMenu(dashboardViewModel, workspaceViewModel, settings)
                 },
                 streamControls = if (streamingControlsVisible) {
                     { StreamControls(viewModel = streamViewModel, compact = false) }
@@ -467,6 +485,7 @@ fun UrxrExternalCockpit(
 
                 when (layout.center) {
                     UrxrCenterSlot.MOONLIGHT -> {
+                        DisposableEffect(Unit) { onDispose { moonlightRawBounds = null } }
                         Surface(
                             // Only the picture needs the room. Until then Workspace shows list and detail together.
                             modifier = Modifier
@@ -549,9 +568,8 @@ fun UrxrExternalCockpit(
                     }
 
                     UrxrRightSlot.SETTINGS -> {
-                        BackHandler { settingsOpen = false }
                         UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
-                            SessionPanel(dashboardViewModel, onClose = { settingsOpen = false })
+                            SettingsPanel(dashboardViewModel, settings)
                         }
                     }
 
@@ -572,7 +590,8 @@ fun UrxrExternalCockpit(
                                         onAction = { mediaExpanded = true },
                                     )
                                 }
-                                mediaHost.Content(
+                                MediaArea(
+                                    host = mediaHost,
                                     state = mediaSlotState(MediaPlacement.COMPACT),
                                     modifier = Modifier
                                         .weight(1f)
@@ -583,6 +602,7 @@ fun UrxrExternalCockpit(
                     }
 
                     UrxrRightSlot.MOONLIGHT_COMPACT -> {
+                        DisposableEffect(Unit) { onDispose { moonlightRawBounds = null } }
                         Surface(
                             modifier = Modifier
                                 .weight(1.1f)
@@ -654,11 +674,11 @@ private fun UrxrSidePanel(modifier: Modifier, content: @Composable () -> Unit) {
 private fun UrxrOverflowMenu(
     dashboardViewModel: DashboardViewModel,
     workspaceViewModel: WorkspaceViewModel,
-    onOpenSettings: () -> Unit,
+    settings: SettingsState,
 ) {
-    OverflowMenuButton(overflowMenuEntries(canDetach = false, hasSession = true, hasTrackpad = false)) { entry ->
+    OverflowMenuButton(overflowMenuEntries(canDetach = false, hasTrackpad = false)) { entry ->
         when (entry.action) {
-            OverflowAction.SESSION -> onOpenSettings()
+            OverflowAction.SETTINGS -> settings.open()
             OverflowAction.REFRESH -> {
                 dashboardViewModel.refreshHomelabData()
                 workspaceViewModel.refresh()
@@ -1103,6 +1123,8 @@ class UrxrCockpitPresentation(
     private val houseViewModel: HouseViewModel? = null,
     private val preferredDisplayModeId: Int? = null,
     preferredRefreshRateHz: Float? = null,
+    /** Belongs to the phone's window: this one is built again each time the glasses are plugged in. */
+    private val settings: SettingsState = SettingsState(),
 ) : Presentation(outerContext, display) {
 
     private var owner: UrxrPresentationOwner? = null
@@ -1172,6 +1194,7 @@ class UrxrCockpitPresentation(
                             LocalNetworkLocation provides networkLocation,
                             LocalHouseEnabled provides houseEnabled,
                             LocalHouse provides houseViewModel,
+                            LocalWindowSettings provides settings,
                         ) {
                             Box(modifier = Modifier.fillMaxSize().preferredWindowFrameRate(activeRefreshRateHz)) {
                                 UrxrExternalCockpit(
@@ -1284,6 +1307,8 @@ fun UrxrPresentationHostEffect(
     val networkLocation = LocalNetworkLocation.current
     val houseEnabled = LocalHouseEnabled.current
     val houseViewModel = LocalHouse.current
+    // The ones of the phone: what is open on the glasses stays when they are unplugged.
+    val settings = rememberSettingsState()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val screenshot = LocalUrxrScreenshot.current
@@ -1339,6 +1364,7 @@ fun UrxrPresentationHostEffect(
                 houseViewModel = houseViewModel,
                 preferredDisplayModeId = preferredMode?.modeId,
                 preferredRefreshRateHz = preferredMode?.refreshRate,
+                settings = settings,
             )
             presentation.setOnDismissListener {
                 if (activePresentation === presentation) setActivePresentation(null)

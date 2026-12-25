@@ -15,13 +15,17 @@ enum class TabKind(val label: String) {
     STREAM("Stream"),
     METRICS("Metrics"),
     ALERTS("Alerts"),
-    SESSION("Session"),
+    SETTINGS("Settings"),
     SNIPPETS("Snippets"),
     HOUSE("House"),
+    MEDIA("Media"),
     ;
 
     /** Global tabs are not bound to a tree node and exist at most once. */
-    val isGlobal: Boolean get() = this == ALERTS || this == SESSION || this == SNIPPETS || this == HOUSE
+    val isGlobal: Boolean get() = this in setOf(ALERTS, SETTINGS, SNIPPETS, HOUSE, MEDIA)
+
+    /** Opened for a moment, over what the user works with. A running stream stays under it. */
+    val isAside: Boolean get() = this == SETTINGS || this == MEDIA
 }
 
 /**
@@ -115,41 +119,47 @@ fun syncTerminalTabs(
         .filter { it.kind == TabKind.TERMINAL && it.terminalTabId in seen && it.terminalTabId !in ids }
         .forEach { next = next.close(it.id) }
     val known = next.tabs.mapNotNull { it.terminalTabId }.toSet()
-    terminals.filter { it.id !in known }.forEach { t ->
-        val active = next.activeId
-        next = next.open(terminalContentTab(t))
-        if (active != null) next = next.select(active)
-    }
+    terminals.filter { it.id !in known }.forEach { next = next.add(terminalContentTab(it)) }
     return next to (seen + ids)
 }
 
-/** Immutable open-tabs state: insertion order only (tabs are never reordered). */
+/**
+ * Immutable open-tabs state: insertion order only (tabs are never reordered). [underId] is the tab that the user works
+ * with: the active one, or the one that an aside tab lies over and goes back to.
+ */
 @Immutable
 data class TabsState(
     val tabs: List<ContentTab> = emptyList(),
     val activeId: String? = null,
+    val underId: String? = activeId,
 ) {
     val active: ContentTab? get() = tabs.firstOrNull { it.id == activeId }
+    val under: ContentTab? get() = tabs.firstOrNull { it.id == underId }
 
     /** Opens [tab], or selects the open one with its id, which learns its host when it had none. */
-    fun open(tab: ContentTab): TabsState = if (tabs.any { it.id == tab.id }) {
-        TabsState(tabs.map { if (it.id == tab.id && it.hostId == null) tab else it }, tab.id)
-    } else {
-        TabsState(tabs + tab, tab.id)
+    fun open(tab: ContentTab): TabsState = add(tab).activate(tab.id)
+
+    /** The same without selecting it, unless it is the only one. */
+    fun add(tab: ContentTab): TabsState {
+        val known = tabs.any { it.id == tab.id }
+        val next = if (known) tabs.map { if (it.id == tab.id && it.hostId == null) tab else it } else tabs + tab
+        return copy(tabs = next).let { if (activeId == null) it.activate(tab.id) else it }
     }
 
-    fun select(id: String): TabsState = if (tabs.any { it.id == id }) copy(activeId = id) else this
+    fun select(id: String): TabsState = if (tabs.any { it.id == id }) activate(id) else this
 
-    /** Closing the active tab activates its right neighbour, else its left one. */
+    /** Closing the active tab goes back to the one under it, else to its right neighbour, else to its left one. */
     fun close(id: String): TabsState {
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return this
-        val remaining = tabs.filterNot { it.id == id }
-        val nextActive = when {
-            activeId != id -> activeId
-            else -> (remaining.getOrNull(index) ?: remaining.lastOrNull())?.id
-        }
-        return TabsState(remaining, nextActive)
+        val left = copy(tabs = tabs.filterNot { it.id == id })
+        val next = left.under ?: left.tabs.getOrNull(index) ?: left.tabs.lastOrNull()
+        return if (activeId == id) left.activate(next?.id) else left
+    }
+
+    private fun activate(id: String?): TabsState {
+        val aside = tabs.firstOrNull { it.id == id }?.kind?.isAside == true
+        return copy(activeId = id, underId = if (aside) underId else id)
     }
 }
 

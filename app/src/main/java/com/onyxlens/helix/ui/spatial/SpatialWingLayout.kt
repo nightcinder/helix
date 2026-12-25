@@ -20,9 +20,6 @@ private const val STREAM_MAX_WIDTH_DP = 1680
 private const val VIDEO_WIDTH_PARTS = 16
 private const val VIDEO_HEIGHT_PARTS = 9
 
-/** The session panel stands in front of the centre panel and stays clear of the wings beside it. */
-internal const val SESSION_WIDTH_DP = 700
-
 internal data class CentreSize(val widthDp: Int, val heightDp: Int)
 
 /**
@@ -42,7 +39,7 @@ internal fun centreSize(resolution: StreamResolution, watching: Boolean, streami
     return CentreSize(fullWidth, height)
 }
 
-/** The wings do not come nearer than this for a narrow centre: the media slot and the session panel stay as wide. */
+/** The wings do not come nearer than this for a narrow centre: the media slot stays as wide. */
 internal fun widthBetweenWingsDp(centreWidthDp: Int): Int = maxOf(centreWidthDp, WING_WIDTH_DP)
 
 /** The panel is large while a stream runs. It stays large while one comes back, or it would jump twice for a drop. */

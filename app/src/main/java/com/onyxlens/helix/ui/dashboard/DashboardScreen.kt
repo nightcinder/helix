@@ -41,6 +41,8 @@ import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
+import com.onyxlens.helix.ui.settings.LocalWindowSettings
+import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
@@ -77,7 +79,6 @@ enum class DashboardDestination(
     TERMINAL("Terminal", HelixIcons.Terminal),
     WORKSPACE("Workspace", HelixIcons.Stack),
     SNIPPETS("Snippets", HelixIcons.Code),
-    SESSION("Session", HelixIcons.Shield),
 }
 
 /**
@@ -142,7 +143,11 @@ fun DashboardScreen(
     // opt-in screen. Backing out is remembered against the current glasses session, so the cockpit stays put
     // until the glasses are re-attached or the presentation comes up again.
     val glasses = spatialUiState.isUrxrGlasses
-    if (shouldShowTrackpadDeck(spatialUiState, spatialUiState.dismissedTrackpadKey)) {
+    val leaveDeck = { activeSpatialVm.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) }
+    val deckShown = shouldShowTrackpadDeck(spatialUiState, spatialUiState.dismissedTrackpadKey)
+    // Above the deck and both layouts, so that none of them coming or going drops the open settings.
+    val settings = rememberSettingsState()
+    if (deckShown) {
         Box(modifier = modifier.fillMaxSize()) {
             PixelTrackpadDeck(
                 streamViewModel = activeStreamVm,
@@ -151,7 +156,7 @@ fun DashboardScreen(
                 spatialViewModel = activeSpatialVm,
             )
             OutlinedButton(
-                onClick = { activeSpatialVm.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) },
+                onClick = leaveDeck,
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp),
             ) {
                 Text("Back to cockpit")
@@ -167,24 +172,26 @@ fun DashboardScreen(
         )
     }
 
-    CompositionLocalProvider(LocalHelixFormFactor provides helixFormFactor(spatialUiState.isAndroidXr)) {
-        if (layoutMode == CockpitLayoutMode.TREE && treeViewModel != null) {
-            HelixTreeApp(
-                dashboardViewModel = viewModel,
-                terminalViewModel = activeTerminalVm,
-                streamViewModel = activeStreamVm,
-                spatialViewModel = activeSpatialVm,
-                treeViewModel = treeViewModel,
-                onDetachWindow = onDetachWindow,
-                onRequestFullSpace = onRequestFullSpace,
-                onRequestHomeSpace = onRequestHomeSpace,
-                modifier = modifier,
-                initialPanelId = initialPanelId,
-                monitoringViewModel = monitoringViewModel,
-                onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
-            )
-        } else {
-            HelixMenuHost(modifier = modifier) {
+    CompositionLocalProvider(
+        LocalHelixFormFactor provides helixFormFactor(spatialUiState.isAndroidXr),
+        LocalWindowSettings provides settings,
+    ) {
+        HelixMenuHost(modifier = modifier) {
+            if (layoutMode == CockpitLayoutMode.TREE && treeViewModel != null) {
+                HelixTreeApp(
+                    dashboardViewModel = viewModel,
+                    terminalViewModel = activeTerminalVm,
+                    streamViewModel = activeStreamVm,
+                    spatialViewModel = activeSpatialVm,
+                    treeViewModel = treeViewModel,
+                    onDetachWindow = onDetachWindow,
+                    onRequestFullSpace = onRequestFullSpace,
+                    onRequestHomeSpace = onRequestHomeSpace,
+                    initialPanelId = initialPanelId,
+                    monitoringViewModel = monitoringViewModel,
+                    onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
+                )
+            } else {
                 HelixPanelsHost(
                     dashboardViewModel = viewModel,
                     terminalViewModel = activeTerminalVm,

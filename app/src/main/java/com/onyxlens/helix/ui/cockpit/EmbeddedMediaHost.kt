@@ -116,6 +116,9 @@ data class MediaSlotLayout(
     val streamInSlot: Boolean,
 )
 
+/** Whether Media is open after a press on its button, which is also lit for a watched video: one press ends both. */
+fun mediaAfterPress(mediaVisible: Boolean, watching: Boolean): Boolean = !mediaVisible && !watching
+
 /**
  * Pure placement rules for the three positions: compact slot, centre (expanded) and the swap-with-Moonlight state.
  * [mediaVisible] is the dock Media toggle, [available] whether the host has anything to show, [streaming] whether a

@@ -48,6 +48,7 @@ import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
 import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
+import com.onyxlens.helix.ui.parts.aboveKeyboard
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixControl
@@ -81,42 +82,46 @@ private fun SettingsSection.icon(): ImageVector = when (this) {
  */
 @Composable
 fun SettingsScreen(
+    state: SettingsState,
     sessionState: AuthSessionState,
     isLoading: Boolean,
     errorMessage: String?,
     onSilentRefresh: () -> Unit,
     onSignOut: () -> Unit,
     onUpdateConfig: (AuthentikConfig) -> Unit,
-    onClose: () -> Unit,
+    /** Null where Settings are a tab, which has its own way out. */
+    onClose: (() -> Unit)?,
     modifier: Modifier = Modifier,
     spotifyViewModel: SpotifyViewModel? = LocalSpotifyViewModel.current,
 ) {
-    var selected by rememberSaveable { mutableStateOf(SettingsSection.MEDIA) }
+    val selected = state.section
     // Advanced (About) is owned here so Spotify "Set up" can land on About with the client-id field visible.
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     // Phone widths: the section list and the page are two steps (list drills into a page) instead of side by side.
-    var pageOpen by rememberSaveable { mutableStateOf(false) }
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val pageOpen = state.pageOpen
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).aboveKeyboard(),
+    ) {
         val compact = maxWidth < CompactWidth
-        BackHandler(enabled = compact && pageOpen) { pageOpen = false }
+        BackHandler(enabled = compact && pageOpen) { state.pageOpen = false }
         if (compact && !pageOpen) {
             SettingsNav(
                 selected = selected,
-                onSelect = { selected = it; pageOpen = true },
+                onSelect = { state.open(it) },
                 onClose = onClose,
                 fillWidth = true,
             )
             return@BoxWithConstraints
         }
         Row(modifier = Modifier.fillMaxSize()) {
-            if (!compact) SettingsNav(selected = selected, onSelect = { selected = it }, onClose = onClose)
+            if (!compact) SettingsNav(selected, onSelect = { state.open(it) }, onClose = onClose)
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(if (compact) 16.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (compact) {
-                        IconButton(onClick = { pageOpen = false }, modifier = Modifier.size(RowHeight)) {
+                        IconButton(onClick = { state.pageOpen = false }, modifier = Modifier.size(RowHeight)) {
                             Icon(HelixIcons.Back, contentDescription = "Back to settings sections")
                         }
                     }
@@ -130,7 +135,7 @@ fun SettingsScreen(
                     when (selected) {
                         SettingsSection.MEDIA -> MediaPage(
                             spotifyViewModel,
-                            onOpenAdvanced = { advancedOpen = true; selected = SettingsSection.ABOUT },
+                            onOpenAdvanced = { advancedOpen = true; state.open(SettingsSection.ABOUT) },
                         )
                         SettingsSection.STREAM -> StreamPage()
                         SettingsSection.TERMINAL -> TerminalPage(sessionState, onUpdateConfig)
@@ -153,7 +158,7 @@ fun SettingsScreen(
 private fun SettingsNav(
     selected: SettingsSection,
     onSelect: (SettingsSection) -> Unit,
-    onClose: () -> Unit,
+    onClose: (() -> Unit)?,
     fillWidth: Boolean = false,
 ) {
     Column(
@@ -163,7 +168,7 @@ private fun SettingsNav(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        if (onClose != null) Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = onClose, modifier = Modifier.size(RowHeight)) {
                 Icon(HelixIcons.Close, contentDescription = "Close settings")
             }

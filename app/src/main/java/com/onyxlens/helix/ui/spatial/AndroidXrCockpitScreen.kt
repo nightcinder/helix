@@ -1,12 +1,8 @@
 package com.onyxlens.helix.ui.spatial
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,8 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,8 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,7 +36,6 @@ import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.spatial.Subspace
 import androidx.xr.compose.subspace.SpatialPanel
 import androidx.xr.compose.subspace.layout.ResizePolicy
-import androidx.xr.compose.subspace.layout.SpatialResizeEventType
 import androidx.xr.compose.subspace.layout.SubspaceModifier
 import androidx.xr.compose.subspace.layout.height
 import androidx.xr.compose.subspace.layout.movable
@@ -64,12 +55,14 @@ import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.mediaSlotLayout
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
+import com.onyxlens.helix.ui.cockpit.mediaAfterPress
 import com.onyxlens.helix.ui.cockpit.mediaSlotMode
 import com.onyxlens.helix.ui.cockpit.sidePanelVisible
 import com.onyxlens.helix.ui.house.HousePanel
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.panels.CenterPanel
 import com.onyxlens.helix.ui.panels.ErrorBanner
+import com.onyxlens.helix.ui.panels.MediaArea
 import com.onyxlens.helix.ui.panels.NetworkLocation
 import com.onyxlens.helix.ui.panels.NetworkLocationClassifier
 import com.onyxlens.helix.ui.panels.OverflowAction
@@ -79,9 +72,12 @@ import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
 import com.onyxlens.helix.ui.panels.RightWing
 import com.onyxlens.helix.ui.panels.RightWingPanel
-import com.onyxlens.helix.ui.panels.SessionPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
 import com.onyxlens.helix.ui.panels.rememberNetworkLocation
+import com.onyxlens.helix.ui.parts.PageOver
+import com.onyxlens.helix.ui.settings.SettingsPanel
+import com.onyxlens.helix.ui.settings.SettingsSection
+import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
@@ -99,7 +95,6 @@ import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.workspace.WorkspaceLinks
-import kotlin.math.roundToInt
 
 /** Small media slot below the centre panel: music card, mini video, or the stream while watching. */
 internal const val SLOT_WIDTH_DP = 640
@@ -118,8 +113,7 @@ fun AndroidXrCockpitScreen(
     // Hoisted by HelixPanelsHost so tabs survive Home Space <-> Full Space switches.
     nav: PanelNavState,
     onNavChange: (PanelNavState) -> Unit,
-    showSession: Boolean,
-    onShowSession: (Boolean) -> Unit,
+    settings: SettingsState,
     onDetachWindow: (String) -> Unit,
     onRequestFullSpace: () -> Unit = { spatialViewModel.setFullSpace() },
     onRequestHomeSpace: () -> Unit = { spatialViewModel.setHomeSpace() },
@@ -184,13 +178,12 @@ fun AndroidXrCockpitScreen(
     // Keep Orbiter subcomposition reading fresh nav state & callbacks (Orbiter lambdas can capture stale closures).
     val currentNav by rememberUpdatedState(nav)
     val currentOnNavChange by rememberUpdatedState(onNavChange)
-    val rightItems = RightWingItems(nav, rightRequested, mode) { next, wingVisible ->
+    val rightItems = RightWingItems({ currentNav }, rightRequested, mode, settings) { next, wingVisible ->
         spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, wingVisible)
         currentOnNavChange(next)
     }
     val currentRightItems by rememberUpdatedState(rightItems)
     val currentOnRequestHomeSpace by rememberUpdatedState(onRequestHomeSpace)
-    val currentOnShowSession by rememberUpdatedState(onShowSession)
     val slotState = { placement: MediaPlacement ->
         EmbeddedMediaState(
             placement = placement,
@@ -199,7 +192,7 @@ fun AndroidXrCockpitScreen(
             pageInCentre = placement == MediaPlacement.COMPACT && enlarged,
             // While a stream runs, the centre stays with it.
             canResize = placement == MediaPlacement.CENTER || !streamUnderWay,
-            onOpenSettings = { currentOnShowSession(true) },
+            onOpenSettings = { settings.open(SettingsSection.MEDIA) },
             onToggleExpand = { watching = placement == MediaPlacement.COMPACT },
         )
     }
@@ -220,12 +213,10 @@ fun AndroidXrCockpitScreen(
     val houseEnabled = LocalHouseEnabled.current
     val controlsSlot: @Composable () -> Unit = { StreamControls(streamViewModel, compact = false) }
     // Full Space has no Detach or Trackpad rows.
-    val overflowEntries = overflowMenuEntries(canDetach = false, hasSession = true, hasTrackpad = false)
+    val overflowEntries = overflowMenuEntries(canDetach = false, hasTrackpad = false)
     val onOverflow: (OverflowEntry) -> Unit = { entry ->
         when (entry.action) {
-            OverflowAction.SESSION -> {
-                currentOnShowSession(true)
-            }
+            OverflowAction.SETTINGS -> settings.open()
             OverflowAction.REFRESH -> {
                 dashboardViewModel.refreshHomelabData()
                 workspaceViewModel.refresh()
@@ -300,15 +291,17 @@ fun AndroidXrCockpitScreen(
                             } else null,
                             mediaSelected = mediaVisible || mode == MediaSlotMode.WATCHING,
                             onToggleMedia = if (mediaAvailable) {
-                                { spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA) }
+                                {
+                                    val media = spatialViewModel.uiState.value.panels[SpatialPanelId.FLOATING_MEDIA]
+                                    val open = mediaAfterPress(media?.visible == true, watching)
+                                    watching = false
+                                    spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, open)
+                                }
                             } else null,
                             alertCount = alertSummary.first,
                             hasCriticalAlerts = alertSummary.second,
                             alertsSelected = currentRightItems.alertsSelected,
-                            onOpenAlerts = {
-                                currentRightItems.pressAlerts()
-                                workspaceViewModel.pages.leave()
-                            },
+                            onOpenAlerts = { currentRightItems.pressAlerts(workspaceViewModel.pages::leave) },
                             streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                             onToggleSpace = { currentOnRequestHomeSpace() },
                             inFullSpace = true,
@@ -352,7 +345,7 @@ fun AndroidXrCockpitScreen(
             }
         }
 
-        // 3. Right Wing SpatialPanel: Workspace (hosts, needs attention, stacks) or House, whichever is in front
+        // 3. Right Wing SpatialPanel: Workspace (hosts, needs attention, stacks) or House, or Settings over it
         if (rightItems.wingVisible) SpatialPanel(
             modifier = SubspaceModifier
                 .width(WING_WIDTH_DP.dp)
@@ -368,36 +361,42 @@ fun AndroidXrCockpitScreen(
                 shape = RoundedCornerShape(PanelCorner),
                 border = HelixEdge.Panel,
             ) {
-                if (currentNav.rightWing == RightWing.HOUSE) HousePanel() else RightWingPanel(
-                    nav = currentNav,
-                    onNavChange = currentOnNavChange,
-                    dashboardViewModel = dashboardViewModel,
-                    workspaceViewModel = workspaceViewModel,
-                    monitoringViewModel = monitoringViewModel,
-                    links = WorkspaceLinks(
-                        openConsole = { hostId, hostName, containerId, containerName ->
-                            terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
-                            spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                            currentOnNavChange(currentNav.showTerminal())
-                        },
-                        openTerminal = { host ->
-                            if (host.enableTerminal) {
-                                terminalViewModel.openHostSshTab(host)
+                PageOver(
+                    page = if (settings.isOpen) settings else null,
+                    sameWhen = { it },
+                    pageContent = { SettingsPanel(dashboardViewModel, it) },
+                ) {
+                    if (currentNav.rightWing == RightWing.HOUSE) HousePanel() else RightWingPanel(
+                        nav = currentNav,
+                        onNavChange = currentOnNavChange,
+                        dashboardViewModel = dashboardViewModel,
+                        workspaceViewModel = workspaceViewModel,
+                        monitoringViewModel = monitoringViewModel,
+                        links = WorkspaceLinks(
+                            openConsole = { hostId, hostName, containerId, containerName ->
+                                terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
                                 spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
                                 currentOnNavChange(currentNav.showTerminal())
-                            }
-                        },
-                        // The stream panel is beside this one, so picking the PC is enough.
-                        stream = if (streamUnderWay) {
-                            null
-                        } else {
-                            { host ->
-                                spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
-                                streamViewModel.selectHost(host)
-                            }
-                        },
-                    ),
-                )
+                            },
+                            openTerminal = { host ->
+                                if (host.enableTerminal) {
+                                    terminalViewModel.openHostSshTab(host)
+                                    spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
+                                    currentOnNavChange(currentNav.showTerminal())
+                                }
+                            },
+                            // The stream panel is beside this one, so picking the PC is enough.
+                            stream = if (streamUnderWay) {
+                                null
+                            } else {
+                                { host ->
+                                    spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
+                                    streamViewModel.selectHost(host)
+                                }
+                            },
+                        ),
+                    )
+                }
             }
         }
 
@@ -427,7 +426,7 @@ fun AndroidXrCockpitScreen(
                 border = HelixEdge.Panel,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                mediaHost.Content(slotState(MediaPlacement.COMPACT), Modifier.fillMaxSize())
+                MediaArea(mediaHost, slotState(MediaPlacement.COMPACT), Modifier.fillMaxSize())
             }
         }
         // State B: the Moonlight stream drops into the small slot with a Swap back control.
@@ -467,27 +466,6 @@ fun AndroidXrCockpitScreen(
                 }
             }
         }
-
-        if (showSession) SpatialPanel(
-            modifier = SubspaceModifier
-                .width(SESSION_WIDTH_DP.dp)
-                .height(580.dp)
-                .offset(0.dp, 0.dp, 180.dp)
-                .movable()
-                .resizable(),
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                shape = RoundedCornerShape(PanelCorner),
-                border = HelixEdge.Panel,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                SessionPanel(
-                    dashboardViewModel = dashboardViewModel,
-                    onClose = { currentOnShowSession(false) },
-                )
-            }
-        }
     }
 }
 
@@ -502,11 +480,6 @@ private fun SubspaceModifier.resizableCentre(centre: CentrePanelState): Subspace
     return resizable(
         enabled = !centre.moving,
         minimumSize = DpVolumeSize(CENTRE_MIN_WIDTH_DP.dp, CENTRE_MIN_HEIGHT_DP.dp, 0.dp),
-        resizePolicy = ResizePolicy.custom { event ->
-            if (event.type == SpatialResizeEventType.End) {
-                val size = with(density) { DpSize(event.size.width.toDp(), event.size.height.toDp()) }
-                centre.onResized(CentreSize(size.width.value.roundToInt(), size.height.value.roundToInt()))
-            }
-        },
+        resizePolicy = ResizePolicy.custom { event -> centre.onHandle(event.type, event.size, density) },
     )
 }

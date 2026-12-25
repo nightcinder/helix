@@ -1,0 +1,146 @@
+package com.onyxlens.helix.ui.spatial
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.lifecycleScope
+import com.onyxlens.helix.core.model.StreamConnectionState
+import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.core.spatial.DisplayBackendDetector
+import com.onyxlens.helix.terminal.TerminalBufferRegistry
+import com.onyxlens.helix.ui.FakeAuthManager
+import com.onyxlens.helix.ui.FakeClipboardBridge
+import com.onyxlens.helix.ui.FakeHomelabRepository
+import com.onyxlens.helix.ui.FakeMoonlightStreamClient
+import com.onyxlens.helix.ui.FakeSpatialProbe
+import com.onyxlens.helix.ui.FakeTerminalTransport
+import com.onyxlens.helix.ui.FakeWorkspaceTreeRepository
+import com.onyxlens.helix.ui.cockpit.EmbeddedMediaHost
+import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
+import com.onyxlens.helix.ui.settings.LocalWindowSettings
+import com.onyxlens.helix.ui.settings.SettingsState
+import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.TerminalViewModel
+import com.onyxlens.helix.ui.state.WorkspaceViewModel
+import com.onyxlens.helix.ui.theme.HelixTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** On the glasses Settings take the right column from the stream or a video. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w1920dp-h1080dp-mdpi")
+class UrxrSettingsColumnTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val client = FakeMoonlightStreamClient()
+    private val settings = SettingsState()
+    private val media = VideoHost()
+    private val cursor = UrxrCursorController(onStreamInput = {}, onTerminalInput = {}, onTerminalSpecialKey = {})
+
+    private fun targetInTheRightColumn(): UrxrPointerTarget {
+        composeRule.waitForIdle()
+        return composeRule.runOnUiThread {
+            cursor.moveTo(RIGHT_COLUMN_X, MIDDLE_Y)
+            cursor.state.value.pointerTarget
+        }
+    }
+
+    @Test
+    fun settingsInPlaceOfTheStream_getThePointer_andTheStreamGetsItBack() {
+        show()
+        client._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            activeTransport = StreamTransportMode.DIRECT_UDP,
+        )
+        composeRule.waitForIdle()
+        media.playing = true
+        assertEquals("the video has the centre", UrxrPointerTarget.MOONLIGHT, targetInTheRightColumn())
+
+        composeRule.runOnUiThread { settings.open() }
+        assertEquals(UrxrPointerTarget.HELIX_UI, targetInTheRightColumn())
+
+        composeRule.runOnUiThread { settings.leave() }
+        assertEquals(UrxrPointerTarget.MOONLIGHT, targetInTheRightColumn())
+    }
+
+    @Test
+    fun settingsInPlaceOfMedia_pauseTheVideo() {
+        show()
+        media.playing = true
+        composeRule.waitForIdle()
+        assertTrue(media.playing)
+
+        composeRule.runOnUiThread { settings.open() }
+        composeRule.waitForIdle()
+        assertEquals(false, media.playing)
+    }
+
+    private fun show() {
+        val repo = FakeWorkspaceTreeRepository()
+        val buffers = TerminalBufferRegistry(composeRule.activity.lifecycleScope)
+        val terminal = TerminalViewModel(FakeTerminalTransport(), repo, buffers)
+        val stream = StreamViewModel(client, FakeClipboardBridge())
+        val workspace = WorkspaceViewModel(repo)
+        val dashboard = DashboardViewModel(
+            authManager = FakeAuthManager(),
+            repository = FakeHomelabRepository(),
+            displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
+        )
+        cursor.setViewportSize(RIGHT_COLUMN_X * 2, MIDDLE_Y * 2)
+        composeRule.setContent {
+            HelixTheme {
+                CompositionLocalProvider(LocalWindowSettings provides settings) {
+                    UrxrExternalCockpit(
+                        streamViewModel = stream,
+                        terminalViewModel = terminal,
+                        workspaceViewModel = workspace,
+                        dashboardViewModel = dashboard,
+                        initialMediaOpen = true,
+                        mediaHost = media,
+                        cursorController = cursor,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private class VideoHost : EmbeddedMediaHost {
+        var playing by mutableStateOf(false)
+        override val id: String = "video"
+        override val providesOwnVideoSurface: Boolean = true
+
+        @Composable
+        override fun isAvailable(): Boolean = true
+
+        @Composable
+        override fun hasVideo(): Boolean = playing
+
+        @Composable
+        override fun Content(state: EmbeddedMediaState, modifier: Modifier) = Box(modifier)
+
+        override fun pauseVideo() {
+            playing = false
+        }
+    }
+
+    private companion object {
+        const val RIGHT_COLUMN_X = 1700f
+        const val MIDDLE_Y = 540f
+    }
+}

@@ -48,6 +48,21 @@ class TabsStateTest {
     }
 
     @Test
+    fun closingAnAsideTab_goesBackToTheTabItLayOver_notToItsNeighbour() {
+        val settings = contentTab(TabKind.SETTINGS)
+        val media = contentTab(TabKind.MEDIA)
+        val atFiles = TabsState().open(files).open(metrics).select(files.id)
+        assertEquals(files.id, atFiles.open(settings).close(settings.id).activeId)
+        val oneAfterTheOther = atFiles.open(media).open(settings)
+        assertEquals(files.id, oneAfterTheOther.close(settings.id).activeId)
+        assertEquals(files, atFiles.open(settings).under)
+
+        val gone = atFiles.open(settings).close(files.id)
+        assertNull(gone.under)
+        assertEquals(metrics.id, gone.close(settings.id).activeId)
+    }
+
+    @Test
     fun closingLastTabClearsActive() {
         val s = TabsState().open(files).close(files.id)
         assertNull(s.activeId)

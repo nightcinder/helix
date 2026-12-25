@@ -162,13 +162,15 @@ class PanelNavStateTest {
 
     @Test
     fun saveableRoundTrips() {
-        val s = PanelNavState(CockpitArea.WORKSPACE, RightTab.METRICS, LeftTab.SNIPPETS)
+        val s = PanelNavState(CockpitArea.WORKSPACE, RightTab.METRICS, LeftTab.SNIPPETS, media = true)
         assertEquals(s, PanelNavState.fromSaveable(s.toSaveable()))
+        val old = listOf(CockpitArea.WORKSPACE.ordinal, RightTab.METRICS.ordinal, LeftTab.SNIPPETS.ordinal, 0)
+        assertEquals(s.copy(media = false), PanelNavState.fromSaveable(old))
         assertNull(PanelNavState.fromSaveable(listOf(9, 0, 0)))
         assertNull(PanelNavState.fromSaveable(listOf(0, 0, 9)))
         assertNull(PanelNavState.fromSaveable(listOf(0)))
         assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 9)))
-        assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 0, 0)))
+        assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 0, 0, 0)))
     }
 
     @Test
