@@ -20,6 +20,7 @@ import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.stream.PcAnswer
+import com.onyxlens.helix.core.stream.StreamStarts
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -608,6 +609,53 @@ class StreamViewModelTest {
 
         assertEquals(disconnects, streamClient.disconnects)
         assertEquals(StreamConnectionStatus.Connected, viewModel.uiState.value.streamState.status)
+    }
+
+    @Test
+    fun aStreamThatBreaksOff_doesNotComeBackOnceAnotherPcIsPicked() = runTest {
+        fun drop() {
+            val session = streamClient.lastConnectedConfig
+            streamClient._state.value = StreamConnectionState(StreamConnectionStatus.Reconnecting, session = session)
+        }
+        viewModel.selectHost(streamHost)
+        viewModel.connect()
+        advanceUntilIdle()
+
+        drop()
+        advanceUntilIdle()
+        viewModel.selectHost(streamHost)
+        advanceUntilIdle()
+        assertEquals("the same PC is waited for", 0, streamClient.disconnects)
+        viewModel.selectHost(otherHost)
+        advanceUntilIdle()
+        assertEquals("picked while it comes back", 1, streamClient.disconnects)
+
+        drop()
+        advanceUntilIdle()
+        assertEquals("picked before it broke off", 2, streamClient.disconnects)
+    }
+
+    @Test
+    fun aStreamOfAnotherWindow_isNotEndedHere() = runTest {
+        viewModel.selectHost(otherHost)
+        val session = StreamConfig(hostIp = streamHost.ip, start = StreamStarts.next())
+        streamClient._state.value = StreamConnectionState(StreamConnectionStatus.Reconnecting, session = session)
+        advanceUntilIdle()
+        assertEquals(0, streamClient.disconnects)
+    }
+
+    @Test
+    fun aDropThatIsSeenLate_doesNotEndTheNextStart() = runTest {
+        viewModel.selectHost(streamHost)
+        viewModel.connect()
+        advanceUntilIdle()
+        viewModel.selectHost(otherHost)
+        streamClient._state.value =
+            StreamConnectionState(StreamConnectionStatus.Reconnecting, session = streamClient.lastConnectedConfig)
+        viewModel.connect()
+        advanceUntilIdle()
+        assertEquals(StreamConnectionStatus.Connected, streamClient.state.value.status)
+        assertEquals(otherHost.ip, streamClient.state.value.targetHostIp)
     }
 
     @Test

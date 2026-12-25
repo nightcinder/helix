@@ -30,6 +30,8 @@ import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.stream.pcInUse
+import com.onyxlens.helix.ui.stream.settingsInUse
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerXLarge
 import com.onyxlens.helix.ui.theme.DockShellPadding
@@ -380,21 +382,22 @@ private fun ChipFieldRow(field: ChipField) {
 /** Builds the dock's stream chip from the stream view-model state. [network] is "LAN" / "WAN", or null while unknown. */
 fun dockStreamChip(ui: com.onyxlens.helix.ui.state.StreamUiState, network: String? = null): DockStreamChip {
     val status = ui.streamState.status
+    val pc = ui.pcInUse()
     return DockStreamChip(
-        label = streamChipLabel(ui.hostName, ui.telemetry.rttMs, status, ui.telemetry.fps),
+        label = streamChipLabel(pc, ui.telemetry.rttMs, status, ui.telemetry.fps),
         tone = streamChipTone(status),
         icon = statusIconFor(status),
         fields = chipPopoverFields(
-            host = ui.hostName,
+            host = pc,
             // The app only means something once a host is picked.
-            app = ui.config.appTitle.takeIf { ui.hostName != null },
+            app = ui.streamState.settingsInUse(ui.config).appTitle.takeIf { pc != null },
             network = network,
             status = status,
             transport = ui.streamState.activeTransport,
             codec = ui.telemetry.activeCodec,
             telemetry = ui.telemetry,
         ),
-        widestLabel = widestChipLabel(ui.hostName, status),
+        widestLabel = widestChipLabel(pc, status),
         hasNumbers = status == StreamConnectionStatus.Connected,
     )
 }

@@ -93,7 +93,6 @@ import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
 import com.onyxlens.helix.DetachedPanelActivity
 import com.onyxlens.helix.core.model.SnippetExecutionResult
-import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolWakeResult
@@ -120,6 +119,8 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
+import com.onyxlens.helix.ui.stream.settingsInUse
 import kotlinx.coroutines.launch
 
 private const val TREE_WIDTH_DP = 320
@@ -202,6 +203,7 @@ fun rememberTreeWiring(
         dashboard = dashboardViewModel,
         dashboardState = dashboardUiState,
         onCloseTab = controller::close,
+        onShowStream = { controller.select(contentTab(TabKind.STREAM, it.id, it.displayName)) },
         onToggleStreamPopOut = onToggleStreamPopOut,
         monitoring = monitoringViewModel,
         monitoringState = monitoringUiState,
@@ -820,16 +822,14 @@ private fun FullSpaceLayout(
     onRequestHomeSpace: () -> Unit,
     onRecenter: () -> Unit,
 ) {
-    val resolution = streamViewport.config.resolution
+    val resolution = streamViewport.streamState.settingsInUse(streamViewport.config).resolution
     val streamWidthDp = resolution.spatialPanelWidthDp(
         videoHeightDp = FULL_SPACE_CENTER_HEIGHT_DP,
         chromeHorizontalDp = 0,
         minWidthDp = 1120,
         maxWidthDp = 1680,
     )
-    val isActivelyStreaming = (streamViewport.streamState.status == StreamConnectionStatus.Connected ||
-        streamViewport.streamState.status == StreamConnectionStatus.Connecting ||
-        streamViewport.streamState.status == StreamConnectionStatus.Pairing) &&
+    val isActivelyStreaming = isStreamUnderWay(streamViewport.streamState) &&
         streamViewport.streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
 
     val treeVisible = treeState.treeVisible

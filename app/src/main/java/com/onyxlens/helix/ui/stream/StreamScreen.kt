@@ -82,7 +82,9 @@ fun StreamScreen(
 ) {
     TrackRecomposition("StreamScreen")
     val uiState by viewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
-    val streaming = isInAppStreaming(uiState.streamState)
+    // The picture of another PC is not shown in the place of this one.
+    val elsewhere = anotherPcStreams(uiState)
+    val streaming = isInAppStreaming(uiState.streamState) && !elsewhere
     KeepScreenOn(isStreamUnderWay(uiState.streamState) || uiState.wake is WakeState.Waiting)
     TellWhetherAtHome(viewModel)
     val focus = rememberStreamFocus()
@@ -96,7 +98,7 @@ fun StreamScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black).then(focus.content),
                 contentAlignment = Alignment.Center,
             ) {
-                VideoWell(viewModel, uiState, focus)
+                if (!elsewhere) VideoWell(viewModel, uiState, focus)
                 // It fades out over the first picture, so the area is never empty in between.
                 // The full name, because the Column around it has one of its own.
                 androidx.compose.animation.AnimatedVisibility(
@@ -190,7 +192,8 @@ private fun BeforeTheStream(
 @Composable
 private fun VideoWell(viewModel: StreamViewModel, uiState: StreamViewportState, focus: StreamFocus) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val aspect = uiState.config.resolution.aspectRatio
+        val inUse = uiState.streamState.settingsInUse(uiState.config)
+        val aspect = inUse.resolution.aspectRatio
         val wide = maxHeight > 0.dp && maxWidth / maxHeight > aspect
         val width = if (wide) maxHeight * aspect else maxWidth
         val height = if (wide) maxHeight else maxWidth / aspect
@@ -198,7 +201,7 @@ private fun VideoWell(viewModel: StreamViewModel, uiState: StreamViewportState, 
         Box(modifier = Modifier.size(width = width, height = height).graphicsLayer()) {
             // A SurfaceView punches a hole through the window. With no video in it, Android XR shows the
             // environment through that hole, so the view only exists while a session can render into it.
-            if (uiState.streamState.status in SURFACE_STATUSES) StreamSurface(viewModel, uiState.config.fps)
+            if (uiState.streamState.status in SURFACE_STATUSES) StreamSurface(viewModel, inUse.fps)
             if (isInAppStreaming(uiState.streamState)) {
                 StreamInputLayer(
                     onInput = viewModel::sendInput,

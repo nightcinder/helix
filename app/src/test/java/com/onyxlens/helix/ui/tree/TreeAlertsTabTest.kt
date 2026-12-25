@@ -86,6 +86,7 @@ class TreeAlertsTabTest {
             dashboard = dashboard,
             dashboardState = dashboard.uiState.value,
             onCloseTab = {},
+            onShowStream = {},
             monitoring = MonitoringViewModel(monitoring),
             monitoringState = MonitoringUiState(snapshot = failed),
         )

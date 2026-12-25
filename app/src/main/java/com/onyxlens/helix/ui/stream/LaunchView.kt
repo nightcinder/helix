@@ -30,6 +30,8 @@ data class LaunchHosts(
     val onRefresh: () -> Unit,
     /** Wakes the PC and starts the stream by itself when it is up. */
     val onWake: (TermixHost) -> Unit,
+    /** Goes to the place of a PC that streams while another one is picked. */
+    val onShowStream: (TermixHost) -> Unit,
 ) {
     /** The PCs to pick from on the launch screen. */
     val choices: List<LaunchHost> get() = if (pickHere) hosts else emptyList()
@@ -72,11 +74,14 @@ internal sealed interface LaunchView {
 
     data class Connecting(val stage: String?) : LaunchView
 
-    data object Reconnecting : LaunchView
+    data class Reconnecting(val tryNumber: Int) : LaunchView
 
     data class SignIn(val url: String) : LaunchView
 
     data class Failed(val copy: FailureCopy) : LaunchView
+
+    /** Another PC than the picked one streams. [host] is null when Termix does not list that PC any more. */
+    data class OtherStreams(val name: String, val connecting: Boolean, val host: TermixHost?) : LaunchView
 }
 
 /** While an empty list is read again it still is the last thing known. After an error it is not. */
@@ -104,7 +109,9 @@ internal fun sessionHostName(ui: StreamViewportState, hosts: LaunchHosts): Strin
     val target = ui.streamState.targetHostIp
     val here = launchHost(ui, hosts)?.host?.displayName ?: ui.hostName
     if (target.isBlank() || target == ui.config.hostIp) return here ?: "the PC"
-    return hosts.hosts.firstOrNull { it.host.ip == target }?.host?.displayName ?: target
+    return hosts.hosts.firstOrNull { it.host.ip == target }?.host?.displayName
+        ?: ui.streamState.session?.hostName
+        ?: target
 }
 
 /**
@@ -116,11 +123,19 @@ internal fun launchView(
     hosts: LaunchHosts,
     askedAboutApp: Boolean,
     away: Boolean,
-): LaunchView = when {
-    // Why a PC did not wake is old news once a stream is under way.
-    ui.wake is WakeState.Failed && ui.streamState.status.isUnderWay -> sessionView(ui, hosts, askedAboutApp, away)
-    ui.wake != null && ui.streamState.status != StreamConnectionStatus.Pairing -> wakeView(ui.wake)
-    else -> sessionView(ui, hosts, askedAboutApp, away)
+): LaunchView {
+    val underWay = ui.streamState.status.isUnderWay
+    return when {
+        anotherPcStreams(ui) -> LaunchView.OtherStreams(
+            name = sessionHostName(ui, hosts),
+            connecting = ui.streamState.status != StreamConnectionStatus.Connected,
+            host = hosts.hosts.firstOrNull { it.host.ip == ui.streamState.session?.hostIp }?.host,
+        )
+        // Why a PC did not wake is old news once a stream is under way.
+        ui.wake is WakeState.Failed && underWay -> sessionView(ui, hosts, askedAboutApp, away)
+        ui.wake != null && ui.streamState.status != StreamConnectionStatus.Pairing -> wakeView(ui.wake)
+        else -> sessionView(ui, hosts, askedAboutApp, away)
+    }
 }
 
 private fun sessionView(
@@ -132,7 +147,7 @@ private fun sessionView(
     StreamConnectionStatus.Pairing -> LaunchView.Pairing(ui.streamState.pairingPin.orEmpty())
     // Connected is only seen here while the screen fades out over the first picture.
     StreamConnectionStatus.Connecting, StreamConnectionStatus.Connected -> LaunchView.Connecting(ui.streamState.stage)
-    StreamConnectionStatus.Reconnecting -> LaunchView.Reconnecting
+    StreamConnectionStatus.Reconnecting -> LaunchView.Reconnecting(ui.streamState.reconnectTry)
     else -> restingView(ui, hosts, askedAboutApp, away)
 }
 

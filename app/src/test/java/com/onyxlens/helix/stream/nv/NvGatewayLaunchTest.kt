@@ -99,6 +99,24 @@ class NvGatewayLaunchTest {
         assertFalse(result.resumed)
     }
 
+    /** A stream that comes back by itself takes up what runs. It opens nothing that somebody has closed. */
+    @Test
+    fun resumeOnly_neverLaunchesWhatWasClosed() = runTest {
+        val config = StreamConfig(appId = 2, resumeOnly = true)
+        val closed = FakeHost(currentGame = 0)
+        val error = runCatching { launch(closed, config) }.exceptionOrNull()
+        assertTrue("$error", error is NvNothingRunsException)
+        assertEquals(emptyList<String>(), closed.calls)
+
+        val running = FakeHost(currentGame = 2)
+        launch(running, config)
+        assertEquals(listOf("resume:2"), running.calls)
+
+        val beside = FakeHost(currentGame = 0)
+        launch(beside, config.copy(appId = 4))
+        assertEquals("the PC never says that this one runs", listOf("launch:4"), beside.calls)
+    }
+
     @Test
     fun defaultConfig_resolvesDesktopByTitle() = runTest {
         val host = FakeHost()

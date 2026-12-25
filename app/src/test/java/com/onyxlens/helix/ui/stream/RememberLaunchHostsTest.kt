@@ -84,6 +84,7 @@ class RememberLaunchHostsTest {
             dashboard = dashboard,
             dashboardState = dashboard.uiState.value,
             onCloseTab = {},
+            onShowStream = {},
             monitoring = null,
         )
         composeRule.setContent { HelixTheme { TabContent(streamTab, env) } }

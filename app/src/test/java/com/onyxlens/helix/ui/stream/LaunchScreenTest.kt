@@ -96,6 +96,7 @@ class LaunchScreenTest {
             failed = false,
             onRefresh = { refreshed++ },
             onWake = { woken += it },
+            onShowStream = {},
         ),
     )
     private lateinit var view: View
@@ -518,6 +519,20 @@ class LaunchScreenTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
         assertEquals(1, client.connects)
+    }
+
+    @Test
+    fun aStreamThatComesBack_countsItsTriesAndCanBeStopped() {
+        show()
+        client._state.value =
+            StreamConnectionState(StreamConnectionStatus.Reconnecting, targetHostIp = desk.ip, reconnectTry = 2)
+        composeRule.waitForIdle()
+        shows("Reconnecting to desk")
+        shows("The picture stopped. Try 2 of 5.")
+        val before = client.disconnects
+        press("Stop")
+        assertEquals(before + 1, client.disconnects)
+        shows("Start")
     }
 
     @Test

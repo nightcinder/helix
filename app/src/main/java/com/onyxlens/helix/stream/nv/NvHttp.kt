@@ -30,6 +30,9 @@ import kotlin.coroutines.resumeWithException
 
 class NvHttpException(message: String, val statusCode: Int = -1, cause: Throwable? = null) : IOException(message, cause)
 
+/** A session was to be taken up again, but no app runs on the PC any more. */
+class NvNothingRunsException : IOException("No app runs on the PC any more")
+
 data class NvServerInfo(
     val hostname: String,
     val appVersion: String,

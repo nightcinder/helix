@@ -58,6 +58,11 @@ interface NvGateway {
         throw UnsupportedOperationException("Clipboard not supported")
 }
 
+/** Somebody closed the app, here or on the PC, so a stream that comes back by itself does not open it again. */
+private fun StreamConfig.checkThatItStillRuns(info: NvServerInfo) {
+    if (resumeOnly && info.currentGame == 0) throw NvNothingRunsException()
+}
+
 class DefaultNvGateway(
     private val identityStore: NvIdentityStore,
     private val random: SecureRandom = SecureRandom(),
@@ -137,6 +142,8 @@ class DefaultNvGateway(
         val apps = http.getAppList()
         if (apps.isEmpty()) throw NvHttpException("Host has no apps to stream")
         val app = pickApp(apps, config)
+
+        if (!isConcurrentApp(app)) config.checkThatItStillRuns(info)
 
         val riKey = ByteArray(16).also { random.nextBytes(it) }
         val riKeyId = random.nextInt()

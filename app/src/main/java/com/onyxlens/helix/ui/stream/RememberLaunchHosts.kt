@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import com.onyxlens.helix.core.model.HealthSummary
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixHost
@@ -35,6 +36,7 @@ internal fun rememberLaunchHosts(
     dashboardViewModel: DashboardViewModel,
     monitoringViewModel: MonitoringViewModel?,
     pickHere: Boolean,
+    onShowStream: (TermixHost) -> Unit = streamViewModel::selectHost,
 ): LaunchHosts {
     val slice by dashboardViewModel.uiState.collectSliceWithLifecycle {
         HostsSlice(it.hosts, it.healthSummary, it.wolDevices, it.isLoading, it.errorMessage != null)
@@ -42,6 +44,7 @@ internal fun rememberLaunchHosts(
     val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
         it.snapshot.hostUpByKey
     }?.value.orEmpty()
+    val showStream by rememberUpdatedState(onShowStream)
     return remember(streamViewModel, dashboardViewModel, slice, hostUpByKey, pickHere) {
         LaunchHosts(
             hosts = slice.hosts.map { host ->
@@ -52,6 +55,7 @@ internal fun rememberLaunchHosts(
             failed = slice.failed,
             onRefresh = dashboardViewModel::refreshHomelabData,
             onWake = { host -> streamViewModel.wakeAndStart(host, dashboardViewModel.pcWaker) },
+            onShowStream = { host -> showStream(host) },
         )
     }
 }

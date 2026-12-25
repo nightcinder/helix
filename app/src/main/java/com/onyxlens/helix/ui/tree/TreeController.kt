@@ -7,6 +7,7 @@ import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
+import com.onyxlens.helix.ui.stream.isFromAnotherPcThan
 
 /**
  * Glue between tree gestures and the existing ViewModels (terminal, stream, dashboard/WOL, workspace repo).
@@ -117,8 +118,19 @@ class TreeController(
         if (tab.kind == TabKind.TERMINAL) tab.terminalTabId?.let { terminal.closeTab(it) }
         // Closing the stream tab ends the stream. There is no clean way to know whether a detached stream
         // window (another Activity with its own StreamViewModel) is showing the same session, so it is
-        // stopped regardless; the detached window can reconnect.
-        if (tab.kind == TabKind.STREAM) stream.disconnect()
+        // stopped regardless; the detached window can reconnect. The stream of another PC has a tab of its own.
+        if (tab.kind == TabKind.STREAM) {
+            val hosts = dashboard.uiState.value.hosts
+            val address = hosts.firstOrNull { it.id == tab.hostId }?.ip
+            val session = stream.uiState.value.streamState
+            // The PC of the tab may have left the list. Then the one that streams tells whether it is another.
+            val another = if (address != null) {
+                session.isFromAnotherPcThan(address)
+            } else {
+                hosts.any { it.ip == session.session?.hostIp }
+            }
+            if (!another) stream.disconnect()
+        }
         tree.closeTab(tab.id)
     }
 

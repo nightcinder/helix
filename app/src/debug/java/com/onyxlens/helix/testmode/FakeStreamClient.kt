@@ -13,6 +13,7 @@ import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.stream.PcAnswer
+import com.onyxlens.helix.stream.settled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,11 +31,32 @@ private fun MutableStateFlow<StreamConnectionState>.fail(failure: StreamFailure,
     it.copy(status = StreamConnectionStatus.Error, failure = failure, errorMessage = message, stage = null)
 }
 
+private fun MutableStateFlow<StreamConnectionState>.connected() = update {
+    it.copy(
+        status = StreamConnectionStatus.Connected,
+        activeTransport = StreamTransportMode.DIRECT_UDP,
+        connectedEpochMs = System.currentTimeMillis(),
+        stage = null,
+        reconnectTry = 0,
+    )
+}
+
+/** Breaks the stream off after a moment; the second try brings it back. */
+private suspend fun MutableStateFlow<StreamConnectionState>.dropOnce(afterMs: Long, tryMs: Long) {
+    delay(afterMs)
+    for (tryNumber in 1..2) {
+        update { it.settled(StreamConnectionStatus.Reconnecting).copy(reconnectTry = tryNumber) }
+        delay(tryMs)
+    }
+    connected()
+}
+
 /**
  * Streams without a PC and without a picture: every host of [TestFixtures] behaves in its own way, so that each state
  * of the launch screen can be looked at. No socket is opened.
  *
- * - `core` starts, `nas` asks for a PIN first, `lab` has a game open, `edge` does not answer.
+ * - `core` starts, and its game breaks off once and comes back.
+ * - `nas` asks for a PIN first, `lab` has a game open, `edge` does not answer.
  * - `desktop` sleeps until it was woken and asked [ASKS_UNTIL_AWAKE] times.
  */
 internal class FakeStreamClient(
@@ -83,15 +105,9 @@ internal class FakeStreamClient(
             return _state.fail(StreamFailure.REFUSED, "Another app is running on the host")
         }
         openApp.update { it + (config.hostIp to app) }
-        _state.update {
-            it.copy(
-                status = StreamConnectionStatus.Connected,
-                activeTransport = StreamTransportMode.DIRECT_UDP,
-                connectedEpochMs = System.currentTimeMillis(),
-                stage = null,
-            )
-        }
+        _state.connected()
         _telemetry.value = StreamTelemetry(fps = 60.0, rttMs = 4, activeTransport = StreamTransportMode.DIRECT_UDP)
+        if (config.hostIp == CORE && app == GAME.id) _state.dropOnce(DROP_AFTER_MS, tryMs = PAIRING_MS)
     }
 
     override suspend fun disconnect() {
@@ -149,6 +165,7 @@ internal class FakeStreamClient(
         const val PIN = "4821"
         const val STEP_MS = 1_000L
         const val PAIRING_MS = 6_000L
+        const val DROP_AFTER_MS = 10_000L
         val DESKTOP = HostApp(1, "Desktop")
         val GAME = HostApp(2, "Game")
     }

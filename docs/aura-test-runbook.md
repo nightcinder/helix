@@ -68,6 +68,15 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 15. Resume. **Pass:** the same session reattaches. Then close it and open a different app. **Pass:** old one ends, new one starts.
 16. Pick a PC that sleeps and press **Wake and start**. **Pass:** Helix says that it waits, the PC wakes, and the stream starts by itself. Repeat with the PC unplugged. **Pass:** after about two minutes Helix says that it did not wake and offers **Try again**. Press **Not now**, then the settings icon. **Pass:** the stream settings open inside the panel, and Back returns to the launch screen.
 
+Reconnect, with a stream running:
+- Turn Wi-Fi off for 5 seconds. **Pass:** Helix says **Reconnecting to `<name>`** and counts its tries, and the picture
+  comes back without a press.
+- Do it again and press **Stop**. **Pass:** the launch screen comes back and no stream starts later.
+- Take the PC off the network. **Pass:** after 5 tries Helix says why it stopped and offers a retry.
+- Close the app or end the session on the PC itself. **Pass:** the launch screen comes back, and the app is not opened
+  again.
+- Press Back until Helix closes, and open it again. **Pass:** the header names the PC and the app that stream.
+
 ### F. Input (3B, ONY-1766)
 17. In a running stream, type on the hardware keyboard. **Pass:** keys arrive on the host, including modifiers and arrows.
 18. Move and click the mouse, scroll. **Pass:** pointer follows, buttons and wheel work.

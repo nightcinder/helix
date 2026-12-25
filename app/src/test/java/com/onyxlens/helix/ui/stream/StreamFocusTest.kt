@@ -82,6 +82,7 @@ class StreamFocusTest {
         failed = false,
         onRefresh = {},
         onWake = {},
+        onShowStream = {},
     )
     private val waker = object : PcWaker {
         override val signedIn = MutableStateFlow(true)
@@ -349,6 +350,26 @@ class StreamFocusTest {
         composeRule.waitForIdle()
         assertEquals(1, client.connects)
         enterStaysInTheField()
+    }
+
+    @Test
+    fun aStreamComesBackByItself_whileSomebodyTypes() {
+        show()
+        streamIs(StreamConnectionStatus.Connected)
+        typeInTheField()
+        streamIs(StreamConnectionStatus.Reconnecting)
+        enterStaysInTheField()
+        streamIs(StreamConnectionStatus.Connected)
+        enterStaysInTheField()
+    }
+
+    @Test
+    fun aStreamThatHadTheKeys_hasThemAgainWhenItComesBack() {
+        show()
+        streamIs(StreamConnectionStatus.Connected)
+        streamIs(StreamConnectionStatus.Reconnecting)
+        streamIs(StreamConnectionStatus.Connected)
+        enterGoesToThePc()
     }
 
     private fun showAlone() {

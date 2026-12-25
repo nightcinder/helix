@@ -37,6 +37,18 @@ class FakeStreamClientTest {
     }
 
     @Test
+    fun theGameOfCoreBreaksOffAndComesBack() = runTest {
+        val client = FakeStreamClient(this)
+        client.connect(configFor("core").copy(appId = 2))
+        testScheduler.advanceTimeBy(13_000)
+        assertEquals(StreamConnectionStatus.Reconnecting, client.state.value.status)
+        assertEquals(1, client.state.value.reconnectTry)
+        advanceUntilIdle()
+        assertEquals(StreamConnectionStatus.Connected, client.state.value.status)
+        assertEquals(0, client.state.value.reconnectTry)
+    }
+
+    @Test
     fun nasPairsFirstAndCanBeCancelled() = runTest {
         val client = FakeStreamClient(this)
         assertEquals(AppDiscovery.Unpaired, client.discoverApps(configFor("nas")))

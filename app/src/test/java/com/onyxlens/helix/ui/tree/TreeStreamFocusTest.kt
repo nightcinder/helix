@@ -1,11 +1,15 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.onyxlens.helix.core.model.AuthSessionState
+import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -53,6 +57,7 @@ class TreeStreamFocusTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val desktop = TermixHost(id = 20L, name = "desktop", ip = "192.0.2.20")
+    private val core = TermixHost(id = 10L, name = "core", ip = "192.0.2.10")
     private val metrics = contentTab(TabKind.METRICS, hostId = 20L, hostName = "desktop")
     private val streamClient = FakeMoonlightStreamClient()
     private val tree = TreeViewModel(FakeWorkspaceTreeRepository())
@@ -118,6 +123,47 @@ class TreeStreamFocusTest {
         assertShown("a new switch to Tree lands on the stream again", TabKind.STREAM)
     }
 
+    @Test
+    fun theTabOfAnotherPc_saysWhoStreams_leadsThere_andClosesWithoutEndingIt() {
+        streamClient._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            activeTransport = StreamTransportMode.DIRECT_UDP,
+            targetHostIp = core.ip,
+            session = StreamConfig(hostIp = core.ip, hostName = core.name, start = 7),
+        )
+        tree.openTab(contentTab(TabKind.STREAM, desktop.id, desktop.name))
+        showTree()
+        assertEquals("the stream that runs goes first", core.id, tree.uiState.value.tabs.active?.hostId)
+
+        val old = tree.uiState.value.tabs.tabs.first { it.hostId == desktop.id }
+        composeRule.onNodeWithText(old.title).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("core is streaming").assertExists()
+
+        composeRule.onNodeWithText("Go to core").performClick()
+        composeRule.waitForIdle()
+        assertEquals(core.id, tree.uiState.value.tabs.active?.hostId)
+        composeRule.onNodeWithText("core is streaming").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Close ${old.title}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("the stream of core goes on", 0, streamClient.disconnects)
+    }
+
+    @Test
+    fun theTabOfAPcThatLeftTheList_closesWithoutEndingTheStreamOfAnother() {
+        streamClient._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            activeTransport = StreamTransportMode.DIRECT_UDP,
+            targetHostIp = core.ip,
+            session = StreamConfig(hostIp = core.ip, hostName = core.name, start = 7),
+        )
+        tree.openTab(contentTab(TabKind.STREAM, 99, "gone"))
+        showTree()
+        composeRule.onNodeWithContentDescription("Close Stream · gone").performClick()
+        composeRule.waitForIdle()
+        assertEquals("the stream of core goes on", 0, streamClient.disconnects)
+    }
+
     /** Checks both the selected tab and what is drawn: the screen used to draw the stream over another tab. */
     private fun assertShown(message: String, kind: TabKind) {
         assertEquals(message, kind, tree.uiState.value.tabs.active?.kind)
@@ -136,7 +182,7 @@ class TreeStreamFocusTest {
     private fun showTree() {
         val dashboard = DashboardViewModel(
             authManager = FakeAuthManager().apply { _sessionState.value = AuthSessionState(isAuthenticated = true) },
-            repository = FakeHomelabRepository().apply { _hosts.value = listOf(desktop) },
+            repository = FakeHomelabRepository().apply { _hosts.value = listOf(desktop, core) },
             displayBackendDetector = detector,
         )
         val terminal = TerminalViewModel(

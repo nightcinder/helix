@@ -1,12 +1,12 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.runtime.Immutable
-import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.core.model.TerminalTarget
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.StreamUiState
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
 
 /** Kinds of content a tab in the detail area can show (concept A: connection tree + tabs). */
 enum class TabKind(val label: String) {
@@ -150,21 +150,22 @@ fun resolveEffectiveTreeTabs(
     targetHostIp: String,
     hosts: List<TermixHost>,
 ): TabsState {
-    val isActiveStream = (streamState.status == StreamConnectionStatus.Connecting ||
-        streamState.status == StreamConnectionStatus.Pairing ||
-        streamState.status == StreamConnectionStatus.Connected) &&
+    val isActiveStream = isStreamUnderWay(streamState) &&
         streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
     if (!isActiveStream || tabs.active?.kind == TabKind.STREAM) {
         return tabs
     }
     val resolvedIp = streamState.targetHostIp.ifBlank { targetHostIp }
-    val streamHost = hosts.firstOrNull { it.ip == resolvedIp }
-        ?: hosts.firstOrNull { isStreamHost(it) }
-        ?: hosts.firstOrNull()
+    // A PC that Termix does not list keeps its own name. Another one would only be a guess.
+    val streamHost = if (resolvedIp.isNotBlank()) {
+        hosts.firstOrNull { it.ip == resolvedIp }
+    } else {
+        hosts.firstOrNull { isStreamHost(it) } ?: hosts.firstOrNull()
+    }
     val streamTab = contentTab(
         kind = TabKind.STREAM,
         hostId = streamHost?.id,
-        hostName = streamHost?.displayName ?: resolvedIp,
+        hostName = streamHost?.displayName ?: streamState.session?.hostName ?: resolvedIp,
     )
     return tabs.open(streamTab)
 }

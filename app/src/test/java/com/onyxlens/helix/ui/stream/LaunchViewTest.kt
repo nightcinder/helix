@@ -41,6 +41,7 @@ class LaunchViewTest {
         failed = failed,
         onRefresh = {},
         onWake = {},
+        onShowStream = {},
     )
 
     private fun picked(
@@ -306,6 +307,12 @@ class LaunchViewTest {
         assertEquals("nas", sessionHostName(connecting, hosts()))
         assertEquals("desk", sessionHostName(during(StreamConnectionStatus.Connecting, desk.ip), hosts()))
         assertEquals("192.0.2.99", sessionHostName(during(StreamConnectionStatus.Connecting, "192.0.2.99"), hosts()))
+        val named = StreamConnectionState(
+            StreamConnectionStatus.Connecting,
+            targetHostIp = "192.0.2.99",
+            session = StreamConfig(hostIp = "192.0.2.99", hostName = "attic"),
+        )
+        assertEquals("not in Termix any more", "attic", sessionHostName(picked(named), hosts()))
         assertEquals(LaunchView.Pairing("4821"), view(during(StreamConnectionStatus.Pairing, desk.ip)))
     }
 
@@ -319,6 +326,16 @@ class LaunchViewTest {
     fun anUnpairedPc_saysWhatStartWillDo() {
         val unpaired = AppPickerState(AppListStatus.Unpaired)
         assertEquals("Not paired yet. Start shows a PIN to type on desk.", hint(view(picked(apps = unpaired))))
+    }
+
+    @Test
+    fun aStreamThatComesBack_countsItsTries() {
+        val dropped = StreamConnectionState(
+            StreamConnectionStatus.Reconnecting,
+            targetHostIp = desk.ip,
+            reconnectTry = 2,
+        )
+        assertEquals(LaunchView.Reconnecting(2), view(picked(dropped)))
     }
 
     @Test

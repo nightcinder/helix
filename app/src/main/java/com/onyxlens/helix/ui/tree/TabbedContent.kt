@@ -84,6 +84,7 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
+import com.onyxlens.helix.ui.stream.isFromAnotherPcThan
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.workspace.AlertList
 import com.onyxlens.helix.ui.workspace.terminalAction
@@ -105,6 +106,7 @@ class TabEnv(
     val monitoringState: MonitoringUiState = MonitoringUiState(),
     val onOpenHostTerminal: (TermixHost) -> Unit = {},
     val suppressDialogsInFullSpace: Boolean = false,
+    val onShowStream: (TermixHost) -> Unit,
 )
 
 enum class TabPivotAction(val label: String) {
@@ -353,7 +355,7 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
         TabKind.TERMINAL -> TerminalTabContent(tab, env)
         TabKind.FILES -> FilesTabContent(tab, env)
         TabKind.LOGS -> LogsTabContent(tab, env)
-        TabKind.STREAM -> StreamTabContent(env)
+        TabKind.STREAM -> StreamTabContent(tab, env)
         TabKind.METRICS -> MetricsTabContent(tab, env)
         TabKind.ALERTS -> AlertsTabContent(env)
         TabKind.SNIPPETS -> SnippetsTabContent(env)
@@ -384,13 +386,36 @@ private fun TerminalTabContent(tab: ContentTab, env: TabEnv) {
 internal fun TreeStream(env: TabEnv) {
     StreamScreen(
         viewModel = env.stream,
-        launchHosts = { rememberLaunchHosts(env.stream, env.dashboard, env.monitoring, pickHere = false) },
+        launchHosts = {
+            rememberLaunchHosts(
+                env.stream,
+                env.dashboard,
+                env.monitoring,
+                pickHere = false,
+                onShowStream = env.onShowStream,
+            )
+        },
         modifier = Modifier.fillMaxSize(),
     )
 }
 
+/**
+ * A tab can open without a press on it: with a stream of another window, or when Tree comes back. The tab of the PC
+ * that was picked last and streams goes before the one that was open here: picking that one could end the stream.
+ */
+private fun TabEnv.pickPcOf(tab: ContentTab) {
+    val hosts = dashboard.uiState.value.hosts
+    val host = hosts.firstOrNull { it.id == tab.hostId } ?: return
+    val now = stream.uiState.value
+    val pickedStreams = now.streamState.isFromAnotherPcThan(host.ip) &&
+        !now.streamState.isFromAnotherPcThan(now.config.hostIp)
+    val streaming = hosts.firstOrNull { pickedStreams && it.ip == now.config.hostIp }
+    if (streaming != null) onShowStream(streaming) else stream.selectHost(host)
+}
+
 @Composable
-private fun StreamTabContent(env: TabEnv) {
+private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
+    LaunchedEffect(tab.id) { env.pickPcOf(tab) }
     val popOut = env.onToggleStreamPopOut
     val isActivelyStreaming by remember(env.stream) {
         env.stream.uiState.map { ui ->

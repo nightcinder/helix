@@ -1,42 +1,30 @@
 package com.onyxlens.helix.stream
 
 import android.view.Surface
-import com.onyxlens.helix.auth.InMemoryCryptoStore
 import com.onyxlens.helix.core.model.StreamCodec
-import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamInputEvent
-import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.stream.PcAnswer
-import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.stream.nv.NvHttpException
-import com.onyxlens.helix.stream.nv.NvIdentityStore
-import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
 import com.onyxlens.helix.tailnet.HomeForwardResolution
 import com.onyxlens.helix.tailnet.HomeTailnetAccess
 import com.onyxlens.helix.tailnet.TAILNET_UNAVAILABLE
 import com.onyxlens.helix.tailnet.TailnetAccess
-import com.onyxlens.helix.tailnet.TailnetNode
 import com.onyxlens.helix.tailnet.TailnetStatus
 import com.onyxlens.helix.ui.FakeClipboardBridge
 import com.onyxlens.helix.ui.state.StreamViewModel
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -53,76 +41,6 @@ import javax.net.ssl.SSLHandshakeException
 @OptIn(ExperimentalCoroutinesApi::class)
 class DirectStreamClientTest {
 
-    private class FakeBridge : MoonlightNativeBridge() {
-        var startOk = true
-        var startParams: NativeStartParams? = null
-        var startSurface: Surface? = null
-        var duringStart: () -> Unit = {}
-        val surfaceCalls = mutableListOf<Surface?>()
-        var stopCount = 0
-        var fakeStats: StreamTelemetry? = null
-        val inputs = mutableListOf<String>()
-
-        override fun launchQueryParameters() = "&extra=1"
-
-        override fun start(params: NativeStartParams, surface: Surface?): Boolean {
-            startParams = params
-            startSurface = surface
-            duringStart()
-            return startOk
-        }
-
-        override fun setSurface(surface: Surface?) {
-            surfaceCalls += surface
-        }
-
-        override fun stop() {
-            stopCount++
-            super.stop()
-        }
-
-        override fun getStats(): StreamTelemetry? = fakeStats
-
-        override fun sendMousePosition(x: Short, y: Short, referenceWidth: Short, referenceHeight: Short) {
-            inputs += "pos:$x,$y/$referenceWidth,$referenceHeight"
-        }
-
-        override fun sendMouseButton(button: Byte, down: Boolean) {
-            inputs += "btn:$button:$down"
-        }
-
-        override fun sendHighResScroll(amount: Short) {
-            inputs += "scroll:$amount"
-        }
-
-        override fun sendHighResHScroll(amount: Short) {
-            inputs += "hscroll:$amount"
-        }
-
-        fun emit(type: Int, a: Int = 0, b: Int = 0, text: String? = null) = onNativeEvent(type, a, b, text)
-    }
-
-    private class FakeTailnet : TailnetAccess {
-        var prepareError: IOException? = null
-        var prepCount = 0
-        var failPort: Int? = null
-        val bound = linkedSetOf<Pair<String, Int>>()
-
-        override suspend fun prepareStream() {
-            prepCount++
-            prepareError?.let { throw it }
-        }
-
-        override fun openStreamForward(protocol: String, port: Int) {
-            if (port == failPort) throw IOException("Relay failed on $port")
-            check(bound.add(protocol to port))
-        }
-
-        override fun closeStreamForward(protocol: String, port: Int) {
-            check(bound.remove(protocol to port))
-        }
-    }
-
     /** A node that nobody has signed in to yet. */
     private class SignedOutTailnet : TailnetAccess, HomeTailnetAccess {
         override val state = MutableStateFlow(TailnetStatus())
@@ -136,102 +54,6 @@ class DirectStreamClientTest {
         override fun onNetworkChanged() = Unit
     }
 
-    private class FakeGateway : NvGateway {
-        var rtspPort = 48010
-        var pairing: PairingCheck = PairingCheck.Paired
-        var pairResult: PairResult = PairResult.PinWrong
-        var pairGate: CompletableDeferred<Unit>? = null
-        var pairedPin: String? = null
-        val unpairedHosts = mutableListOf<String>()
-        var unpairError: IOException? = null
-        var launches = 0
-        var checkError: Exception? = null
-        var launchError: IOException? = null
-        var launchConfig: StreamConfig? = null
-        var launchQuery: String? = null
-
-        override suspend fun checkPairing(host: String): PairingCheck {
-            checkError?.let { throw it }
-            return pairing
-        }
-
-        override suspend fun pair(host: String, pin: String): PairResult {
-            pairedPin = pin
-            pairGate?.await()
-            return pairResult
-        }
-
-        override suspend fun launch(host: String, config: StreamConfig, launchQueryParams: String): NvLaunch {
-            launches++
-            launchError?.let { throw it }
-            launchConfig = config
-            launchQuery = launchQueryParams
-            return NvLaunch(
-                host = host,
-                rtspSessionUrl = "rtspenc://$host:$rtspPort",
-                appVersion = "7.1.431.-1",
-                gfeVersion = "3.23.0.74",
-                serverCodecModeSupport = 126092033,
-                riKey = ByteArray(16) { it.toByte() },
-                riKeyId = 42,
-                appTitle = "Desktop",
-                resumed = false,
-            )
-        }
-
-        override suspend fun unpair(host: String) {
-            unpairedHosts += host
-            unpairError?.let { throw it }
-        }
-    }
-
-    private class Harness(
-        testScope: TestScope,
-        val gateway: FakeGateway = FakeGateway(),
-        var lan: Boolean = true,
-        blankTailnet: Boolean = false,
-    ) {
-        val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
-        val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val bridge = FakeBridge()
-        val identities = NvIdentityStore(InMemoryCryptoStore())
-        val tailnet = FakeTailnet()
-        val remoteGateway = FakeGateway().apply { rtspPort = 48123 }
-        val routes = StreamRoutes(
-            directGateway = gateway,
-            tailnetGateway = remoteGateway,
-            tailnet = if (blankTailnet) TailnetNode("", File("."), scope) else tailnet,
-            tailnetTarget = TailnetStreamTarget(
-                hostIp = "192.0.2.20",
-                tailnetHost = if (blankTailnet) "" else "desktop.example.ts.net",
-                name = "desktop",
-            ),
-            directProbe = { host, port -> lan && host == "192.0.2.20" && port == 47989 },
-        )
-        val client = DualPathMoonlightClient(
-            nativeBridge = bridge,
-            routes = routes,
-            identityStore = identities,
-            nativeDispatcher = dispatcher,
-            clientScope = scope,
-            pinGenerator = { "4821" },
-            nativeAvailable = { true },
-        )
-        val config = StreamConfig(
-            hostIp = "192.0.2.20",
-            codec = StreamCodec.HEVC,
-            resolution = StreamResolution.HD_1080P,
-            transportMode = StreamTransportMode.AUTO,
-        )
-
-        suspend fun pinHostCertificate() {
-            val cert = identities.loadOrCreateIdentity().certificate
-            identities.savePinnedServerCert(config.hostIp, cert)
-        }
-
-        fun close() = scope.cancel()
-    }
-
     private fun harnessTest(
         gateway: FakeGateway = FakeGateway(),
         body: suspend TestScope.(Harness) -> Unit,
@@ -243,13 +65,6 @@ class DirectStreamClientTest {
             h.close() // always stop background polling, or runTest would spin on it after a failed assertion
         }
     }
-
-    // Native event ids as emitted by helix_moonlight_jni.cpp
-    private val evStageStarting = 1
-    private val evStageFailed = 3
-    private val evStarted = 4
-    private val evTerminated = 5
-    private val evStartResult = 6
 
     @Test
     fun pairedHost_startsNativeButIsNotConnectedUntilConnectionStartedCallback() = harnessTest { h ->
@@ -271,11 +86,11 @@ class DirectStreamClientTest {
 
         // Native engine started, but nothing was established yet: must NOT claim Connected.
         assertEquals(StreamConnectionStatus.Connecting, h.client.state.value.status)
-        h.bridge.emit(evStageStarting, 4, text = "RTSP handshake")
+        h.bridge.emit(EV_STAGE_STARTING, 4, text = "RTSP handshake")
         assertEquals("RTSP handshake", h.client.state.value.stage)
         assertEquals(StreamConnectionStatus.Connecting, h.client.state.value.status)
 
-        h.bridge.emit(evStarted)
+        h.bridge.emit(EV_STARTED)
         assertEquals(StreamConnectionStatus.Connected, h.client.state.value.status)
         assertEquals(StreamTransportMode.DIRECT_UDP, h.client.state.value.activeTransport)
 
@@ -301,14 +116,14 @@ class DirectStreamClientTest {
                 h.bridge.emit(8, 48111, text = "audio")
                 h.bridge.emit(8, 48112, text = "video")
                 h.bridge.emit(8, 48113, text = "control")
-                h.bridge.emit(evStarted)
+                h.bridge.emit(EV_STARTED)
                 assertEquals(StreamConnectionStatus.Connected, h.client.state.value.status)
                 assertEquals(StreamTransportMode.TAILNET, h.client.state.value.activeTransport)
                 assertEquals(
                     setOf("tcp" to 48123, "udp" to 48111, "udp" to 48112, "udp" to 48113),
                     h.tailnet.bound,
                 )
-                h.bridge.emit(evTerminated)
+                h.bridge.emit(EV_TERMINATED)
                 assertTrue(h.tailnet.bound.isEmpty())
             }
         } finally {
@@ -323,7 +138,7 @@ class DirectStreamClientTest {
             h.tailnet.failPort = 48112
             h.client.connect(h.config)
             assertEquals(false, h.bridge.emit(8, 48112, text = "video"))
-            h.bridge.emit(evStarted)
+            h.bridge.emit(EV_STARTED)
             assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
             assertEquals("Relay failed on 48112", h.client.state.value.errorMessage)
             assertTrue(h.tailnet.bound.isEmpty())
@@ -395,7 +210,7 @@ class DirectStreamClientTest {
         assertEquals(0.0, h.client.telemetry.value.fps, 0.0)
 
         h.bridge.fakeStats = StreamTelemetry(fps = 58.0, bitrateKbps = 19000, rttMs = 3, width = 1920, height = 1080)
-        h.bridge.emit(evStarted)
+        h.bridge.emit(EV_STARTED)
         assertEquals(58.0, h.client.telemetry.value.fps, 0.0)
         assertEquals(3, h.client.telemetry.value.rttMs)
 
@@ -408,8 +223,8 @@ class DirectStreamClientTest {
     fun stageFailure_surfacesErrorAndNeverConnected() = harnessTest { h ->
         h.client.connect(h.config)
 
-        h.bridge.emit(evStageFailed, 4, -1, "RTSP handshake")
-        h.bridge.emit(evStartResult, -1)
+        h.bridge.emit(EV_STAGE_FAILED, 4, -1, "RTSP handshake")
+        h.bridge.emit(EV_START_RESULT, -1)
 
         val s = h.client.state.value
         assertEquals(StreamConnectionStatus.Error, s.status)
@@ -419,18 +234,18 @@ class DirectStreamClientTest {
     }
 
     @Test
-    fun hostEndsStreamGracefully_becomesDisconnected_andLossBecomesError() = harnessTest { h ->
+    fun hostEndsStreamGracefully_becomesDisconnected_andProtectedContentAnError() = harnessTest { h ->
         h.client.connect(h.config)
-        h.bridge.emit(evStarted)
-        h.bridge.emit(evTerminated, 0)
+        h.bridge.emit(EV_STARTED)
+        h.bridge.emit(EV_TERMINATED, 0)
         assertEquals(StreamConnectionStatus.Disconnected, h.client.state.value.status)
         assertEquals(StreamTransportMode.AUTO, h.client.state.value.activeTransport)
 
         h.client.connect(h.config)
-        h.bridge.emit(evStarted)
-        h.bridge.emit(evTerminated, -100)
+        h.bridge.emit(EV_STARTED)
+        h.bridge.emit(EV_TERMINATED, -103)
         assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
-        assertTrue(h.client.state.value.errorMessage!!.contains("-100"))
+        assertTrue(h.client.state.value.errorMessage!!.contains("-103"))
         h.client.disconnect()
         h.close()
     }
@@ -553,7 +368,7 @@ class DirectStreamClientTest {
     @Test
     fun detachingANonCurrentSurface_doesNotTouchTheStream() = harnessTest { h ->
         h.client.connect(h.config)
-        h.bridge.emit(evStarted)
+        h.bridge.emit(EV_STARTED)
         val windowA = Surface(android.graphics.SurfaceTexture(0))
         val windowB = Surface(android.graphics.SurfaceTexture(1))
 
@@ -581,7 +396,7 @@ class DirectStreamClientTest {
         val detached = Surface(android.graphics.SurfaceTexture(1))
         h.client.attachSurface(panel)
         h.client.connect(h.config)
-        h.bridge.emit(evStarted)
+        h.bridge.emit(EV_STARTED)
         h.client.attachSurface(detached)
         h.client.detachSurface(detached)
         assertEquals(listOf<Surface?>(panel, detached, panel), h.bridge.surfaceCalls)
@@ -732,7 +547,7 @@ class DirectStreamClientTest {
         h.client.disconnect()
         h.client.disconnect()
 
-        h.bridge.emit(evStarted)
+        h.bridge.emit(EV_STARTED)
         assertEquals(StreamConnectionStatus.Disconnected, h.client.state.value.status)
         h.close()
     }
@@ -743,7 +558,7 @@ class DirectStreamClientTest {
         h.client.sendInput(StreamInputEvent.MousePosition(10, 20, 1000, 500))
         assertTrue(h.bridge.inputs.isEmpty())
 
-        h.bridge.emit(evStarted)
+        h.bridge.emit(EV_STARTED)
         h.client.sendInput(StreamInputEvent.MousePosition(10, 20, 1000, 500))
         h.client.sendInput(StreamInputEvent.MouseButton(StreamInputEvent.MouseButton.BUTTON_LEFT, true))
         h.client.sendInput(StreamInputEvent.HighResScroll(-120))
@@ -870,7 +685,7 @@ class DirectStreamClientTest {
     @Test
     fun changedSettings_onlyRestartTheStreamTheyAreAbout() = harnessTest { h ->
         h.client.connect(h.config.copy(appId = 2, appTitle = "Game", start = 1))
-        h.bridge.emit(evStarted)
+        h.bridge.emit(EV_STARTED)
         val other = h.config.copy(hostIp = "192.0.2.40", codec = StreamCodec.AV1)
         h.client.updateConfig(other)
         assertEquals("another window's PC", 1, h.gateway.launches)

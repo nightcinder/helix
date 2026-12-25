@@ -57,6 +57,7 @@ class CockpitSwitchTest {
             StreamConnectionStatus.Connecting,
             StreamConnectionStatus.Pairing,
             StreamConnectionStatus.Connected,
+            StreamConnectionStatus.Reconnecting,
         )
         for (status in activeStatuses) {
             val streamUi = StreamUiState(
