@@ -136,8 +136,8 @@ private fun restingView(
     return when {
         name == null && hosts.hosts.isEmpty() -> LaunchView.NoHosts(hosts.loading, hosts.failed)
         name == null -> LaunchView.ChooseHost
-        session.status == StreamConnectionStatus.Error && aboutThisHost -> failedView(ui, name, host)
         listsNothing -> LaunchView.NoApps(loading = ui.appPicker.status == AppListStatus.Loading)
+        session.status == StreamConnectionStatus.Error && aboutThisHost -> failedView(ui, name, host)
         askedAboutApp && otherAppRunning(ui) -> LaunchView.AppRunning(ui.appPicker.catalog?.runningApp?.title)
         else -> LaunchView.Ready(
             hint = readyHint(ui, name, host, away, session.errorMessage.takeIf { aboutThisHost }),
