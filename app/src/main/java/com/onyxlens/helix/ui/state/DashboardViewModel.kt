@@ -37,7 +37,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The last snippet run that somebody started. Only its own events, a dismissal and a sign-out change it. */
+/**
+ * The last snippet run that somebody started. Only its own events, a dismissal, a sign-out and another account or
+ * server change it.
+ */
 @Immutable
 sealed interface SnippetRun {
     data object Idle : SnippetRun

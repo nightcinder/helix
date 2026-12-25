@@ -96,6 +96,12 @@ class HomelabRepositoryImpl(
         Result.failure(apiEx)
     }
 
+    /** For a call whose caller shows the failure itself. In [lastError] as well, it would be on the screen twice. */
+    private fun <T> failToCaller(startedAt: Int, t: Throwable): Result<T> = fence.publish(startedAt) {
+        if (t is CancellationException) throw t
+        Result.failure(toTermixApiException(t))
+    }
+
     override suspend fun refreshDashboard(): Result<Unit> = request { startedAt ->
         _isLoading.value = true
         try {
@@ -352,7 +358,7 @@ class HomelabRepositoryImpl(
             val result = api.executeSnippet(request)
             succeed(startedAt, result)
         } catch (t: Throwable) {
-            fail(startedAt, t)
+            failToCaller(startedAt, t)
         }
     }
 

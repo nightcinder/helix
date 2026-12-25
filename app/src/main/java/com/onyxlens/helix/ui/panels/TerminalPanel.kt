@@ -72,7 +72,12 @@ fun TerminalPanel(
         it.activeTab?.target?.hostId
     }
     val snippetsOpen = nav.leftTab == LeftTab.SNIPPETS
-    LaunchedEffect(snippetsOpen) { if (!snippetsOpen) dashboardViewModel.snippets.close() }
+    // Only when somebody leaves the page here. It may be open in Tree while this panel is built.
+    var wasOpen by remember { mutableStateOf(snippetsOpen) }
+    LaunchedEffect(snippetsOpen) {
+        if (wasOpen && !snippetsOpen) dashboardViewModel.snippets.close()
+        wasOpen = snippetsOpen
+    }
     BackHandler(enabled = snippetsOpen) { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }
     Column(modifier = modifier.fillMaxSize()) {
         if (snippetsOpen) {

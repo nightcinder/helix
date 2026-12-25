@@ -24,13 +24,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,11 +80,10 @@ fun SnippetsScreen(
     modifier: Modifier = Modifier,
     onDismissOutput: (() -> Unit)? = null,
 ) {
-    // The state is gone when Android ends the app in the background. The page then still knows its host.
-    var savedHostId by rememberSaveable { mutableStateOf<Long?>(null) }
-    SideEffect {
-        state.beginWith(savedHostId ?: firstHostId)
-        savedHostId = state.hostId
+    SideEffect { state.beginWith(firstHostId) }
+    DisposableEffect(state) {
+        state.pageShown(true)
+        onDispose { state.pageShown(false) }
     }
     val query = state.query
     // A chosen host that is gone is not replaced by another one: Run then asks.
@@ -112,9 +108,9 @@ fun SnippetsScreen(
                 snippets = matching,
                 nothing = if (snippets.isEmpty()) "No snippets in Termix" else "No snippet matches ${query.trim()}",
                 question = question,
-                // A low page has no room for a result under the list.
-                first = result.takeIf { low },
-                news = question ?: run.takeIf { low && (it is SnippetRun.Answered || it is SnippetRun.Failed) },
+                // It scrolls with the list. Below it, a long answer would leave the list no room.
+                first = result,
+                news = question ?: run.takeIf { it is SnippetRun.Answered || it is SnippetRun.Failed },
                 modifier = Modifier.weight(1f),
             ) { snippet ->
                 SnippetItemRow(
@@ -126,7 +122,6 @@ fun SnippetsScreen(
                     },
                 )
             }
-            if (!low) result?.invoke()
         }
     }
 }

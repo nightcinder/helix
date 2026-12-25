@@ -42,6 +42,9 @@ private val NarrowWidth = 400.dp
 private const val HOSTS_SHARE = 0.5f
 private val ControlsGap = 12.dp
 
+/** More hosts than this stand in one row that scrolls, or they would push the snippets off the page. */
+private const val MOST_WRAPPED = 8
+
 /** Narrow comes before low: a narrow page never puts the hosts beside the search field, however low it is. */
 @Composable
 internal fun SnippetControls(
@@ -53,8 +56,8 @@ internal fun SnippetControls(
 ) {
     val narrow = width < NarrowWidth
     val lines = when {
-        !low -> HostLines.WRAPPED
-        narrow -> HostLines.UNDER_LABEL
+        !low && hosts.size <= MOST_WRAPPED -> HostLines.WRAPPED
+        narrow || !low -> HostLines.UNDER_LABEL
         else -> HostLines.ONE_ROW
     }
     SearchAndHosts(

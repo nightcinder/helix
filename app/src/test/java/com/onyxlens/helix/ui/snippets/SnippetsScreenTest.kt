@@ -13,11 +13,14 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -158,6 +161,35 @@ class SnippetsScreenTest {
         val result = composeRule.onNodeWithText("Disk space finished on nas").assertIsDisplayed()
         val row = composeRule.onNodeWithText("Disk space").getUnclippedBoundsInRoot()
         assertTrue(result.getUnclippedBoundsInRoot().bottom < row.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w300dp-h480dp")
+    fun manyHostsAndALongAnswer_leaveRoomForTheSnippets() {
+        hosts = (1L..40L).map { TermixHost(id = it, name = "host-$it") }
+        first = 30L
+        show()
+        composeRule.onNodeWithText("host-30").assertIsDisplayed()
+        composeRule.onNodeWithText("Disk space").assertIsDisplayed()
+
+        val long = (1..100).joinToString("\n") { "line $it" }
+        run = answered(SnippetExecutionResult(snippetId = 1L, hostId = 30L, success = true, stdout = long))
+        composeRule.onNodeWithText("Disk space finished on host-30").assertIsDisplayed()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Recent errors"))
+        composeRule.onNodeWithText("Recent errors").assertIsDisplayed()
+    }
+
+    @Test
+    fun closedWhileItIsOpen_itBeginsWithAHostOfTheNewServer() {
+        show()
+        composeRule.onNodeWithText("core").performClick()
+        composeRule.runOnIdle {
+            hosts = listOf(TermixHost(id = 1L, name = "elsewhere"), TermixHost(id = 9L, name = "new"))
+            first = 9L
+            state.close()
+        }
+        composeRule.waitForIdle()
+        assertEquals(9L, state.hostId)
     }
 
     @Test

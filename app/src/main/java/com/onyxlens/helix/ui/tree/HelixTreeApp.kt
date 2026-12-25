@@ -223,7 +223,7 @@ fun rememberTreeWiring(
             highlightKeys = highlight,
             onTap = { if (controller.tap(it)) afterOpen() },
             onAction = { node, action -> if (controller.perform(node, action)) afterOpen() },
-            onRunSnippet = controller::runSnippet,
+            onRunSnippet = if (dashboardUiState.snippetRun is SnippetRun.Running) null else controller::runSnippet,
             modifier = mod,
             filter = treeUiState.hostFilter,
             onFilterChange = treeViewModel::setHostFilter,
@@ -683,7 +683,8 @@ private fun TreeBanners(
     treeViewModel: TreeViewModel,
     treeUiState: TreeUiState,
 ) {
-    val onSnippets = treeUiState.tabs.active?.kind == TabKind.SNIPPETS
+    // Its tab can be the chosen one while the tree covers it, or its panel is hidden.
+    val onSnippets = dashboardViewModel.snippets.inView
     val snippetFailure = (dashboardUiState.snippetRun as? SnippetRun.Failed)?.reason
     StatusBanners(
         wol = dashboardUiState.wolStatus,

@@ -2,10 +2,13 @@ package com.onyxlens.helix.ui.tree
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.onyxlens.helix.core.model.AuthSessionState
@@ -32,6 +35,7 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +68,8 @@ class TreeSnippetsTabTest {
         repository = homelab,
         displayBackendDetector = detector,
     )
+
+    private val layout = CockpitLayoutManager(TreeStore, scope)
 
     @After
     fun tearDown() = scope.cancel()
@@ -105,13 +111,51 @@ class TreeSnippetsTabTest {
         assertNull(homelab.executeSnippetCalledWith)
     }
 
+    @Test
+    fun whileOneRuns_theMenuOfAHostSaysSo() {
+        homelab.executeSnippetGate = CompletableDeferred()
+        showTree()
+        dashboard.executeSnippet(snippetId = 7L, hostId = 1L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Actions for nas").performClick()
+        composeRule.onNodeWithText("A snippet is running").assertIsNotEnabled()
+
+        homelab.executeSnippetGate?.complete(Unit)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Run snippet…").assertIsEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun aFailure_showsOverTheTree_whileTheSnippetsTabIsBehindIt() {
+        tree.openTab(contentTab(TabKind.SNIPPETS))
+        homelab.executeSnippetFailure = RuntimeException("connection lost")
+        showTree()
+        dashboard.executeSnippet(snippetId = 7L, hostId = 1L)
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Snippet execution failed: connection lost").assertCountEquals(1)
+    }
+
+    @Test
+    fun aLookAtPanels_keepsTheSearchAndTheHost() {
+        tree.openTab(contentTab(TabKind.SNIPPETS))
+        showTree()
+        composeRule.onNode(hasText("nas") and isSelectable()).performClick()
+        dashboard.snippets.query = "up"
+        layout.setMode(CockpitLayoutMode.PANELS)
+        composeRule.waitForIdle()
+        layout.setMode(CockpitLayoutMode.TREE)
+        composeRule.waitForIdle()
+        assertEquals("up", dashboard.snippets.query)
+        assertEquals(2L, dashboard.snippets.hostId)
+    }
+
     private fun showTree() {
         val terminal = TerminalViewModel(
             FakeTerminalTransport(),
             FakeWorkspaceTreeRepository(),
             TerminalBufferRegistry(scope),
         )
-        val layout = CockpitLayoutManager(TreeStore, scope)
         val workspace = WorkspaceViewModel(FakeWorkspaceTreeRepository())
         val stream = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge())
         val spatial = SpatialViewModel(detector)

@@ -69,7 +69,8 @@ fun TreePane(
     highlightKeys: Set<String>,
     onTap: (TreeRow) -> Unit,
     onAction: (TreeNode, NodeAction) -> Unit,
-    onRunSnippet: (hostId: Long, snippetId: Long) -> Unit,
+    /** Null while one runs: there is one run at a time. */
+    onRunSnippet: ((hostId: Long, snippetId: Long) -> Unit)?,
     modifier: Modifier = Modifier,
     filter: String = "",
     onFilterChange: (String) -> Unit = {},
@@ -183,7 +184,7 @@ private fun TreeRowItem(
     snippets: List<TermixSnippet>,
     onTap: () -> Unit,
     onAction: (NodeAction) -> Unit,
-    onRunSnippet: (Long, Long) -> Unit,
+    onRunSnippet: ((Long, Long) -> Unit)?,
     onRequestConfirm: ((NodeAction) -> Unit)? = null,
 ) {
     val node = row.node
@@ -375,7 +376,7 @@ private fun NodeOverflowMenu(
     node: TreeNode,
     snippets: List<TermixSnippet>,
     onTriggerAction: (NodeAction) -> Unit,
-    onRunSnippet: (Long, Long) -> Unit,
+    onRunSnippet: ((Long, Long) -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     var snippetMode by remember { mutableStateOf(false) }
@@ -404,8 +405,9 @@ private fun NodeOverflowMenu(
                 snippets.forEach { snippet ->
                     DropdownMenuItem(
                         text = { Text(snippet.name) },
+                        enabled = onRunSnippet != null,
                         onClick = {
-                            onRunSnippet(node.hostId, snippet.id)
+                            onRunSnippet?.invoke(node.hostId, snippet.id)
                             close()
                         },
                     )
@@ -422,7 +424,8 @@ private fun NodeOverflowMenu(
                 }
                 if (node is TreeNode.Host) {
                     DropdownMenuItem(
-                        text = { Text("Run snippet…") },
+                        text = { Text(if (onRunSnippet == null) "A snippet is running" else "Run snippet…") },
+                        enabled = onRunSnippet != null,
                         onClick = { snippetMode = true },
                     )
                 }
