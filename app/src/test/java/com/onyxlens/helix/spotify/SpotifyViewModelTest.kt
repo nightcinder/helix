@@ -22,6 +22,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpotifyViewModelTest {
     private lateinit var server: MockWebServer
+    private val models = mutableListOf<SpotifyViewModel>()
 
     @Before fun setUp() {
         server = MockWebServer().also { it.start() }
@@ -30,8 +31,14 @@ class SpotifyViewModelTest {
 
     @After fun tearDown() {
         server.shutdown()
+        // A view model left running reaches for Dispatchers.Main during a later test, and fails that one.
+        stopAll(models)
         Dispatchers.resetMain()
     }
+
+    private fun model(env: TestEnv) =
+        SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource()), env.config)
+            .also(models::add)
 
     /** The Web API runs on real IO threads, so wait on real time rather than the test scheduler. */
     private suspend fun await(vm: SpotifyViewModel, predicate: (SpotifyUiState) -> Boolean) {
@@ -43,7 +50,7 @@ class SpotifyViewModelTest {
         val env = TestEnv(server, this, clientId = "")
         val session = LocalSpotifyPlayerTest.FakeSession()
         val local = LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource(session = session))
-        val vm = SpotifyViewModel(env.auth, env.api, local, env.config)
+        val vm = SpotifyViewModel(env.auth, env.api, local, env.config).also(models::add)
 
         assertEquals(SpotifyAuthState.NotConfigured, vm.uiState.value.auth)
         assertFalse(vm.uiState.value.isConfigured)
@@ -61,7 +68,7 @@ class SpotifyViewModelTest {
     fun twoPlacesThatShowSpotify_keepItGoingUntilTheLastOneCloses() = runTest {
         val env = TestEnv(server, this, clientId = "")
         val source = LocalSpotifyPlayerTest.FakeSource(session = LocalSpotifyPlayerTest.FakeSession())
-        val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(source), env.config)
+        val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(source), env.config).also(models::add)
         vm.start()
         vm.start()
         vm.stop()
@@ -92,7 +99,7 @@ class SpotifyViewModelTest {
             env.api,
             LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource(access = false)),
             env.config,
-        )
+        ).also(models::add)
         await(vm) { !it.isLoading && it.playlists.isNotEmpty() && it.savedAlbums.isNotEmpty() }
         assertEquals(LocalPlayerState.NeedsNotificationAccess, vm.uiState.value.local)
         assertTrue(vm.uiState.value.isSignedIn)
@@ -121,7 +128,7 @@ class SpotifyViewModelTest {
             playlistsBody = """{"items":[{"id":"p1","name":"Mix","uri":"spotify:playlist:p1","items":{"total":1}}]}""",
         )
 
-        val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource()), env.config)
+        val vm = model(env)
         await(vm) { !it.isLoading && it.playlists.size == 1 }
 
         // Open playlist -> fetches items + checks library/contains.
@@ -177,7 +184,7 @@ class SpotifyViewModelTest {
         server.enqueueInitialBrowse(
             playlistsBody = """{"items":[{"id":"p1","name":"Mix","uri":"spotify:playlist:p1","items":{"total":1}}]}""",
         )
-        val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource()), env.config)
+        val vm = model(env)
         await(vm) { !it.isLoading && it.playlists.size == 1 }
 
         server.enqueue(
@@ -201,7 +208,7 @@ class SpotifyViewModelTest {
         server.enqueueInitialBrowse(
             playlistsBody = """{"items":[{"id":"p1","name":"One","uri":"spotify:playlist:p1","items":{"total":1}},{"id":"p2","name":"Two","uri":"spotify:playlist:p2","items":{"total":1}}]}""",
         )
-        val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource()), env.config)
+        val vm = model(env)
         await(vm) { !it.isLoading && it.playlists.size == 2 }
         val (one, two) = vm.uiState.value.playlists
 
@@ -227,7 +234,7 @@ class SpotifyViewModelTest {
         server.enqueue(MockResponse().setBody(tokenJson("a")))
         env.signInVia()
         server.enqueueInitialBrowse()
-        val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource()), env.config)
+        val vm = model(env)
         await(vm) { !it.isLoading && server.requestCount == 6 }
 
         val track = SpotifyTrack("t1", "Song", "Artist", "spotify:track:t1")
