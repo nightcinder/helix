@@ -37,6 +37,7 @@ import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.parts.PageOver
+import com.onyxlens.helix.ui.settings.ForgetAtSignOut
 import com.onyxlens.helix.ui.settings.LocalWindowSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsState
@@ -184,7 +185,11 @@ class DetachedPanelActivity : ComponentActivity() {
                     }.distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = false)
 
+                val isAuthenticated by dashboardViewModel.uiState.collectSliceWithLifecycle {
+                    it.authState.isAuthenticated
+                }
                 val settings = rememberSettingsState()
+                ForgetAtSignOut(settings, isAuthenticated)
                 val title = when (panelId) {
                     PANEL_WORKSPACE -> "HELIX · WORKSPACE"
                     PANEL_STREAM -> "HELIX · STREAM"
@@ -198,7 +203,7 @@ class DetachedPanelActivity : ComponentActivity() {
                     LocalHouse provides houseViewModel,
                     LocalWindowSettings provides settings,
                 ) {
-                    HelixMenuHost(modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
+                    HelixMenuHost(Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (!isActivelyStreaming) {
                             Surface(

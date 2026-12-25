@@ -1,9 +1,11 @@
 package com.onyxlens.helix.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,3 +62,17 @@ val LocalWindowSettings = staticCompositionLocalOf<SettingsState?> { null }
 @Composable
 fun rememberSettingsState(): SettingsState =
     LocalWindowSettings.current ?: rememberSaveable(saver = SettingsState.Saver) { SettingsState() }
+
+/**
+ * Settings close with the sign-in, also in a window where nobody pressed "Sign out". A window that is built again is
+ * not signed in for a moment, and that is no sign-out.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+fun ForgetAtSignOut(settings: SettingsState, signedIn: Boolean) {
+    var before by remember { mutableStateOf(false) }
+    LaunchedEffect(settings, signedIn) {
+        if (before && !signedIn) settings.leave()
+        before = signedIn
+    }
+}
