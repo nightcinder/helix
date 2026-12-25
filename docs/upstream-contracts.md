@@ -28,6 +28,44 @@ The same contracts are summarised in `core/api/TermixContracts.kt` and `core/api
 
 WebSocket terminals (`terminal/TermixWebSocketTerminalTransport.kt`): SSH on `/plugin-ws/ssh-terminal/terminal`, Docker console on `/plugin-ws/docker/console`. The `https://` base URL is rewritten to `wss://`. The console takes a shell by name (`bash`, `sh`, `ash`, `zsh`) and refuses a path.
 
+How Helix reads the frames that come back. Read in the source of Plugin-SSH-Terminal 1.4.0 to 1.6.1 and Plugin-Docker 1.4.0 to 1.5.0. The code is `terminal/TerminalFrameNews.kt` (what a frame means) and `terminal/TerminalEnd.kt` (what follows an end).
+
+"Socket" says what Termix does with the socket after the frame. Helix itself closes it after every end.
+
+| Frame | From | Meaning | Socket | Helix |
+|---|---|---|---|---|
+| `sessionCreated`, `sessionAttached`, `connected` | SSH, console sends only `connected` | The shell runs. | Open | Connected. |
+| `data` (SSH), `output` (console) | Both | Output. | Open | Prints it. The first output counts as a shell too, but an `error` after output alone is still a refusal. |
+| `session_ended` with `code` | SSH | The shell ended with an exit code. A second `disconnected` follows. | Open | Ended. No retry. |
+| `disconnected` with `graceful: true` | SSH | The shell is gone without an exit code: it was killed, or the host closed the connection. Termix cannot tell which, and its own page does not connect again. | Open | "Shell gone". No retry. |
+| `disconnected` without `graceful` | SSH | Termix lost the host. From 1.6.0 its liveness check sends it as well. | Open | Lost, so Helix connects again. Before a shell it is a refusal. |
+| `disconnected` | Console | The shell ended or its SSH connection broke. The frame is the same. | Open | Ended. No retry. |
+| `sessionTakenOver` | SSH | Another client opened the session. | Open, but drops what is typed | "Taken over". No retry: two clients would fight for it. |
+| `sessionTerminatedByOwner` with `reason` | SSH | The owner of a shared session ended it. | Open | Ended. No retry. |
+| `sessionExpired` | SSH | The session to attach to is gone. | Open | A refusal before a shell. |
+| `error` before a shell | Both | The login or the start failed. | Open | Refused. Shows the text, no retry. |
+| `error` before a shell, "SSH error:" with "Connection refused", "Network unreachable", "Connection timed out", "Could not resolve hostname", "DNS lookup temporarily failed", "connect EHOSTUNREACH", "connect EHOSTDOWN" or "Connection lost before handshake" | SSH | Termix could not reach the host, so no login was tried. | Open | The first time: refused, no retry. After a lost shell: still lost, so the automatic tries go on. If Termix changes the words, Helix stops after one try. |
+| `error` in a running shell | Both | A notice. If the shell ends, a frame of its own says so. | Open | Prints it, stays connected. |
+| `error` with code `DATA_LOCKED` or `DATA_EXPIRED` | SSH | The data key is locked. | Closes with 1008 | Locked: see "Data key expiry". |
+| `error` "Session expired - please log in again" | Console | The data key is locked. | Open | The same. |
+| `password_required`, `passphrase_required`, `totp_required`, `totp_retry`, `auth_method_not_available` | SSH | The login waits for an answer that Helix cannot give. | Open | Says what the host wants. No retry. |
+| `..._auth_required`, `..._check_required`, `access_required`, `host_key_verification_required`, `host_key_changed`, and any other `..._required` | SSH | A step that only Termix's own page has. | Open | Says so. No retry. |
+| `connection_log` | SSH | A step of the login, sent as it goes on. | Open | Starts the wait for a shell again. |
+| `cwd`, `resized`, `participants`, `recording`, `tmux_...`, `sessionList`, `pong` and unknown frames | Both | Nothing about the shell. | Open | Not printed. An unknown frame is no proof of a shell. |
+| `exit`, `closed`, `ready`, `attached`, `stdout`, `stderr`, `terminalData` | Neither of the two | `exit` comes from the local terminal of the SSH plugin, which Helix does not use. The others are not in the source. | | Read as their names say. |
+
+Both plugins drop input without a word while there is no shell. Helix sends none then.
+
+What ends without a frame:
+
+| End | Helix |
+|---|---|
+| Close with 1008, or handshake refused with 401 | Locked. |
+| Any other close code, 1000 included, or a broken connection | Lost, so Helix connects again: up to 6 times, each with a new ticket, after 1, 2, 4, 8, 16 and 30 seconds. The count starts again after a shell has run for 10 seconds. After the last try only the user or a network change connects. |
+| No frame at all while Helix waits for a shell: 130 seconds for SSH, 90 for the console | "No answer". No retry, because the login may have been tried. Termix gives an SSH connection 120 seconds and then the shell 15, and the console gives its SSH connection 65. |
+
+The first end counts, from the moment it arrives. Later frames, closes and network changes of that connection change nothing.
+
 Authentication:
 - Every Termix call sends `Authorization: Bearer <jwt>` (`auth/TermixAuthInterceptor.kt`).
 - The JWT comes from Termix's own OIDC login, which returns to `termix-mobile://oidc-callback` (`auth/AuthentikPasskeyAuthManager.kt`). Static `tmx_` API keys are refused.
@@ -36,6 +74,7 @@ Authentication:
 Data key expiry:
 - A `401` whose body contains `DATA_EXPIRED` maps to `TermixApiException.DataExpired`, and the interceptor starts a single-flight re-unlock (`core/model/AuthModels.kt`, `AuthentikPasskeyAuthManager.kt`).
 - A WebSocket close with code `1008` or a `DATA_EXPIRED` reason takes the same recovery path.
+- A locked terminal signs in once by itself, at most once a minute. If the key is still locked after that, the tab says so and waits for the user. A sign-in for a terminal counts as failed after 60 seconds. A network change does not end it.
 
 ### How it breaks
 

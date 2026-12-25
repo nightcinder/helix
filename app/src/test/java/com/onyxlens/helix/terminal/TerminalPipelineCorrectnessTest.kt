@@ -164,7 +164,7 @@ class TerminalPipelineCorrectnessTest {
             termixApi = api,
             baseUrlProvider = { "https://termix.test" },
             scope = transportScope,
-            parseDispatcher = countingDispatcher,
+            eventDispatcher = countingDispatcher,
         )
 
         val payload = "\u001B[1;36m├── \uD83D\uDE80\u001B[0m done\r\n"
@@ -600,7 +600,7 @@ class TerminalPipelineCorrectnessTest {
             termixApi = fakeWsTicketApi(),
             baseUrlProvider = { "https://termix.test" },
             scope = scope,
-            parseDispatcher = gatedDispatcher,
+            eventDispatcher = gatedDispatcher,
         )
         return FakeSocketHarness(sockets, gatedDispatcher, transport, scope)
     }

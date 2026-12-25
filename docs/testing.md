@@ -39,9 +39,9 @@ What it fakes, through the same interfaces the app uses:
 - Termix: five hosts (`core`, `nas`, `desktop`, `edge`, `lab`), metrics, health, Wake-on-LAN devices and snippets.
 - Docker, files and live metrics: canned Termix replies (`FakeTermixServer`), read by the real API clients. Three stacks and two loose containers on `core`, one stack on `nas`, and a small file tree. Actions and writes change nothing.
 - Monitoring: three alerts (Grafana, Uptime Kuma, Prometheus), two newer images (Diun) and host metrics.
-- Terminal: a stub shell that answers `hostname`, `whoami`, `uptime` and `echo`.
 - House: has its place in every layout, also without `HELIX_HOUSE_URL`. The window says that House is not connected.
 - Streams: the launch screen and its states, without a picture (`FakeStreamClient`).
+- Terminal: a stub shell that answers `hostname`, `whoami`, `uptime` and `echo`. On `core` and `nas` it opens at once.
 
 Some of the fake homelab is awkward on purpose. Use it to see how a screen behaves when things go wrong:
 
@@ -58,9 +58,14 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | `/opt/app/disk.img` | Is too large to open. |
 | `/lost+found` | Is refused: permission denied. |
 | `lab` | Is up, but Docker and live metrics are turned off in Termix. |
-| `desktop`, `edge` | Are off, so connecting to them fails, and streams get no answer. |
+| `desktop`, `edge` | Are off, so connecting to them fails, and streams get no answer. A terminal says so after 3 seconds. |
 | `nas`, stream | Asks for a PIN first, and is paired after 6 seconds. |
 | `lab`, stream | Has a game open, so starting another app is refused until you close the game. |
+| `lab`, terminal | Refuses the login. |
+| Terminal, type `drop` | The connection breaks and comes back after two tries, 6 seconds later. |
+| Terminal, type `exit` | The session ends. |
+| Terminal, type `lock` | The key locks. |
+| Terminal, type `code` | The host asks for a login code, which Helix cannot give. |
 
 The replies copy the source of Plugin-Docker 1.5.0, Plugin-File-Manager 1.5.0, Plugin-Host-Metrics 1.6.1 and plugin-sdk 2.13.1. After a Termix upgrade, compare them again (see `docs/upstream-contracts.md`). A delayed reply also honours the read timeout of the client that asked.
 

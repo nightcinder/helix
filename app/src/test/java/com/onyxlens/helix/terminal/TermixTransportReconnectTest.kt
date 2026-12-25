@@ -134,6 +134,7 @@ class TermixTransportReconnectTest {
         runCurrent()
 
         assertTrue("stale socket emitted $events", events.isEmpty())
+        new.listener.onMessage(new, """{"type":"connected"}""")
         transport.sendInput("tab", "ls\r")
         assertTrue(new.sent.any { it.contains("\"type\":\"input\"") })
         assertEquals(2, ticketCounter.get())
