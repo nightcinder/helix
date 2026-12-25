@@ -115,6 +115,16 @@ class SpotifyOneSoundTest {
     }
 
     @Test
+    fun aPauseRefusedForTooManyCalls_saysThatItHasToWait() = runTest {
+        val vm = signedIn()
+        playsElsewhere()
+        spotify.answers[FakeSpotify.PAUSE] = { status(429) }
+        vm.pauseIfPlaying()
+        vm.await { it.noticeTopic == SpotifyNoticeTopic.VIDEO }
+        assertTrue(vm.uiState.value.mustWait)
+    }
+
+    @Test
     fun pauseWithoutAnswer_isSaid_alsoWhenTheQuestionGotNone() = runTest {
         val vm = signedIn()
         val gone = { MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) }

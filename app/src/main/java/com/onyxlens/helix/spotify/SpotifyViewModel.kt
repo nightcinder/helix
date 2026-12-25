@@ -148,7 +148,7 @@ data class SpotifyUiState(
     val isQueueLoading: Boolean = false,
     /** Could not be read the last time, so an empty list says nothing about the account. */
     val failedLists: Set<SpotifyList> = emptySet(),
-    /** Added to the queue from here, and not played yet as far as Spotify said. */
+    /** Added to the queue from here in the last few seconds. */
     val justQueuedUris: Set<String> = emptySet(),
     val pendingQueueUris: Set<String> = emptySet(),
     val pendingLikeUris: Set<String> = emptySet(),
@@ -331,7 +331,8 @@ class SpotifyViewModel(
     private fun tellNotPaused(error: Throwable?) {
         if (error != null) {
             val line = "Spotify could not be paused for the video. ${spotifyProblem(error, playerCommand = true)}"
-            tell(line, topic = SpotifyNoticeTopic.VIDEO, retry = ::pauseIfPlaying)
+            val mustWait = error is SpotifyApiException.RateLimited
+            tell(line, mustWait, topic = SpotifyNoticeTopic.VIDEO, retry = ::pauseIfPlaying)
         } else if (_uiState.value.noticeTopic == SpotifyNoticeTopic.VIDEO) {
             tell(null)
         }

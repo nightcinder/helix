@@ -450,13 +450,11 @@ fun HelixTreeApp(
     // Sign-in stays the entry gate.
     if (!dashboardUiState.authState.isAuthenticated) {
         AuthScreen(
-            sessionState = dashboardUiState.authState,
+            config = dashboardUiState.authState.config,
             isLoading = dashboardUiState.isLoading,
             errorMessage = dashboardUiState.errorMessage,
-            onSignInPasskey = { dashboardViewModel.signInWithPasskey(it) },
-            onSilentRefresh = { dashboardViewModel.silentRefresh() },
-            onSignOut = { dashboardViewModel.signOut() },
-            onUpdateConfig = { dashboardViewModel.updateAuthentikConfig(it) },
+            onSignIn = { dashboardViewModel.signInWithPasskey() },
+            onSaveServers = dashboardViewModel::updateAuthentikConfig,
             modifier = modifier,
         )
         return

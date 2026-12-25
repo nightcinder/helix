@@ -106,13 +106,11 @@ fun DashboardScreen(
     if (!isAuthenticated) {
         val authUiState by viewModel.uiState.collectAsStateWithLifecycle()
         AuthScreen(
-            sessionState = authUiState.authState,
+            config = authUiState.authState.config,
             isLoading = authUiState.isLoading,
             errorMessage = authUiState.errorMessage,
-            onSignInPasskey = { viewModel.signInWithPasskey(it) },
-            onSilentRefresh = { viewModel.silentRefresh() },
-            onSignOut = { viewModel.signOut() },
-            onUpdateConfig = { viewModel.updateAuthentikConfig(it) },
+            onSignIn = { viewModel.signInWithPasskey() },
+            onSaveServers = viewModel::updateAuthentikConfig,
         )
         return
     }

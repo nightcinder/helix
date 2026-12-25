@@ -8,11 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import androidx.xr.compose.platform.LocalSpatialCapabilities
@@ -46,7 +41,6 @@ import androidx.xr.compose.subspace.layout.width
 import androidx.xr.compose.unit.DpVolumeSize
 import com.onyxlens.helix.core.spatial.SpatialPanelId
 import com.onyxlens.helix.ui.cockpit.CockpitDock
-import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.cockpit.MediaSlotMode
 import com.onyxlens.helix.ui.cockpit.CompactSlotKind
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
@@ -90,14 +84,11 @@ import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.stream.settingsInUse
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
-import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixEdge
-import com.onyxlens.helix.ui.theme.HelixIcons
-import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 
-/** Small media slot below the centre panel: music card, mini video, or the stream while watching. */
+/** Small media slot below the centre panel: music card or mini video. */
 internal const val SLOT_WIDTH_DP = 640
 private const val MUSIC_SLOT_HEIGHT_DP = 420
 private const val VIDEO_MINI_HEIGHT_DP = 360
@@ -167,7 +158,6 @@ fun AndroidXrCockpitScreen(
         mediaVisible = mediaVisible,
         available = mediaAvailable,
         hostProvidesOwnSurface = mediaHost.providesOwnVideoSurface,
-        streaming = streamUnderWay,
     )
     LaunchedEffect(mediaVisible) {
         if (!mediaVisible) {
@@ -406,8 +396,8 @@ fun AndroidXrCockpitScreen(
         // 5. Unified media slot.
         //   A (music): the list of sources with Spotify beside it, in a small panel under the centre slot.
         //   C (video): a video plays in the same panel, a little higher.
-        //   B (watching): the video takes the centre slot. The small panel keeps the list and Spotify, or takes the
-        //   Moonlight stream while one runs.
+        //   B (watching): the video takes the centre slot. The small panel keeps the list and
+        //   Spotify.
         // One panel for both heights, so that a video that starts does not build its page anew.
         // A host that draws its own video (an embedded client) gets a video-height panel instead of Helix's surface.
         val slotHeightDp = if (slotLayout.compact == CompactSlotKind.CONTENT_WITH_VIDEO) {
@@ -430,45 +420,6 @@ fun AndroidXrCockpitScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 MediaArea(mediaHost, slotState(MediaPlacement.COMPACT), Modifier.fillMaxSize())
-            }
-        }
-        // State B: the Moonlight stream drops into the small slot with a Swap back control.
-        if (slotLayout.streamInSlot) SpatialPanel(
-            modifier = SubspaceModifier
-                .width(SLOT_WIDTH_DP.dp)
-                .height(VIDEO_MINI_HEIGHT_DP.dp)
-                .offset(0.dp, (slotTopDp - VIDEO_MINI_HEIGHT_DP / 2).dp, 10.dp)
-                .movable()
-                .resizable(),
-        ) {
-            Surface(
-                color = HelixPanel,
-                shape = RoundedCornerShape(PanelCorner),
-                border = HelixEdge.Panel,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    CanOpenSettings(settings::open) {
-                        CenterPanel(
-                            streamViewModel = streamViewModel,
-                            dashboardViewModel = dashboardViewModel,
-                            modifier = Modifier.fillMaxSize(),
-                            monitoringViewModel = monitoringViewModel,
-                        )
-                    }
-                    Button(
-                        onClick = { watching = false },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HelixAction,
-                            contentColor = HelixOnAction,
-                        ),
-                        shape = RoundedCornerShape(PanelCorner),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).height(DockTouchTarget),
-                    ) {
-                        Icon(HelixIcons.Swap, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Swap back", fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
             }
         }
     }

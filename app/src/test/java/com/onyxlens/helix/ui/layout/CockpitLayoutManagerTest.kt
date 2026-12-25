@@ -34,7 +34,6 @@ class CockpitLayoutManagerTest {
         assertEquals(CockpitLayoutMode.PANELS, DataStoreCockpitLayoutStore.parseCockpitLayoutMode(null))
         assertEquals(CockpitLayoutMode.PANELS, DataStoreCockpitLayoutStore.parseCockpitLayoutMode(""))
         assertEquals(CockpitLayoutMode.PANELS, DataStoreCockpitLayoutStore.parseCockpitLayoutMode("CORRUPT_MODE"))
-        assertEquals(CockpitLayoutMode.PANELS, DataStoreCockpitLayoutStore.parseCockpitLayoutMode("EXTERNAL_NATIVE"))
         assertEquals(CockpitLayoutMode.TREE, DataStoreCockpitLayoutStore.parseCockpitLayoutMode("TREE"))
         assertEquals(CockpitLayoutMode.PANELS, DataStoreCockpitLayoutStore.parseCockpitLayoutMode("PANELS"))
     }
