@@ -40,6 +40,7 @@ What it fakes, through the same interfaces the app uses:
 - Docker, files and live metrics: canned Termix replies (`FakeTermixServer`), read by the real API clients. Three stacks and two loose containers on `core`, one stack on `nas`, and a small file tree. Actions and writes change nothing.
 - Monitoring: three alerts (Grafana, Uptime Kuma, Prometheus), two newer images (Diun) and host metrics.
 - Terminal: a stub shell that answers `hostname`, `whoami`, `uptime` and `echo`.
+- House: has its place in every layout, also without `HELIX_HOUSE_URL`. The window says that House is not connected.
 
 Some of the fake homelab is awkward on purpose. Use it to see how a screen behaves when things go wrong:
 

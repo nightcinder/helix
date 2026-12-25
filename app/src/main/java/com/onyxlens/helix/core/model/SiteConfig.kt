@@ -36,6 +36,9 @@ object SiteConfig {
      */
     const val HOST_ALIASES: String = BuildConfig.HELIX_HOST_ALIASES
 
+    /** Address of the house service. Blank, as in every public build: House is not in the app at all. */
+    const val HOUSE_URL: String = BuildConfig.HELIX_HOUSE_URL
+
     // Effective host-name settings: the build-time values above, swappable at runtime (and by tests).
     @Volatile var streamHostName: String = STREAM_HOST_NAME
     @Volatile var wolHost: String = WOL_HOST

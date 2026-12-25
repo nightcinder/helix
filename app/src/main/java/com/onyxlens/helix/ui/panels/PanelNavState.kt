@@ -1,10 +1,24 @@
 package com.onyxlens.helix.ui.panels
 
-/** The three top-level areas of the panel cockpit (nav destinations / Home Space tabs). */
+/**
+ * The top-level areas of the panel cockpit (nav destinations / Home Space tabs). The order is saved with the screen,
+ * so a new one goes last.
+ */
 enum class CockpitArea(val title: String) {
     STREAM("Stream"),
     TERMINAL("Terminal"),
     WORKSPACE("Workspace"),
+    HOUSE("House"),
+}
+
+/** The areas this build has, in the order they are drawn. */
+fun cockpitAreas(houseEnabled: Boolean): List<CockpitArea> =
+    CockpitArea.entries.filter { it != CockpitArea.HOUSE || houseEnabled }
+
+/** What is in front in the right wing of Full Space. The order is saved with the screen. */
+enum class RightWing(val area: CockpitArea) {
+    WORKSPACE(CockpitArea.WORKSPACE),
+    HOUSE(CockpitArea.HOUSE),
 }
 
 /** Tabs inside the right wing. */
@@ -41,16 +55,35 @@ fun overflowMenuEntries(canDetach: Boolean, hasSession: Boolean, hasTrackpad: Bo
     add(OverflowEntry(OverflowAction.SIGN_OUT, "Sign out"))
 }
 
+/** The right wing after a press on one of the two dock items that share it. */
+data class RightWingPress(val nav: PanelNavState, val visible: Boolean)
+
+/**
+ * Pressing the item that is in front hides the wing. Any other press opens the wing at that item, which is then also
+ * the tab of Home Space.
+ */
+fun pressRightWing(nav: PanelNavState, wing: RightWing, wingVisible: Boolean): RightWingPress =
+    if (wingVisible && nav.rightWing == wing) {
+        RightWingPress(nav, visible = false)
+    } else {
+        RightWingPress(nav.selectArea(wing.area), visible = true)
+    }
+
 /** Immutable navigation state shared by the phone, Home Space and Full Space layouts. */
 data class PanelNavState(
     val area: CockpitArea = CockpitArea.STREAM,
     val rightTab: RightTab = RightTab.WORKSPACE,
     val leftTab: LeftTab = LeftTab.TERMINAL,
+    val rightWing: RightWing = RightWing.WORKSPACE,
 ) {
-    fun selectArea(next: CockpitArea): PanelNavState = copy(area = next)
+    /** Workspace and House are also what the right wing shows, so the wing follows when one of them is picked. */
+    fun selectArea(next: CockpitArea): PanelNavState = copy(
+        area = next,
+        rightWing = RightWing.entries.firstOrNull { it.area == next } ?: rightWing,
+    )
 
     /** Picking a right-wing tab also brings the workspace area to the front. */
-    fun selectRightTab(tab: RightTab): PanelNavState = copy(rightTab = tab, area = CockpitArea.WORKSPACE)
+    fun selectRightTab(tab: RightTab): PanelNavState = copy(rightTab = tab).selectArea(CockpitArea.WORKSPACE)
 
     /** Picking a terminal-wing tab also brings the terminal area to the front. */
     fun selectLeftTab(tab: LeftTab): PanelNavState = copy(leftTab = tab, area = CockpitArea.TERMINAL)
@@ -67,19 +100,31 @@ data class PanelNavState(
     val alertsInFront: Boolean
         get() = area == CockpitArea.WORKSPACE && rightTab == RightTab.ALERTS
 
+    /** The same in Full Space, where the wing counts and not the area. */
+    val alertsInWing: Boolean
+        get() = rightWing == RightWing.WORKSPACE && rightTab == RightTab.ALERTS
+
     /** On wide screens terminal and right wing share one split pane. */
     val isSplitArea: Boolean
         get() = area == CockpitArea.TERMINAL || area == CockpitArea.WORKSPACE
 
-    fun toSaveable(): List<Int> = listOf(area.ordinal, rightTab.ordinal, leftTab.ordinal)
+    fun toSaveable(): List<Int> = listOf(area.ordinal, rightTab.ordinal, leftTab.ordinal, rightWing.ordinal)
 
     companion object {
-        fun fromSaveable(values: List<Int>): PanelNavState? {
-            if (values.size != 3) return null
+        /** Versions before House saved no right wing. */
+        private const val SAVED_BEFORE_HOUSE = 3
+        private const val SAVED_NOW = 4
+
+        /** Null when [values] make no place, or a place that this build does not have. */
+        fun fromSaveable(values: List<Int>, houseEnabled: Boolean = false): PanelNavState? {
+            if (values.size != SAVED_BEFORE_HOUSE && values.size != SAVED_NOW) return null
+            val area = CockpitArea.entries.getOrNull(values[0])?.takeIf { it in cockpitAreas(houseEnabled) }
+            val wing = RightWing.entries.getOrNull(values.getOrElse(SAVED_BEFORE_HOUSE) { 0 })
             return PanelNavState(
-                area = CockpitArea.entries.getOrNull(values[0]) ?: return null,
+                area = area ?: return null,
                 rightTab = RightTab.entries.getOrNull(values[1]) ?: return null,
                 leftTab = LeftTab.entries.getOrNull(values[2]) ?: return null,
+                rightWing = (wing ?: return null).takeIf { houseEnabled } ?: RightWing.WORKSPACE,
             )
         }
 

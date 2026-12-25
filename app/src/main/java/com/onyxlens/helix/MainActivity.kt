@@ -41,6 +41,7 @@ import com.onyxlens.helix.ui.cockpit.PlezyHostBridge
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.dashboard.DashboardDestination
 import com.onyxlens.helix.ui.dashboard.DashboardScreen
+import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
 import kotlinx.coroutines.launch
@@ -238,6 +239,7 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     LocalCockpitLayoutManager provides appContainer.cockpitLayoutManager,
                     LocalNetworkLocation provides appContainer.networkLocation,
+                    LocalHouseEnabled provides appContainer.houseEnabled,
                     LocalSpotifyViewModel provides spotifyViewModel,
                     LocalEmbeddedMediaHost provides mediaChooserHost,
                     LocalUrxrCursorController provides cursorController,

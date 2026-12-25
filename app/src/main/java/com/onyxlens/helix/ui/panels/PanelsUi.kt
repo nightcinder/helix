@@ -178,6 +178,7 @@ internal fun CockpitArea.icon(): ImageVector = when (this) {
     CockpitArea.STREAM -> HelixIcons.Screen
     CockpitArea.TERMINAL -> HelixIcons.Terminal
     CockpitArea.WORKSPACE -> HelixIcons.Stack
+    CockpitArea.HOUSE -> HelixIcons.House
 }
 
 /**

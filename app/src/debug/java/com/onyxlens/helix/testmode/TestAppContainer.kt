@@ -66,4 +66,6 @@ class TestAppContainer(
         MutableStateFlow(NetworkLocation.LAN).asStateFlow()
 
     override fun refreshNetworkLocation() = Unit
+
+    override val houseEnabled: Boolean = true
 }

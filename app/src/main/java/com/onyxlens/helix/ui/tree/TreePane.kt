@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -33,11 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.TermixSnippet
+import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixError
@@ -49,6 +53,8 @@ import com.onyxlens.helix.ui.theme.HelixStatus
 import com.onyxlens.helix.ui.theme.HelixStatusDot
 import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
 import com.onyxlens.helix.ui.toHelixStatus
 
 /**
@@ -68,6 +74,9 @@ fun TreePane(
     filter: String = "",
     onFilterChange: (String) -> Unit = {},
     onRequestConfirm: ((TreeNode, NodeAction) -> Unit)? = null,
+    houseSelected: Boolean = false,
+    /** Null: this build has no House, so there is no row for it. */
+    onOpenHouse: (() -> Unit)? = null,
 ) {
     Surface(modifier) {
       Column(Modifier.fillMaxSize()) {
@@ -87,6 +96,8 @@ fun TreePane(
             singleLine = true,
             shape = RoundedCornerShape(CornerMedium),
         )
+        // House is no host: it has no address, no status and no menu, so it is a row of its own above them.
+        if (onOpenHouse != null && houseMatches(filter)) HouseRow(houseSelected, onOpenHouse)
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
@@ -115,6 +126,36 @@ fun TreePane(
             }
         }
       }
+    }
+}
+
+private const val HOUSE_LABEL = "House"
+
+internal fun houseMatches(filter: String): Boolean = HOUSE_LABEL.contains(filter.trim(), ignoreCase = true)
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun HouseRow(selected: Boolean, onOpen: () -> Unit) {
+    val colors = helixItemColors(selected)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .helixItem(colors, RoundedCornerShape(CornerMedium))
+            .selectable(selected = selected, role = Role.Button, onClick = onOpen)
+            .heightIn(min = DockTouchTarget)
+            // The room the arrow takes in the rows below.
+            .padding(start = 32.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(HelixIcons.House, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(18.dp))
+        Text(
+            HOUSE_LABEL,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.content,
+        )
     }
 }
 

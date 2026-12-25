@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +48,8 @@ import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
+import com.onyxlens.helix.ui.house.HousePanel
+import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
@@ -69,9 +72,10 @@ import com.onyxlens.helix.ui.workspace.WorkspaceLinks
 /** Width at which phone/tablet layouts switch to the terminal + right-wing two-pane split. */
 private val WIDE_BREAKPOINT = 840.dp
 
-private val PanelNavStateSaver = listSaver<PanelNavState, Int>(
+/** [start] is where a saved place that this build cannot open ends up. */
+internal fun panelNavStateSaver(houseEnabled: Boolean, start: CockpitArea) = listSaver<PanelNavState, Int>(
     save = { it.toSaveable() },
-    restore = { PanelNavState.fromSaveable(it) ?: PanelNavState() },
+    restore = { PanelNavState.fromSaveable(it, houseEnabled) ?: PanelNavState(area = start) },
 )
 
 /**
@@ -96,7 +100,10 @@ fun HelixPanelsHost(
 ) {
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     // Single nav state for every layout so tabs survive Home Space <-> Full Space switches.
-    var nav by rememberSaveable(initialArea, stateSaver = PanelNavStateSaver) {
+    val houseEnabled = LocalHouseEnabled.current
+    val areas = cockpitAreas(houseEnabled)
+    val navSaver = remember(houseEnabled, initialArea) { panelNavStateSaver(houseEnabled, initialArea) }
+    var nav by rememberSaveable(initialArea, stateSaver = navSaver) {
         mutableStateOf(PanelNavState(area = initialArea))
     }
     var showSession by rememberSaveable { mutableStateOf(false) }
@@ -206,7 +213,7 @@ fun HelixPanelsHost(
         }?.value ?: (0 to false)
         val tabsSlot: @Composable () -> Unit = {
             AreaTabs(
-                areas = CockpitArea.entries,
+                areas = areas,
                 selected = nav.area,
                 onSelect = { nav = nav.selectArea(it) },
                 modifier = Modifier.dockRank(DockRank.TABS),
@@ -309,13 +316,14 @@ fun HelixPanelsHost(
     }
 
     if (isAndroidXr) {
-        // Android XR Home Space: ONE panel, the three areas as top-level tabs.
+        // Android XR Home Space: ONE panel, the areas as top-level tabs.
         Column(modifier = modifier.fillMaxSize()) {
             header(areaTabs = true)
             when (nav.area) {
                 CockpitArea.STREAM -> center(Modifier.weight(1f))
                 CockpitArea.TERMINAL -> terminal(Modifier.weight(1f))
                 CockpitArea.WORKSPACE -> rightWing(Modifier.weight(1f))
+                CockpitArea.HOUSE -> HousePanel(Modifier.weight(1f))
             }
         }
         return
@@ -328,7 +336,7 @@ fun HelixPanelsHost(
     val reducedMotion = rememberReducedMotion()
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            CockpitArea.entries.forEach { area ->
+            areas.forEach { area ->
                 item(
                     icon = { Icon(area.icon(), contentDescription = area.title) },
                     label = { androidx.compose.material3.Text(area.title) },
@@ -384,6 +392,7 @@ fun HelixPanelsHost(
                         CockpitArea.STREAM -> center(Modifier.fillMaxSize())
                         CockpitArea.TERMINAL -> terminal(Modifier.fillMaxSize())
                         CockpitArea.WORKSPACE -> rightWing(Modifier.fillMaxSize())
+                        CockpitArea.HOUSE -> HousePanel()
                     }
                 }
             }

@@ -39,6 +39,7 @@ import com.onyxlens.helix.ui.cockpit.assertButtonsInView
 import com.onyxlens.helix.ui.cockpit.buttonSpan
 import com.onyxlens.helix.ui.cockpit.dockWidths
 import com.onyxlens.helix.ui.cockpit.drawnLabels
+import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
@@ -77,6 +78,12 @@ class HomeHeaderTest {
     private val phoneButtons = listOf("Stream status", "Alerts, 12 active", "Menu")
     private val controls = listOf("Keys", "Clipboard", "Disconnect")
 
+    /** At every width from the narrowest panel of Home Space. */
+    private fun assertAllInView(names: List<String>) = dockWidths(HOME_NARROWEST_DP, WIDEST_DP).forEach { width ->
+        setWidth(width)
+        composeRule.assertButtonsInView(names, width)
+    }
+
     private fun setWidth(to: Int) {
         composeRule.runOnIdle { widthDp = to }
         composeRule.waitForIdle()
@@ -95,20 +102,34 @@ class HomeHeaderTest {
     @Test
     fun idle_everythingIsInViewAtEveryWidth() {
         show(xr = true)
-        dockWidths(HOME_NARROWEST_DP, WIDEST_DP).forEach { width ->
-            setWidth(width)
-            composeRule.assertButtonsInView(buttons, width)
-        }
+        assertAllInView(buttons)
+    }
+
+    @Test
+    fun withHouseAsTheFourthTab_everythingIsInViewAtEveryWidth() {
+        show(xr = true, house = true)
+        assertAllInView(buttons + "House")
+        startStream()
+        assertAllInView(buttons + "House" + controls)
+    }
+
+    @Test
+    fun withHouse_theDisplayShowsOnlyWhereItLeavesTheButtonsTheirRoom() {
+        show(xr = true, house = true)
+        // The width at which a fixed threshold once let the display push the last buttons out.
+        setWidth(840)
+        assertTrue(composeRule.drawnLabels(listOf("Full Space")).isEmpty())
+        composeRule.assertButtonsInView(buttons + "House", 840)
+        setWidth(WIDEST_DP)
+        assertEquals(1, composeRule.drawnLabels(listOf(DISPLAY)).size)
+        assertEquals(1, composeRule.drawnLabels(listOf("House")).size)
     }
 
     @Test
     fun streaming_everythingIsInViewAtEveryWidth() {
         show(xr = true)
         startStream()
-        dockWidths(HOME_NARROWEST_DP, WIDEST_DP).forEach { width ->
-            setWidth(width)
-            composeRule.assertButtonsInView(buttons + controls, width)
-        }
+        assertAllInView(buttons + controls)
     }
 
     @Test
@@ -161,7 +182,7 @@ class HomeHeaderTest {
         assertTrue(composeRule.drawnLabels(listOf(DISPLAY)).isEmpty())
     }
 
-    private fun show(xr: Boolean) {
+    private fun show(xr: Boolean, house: Boolean = false) {
         val repo = FakeWorkspaceTreeRepository()
         val displays = DisplayBackendDetector(FakeSpatialProbe(xrPresent = xr))
         val dashboard = DashboardViewModel(
@@ -178,7 +199,7 @@ class HomeHeaderTest {
         val spatial = SpatialViewModel(displays).apply { detectDisplayBackend() }
         val monitoring = MonitoringViewModel(TwelveAlerts)
         composeRule.setContent {
-            CompositionLocalProvider(LocalEmbeddedMediaHost provides SomeMedia) {
+            CompositionLocalProvider(LocalEmbeddedMediaHost provides SomeMedia, LocalHouseEnabled provides house) {
                 HelixTheme {
                     Box(Modifier.width(widthDp.dp)) {
                         HelixPanelsHost(

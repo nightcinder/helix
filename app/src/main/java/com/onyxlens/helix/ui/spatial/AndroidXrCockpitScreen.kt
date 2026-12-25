@@ -60,6 +60,8 @@ import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.mediaSlotMode
 import com.onyxlens.helix.ui.cockpit.sidePanelVisible
+import com.onyxlens.helix.ui.house.HousePanel
+import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.panels.CenterPanel
 import com.onyxlens.helix.ui.panels.ErrorBanner
 import com.onyxlens.helix.ui.panels.NetworkLocation
@@ -69,7 +71,7 @@ import com.onyxlens.helix.ui.panels.OverflowEntry
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
-import com.onyxlens.helix.ui.panels.RightTab
+import com.onyxlens.helix.ui.panels.RightWing
 import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.panels.SessionPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
@@ -161,7 +163,6 @@ fun AndroidXrCockpitScreen(
     val leftRequested = spatialUiState.panels[SpatialPanelId.LEFT_TERMINAL]?.visible != false
     val rightRequested = spatialUiState.panels[SpatialPanelId.RIGHT_WORKSPACE]?.visible != false
     val leftVisible = sidePanelVisible(leftRequested, mode)
-    val rightVisible = sidePanelVisible(rightRequested, mode)
     // Media is off by default: missing from the map means hidden.
     val mediaVisible = spatialUiState.panels[SpatialPanelId.FLOATING_MEDIA]?.visible == true
     val mediaAvailable = mediaHost.isAvailable()
@@ -170,6 +171,11 @@ fun AndroidXrCockpitScreen(
     // Keep Orbiter subcomposition reading fresh nav state & callbacks (Orbiter lambdas can capture stale closures).
     val currentNav by rememberUpdatedState(nav)
     val currentOnNavChange by rememberUpdatedState(onNavChange)
+    val rightItems = RightWingItems(nav, rightRequested, mode) { next, wingVisible ->
+        spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, wingVisible)
+        currentOnNavChange(next)
+    }
+    val currentRightItems by rememberUpdatedState(rightItems)
     val currentOnRequestHomeSpace by rememberUpdatedState(onRequestHomeSpace)
     val currentOnShowSession by rememberUpdatedState(onShowSession)
     val slotState = { placement: MediaPlacement ->
@@ -195,6 +201,7 @@ fun AndroidXrCockpitScreen(
             .ifBlank { NetworkLocationClassifier.DEFAULT_HOST },
     )
     val network = location.takeIf { it != NetworkLocation.CHECKING }?.label
+    val houseEnabled = LocalHouseEnabled.current
     val controlsSlot: @Composable () -> Unit = { StreamControls(streamViewModel, compact = false) }
     // Full Space has no Detach or Trackpad rows.
     val overflowEntries = overflowMenuEntries(canDetach = false, hasSession = true, hasTrackpad = false)
@@ -254,18 +261,21 @@ fun AndroidXrCockpitScreen(
                             overflow = { OverflowMenuButton(overflowEntries, onOverflow) },
                             terminalSelected = leftVisible,
                             onToggleTerminal = { spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL) },
-                            workspaceSelected = rightVisible,
-                            onToggleWorkspace = { spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE) },
+                            workspaceSelected = currentRightItems.isSelected(RightWing.WORKSPACE),
+                            onToggleWorkspace = { currentRightItems.press(RightWing.WORKSPACE) },
+                            houseSelected = currentRightItems.isSelected(RightWing.HOUSE),
+                            onToggleHouse = if (houseEnabled) {
+                                { currentRightItems.press(RightWing.HOUSE) }
+                            } else null,
                             mediaSelected = mediaVisible || mode == MediaSlotMode.WATCHING,
                             onToggleMedia = if (mediaAvailable) {
                                 { spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA) }
                             } else null,
                             alertCount = alertSummary.first,
                             hasCriticalAlerts = alertSummary.second,
-                            alertsSelected = rightVisible && currentNav.rightTab == RightTab.ALERTS,
+                            alertsSelected = currentRightItems.alertsSelected,
                             onOpenAlerts = {
-                                spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, true)
-                                currentOnNavChange(currentNav.showAlerts())
+                                currentRightItems.pressAlerts()
                                 workspaceViewModel.pages.leave()
                             },
                             streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
@@ -311,8 +321,8 @@ fun AndroidXrCockpitScreen(
             }
         }
 
-        // 3. Right Wing SpatialPanel: Workspace overview (hosts, needs attention, stacks)
-        if (rightVisible) SpatialPanel(
+        // 3. Right Wing SpatialPanel: Workspace (hosts, needs attention, stacks) or House, whichever is in front
+        if (rightItems.wingVisible) SpatialPanel(
             modifier = SubspaceModifier
                 .width(wingWidthDp.dp)
                 .height(wingHeightDp.dp)
@@ -327,7 +337,7 @@ fun AndroidXrCockpitScreen(
                 shape = RoundedCornerShape(PanelCorner),
                 border = HelixEdge.Panel,
             ) {
-                RightWingPanel(
+                if (currentNav.rightWing == RightWing.HOUSE) HousePanel() else RightWingPanel(
                     nav = currentNav,
                     onNavChange = currentOnNavChange,
                     dashboardViewModel = dashboardViewModel,

@@ -87,13 +87,13 @@ data class DockStreamChip(
 /**
  * The ONE header / pill dock used by Android XR (Orbiter), Home Space, phone/tablet and the URXR external display.
  * Items whose callback is null are not shown, so a host can leave out what its layout already provides.
- * Order, left to right: [leading] (area tabs), status chip, Terminal / Workspace / Media toggles, Alerts,
+ * Order, left to right: [leading] (area tabs), status chip, Terminal / Workspace / House / Media toggles, Alerts,
  * [streamControls] (only while streaming), Home/Full Space switch, [overflow] menu.
  *
  * The dock shows what fits in the room it gets ([DockRow]). Labels give way first, then the display in [leading], then
  * the text of the chip; if the icons alone are too wide, it takes a second row. Nothing is ever out of view.
  *
- * Terminal / Workspace / Media are toggles whose filled state shows visibility. Alerts appears only here.
+ * Terminal / Workspace / House / Media are toggles whose filled state shows visibility. Alerts appears only here.
  * The chip is the only connection status; its popover holds the details.
  */
 @Composable
@@ -103,6 +103,8 @@ fun CockpitDock(
     onToggleTerminal: (() -> Unit)? = null,
     workspaceSelected: Boolean = false,
     onToggleWorkspace: (() -> Unit)? = null,
+    houseSelected: Boolean = false,
+    onToggleHouse: (() -> Unit)? = null,
     mediaSelected: Boolean = false,
     onToggleMedia: (() -> Unit)? = null,
     alertCount: Int = 0,
@@ -132,12 +134,7 @@ fun CockpitDock(
         border = HelixEdge.Panel,
         modifier = modifier,
     ) {
-        val spread = when {
-            !fillWidth -> DockSpread.NONE
-            chipAtStart -> DockSpread.AFTER_CHIP
-            else -> DockSpread.BEFORE_CHIP
-        }
-        DockRow(modifier = Modifier.padding(DockShellPadding), spread = spread) {
+        DockRow(modifier = Modifier.padding(DockShellPadding), spread = dockSpread(fillWidth, chipAtStart)) {
             leading?.invoke()
             if (streamChipContent != null || streamChip != null) {
                 Box(modifier = Modifier.dockFlexible()) {
@@ -146,6 +143,7 @@ fun CockpitDock(
             }
             onToggleTerminal?.let { DockToggle(HelixIcons.Terminal, "Terminal", terminalSelected, it) }
             onToggleWorkspace?.let { DockToggle(HelixIcons.Stack, "Workspace", workspaceSelected, it) }
+            onToggleHouse?.let { DockToggle(HelixIcons.House, "House", houseSelected, it) }
             onToggleMedia?.let { DockToggle(HelixIcons.Media, "Media", mediaSelected, it) }
             onOpenAlerts?.let { DockAlertsButton(alertCount, hasCriticalAlerts, alertsSelected, it) }
             streamControls?.let { controls -> Box(modifier = Modifier.dockRank(DockRank.STREAM)) { controls() } }
@@ -153,6 +151,12 @@ fun CockpitDock(
             overflow?.invoke()
         }
     }
+}
+
+private fun dockSpread(fillWidth: Boolean, chipAtStart: Boolean): DockSpread = when {
+    !fillWidth -> DockSpread.NONE
+    chipAtStart -> DockSpread.AFTER_CHIP
+    else -> DockSpread.BEFORE_CHIP
 }
 
 /** Press-scaled, clipped, 48dp-minimum clickable surface shared by every dock item. */
