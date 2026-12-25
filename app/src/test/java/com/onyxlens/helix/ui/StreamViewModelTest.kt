@@ -19,6 +19,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
+import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -102,11 +103,12 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
     /** What the client says about a PC that Tailscale cannot reach; true while the device is away. */
     var away = false
 
-    override suspend fun outOfReach(config: StreamConfig): Boolean = away && awayRefusal(config.hostIp) != null
-
     var takesStreams: suspend (StreamConfig) -> Boolean = { true }
 
-    override suspend fun answers(config: StreamConfig): Boolean = takesStreams(config)
+    override suspend fun ask(config: StreamConfig): PcAnswer {
+        if (takesStreams(config)) return PcAnswer.Ready
+        return awayRefusal(config.hostIp)?.takeIf { away }?.let(PcAnswer::NoWay) ?: PcAnswer.Silent
+    }
 
     /** How the next connects end, first one first. Without an entry a connect works. */
     val endings = ArrayDeque<StreamFailure>()

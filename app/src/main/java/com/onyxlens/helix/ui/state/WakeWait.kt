@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.core.stream.WakeFailure
 import com.onyxlens.helix.core.stream.WakeRefusal
 
@@ -47,8 +48,8 @@ internal data class WakeWait(
     val seconds: Int = 0,
     /** What Termix last said about the PC; null when it did not answer. */
     val seenUp: Boolean? = false,
-    /** The second in which Termix first said that the PC is on; null while it does not say so. */
-    val upSince: Int? = null,
+    /** Why the PC could not be asked the last time, or null when it could. */
+    val noWay: String? = null,
     val starts: Int = 0,
     /** The number of the last start, see [com.onyxlens.helix.core.stream.StreamStarts]. */
     val start: Long = 0,
@@ -59,7 +60,7 @@ internal data class WakeWait(
     val shown: WakeState?
         get() = when (phase) {
             WakePhase.OVER -> failed
-            else -> WakeState.Waiting(host, seconds.toFloat() / WAIT_SECONDS, seenUp, starting = hasStart)
+            else -> WakeState.Waiting(host, seconds.toFloat() / WAIT_SECONDS, seenUp, hasStart, noWay != null)
         }
 
     /** A start of this wait is under way, so whoever ends the wait ends that as well. */
@@ -80,29 +81,26 @@ internal data class WakeWait(
             hasStart || later.seconds < WAIT_SECONDS -> later
             // The error of the last start says more than "it did not wake", unless somebody put it away.
             starts > 0 && isMine(session) -> later.over()
+            noWay != null ->
+                later.failedWith(if (seenUp == true) WakeFailure.ON_BUT_NO_WAY else WakeFailure.NO_WAY, noWay)
             else -> later.failedWith(whyNot(seenUp))
         }
     }
 
-    /** Termix only has a say in the words on the screen, and about a PC that is out of reach, see [pcAsked]. */
+    /** Termix only has a say in the words on the screen. */
     fun termixSaid(up: Boolean?): WakeWait = when {
         phase == WakePhase.SENDING || phase == WakePhase.OVER -> this
-        up == null -> copy(seenUp = null)
-        else -> copy(seenUp = up, upSince = (upSince ?: seconds).takeIf { up })
+        else -> copy(seenUp = up)
     }
 
     /**
-     * The PC was asked whether it takes a stream. One that is [outOfReach] may still be off, and the way may open when
-     * it is on, so the wait goes on. It is started all the same once Termix has said for a while that it is on, and in
-     * the last seconds whatever Termix says: from here nobody can tell whether it woke, and the start says why.
-     * [number] is for the start, if there is one.
+     * The PC was asked whether it takes a stream. While no way leads to it the wait goes on: the PC may still be off,
+     * and a way may open when it is on. The end of the wait then says so. [number] is for the start, if there is one.
      */
-    fun pcAsked(answers: Boolean, outOfReach: Boolean, number: Long): WakeWait {
-        val upForLong = upSince != null && seconds - upSince >= UP_FOR_LONG_SECONDS
-        val lastChance = seconds >= WAIT_SECONDS - LAST_SECONDS
-        val startNow = answers || (outOfReach && (upForLong || lastChance))
-        if (phase != WakePhase.WAITING || !startNow) return this
-        return copy(phase = WakePhase.ASKED, starts = starts + 1, start = number)
+    fun pcAsked(answer: PcAnswer, number: Long): WakeWait = when {
+        phase != WakePhase.WAITING -> this
+        answer == PcAnswer.Ready -> copy(phase = WakePhase.ASKED, starts = starts + 1, start = number, noWay = null)
+        else -> copy(noWay = (answer as? PcAnswer.NoWay)?.reason)
     }
 
     /** The client has taken the start. [session] is what it shows now. */
@@ -136,12 +134,6 @@ internal data class WakeWait(
     companion object {
         const val WAIT_SECONDS = 120
         const val MAX_STARTS = 4
-
-        /** Sunshine needs some seconds after its PC is up. */
-        const val UP_FOR_LONG_SECONDS = 20
-
-        /** Long enough for one more question to a PC that lets it time out. */
-        const val LAST_SECONDS = 20
 
         /** A PC that has just woken up answers before it can stream. The other failures need the user. */
         private val WORTH_ANOTHER_START = setOf(

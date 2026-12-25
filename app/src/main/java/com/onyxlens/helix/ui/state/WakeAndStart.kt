@@ -29,6 +29,8 @@ sealed interface WakeState {
         val seenUp: Boolean? = false,
         /** The PC takes streams, and one is being started. */
         val starting: Boolean = false,
+        /** No way leads to the PC from here at this moment. */
+        val noWay: Boolean = false,
     ) : WakeState
 
     data class Failed(
@@ -91,12 +93,10 @@ internal class WakeAndStart(
 
     private suspend fun askThePc() {
         if (wait.value.phase != WakePhase.WAITING) return
-        val asked = config()
-        val answers = client.answers(asked)
-        val outOfReach = !answers && client.outOfReach(asked)
+        val answer = client.ask(config())
         // The answer took a while, and another window may have been quicker.
         on { sessionIs(client.state.value) }
-        on { pcAsked(answers, outOfReach, nextStart()) }
+        on { pcAsked(answer, nextStart()) }
         val number = startUnderWay ?: return
         // Not taken when another window was quicker. The session it shows then ends this wait.
         client.connectIfFree(config().copy(start = number))

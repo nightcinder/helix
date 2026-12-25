@@ -5,6 +5,7 @@ import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.core.stream.WakeFailure
 import com.onyxlens.helix.core.stream.WakeRefusal
 import org.junit.Assert.assertEquals
@@ -25,7 +26,7 @@ class WakeWaitTest {
 
     private val sending = WakeWait(TermixHost(id = 3, name = "desk", ip = "192.0.2.20"))
     private val waiting = sending.wakeAnswered(null)
-    private val asked = waiting.pcAsked(answers = true, outOfReach = false, number = mine)
+    private val asked = waiting.pcAsked(PcAnswer.Ready, number = mine)
     private val starting = asked.startTaken(session(StreamConnectionStatus.Connecting))
     private val over = waiting.sessionIs(session(StreamConnectionStatus.Connected))
 
@@ -41,9 +42,9 @@ class WakeWaitTest {
         Event("the wake went out") { it.wakeAnswered(null) } to "WAITING - - - -",
         Event("the wake was refused") { it.wakeAnswered(WakeRefusal(WakeFailure.REFUSED)) } to "OVER - - - -",
         Event("the time is up") { it.seconds(WakeWait.WAIT_SECONDS) } to "- OVER ASKED STARTING -",
-        Event("the PC takes streams") { it.pcAsked(true, false, mine) } to "- ASKED - - -",
-        Event("the PC is silent") { it.pcAsked(false, false, mine) } to "- - - - -",
-        Event("the PC is out of reach") { it.pcAsked(false, true, mine) } to "- - - - -",
+        Event("the PC takes streams") { it.pcAsked(PcAnswer.Ready, mine) } to "- ASKED - - -",
+        Event("the PC is silent") { it.pcAsked(PcAnswer.Silent, mine) } to "- - - - -",
+        Event("the PC is out of reach") { it.pcAsked(PcAnswer.NoWay("away"), mine) } to "- - - - -",
         Event("the client took the start") { it.startTaken(session(StreamConnectionStatus.Connecting)) } to
             "- - STARTING - -",
         Event("the start streams") { it.sessionIs(session(StreamConnectionStatus.Connected)) } to "OVER OVER - OVER -",
@@ -112,7 +113,7 @@ class WakeWaitTest {
         var wait = waiting
         repeat(WakeWait.MAX_STARTS) {
             assertEquals("start ${it + 1}", WakePhase.WAITING, wait.phase)
-            wait = wait.pcAsked(true, false, mine).startTaken(notReady)
+            wait = wait.pcAsked(PcAnswer.Ready, mine).startTaken(notReady)
         }
         assertEquals(WakePhase.OVER, wait.phase)
 
@@ -121,29 +122,21 @@ class WakeWaitTest {
         assertEquals(WakePhase.OVER, late.sessionIs(notReady).phase)
     }
 
-    /** No start can reach the PC from here, but the user only hears that once it is not the PC that is off. */
+    /** From here nobody can tell whether the PC woke. The end of the wait says that, and never that it is off. */
     @Test
-    fun aPcOutOfReach_isStartedOnceTermixHasSaidForAWhileThatItIsOn() {
-        fun asked(wait: WakeWait) = wait.pcAsked(answers = false, outOfReach = true, number = mine).phase
-        val long = WakeWait.UP_FOR_LONG_SECONDS
-        assertEquals(WakePhase.WAITING, asked(waiting.seconds(long)))
-        val up = waiting.seconds(5).termixSaid(true)
-        assertEquals(WakePhase.WAITING, asked(up.seconds(long - 1)))
-        assertEquals(WakePhase.ASKED, asked(up.seconds(long - 1).termixSaid(true).termixSaid(null).seconds(1)))
-        assertEquals("it went off again", WakePhase.WAITING, asked(up.seconds(long).termixSaid(false).termixSaid(true)))
-    }
-
-    /** Nobody can tell from here whether the PC woke. The start at the end says what is in the way. */
-    @Test
-    fun aPcOutOfReach_isStartedInTheLastSeconds_whateverTermixSays() {
-        fun asked(wait: WakeWait) = wait.pcAsked(answers = false, outOfReach = true, number = mine).phase
-        val early = WakeWait.WAIT_SECONDS - WakeWait.LAST_SECONDS - 1
-        for (up in listOf(null, false)) {
-            assertEquals("$up", WakePhase.WAITING, asked(waiting.termixSaid(up).seconds(early)))
-            assertEquals("$up", WakePhase.ASKED, asked(waiting.termixSaid(up).seconds(early + 1)))
+    fun aPcWithoutAWayToIt_isNeverStarted_andTheEndSaysWhy() {
+        val end = WakeWait.WAIT_SECONDS
+        val noWay = waiting.pcAsked(PcAnswer.NoWay("Tailscale is starting"), mine)
+        assertEquals(WakePhase.WAITING, noWay.seconds(end - 1).phase)
+        assertEquals(true, (noWay.shown as WakeState.Waiting).noWay)
+        val ends = mapOf(null to WakeFailure.NO_WAY, false to WakeFailure.NO_WAY, true to WakeFailure.ON_BUT_NO_WAY)
+        for ((up, failure) in ends) {
+            val expected = WakeState.Failed(waiting.host, failure, "Tailscale is starting")
+            assertEquals("Termix said $up", expected, noWay.termixSaid(up).seconds(end).shown)
         }
-        val inReach = waiting.seconds(early + 1).pcAsked(answers = false, outOfReach = false, number = mine)
-        assertEquals("it is only silent", WakePhase.WAITING, inReach.phase)
+        val silent = noWay.pcAsked(PcAnswer.Silent, mine).seconds(end).shown as WakeState.Failed
+        assertEquals("a way opened, and the PC is silent", WakeFailure.DID_NOT_WAKE, silent.failure)
+        assertEquals("a way opened", WakePhase.ASKED, noWay.pcAsked(PcAnswer.Ready, mine).phase)
     }
 
     @Test

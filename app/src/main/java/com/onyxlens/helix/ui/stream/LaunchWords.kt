@@ -64,6 +64,7 @@ internal fun wakeView(wake: WakeState): LaunchView {
             title = "Waking $name",
             detail = when {
                 wake.starting -> "It is up. Starting video"
+                wake.noWay -> "Helix cannot reach $name from here yet. It keeps trying."
                 wake.seenUp == true -> "Termix says it is on. Waiting for Sunshine or Vibepollo."
                 wake.seenUp == null -> "Termix does not answer. Helix keeps asking $name itself."
                 else -> "It can take up to two minutes."
@@ -83,6 +84,10 @@ private fun notAwake(failure: WakeFailure, name: String, reason: String?) = when
     WakeFailure.DID_NOT_WAKE -> LaunchView.NotAwake("$name did not wake", "It may be off or unplugged.")
     WakeFailure.UNKNOWN ->
         LaunchView.NotAwake("$name did not wake", "Termix did not answer either, so it may still be on its way.")
+    WakeFailure.NO_WAY ->
+        LaunchView.NotAwake("Helix cannot reach $name from here", "It may also still be off.", technical = reason)
+    WakeFailure.ON_BUT_NO_WAY ->
+        LaunchView.NotAwake("Helix cannot reach $name from here", "Termix says it is on.", technical = reason)
     WakeFailure.NOT_STREAMING ->
         LaunchView.NotAwake(
             "$name is on, but does not stream",

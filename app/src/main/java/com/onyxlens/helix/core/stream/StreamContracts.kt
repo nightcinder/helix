@@ -10,6 +10,22 @@ import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
 import kotlinx.coroutines.flow.StateFlow
 
+/** What came of asking a PC whether it takes a stream. */
+sealed interface PcAnswer {
+    /** It takes streams, or the way to it needs the user, because a start then says what to do. */
+    data object Ready : PcAnswer
+
+    /** There is a way to it, and nothing answers. */
+    data object Silent : PcAnswer
+
+    /**
+     * It could not be asked: the device is away, and Tailscale is not ready or ends at another PC. So nobody here can
+     * tell whether the PC is on. That can change, when Tailscale is up or a VPN opens the direct way. [reason] is
+     * written for the screen.
+     */
+    data class NoWay(val reason: String) : PcAnswer
+}
+
 /** Whether, and over which way, a PC can be reached from where the device is now. */
 interface StreamReach {
     /**
@@ -18,17 +34,8 @@ interface StreamReach {
      */
     fun setAtHomeCheck(atHome: suspend () -> Boolean) {}
 
-    /**
-     * Asks once whether it is worth to start a stream now. True when the PC takes streams, and also when the way to it
-     * needs the user, because a start then says what to do. False while nothing answers.
-     */
-    suspend fun answers(config: StreamConfig): Boolean = true
-
-    /**
-     * True when no way leads from here to the PC even if it is on: the device is away, and Tailscale is not ready or
-     * ends at another PC. That can change, for example when Tailscale is up or a VPN opens the direct way.
-     */
-    suspend fun outOfReach(config: StreamConfig): Boolean = false
+    /** Asks once whether a stream can start now. Never starts anything. */
+    suspend fun ask(config: StreamConfig): PcAnswer = PcAnswer.Ready
 
     /** Why Tailscale cannot reach [hostIp], or null when it can. The direct way may be open all the same. */
     fun awayRefusal(hostIp: String): String? = null

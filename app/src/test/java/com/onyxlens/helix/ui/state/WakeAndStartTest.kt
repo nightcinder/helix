@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -298,38 +299,24 @@ class WakeAndStartTest {
         assertEquals(StreamConnectionStatus.Connected, client.state.value.status)
     }
 
+    /** Also when each question takes long, as with a Tailscale that hangs, and whatever Termix says about the PC. */
     @Test
-    fun awayFromHome_aPcThatTailscaleDoesNotReach_isSaidSoonAfterItIsOn() = runTest {
+    fun awayFromHome_aPcWithoutAWayToIt_endsWithTheReason_andCanBeWokenAgain() = runTest {
         client.away = true
         client.refusalAwayFromHome = { "Only nas can stream away from home." }
-        client.endings += StreamFailure.AWAY_FROM_HOME
-        wakeUp()
-        advanceTimeBy(60_000)
-        assertTrue("it may still be off", wake is WakeState.Waiting)
-        waker.up = true
-        advanceTimeBy(40_000)
-        assertNull(wake)
-        assertEquals(1, client.connects)
-        assertEquals(StreamFailure.AWAY_FROM_HOME, viewModel.uiState.value.streamState.failure)
-    }
-
-    /** Nobody but this device looks for the PC, and it cannot see it. "Did not wake" would be a guess. */
-    @Test
-    fun awayFromHome_aPcOutOfReach_endsWithTheReason_whateverTermixSays() = runTest {
-        client.away = true
-        client.refusalAwayFromHome = { "Only nas can stream away from home." }
-        for ((round, up) in listOf(false, null).withIndex()) {
+        val ends = listOf(false to WakeFailure.NO_WAY, null to WakeFailure.NO_WAY, true to WakeFailure.ON_BUT_NO_WAY)
+        for ((up, failure) in ends) for (seconds in listOf(0L, 13L, 26L)) {
             waker.up = up
-            client.endings += StreamFailure.AWAY_FROM_HOME
+            client.takesStreams = {
+                delay(seconds * 1_000)
+                false
+            }
             wakeUp()
-            advanceTimeBy(90_000)
-            assertEquals("no start before the end", round, client.connects)
-            advanceTimeBy(40_000)
-            assertNull(wake)
-            assertEquals(round + 1, client.connects)
-            assertEquals(StreamFailure.AWAY_FROM_HOME, viewModel.uiState.value.streamState.failure)
-            viewModel.dismissError()
-            runCurrent()
+            advanceTimeBy(110_000)
+            assertTrue("a way may still open", wake is WakeState.Waiting)
+            advanceTimeBy(15_000)
+            assertEquals(WakeState.Failed(desk, failure, "Only nas can stream away from home."), wake)
+            assertEquals(0, client.connects)
         }
     }
 

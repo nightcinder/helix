@@ -37,4 +37,10 @@ enum class WakeFailure {
 
     /** The PC is on, but nothing on it takes streams. */
     NOT_STREAMING,
+
+    /** No way leads to the PC from here, so it is not known whether it woke. */
+    NO_WAY,
+
+    /** No way leads to the PC from here, and Termix says that it is on. */
+    ON_BUT_NO_WAY,
 }

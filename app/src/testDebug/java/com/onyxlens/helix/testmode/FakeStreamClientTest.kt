@@ -5,6 +5,7 @@ import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.PcAnswer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -70,7 +71,7 @@ class FakeStreamClientTest {
         client.connect(configFor("edge"))
         advanceUntilIdle()
         assertEquals(StreamFailure.NO_ANSWER, client.state.value.failure)
-        assertFalse(client.answers(configFor("edge")))
+        assertEquals(PcAnswer.Silent, client.ask(configFor("edge")))
     }
 
     @Test
@@ -79,7 +80,7 @@ class FakeStreamClientTest {
         client.connect(configFor("desktop"))
         advanceUntilIdle()
         assertEquals(StreamFailure.NO_ANSWER, client.state.value.failure)
-        assertEquals(listOf(false, false, false, true), List(4) { client.answers(configFor("desktop")) })
-        assertTrue(client.answers(configFor("core")))
+        assertEquals(listOf(false, false, false, true), List(4) { client.ask(configFor("desktop")) == PcAnswer.Ready })
+        assertEquals(PcAnswer.Ready, client.ask(configFor("core")))
     }
 }

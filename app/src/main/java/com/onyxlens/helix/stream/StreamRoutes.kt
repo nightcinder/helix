@@ -3,6 +3,7 @@ package com.onyxlens.helix.stream
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.tailnet.HomeTailnetAccess
 import com.onyxlens.helix.tailnet.LOOPBACK
@@ -53,34 +54,27 @@ internal class StreamRoutes(
         else -> StreamTransportMode.TAILNET
     }
 
-    /** See [com.onyxlens.helix.core.stream.StreamReach.answers]. */
-    suspend fun answers(config: StreamConfig): Boolean {
+    /** See [com.onyxlens.helix.core.stream.StreamReach.ask]. */
+    suspend fun ask(config: StreamConfig): PcAnswer {
         val mode = resolve(config)
-        if (mode == StreamTransportMode.DIRECT_UDP) return directProbe(config.hostIp, config.port)
+        if (mode == StreamTransportMode.DIRECT_UDP) {
+            return if (directProbe(config.hostIp, config.port)) PcAnswer.Ready else PcAnswer.Silent
+        }
         return try {
             // The relay itself always answers, so the PC behind it has to be asked.
             gateway(mode, config.hostIp).checkPairing(config.hostIp)
-            true
+            PcAnswer.Ready
         } catch (e: IOException) {
+            val noWay = PcAnswer.NoWay(e.message ?: TAILNET_UNAVAILABLE)
             when (e.toFailure(answered = false)) {
-                // Tailscale may only need a moment, and the PC behind it was not asked. See [outOfReach].
-                StreamFailure.NO_ANSWER, StreamFailure.TAILSCALE -> false
+                StreamFailure.NO_ANSWER -> PcAnswer.Silent
+                StreamFailure.TAILSCALE -> noWay
                 // Auto only came here because the direct way is closed, and that may be because the PC is still off.
-                StreamFailure.AWAY_FROM_HOME -> config.transportMode != StreamTransportMode.AUTO
-                else -> true
+                StreamFailure.AWAY_FROM_HOME ->
+                    if (config.transportMode == StreamTransportMode.AUTO) noWay else PcAnswer.Ready
+                else -> PcAnswer.Ready
             }
         }
-    }
-
-    /** See [com.onyxlens.helix.core.stream.StreamReach.outOfReach]. */
-    suspend fun outOfReach(config: StreamConfig): Boolean =
-        resolve(config) == StreamTransportMode.TAILNET && !opens(config.hostIp)
-
-    private suspend fun opens(hostIp: String): Boolean = try {
-        gateway(StreamTransportMode.TAILNET, hostIp)
-        true
-    } catch (_: StreamRouteException) {
-        false
     }
 
     /** Why [hostIp] cannot be reached over the relay, or null when it can. */

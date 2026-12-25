@@ -7,6 +7,7 @@ import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.core.stream.PcWaker
 import com.onyxlens.helix.core.stream.WakeFailure
 import com.onyxlens.helix.core.stream.WakeRefusal
@@ -89,7 +90,7 @@ class WakeStreamAuditTest {
         val mine = 7L
         val sending = WakeWait(desk)
         val waiting = sending.wakeAnswered(null)
-        val asked = waiting.pcAsked(answers = true, outOfReach = false, number = mine)
+        val asked = waiting.pcAsked(PcAnswer.Ready, number = mine)
         val starting = asked.startTaken(session(desk.ip, StreamConnectionStatus.Connecting, mine))
         val over = waiting.sessionIs(session(desk.ip, StreamConnectionStatus.Connected, mine))
         val states = listOf(sending, waiting, asked, starting, over)

@@ -12,6 +12,7 @@ import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
+import com.onyxlens.helix.core.stream.PcAnswer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,9 +111,9 @@ internal class FakeStreamClient(
     }
 
     /** Only somebody who waits for a wake asks, so asking often enough is what wakes the PC. */
-    override suspend fun answers(config: StreamConfig): Boolean {
+    override suspend fun ask(config: StreamConfig): PcAnswer {
         if (config.hostIp == DESKTOP_PC && ++asks % ASKS_UNTIL_AWAKE == 0) awake.update { it + DESKTOP_PC }
-        return config.hostIp in awake.value
+        return if (config.hostIp in awake.value) PcAnswer.Ready else PcAnswer.Silent
     }
 
     override suspend fun forgetPairing(config: StreamConfig) {

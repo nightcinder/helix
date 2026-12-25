@@ -11,6 +11,7 @@ import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.stream.nv.NvHttpException
 import com.onyxlens.helix.stream.nv.NvIdentityStore
@@ -674,28 +675,29 @@ class DirectStreamClientTest {
     }
 
     @Test
-    fun answers_asksThePcItselfAndNeverStartsAnything() = runTest {
+    fun ask_goesToThePcItselfAndNeverStartsAnything() = runTest {
         val h = Harness(this)
         try {
-            assertTrue(h.client.answers(h.config))
+            assertEquals(PcAnswer.Ready, h.client.ask(h.config))
             h.lan = false
             h.client.setAtHomeCheck { true }
-            assertFalse("at home, and nothing answers", h.client.answers(h.config))
+            assertEquals("at home, and nothing answers", PcAnswer.Silent, h.client.ask(h.config))
             assertEquals(0, h.tailnet.prepCount)
 
             h.client.setAtHomeCheck { false }
-            assertTrue(h.client.answers(h.config))
+            assertEquals(PcAnswer.Ready, h.client.ask(h.config))
             h.remoteGateway.checkError = IOException("timeout")
-            assertFalse("the relay is there, the PC is not", h.client.answers(h.config))
+            assertEquals("the relay is there, the PC is not", PcAnswer.Silent, h.client.ask(h.config))
             h.remoteGateway.checkError = NvHttpException("not ready")
-            assertTrue(h.client.answers(h.config))
+            assertEquals(PcAnswer.Ready, h.client.ask(h.config))
             val other = h.config.copy(hostIp = "192.0.2.40")
-            assertFalse("it may be off, and then the direct way is closed too", h.client.answers(other))
+            val elsewhere = PcAnswer.NoWay(h.client.awayRefusal(other.hostIp)!!)
+            assertEquals("Tailscale ends at another PC", elsewhere, h.client.ask(other))
             val forced = other.copy(transportMode = StreamTransportMode.TAILNET)
-            assertTrue("no other way will open up", h.client.answers(forced))
+            assertEquals("no other way will open up", PcAnswer.Ready, h.client.ask(forced))
             h.tailnet.prepareError = IOException("Sign in to Tailscale, then try again.")
-            assertFalse("Tailscale is not ready, and nobody asked the PC", h.client.answers(h.config))
-            assertTrue(h.client.outOfReach(h.config))
+            val notReady = PcAnswer.NoWay("Sign in to Tailscale, then try again.")
+            assertEquals("nobody asked the PC", notReady, h.client.ask(h.config))
 
             assertEquals(0, h.gateway.launches + h.remoteGateway.launches)
             assertEquals(StreamConnectionStatus.Disconnected, h.client.state.value.status)
@@ -863,18 +865,6 @@ class DirectStreamClientTest {
         } finally {
             Dispatchers.resetMain()
         }
-    }
-
-    @Test
-    fun outOfReach_onlyWhenAwayAndTailscaleEndsAtAnotherPc() = harnessTest { h ->
-        val other = h.config.copy(hostIp = "192.0.2.40")
-        h.client.setAtHomeCheck { true }
-        assertFalse("at home it is only silent", h.client.outOfReach(other))
-        h.client.setAtHomeCheck { false }
-        assertTrue(h.client.outOfReach(other))
-        h.lan = false
-        assertFalse("Tailscale ends at this one", h.client.outOfReach(h.config))
-        assertFalse(h.client.outOfReach(other.copy(transportMode = StreamTransportMode.DIRECT_UDP)))
     }
 
     @Test

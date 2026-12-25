@@ -11,6 +11,7 @@ import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
+import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.stream.nv.NvCrypto
 import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.stream.nv.NvHttpException
@@ -491,9 +492,7 @@ internal class DualPathMoonlightClient(
         routes.atHome = atHome
     }
 
-    override suspend fun answers(config: StreamConfig): Boolean = routes.answers(config)
-
-    override suspend fun outOfReach(config: StreamConfig): Boolean = routes.outOfReach(config)
+    override suspend fun ask(config: StreamConfig): PcAnswer = routes.ask(config)
 
     override fun awayRefusal(hostIp: String): String? = routes.awayRefusal(hostIp)
 }
