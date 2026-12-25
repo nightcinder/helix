@@ -55,6 +55,15 @@ internal fun balancedLevels(levels: Map<String, Int>, percent: Int): Map<String,
     }
 }
 
+/**
+ * A lamp that was off in this balance and is on in [shown] was turned on together with the others. It follows the bar
+ * from now on, as the brightest does, and the others keep their balance.
+ */
+private fun Map<String, Int>.joinedBy(shown: Map<String, Int>): Map<String, Int> {
+    val brightest = values.max()
+    return mapValues { (id, level) -> if (level == 0 && (shown[id] ?: 0) > 0) brightest else level }
+}
+
 /** What can be asked of lamps and curtains, one at a time and together. */
 class HouseLights internal constructor(
     private val uiState: MutableStateFlow<HouseUiState>,
@@ -109,16 +118,12 @@ class HouseLights internal constructor(
 
     /**
      * The levels from before the lamps of [room] were first moved together. At a low level all lamps read the same, so
-     * their balance cannot be read back from them. What ends a balance is in [HouseUiState.withReport] and [set], and
-     * a lamp that it has as off but that is on now ends it here.
+     * their balance cannot be read back from them. What ends a balance is in [HouseUiState.withReport] and [set].
      */
     private fun keepBalance(room: HouseRoom): Map<String, Int> {
         val state = uiState.value
         val shown = room.dimmableLamps.associate { it.id to state.shownPercent(it) }
-        val kept = state.balances[room.id]?.takeUnless { balance ->
-            balance.any { (id, level) -> level == 0 && (shown[id] ?: 0) > 0 }
-        }
-        val balance = kept ?: shown
+        val balance = state.balances[room.id]?.takeIf { kept -> kept.values.any { it > 0 } }?.joinedBy(shown) ?: shown
         uiState.update { it.copy(balances = it.balances + (room.id to balance)) }
         return balance
     }

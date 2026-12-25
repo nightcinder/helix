@@ -162,6 +162,49 @@ class HouseBalanceTest {
         }
     }
 
+    /** Everything that moves the lamps together, in every order of up to four. None of it may cost the balance. */
+    @Test
+    fun theBalance_survivesEveryOrder_alsoWhenALampThatWasOffJoins() = runTest(main.dispatcher) {
+        val moves = listOf(
+            Change("5") { model.lights.setAll("studio", 5) },
+            Change("0") { model.lights.setAll("studio", 0) },
+            Change("100") { model.lights.setAll("studio", 100) },
+            Change("switch") { model.lights.toggleAll("studio") },
+            Change("whole house off") { model.lights.turnAllOff() },
+        )
+        var orders = listOf(emptyList<Change>())
+        repeat(4) {
+            orders = orders.flatMap { order -> moves.map { order + it } }
+            for (order in orders) {
+                val name = order.joinToString { it.name }
+                with(Setup(lamp("corner", 0))) {
+                    order.forEach {
+                        it.act(this)
+                        house.follows()
+                    }
+                    val joined = model.level("corner") > 0
+                    all(80)
+                    assertEquals(name, listOf(80, 40), levels)
+                    assertTrue(name, model.level("corner") == 80 || !joined)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun lampsThatWereAllOff_makeTheirBalanceWhenTheyComeOn() = runTest(main.dispatcher) {
+        with(Setup()) {
+            house.reports("ceiling", 0)
+            house.reports("shelf", 0)
+            model.lights.toggleAll("studio")
+            house.follows()
+            assertEquals(listOf(80, 40), levels)
+            all(5)
+            all(100)
+            assertEquals(listOf(100, 50), levels)
+        }
+    }
+
     @Test
     fun allOffAndOn_reachesTheLampThatCannotDim_andNotTheOneThatDoesNotAnswer() = runTest(main.dispatcher) {
         with(Setup(fan, lamp("attic", 30).copy(answers = false))) {
