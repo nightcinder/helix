@@ -47,6 +47,16 @@ interface MoonlightStreamClient : StreamReach {
 
     suspend fun connect(config: StreamConfig = StreamConfig())
 
+    /**
+     * Starts [config] only while no other stream is under way, and says whether it did. For a start that nobody presses
+     * a button for at that moment: it must not take the place of one that somebody just asked for.
+     */
+    suspend fun connectIfFree(config: StreamConfig): Boolean {
+        if (state.value.status.isUnderWay) return false
+        connect(config)
+        return true
+    }
+
     suspend fun disconnect()
 
     fun attachSurface(surface: Surface)

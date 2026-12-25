@@ -10,6 +10,7 @@ import com.onyxlens.helix.stream.nv.DefaultNvGateway
 import com.onyxlens.helix.ui.cockpit.showWakeBolt
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.state.WakeState
 
 /** A PC on the launch screen. [canWake] is true when Termix or the build knows how to wake it. */
 @Immutable
@@ -115,10 +116,11 @@ internal fun launchView(
     hosts: LaunchHosts,
     askedAboutApp: Boolean,
     away: Boolean,
-): LaunchView = if (ui.wake != null && ui.streamState.status != StreamConnectionStatus.Pairing) {
-    wakeView(ui.wake)
-} else {
-    sessionView(ui, hosts, askedAboutApp, away)
+): LaunchView = when {
+    // Why a PC did not wake is old news once a stream is under way.
+    ui.wake is WakeState.Failed && ui.streamState.status.isUnderWay -> sessionView(ui, hosts, askedAboutApp, away)
+    ui.wake != null && ui.streamState.status != StreamConnectionStatus.Pairing -> wakeView(ui.wake)
+    else -> sessionView(ui, hosts, askedAboutApp, away)
 }
 
 private fun sessionView(

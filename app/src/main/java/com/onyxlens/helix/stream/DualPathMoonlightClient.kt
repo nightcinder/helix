@@ -101,6 +101,12 @@ internal class DualPathMoonlightClient(
 
     override suspend fun connect(config: StreamConfig) = operations.withLock { startLocked(config) }
 
+    override suspend fun connectIfFree(config: StreamConfig): Boolean = operations.withLock {
+        if (state.value.status.isUnderWay) return@withLock false
+        startLocked(config)
+        true
+    }
+
     /** Once begun it goes through: a window that closes now must not leave half a session behind. */
     private suspend fun startLocked(config: StreamConfig) = withContext(NonCancellable) {
         disconnectLocked()
@@ -108,7 +114,6 @@ internal class DualPathMoonlightClient(
         _state.value = StreamConnectionState(
             status = StreamConnectionStatus.Connecting,
             targetHostIp = config.hostIp,
-            targetApp = config.appTitle,
             stage = "Checking network",
             session = config,
         )

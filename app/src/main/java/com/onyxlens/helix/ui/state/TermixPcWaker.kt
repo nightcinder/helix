@@ -50,7 +50,8 @@ internal class TermixPcWaker(
         if (repository.refreshDashboard().isFailure) return null
         val now = repository.hosts.value.firstOrNull { it.id == host.id }
         val upByKey = monitoringRepository?.snapshot?.value?.hostUpByKey.orEmpty()
-        return now?.let { resolveHostStatus(it, repository.healthSummary.value, upByKey) } in UP
+        // A PC that Termix no longer lists may be on all the same.
+        return now?.let { resolveHostStatus(it, repository.healthSummary.value, upByKey) in UP }
     }
 
     private companion object {

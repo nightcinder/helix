@@ -336,6 +336,14 @@ class LaunchViewTest {
     }
 
     @Test
+    fun aWakeThatFailed_doesNotHideAStreamThatStarts() {
+        val failed = WakeState.Failed(desk, WakeFailure.DID_NOT_WAKE)
+        val connecting = StreamConnectionState(StreamConnectionStatus.Connecting, targetHostIp = nas.ip)
+        assertEquals(LaunchView.Connecting(null), view(picked(connecting).copy(wake = failed)))
+        assertTrue(view(picked().copy(wake = failed)) is LaunchView.NotAwake)
+    }
+
+    @Test
     fun everyWakeThatEndsWithoutAStream_hasWordsOfItsOwn() {
         val views = WakeFailure.entries.map { failure ->
             wakeView(WakeState.Failed(desk, failure, "Termix's words")) as LaunchView.NotAwake

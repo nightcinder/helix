@@ -301,6 +301,9 @@ class StreamViewModel(
     fun wakeAndStart(host: TermixHost, waker: PcWaker) {
         selectHost(host)
         endWait()
+        // Another window streams. The screen says so by itself, and a wake would end at once.
+        val session = streamClient.state.value
+        if (session.status.isUnderWay && session.session?.start !in myStarts) return
         _uiState.update { it.copy(wake = WakeState.Waiting(host)) }
         val next = WakeAndStart(
             host = host,
@@ -351,7 +354,12 @@ class StreamViewModel(
 
     /** Puts an error away and shows Start again. Does nothing to a stream that runs. */
     fun dismissError() {
-        if (_uiState.value.streamState.status in OVER) disconnect() else endWait()
+        val state = _uiState.value
+        val start = state.streamState.session?.start
+        endWait()
+        // What failed on the screen was the wake. The error behind it may be news for another window.
+        if (state.wake is WakeState.Failed && start !in myStarts) return
+        if (state.streamState.status in OVER) endSession(setOfNotNull(start))
     }
 
     /** Ends what the screen shows and what was asked for here. */

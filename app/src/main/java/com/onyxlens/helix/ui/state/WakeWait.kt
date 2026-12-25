@@ -109,7 +109,7 @@ internal data class WakeWait(
 
     /** The client shows something else, because of this wait or of another window. */
     fun sessionIs(session: StreamConnectionState): WakeWait = when (phase) {
-        WakePhase.SENDING, WakePhase.WAITING -> if (session.status in UNDER_WAY) over() else this
+        WakePhase.SENDING, WakePhase.WAITING -> if (session.status.isUnderWay) over() else this
         WakePhase.ASKED, WakePhase.OVER -> this
         WakePhase.STARTING -> when {
             // Another window ended it or started something else.
@@ -138,12 +138,6 @@ internal data class WakeWait(
         /** Sunshine needs some seconds after its PC is up. */
         const val UP_FOR_LONG_SECONDS = 20
 
-        private val UNDER_WAY = setOf(
-            StreamConnectionStatus.Connecting,
-            StreamConnectionStatus.Pairing,
-            StreamConnectionStatus.Connected,
-            StreamConnectionStatus.Reconnecting,
-        )
 
         /** A PC that has just woken up answers before it can stream. The other failures need the user. */
         private val WORTH_ANOTHER_START = setOf(

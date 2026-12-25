@@ -97,6 +97,13 @@ enum class StreamConnectionStatus {
 
     /** Native direct path: waiting for the owner to type [StreamConnectionState.pairingPin] on the host. */
     Pairing,
+    ;
+
+    /** From the start until the stream ends, also while it pairs or comes back. */
+    val isUnderWay: Boolean get() = when (this) {
+        Connecting, Pairing, Connected, Reconnecting -> true
+        Disconnected, Error, NotPaired -> false
+    }
 }
 
 /**

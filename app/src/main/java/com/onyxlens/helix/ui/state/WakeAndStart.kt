@@ -98,7 +98,8 @@ internal class WakeAndStart(
         on { sessionIs(client.state.value) }
         on { pcAsked(answers, outOfReach, nextStart()) }
         val number = startUnderWay ?: return
-        client.connect(config().copy(start = number))
+        // Not taken when another window was quicker. The session it shows then ends this wait.
+        client.connectIfFree(config().copy(start = number))
         on { startTaken(client.state.value) }
     }
 
