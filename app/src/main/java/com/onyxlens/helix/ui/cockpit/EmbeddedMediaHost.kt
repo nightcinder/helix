@@ -35,6 +35,20 @@ interface EmbeddedMediaHost {
     /** The slot content for [state]. Compact slot, expanded centre and the swap state all call this. */
     @Composable
     fun Content(state: EmbeddedMediaState, modifier: Modifier)
+
+    /** A video page is open, with its own bar. Only the Media panel's chooser has pages. */
+    val pageOpen: Boolean get() = false
+
+    /** Stops the video: it is about to leave the screen. */
+    fun pauseVideo() = Unit
+
+    /** Stops the video because something else takes the sound. Its page stays on screen. */
+    fun yieldSound() = pauseVideo()
+
+    /** What the host adds to the bar over its page. */
+    @Suppress("FunctionNaming") // Compose UI conventions.
+    @Composable
+    fun BarActions() = Unit
 }
 
 /** Where the host currently sits: the small slot under the centre panel, or the expanded centre slot. */
@@ -50,6 +64,10 @@ data class EmbeddedMediaState(
     val onOpenSettings: () -> Unit,
     /** Expand from the compact slot to the centre, or shrink back. */
     val onToggleExpand: () -> Unit,
+    /** The video page is in the centre, so this compact place shows the list of sources instead. */
+    val pageInCentre: Boolean = false,
+    /** The layout offers Enlarge (compact) or Shrink (centre) here. */
+    val canResize: Boolean = true,
 )
 
 /** Default implementation: Helix's own Spotify slot (music-only). */
@@ -100,17 +118,20 @@ data class MediaSlotLayout(
 
 /**
  * Pure placement rules for the three positions: compact slot, centre (expanded) and the swap-with-Moonlight state.
- * [mediaVisible] is the dock Media toggle, [available] whether the host has anything to show.
+ * [mediaVisible] is the dock Media toggle, [available] whether the host has anything to show, [streaming] whether a
+ * stream is under way. Without one there is nothing to swap with, so the small slot keeps Media next to the video.
  */
 fun mediaSlotLayout(
     mode: MediaSlotMode,
     mediaVisible: Boolean,
     available: Boolean,
     hostProvidesOwnSurface: Boolean,
+    streaming: Boolean,
 ): MediaSlotLayout {
     val watching = mode == MediaSlotMode.WATCHING
     val compact = when {
-        watching || !mediaVisible || !available -> CompactSlotKind.NONE
+        (watching && streaming) || !mediaVisible || !available -> CompactSlotKind.NONE
+        watching -> CompactSlotKind.CONTENT
         mode == MediaSlotMode.MUSIC -> CompactSlotKind.CONTENT
         hostProvidesOwnSurface -> CompactSlotKind.CONTENT_WITH_VIDEO
         else -> CompactSlotKind.NONE
@@ -118,6 +139,6 @@ fun mediaSlotLayout(
     return MediaSlotLayout(
         compact = compact,
         centerHostContent = watching,
-        streamInSlot = watching,
+        streamInSlot = watching && streaming,
     )
 }

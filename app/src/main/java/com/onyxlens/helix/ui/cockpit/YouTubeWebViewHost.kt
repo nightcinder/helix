@@ -2,24 +2,24 @@ package com.onyxlens.helix.ui.cockpit
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,11 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.onyxlens.helix.R
+import com.onyxlens.helix.media.youtube.PAUSE_VIDEOS_JS
+import com.onyxlens.helix.media.youtube.RESUME_VIDEO_JS
 import com.onyxlens.helix.media.youtube.SponsorBlockClient
 import com.onyxlens.helix.media.youtube.VideoUrlTransition
 import com.onyxlens.helix.media.youtube.YouTubeVideoLoadTracker
@@ -44,6 +48,9 @@ import com.onyxlens.helix.media.youtube.isAllowedYouTubeUrl
 import com.onyxlens.helix.media.youtube.stripWebViewUaToken
 import com.onyxlens.helix.ui.theme.HelixFilterChip
 import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.workspace.RowButton
+import com.onyxlens.helix.ui.workspace.RowIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,13 +62,15 @@ import kotlinx.coroutines.launch
  * Embeds authenticated `youtube.com` inside a hardened Android `WebView` with persistent cookies (for YouTube
  * Premium + user's Home/Subscriptions/History/Watch Later) and client-side SponsorBlock segment skipping.
  *
- * A single `WebView` instance is reused across compact slot and expanded center placements so playback continues
- * smoothly without reloading, and is tied to [lifecycle] (`ON_STOP` pauses, `ON_START` resumes, `ON_DESTROY` destroys).
+ * A single `WebView` instance is reused across compact slot and expanded center placements so the page is not loaded
+ * again, and is tied to [lifecycle] (`ON_STOP` pauses, `ON_START` resumes, `ON_DESTROY` destroys). A video that played
+ * before the view moved plays on after it ([YouTubePlayback]).
  */
 @Stable
 class YouTubeWebViewHost(
     private val lifecycle: Lifecycle,
     private val sponsorBlockClient: SponsorBlockClient,
+    onVideoStarted: () -> Unit = {},
 ) : EmbeddedMediaHost {
     override val id: String = "youtube"
     override val providesOwnVideoSurface: Boolean = true
@@ -74,14 +83,19 @@ class YouTubeWebViewHost(
     private var webViewDensityDpi: Int = 0
     private var fetchJob: Job? = null
     private var destroyed = false
-    private var videoActive by mutableStateOf(false)
+    private val playback = YouTubePlayback(onVideoStarted)
     private var sponsorBlockEnabled by mutableStateOf(true)
+
+    /** YouTube's own history has a page before this one. */
     private var canGoBack by mutableStateOf(false)
+
+    /** The page's process ended. Reload builds a new view. */
+    private var failed by mutableStateOf(false)
 
     private val lifecycleObserver = LifecycleEventObserver { _, event ->
         when (event) {
-            Lifecycle.Event.ON_STOP -> pausePlayback()
-            // pausePlayback() ends in WebView.onPause(); resume it when the app returns to the foreground
+            Lifecycle.Event.ON_STOP -> pauseVideo()
+            // pauseVideo() ends in WebView.onPause(); resume it when the app returns to the foreground
             // (Home, headset sleep, app switch), because Content stays composed while stopped.
             Lifecycle.Event.ON_START -> mainHandler.post { if (!destroyed) webView?.onResume() }
             Lifecycle.Event.ON_DESTROY -> destroy()
@@ -101,18 +115,40 @@ class YouTubeWebViewHost(
     override fun isAvailable(): Boolean = true
 
     @Composable
-    override fun hasVideo(): Boolean = videoActive
+    override fun hasVideo(): Boolean = playback.playing
 
-    /** Pauses active `<video>` playback when the user navigates back to the chooser or the Activity stops. */
-    fun pausePlayback() {
-        videoActive = false
+    /** Pauses the video and the view: the page is left, it leaves the screen or the Activity stops. */
+    override fun pauseVideo() {
+        yieldSound()
         mainHandler.post {
-            webView?.evaluateJavascript(
-                "document.querySelectorAll('video').forEach(function(v){if(!v.paused)v.pause();});",
-                null,
-            )
             webView?.onPause()
             CookieManager.getInstance().flush()
+        }
+    }
+
+    /** Spotify starts: only the video stops, the page stays in use. */
+    override fun yieldSound() {
+        playback.stopped()
+        mainHandler.post { webView?.evaluateJavascript(PAUSE_VIDEOS_JS, null) }
+    }
+
+    @Composable
+    override fun BarActions() {
+        if (canGoBack) RowButton(stringResource(R.string.media_previous_page), of = null) { webView?.goBack() }
+        HelixFilterChip(
+            selected = sponsorBlockEnabled,
+            onClick = {
+                val next = !sponsorBlockEnabled
+                sponsorBlockEnabled = next
+                webView?.evaluateJavascript("window.__helixSbEnabled=$next;", null)
+            },
+            label = {
+                Text(stringResource(R.string.media_skip_sponsors), style = MaterialTheme.typography.labelLarge)
+            },
+            modifier = Modifier.heightIn(min = DockTouchTarget),
+        )
+        RowIcon(HelixIcons.Refresh, stringResource(R.string.media_reload_youtube)) {
+            if (failed) failed = false else webView?.reload()
         }
     }
 
@@ -132,7 +168,7 @@ class YouTubeWebViewHost(
     private fun releaseWebView() {
         fetchJob?.cancel()
         fetchJob = null
-        videoActive = false
+        playback.stopped()
         canGoBack = false
         webViewDensityDpi = 0
         val wv = webView ?: return
@@ -154,31 +190,27 @@ class YouTubeWebViewHost(
             mainHandler.post { if (!destroyed) webView?.onResume() }
             onDispose { CookieManager.getInstance().flush() }
         }
-        Column(modifier = modifier.fillMaxSize()) {
-            if (!state.hasVideo) {
-                YouTubeControlsBar(
-                    canGoBack = canGoBack,
-                    sponsorBlockEnabled = sponsorBlockEnabled,
-                    onBack = { webView?.takeIf { it.canGoBack() }?.goBack() },
-                    onReload = { webView?.reload() },
-                    onToggleSponsorBlock = {
-                        val next = !sponsorBlockEnabled
-                        sponsorBlockEnabled = next
-                        mainHandler.post {
-                            webView?.evaluateJavascript("window.__helixSbEnabled=$next;", null)
-                        }
-                    },
+        if (failed) {
+            Box(modifier = modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.media_youtube_stopped),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HelixTextSecondary,
+                    textAlign = TextAlign.Center,
                 )
             }
-            AndroidView(
-                factory = {
-                    val wv = getOrCreateWebView(viewContext)
-                    (wv.parent as? ViewGroup)?.removeView(wv)
-                    wv
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+            return
         }
+        // The Back key goes through the pages of YouTube first. The arrow in the bar leaves at once.
+        BackHandler(enabled = canGoBack) { webView?.goBack() }
+        AndroidView(
+            factory = {
+                val wv = getOrCreateWebView(viewContext)
+                (wv.parent as? ViewGroup)?.removeView(wv)
+                wv
+            },
+            modifier = modifier.fillMaxSize(),
+        )
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -210,23 +242,8 @@ class YouTubeWebViewHost(
                 cm.setAcceptThirdPartyCookies(this, true)
             }
             addJavascriptInterface(YouTubeJsBridge(), JS_BRIDGE_NAME)
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    return !isAllowedYouTubeUrl(request?.url?.toString())
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    if (destroyed) return
-                    canGoBack = view?.canGoBack() == true
-                    // New page loads create a fresh JS context: reset video tracking, re-install bootstrap + toggle.
-                    videoLoadTracker.onPageFinished()
-                    view?.evaluateJavascript(buildSponsorBlockBootstrapJs(), null)
-                    view?.evaluateJavascript("window.__helixSbEnabled=$sponsorBlockEnabled;", null)
-                    handleUrlChange(url)
-                    CookieManager.getInstance().flush()
-                }
-            }
+            webViewClient = Client()
+            addOnAttachStateChangeListener(Moves())
             loadUrl(YOUTUBE_HOME_URL)
         }
         webView = wv
@@ -236,11 +253,10 @@ class YouTubeWebViewHost(
 
     private fun handleUrlChange(url: String?) {
         if (destroyed) return
-        canGoBack = webView?.canGoBack() == true
         when (val transition = videoLoadTracker.onUrlChanged(url)) {
             VideoUrlTransition.NoVideo -> {
                 fetchJob?.cancel()
-                videoActive = false
+                // The page reports the video itself when it goes. A move must not end here.
             }
             VideoUrlTransition.SameVideo -> Unit
             is VideoUrlTransition.NewVideo -> {
@@ -257,6 +273,56 @@ class YouTubeWebViewHost(
         }
     }
 
+    private inner class Client : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+            !isAllowedYouTubeUrl(request?.url?.toString())
+
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            canGoBack = view?.canGoBack() == true
+        }
+
+        // A new page has no video until it says so.
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) = playback.stopped()
+
+        override fun onPageFinished(view: WebView?, url: String?) {
+            super.onPageFinished(view, url)
+            if (destroyed) return
+            // New page loads create a fresh JS context: reset video tracking, re-install bootstrap + toggle.
+            videoLoadTracker.onPageFinished()
+            view?.evaluateJavascript(buildSponsorBlockBootstrapJs(), null)
+            view?.evaluateJavascript("window.__helixSbEnabled=$sponsorBlockEnabled;", null)
+            handleUrlChange(url)
+            CookieManager.getInstance().flush()
+        }
+
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            view?.let(::discard)
+            return true
+        }
+
+        /** The renderer of [view] is gone, which ends the app unless the view is given up. */
+        private fun discard(view: WebView) {
+            val current = view === webView
+            if (current) webView = null
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+            if (!current) return
+            fetchJob?.cancel()
+            playback.stopped()
+            canGoBack = false
+            failed = true
+        }
+    }
+
+    /** The view moves between places by leaving the window and joining it again. */
+    private inner class Moves : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) {
+            if (playback.isMoving) (view as WebView).evaluateJavascript(RESUME_VIDEO_JS, null)
+        }
+
+        override fun onViewDetachedFromWindow(view: View) = playback.viewLeftWindow()
+    }
+
     private inner class YouTubeJsBridge {
         @JavascriptInterface
         fun onVideoChanged(url: String?) {
@@ -269,49 +335,17 @@ class YouTubeWebViewHost(
 
         @JavascriptInterface
         fun onPlaybackStateChanged(isPlaying: Boolean) {
-            mainHandler.post { if (!destroyed) videoActive = isPlaying }
+            mainHandler.post { if (!destroyed) playback.reported(isPlaying) }
+        }
+
+        @JavascriptInterface
+        fun onResumed(isPlaying: Boolean) {
+            mainHandler.post { if (!destroyed) playback.resumed(isPlaying) }
         }
     }
 
     companion object {
         private const val YOUTUBE_HOME_URL = "https://www.youtube.com"
         private const val JS_BRIDGE_NAME = "HelixYouTube"
-    }
-}
-
-@Composable
-private fun YouTubeControlsBar(
-    canGoBack: Boolean,
-    sponsorBlockEnabled: Boolean,
-    onBack: () -> Unit,
-    onReload: () -> Unit,
-    onToggleSponsorBlock: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = DockTouchTarget)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-    ) {
-        IconButton(
-            onClick = onBack,
-            enabled = canGoBack,
-            modifier = Modifier.defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget),
-        ) {
-            Icon(HelixIcons.Back, contentDescription = "YouTube back")
-        }
-        IconButton(
-            onClick = onReload,
-            modifier = Modifier.defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget),
-        ) {
-            Icon(HelixIcons.Refresh, contentDescription = "Reload YouTube")
-        }
-        HelixFilterChip(
-            selected = sponsorBlockEnabled,
-            onClick = onToggleSponsorBlock,
-            label = { Text("SponsorBlock", fontSize = 14.sp) },
-        )
     }
 }

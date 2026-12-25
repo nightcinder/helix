@@ -174,6 +174,7 @@ data class UrxrCockpitLayout(
  * - Workspace and House share the right column (`weight 1.1`); the one asked for last is in it.
  * - Compact Media replaces either of them.
  * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column.
+ *   With [railBesideVideo] (a video page in the centre and no stream) the Media list takes the right column instead.
  * - Terminal steps aside while active video occupies the centre column.
  * - Settings take the right column from Workspace or House, and give it back when they close.
  */
@@ -185,12 +186,13 @@ fun urxrCockpitLayout(
     hasVideo: Boolean,
     settingsOpen: Boolean = false,
     houseRequested: Boolean = false,
+    railBesideVideo: Boolean = false,
 ): UrxrCockpitLayout {
     if (mediaOpen && (mediaExpanded || hasVideo)) {
         return UrxrCockpitLayout(
             showLeftTerminal = terminalRequested && !hasVideo,
             center = UrxrCenterSlot.MEDIA,
-            right = UrxrRightSlot.MOONLIGHT_COMPACT,
+            right = if (railBesideVideo) UrxrRightSlot.MEDIA_COMPACT else UrxrRightSlot.MOONLIGHT_COMPACT,
         )
     }
     if (mediaOpen) {
@@ -250,9 +252,21 @@ fun UrxrExternalCockpit(
 
     val mediaAvailable = mediaHost.isAvailable()
     val hasVideo = mediaHost.hasVideo()
+    val pageOpen = mediaHost.pageOpen
+    val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
+    val swap = remember { UrxrVideoSwap() }
+    val videoSwap = swap.next(videoPlaying = hasVideo, streamUnderWay = streamUnderWay)
     LaunchedEffect(mediaOpen) {
-        if (!mediaOpen) mediaExpanded = false
+        if (!mediaOpen) {
+            mediaExpanded = false
+            mediaHost.pauseVideo()
+        }
     }
+    // A stream that starts gets the centre, and a video page that is left gives it back.
+    LaunchedEffect(streamUnderWay) { if (streamUnderWay) mediaExpanded = false }
+    LaunchedEffect(pageOpen) { if (!pageOpen) mediaExpanded = false }
+    // The video stops with the glasses' screen.
+    DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
 
     val currentMediaOpen by rememberUpdatedState(mediaOpen)
     val currentMediaExpanded by rememberUpdatedState(mediaExpanded)
@@ -291,9 +305,10 @@ fun UrxrExternalCockpit(
         workspaceRequested = workspaceRequested,
         mediaOpen = mediaOpen && mediaAvailable,
         mediaExpanded = mediaExpanded,
-        hasVideo = hasVideo,
+        hasVideo = videoSwap || (mediaExpanded && hasVideo),
         settingsOpen = settingsOpen,
         houseRequested = houseRequested && houseEnabled,
+        railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
     )
 
     val streamSlice by streamViewModel.uiState.collectSlice {
@@ -306,7 +321,6 @@ fun UrxrExternalCockpit(
     val isActivelyStreaming = streamSlice.first
     val streamingControlsVisible = streamSlice.second
     val streamSized by streamViewModel.uiState.collectSlice { needsStreamSize(it.streamState) }
-    val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
     val resolution = streamSlice.third
     val alertSummary = monitoringViewModel?.uiState?.collectSlice {
         it.activeAlertCount to it.hasCriticalAlerts
@@ -334,6 +348,9 @@ fun UrxrExternalCockpit(
             placement = placement,
             hasVideo = hasVideo,
             canPlayVideo = true,
+            pageInCentre = placement == MediaPlacement.COMPACT && layout.center == UrxrCenterSlot.MEDIA,
+            // Nothing gives the centre back while the video holds it by itself.
+            canResize = placement == MediaPlacement.COMPACT || !videoSwap,
             onOpenSettings = {},
             onToggleExpand = { mediaExpanded = placement == MediaPlacement.COMPACT },
         )
@@ -481,7 +498,8 @@ fun UrxrExternalCockpit(
                             border = HelixEdge.Panel,
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                if (!hasVideo) {
+                                // A video page has its own bar, and only one bar stands over a video.
+                                if (!videoSwap && !pageOpen) {
                                     UrxrPanelHeader(
                                         title = "Media",
                                         actionLabel = "Collapse",
@@ -547,11 +565,13 @@ fun UrxrExternalCockpit(
                             border = HelixEdge.Panel,
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                UrxrPanelHeader(
-                                    title = "Media",
-                                    actionLabel = "Expand",
-                                    onAction = { mediaExpanded = true },
-                                )
+                                if (!pageOpen) {
+                                    UrxrPanelHeader(
+                                        title = "Media",
+                                        actionLabel = "Expand",
+                                        onAction = { mediaExpanded = true },
+                                    )
+                                }
                                 mediaHost.Content(
                                     state = mediaSlotState(MediaPlacement.COMPACT),
                                     modifier = Modifier
@@ -581,9 +601,9 @@ fun UrxrExternalCockpit(
                                     dashboardViewModel = dashboardViewModel,
                                     monitoringViewModel = monitoringViewModel,
                                 )
-                                // While video plays, urxrCockpitLayout keeps Media in the centre column,
-                                // so clearing mediaExpanded would do nothing. Hide the button then.
-                                if (!hasVideo) {
+                                // While the video holds the centre by itself, clearing mediaExpanded would do
+                                // nothing. Hide the button then.
+                                if (!videoSwap) {
                                     HelixButton(
                                         label = "Swap back",
                                         onClick = { mediaExpanded = false },

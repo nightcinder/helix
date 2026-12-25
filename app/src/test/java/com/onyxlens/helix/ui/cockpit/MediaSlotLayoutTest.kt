@@ -6,8 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaSlotLayoutTest {
-    private fun layout(mode: MediaSlotMode, visible: Boolean = true, available: Boolean = true, ownSurface: Boolean = false) =
-        mediaSlotLayout(mode, visible, available, ownSurface)
+    private fun layout(
+        mode: MediaSlotMode,
+        visible: Boolean = true,
+        available: Boolean = true,
+        ownSurface: Boolean = false,
+        streaming: Boolean = false,
+    ) = mediaSlotLayout(mode, visible, available, ownSurface, streaming)
 
     @Test
     fun musicShowsHostContentInCompactSlot() {
@@ -35,9 +40,18 @@ class MediaSlotLayoutTest {
     @Test
     fun hostWithOwnSurfaceGetsFullVideoPanelAndMovesToCentreWhenWatching() {
         assertEquals(CompactSlotKind.CONTENT_WITH_VIDEO, layout(MediaSlotMode.VIDEO_MINI, ownSurface = true).compact)
-        val watching = layout(MediaSlotMode.WATCHING, visible = false, ownSurface = true)
+        val watching = layout(MediaSlotMode.WATCHING, ownSurface = true, streaming = true)
         assertEquals(CompactSlotKind.NONE, watching.compact)
         assertTrue(watching.centerHostContent)
         assertTrue(watching.streamInSlot)
+    }
+
+    @Test
+    fun enlargedVideoWithoutStreamKeepsTheListBesideIt() {
+        val enlarged = layout(MediaSlotMode.WATCHING, ownSurface = true)
+        assertEquals(CompactSlotKind.CONTENT, enlarged.compact)
+        assertTrue(enlarged.centerHostContent)
+        assertFalse(enlarged.streamInSlot)
+        assertEquals(CompactSlotKind.NONE, layout(MediaSlotMode.WATCHING, visible = false).compact)
     }
 }

@@ -5,8 +5,14 @@
     <string name="media_source_plezy">Plezy</string>
     <string name="media_source_spotify">Spotify</string>
     <string name="media_source_youtube">YouTube</string>
-    <string name="media_source_youtube_soon">YouTube: coming soon</string>
-    <string name="media_change_source">Change source</string>
+    <string name="media_line_plezy">Movies and shows</string>
+    <string name="media_line_youtube">Videos</string>
+    <string name="media_enlarge">Enlarge</string>
+    <string name="media_shrink">Shrink</string>
+    <string name="media_previous_page">Previous page</string>
+    <string name="media_skip_sponsors">Skip sponsors</string>
+    <string name="media_reload_youtube">Reload YouTube</string>
+    <string name="media_youtube_stopped">YouTube stopped. Press Reload.</string>
     <string name="urxr_signed_out">Signed out on the phone. Sign in to Helix to use the glasses.</string>
     <item type="id" name="urxr_capture_surface_name" />
     <string name="urxr_capture_action">Capture</string>

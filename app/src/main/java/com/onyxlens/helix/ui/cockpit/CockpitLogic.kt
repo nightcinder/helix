@@ -132,8 +132,9 @@ enum class MediaSlotMode {
 }
 
 fun mediaSlotMode(hasVideo: Boolean, watching: Boolean): MediaSlotMode = when {
-    !hasVideo -> MediaSlotMode.MUSIC
+    // An enlarged video stays where it is when it is paused.
     watching -> MediaSlotMode.WATCHING
+    !hasVideo -> MediaSlotMode.MUSIC
     else -> MediaSlotMode.VIDEO_MINI
 }
 

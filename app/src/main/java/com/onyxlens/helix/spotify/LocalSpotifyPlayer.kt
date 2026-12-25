@@ -72,7 +72,16 @@ class LocalSpotifyPlayer(private val source: LocalSessionSource) {
         unregister = null
     }
 
-    fun togglePlayPause() = withSession { s -> if (s.snapshot().isPlaying) s.pause() else s.play() }
+    /** True when the player was told to play, false when to pause, null when it could not be told. */
+    fun togglePlayPause(): Boolean? {
+        var play: Boolean? = null
+        withSession { s ->
+            val wanted = !s.snapshot().isPlaying
+            if (wanted) s.play() else s.pause()
+            play = wanted
+        }
+        return play
+    }
 
     /** Pauses active local Spotify playback; returns true only if an active playing session was paused. */
     fun pauseIfPlaying(): Boolean {
@@ -87,9 +96,11 @@ class LocalSpotifyPlayer(private val source: LocalSessionSource) {
     fun previous() = withSession { it.previous() }
     fun seekTo(positionMs: Long) = withSession { it.seekTo(positionMs.coerceAtLeast(0L)) }
 
-    private fun withSession(block: (LocalSpotifySession) -> Unit) {
-        runCatching { source.spotifySession()?.let(block) }
+    /** Whether the player was told: there is one, and it took the command. */
+    private fun withSession(block: (LocalSpotifySession) -> Unit): Boolean {
+        val sent = runCatching { source.spotifySession()?.also(block) != null }.getOrDefault(false)
         refresh()
+        return sent
     }
 
     private fun compute(): LocalPlayerState {

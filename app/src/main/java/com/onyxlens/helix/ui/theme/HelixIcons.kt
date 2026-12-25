@@ -69,6 +69,7 @@ object HelixIcons {
     val Cube by outline("Cube", "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9")
     val Curtain by outline("Curtain", "M3 4h18M5 4v16c3-3 5-8 5-16M19 4v16c-3-3-5-8-5-16")
     val Disc by outline("Disc", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z")
+    val Enlarge by outline("Enlarge", "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7")
     val File by outline("File", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6")
     val Folder by outline("Folder", "M3 6h6l2 2.5h10V19H3z")
     val FullSpace by outline("FullSpace", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")

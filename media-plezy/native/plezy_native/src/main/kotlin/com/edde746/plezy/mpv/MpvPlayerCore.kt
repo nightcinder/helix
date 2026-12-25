@@ -26,6 +26,7 @@ import com.edde746.plezy.shared.FrameRateManager
 import com.edde746.plezy.shared.PlayerDebugLog
 import com.edde746.plezy.shared.PlayerDelegate
 import com.edde746.plezy.shared.PlayerSurfaceHost
+import com.edde746.plezy.shared.PlezyEmbedding
 import com.edde746.plezy.shared.SurfacePlayerCore
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -3458,9 +3459,7 @@ class MpvPlayerCore private constructor(
         Handler(Looper.getMainLooper()).post {
           sv?.holder?.removeCallback(this)
           osdSv?.holder?.removeCallback(osdSurfaceCallback)
-          if (container?.parent != null) {
-            contentView?.removeView(container)
-          }
+          PlezyEmbedding.removeVideo(container)
           settleDisposal(onComplete)
         }
       }.start()
@@ -3471,9 +3470,7 @@ class MpvPlayerCore private constructor(
       Handler(Looper.getMainLooper()).postAtFrontOfQueue {
         sv?.holder?.removeCallback(this)
         osdSv?.holder?.removeCallback(osdSurfaceCallback)
-        if (container?.parent != null) {
-          contentView?.removeView(container)
-        }
+        PlezyEmbedding.removeVideo(container)
       }
       settleDisposal(onComplete)
     }

@@ -24,6 +24,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaul
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +114,8 @@ fun HelixPanelsHost(
     val mediaAvailable = mediaHost.isAvailable()
     // 2D / Home Space media: the same slot content as Full Space, in a dialog (video needs Full Space).
     if (showMedia && !inFullSpace && mediaAvailable) {
+        // A video that was started in here does not go on after it is closed.
+        DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
         Dialog(
             onDismissRequest = { showMedia = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),

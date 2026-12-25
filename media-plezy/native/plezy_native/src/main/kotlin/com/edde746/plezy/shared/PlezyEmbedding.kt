@@ -69,6 +69,13 @@ object PlezyEmbedding {
     }
   }
 
+  /** A player closed: takes its container out of the panel it is in now, or out of the ones that wait for a panel. */
+  @JvmStatic
+  fun removeVideo(container: android.view.View?) {
+    parkedVideo.remove(container)
+    (container?.parent as? ViewGroup)?.removeView(container)
+  }
+
   private const val FLUTTER_VIEW = "io.flutter.embedding.android.FlutterView"
 
   @JvmStatic
