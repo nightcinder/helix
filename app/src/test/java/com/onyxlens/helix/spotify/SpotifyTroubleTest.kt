@@ -309,7 +309,12 @@ class SpotifyTroubleTest {
         val vm = signedIn()
         vm.addToQueue(song)
         vm.await { song.uri in it.justQueuedUris }
-        advanceTimeBy(SpotifyViewModel.ADDED_MS + 1)
-        vm.await { it.justQueuedUris.isEmpty() && it.pendingQueueUris.isEmpty() }
+        // The answer arrives on another thread, so its timer can start after the first step of this clock.
+        var steps = 0
+        while (vm.uiState.value.justQueuedUris.isNotEmpty() && steps++ < 50) {
+            letAnswersArrive(20)
+            advanceTimeBy(SpotifyViewModel.ADDED_MS + 1)
+        }
+        assertTrue(vm.uiState.value.justQueuedUris.isEmpty() && vm.uiState.value.pendingQueueUris.isEmpty())
     }
 }
