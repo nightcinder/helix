@@ -42,6 +42,7 @@ What it fakes, through the same interfaces the app uses:
 - House: a sample house (`SampleHouse`), also without `HELIX_HOUSE_URL`. Six rooms with lamps, curtains, doors, heating and scenes. It lives in memory: a command changes it after a moment, and it starts over with the process. Its pages (cameras, energy, music) are not connected.
 - Streams: the launch screen and its states, without a picture (`FakeStreamClient`).
 - Terminal: a stub shell that answers `hostname`, `whoami`, `uptime` and `echo`. On `core` and `nas` it opens at once.
+- Spotify: a sample account that is signed in, and a Spotify app on the device that plays without sound (`SampleSpotifyServer`, `SampleSpotifyApp`). Both show the same player. The real sign-in on the device is not used and stays as it is. YouTube and Plezy are the real ones, so they need a network.
 
 Some of the fake homelab is awkward on purpose. Use it to see how a screen behaves when things go wrong:
 
@@ -75,6 +76,12 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | House, `Test corner`, `Silent lamp` | Takes a command but never reports. The tile goes back and offers Retry. All lights in that room shows it too. |
 | House, `Test corner`, `Lost lamp` | Does not answer, so it cannot be set. |
 | House, `Test corner`, Connection to the house, `Lost` | The house cannot be reached. The window says so until you press Retry, which takes 2 seconds. |
+| Spotify, playlist `Morning coffee` | Holds the same song twice. `Stuck record` takes Play and stays silent. |
+| Spotify, playlist `Broken playlist` | Fails the first time. Retry brings its songs. |
+| Spotify, playlist `Slow playlist` | Takes 4 seconds, long enough to open something else. |
+| Spotify, playlist `Try a state` | Play a song to get what its name says: no notification access, no Spotify app, or an app that is closed. `Put everything back` ends that. `Be refused` gets a refusal. |
+| Spotify, search `too fast` | Spotify asks to wait 20 seconds. The line counts down, and until then nothing is sent, whatever you press. |
+| Spotify, search `sign out` | The sign-in ends. **Connect Spotify** then opens a page that does not exist, so start the app again. |
 
 The replies copy the source of Plugin-Docker 1.5.0, Plugin-File-Manager 1.5.0, Plugin-Host-Metrics 1.6.1 and plugin-sdk 2.13.1. After a Termix upgrade, compare them again (see `docs/upstream-contracts.md`). A delayed reply also honours the read timeout of the client that asked.
 

@@ -1,6 +1,5 @@
 package com.onyxlens.helix.ui.spotify
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w700dp-h1600dp")
 class SpotifyCollectionDetailTest {
 
     @get:Rule
@@ -56,7 +55,7 @@ class SpotifyCollectionDetailTest {
         val viewModel = offlineViewModel()
 
         composeRule.setContent {
-            HelixTheme { Column { SpotifyBrowse(state, viewModel) } }
+            HelixTheme { SpotifyPage(state, song = null, local = null, viewModel = viewModel) }
         }
         composeRule.waitForIdle()
 

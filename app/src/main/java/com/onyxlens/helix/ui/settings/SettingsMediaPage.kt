@@ -46,7 +46,6 @@ private fun SpotifyCard(viewModel: SpotifyViewModel, onOpenAdvanced: () -> Unit)
         icon = HelixIcons.Music,
         name = "Spotify",
         card = card,
-        actionEnabled = state.auth != SpotifyAuthState.Authorizing,
         onAction = {
             when (card.action) {
                 CardAction.SIGN_OUT -> viewModel.signOut()

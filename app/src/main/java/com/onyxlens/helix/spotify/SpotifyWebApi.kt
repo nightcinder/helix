@@ -96,8 +96,13 @@ class SpotifyWebApi(
     private val client: OkHttpClient,
     private val tokens: SpotifyTokenSource,
     private val baseUrl: String = DEFAULT_BASE_URL,
+    clockMs: () -> Long = ::steadyClockMs,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val rateLimit = SpotifyRateLimit(clockMs)
+
+    /** How long Spotify still wants no calls, and 0 when they are welcome. Until then each call fails at once. */
+    fun waitLeftSeconds(): Long = rateLimit.leftSeconds()
 
     /** Currently playing music track (`null` when 204 No Content or non-music item). */
     suspend fun currentlyPlaying(): Result<SpotifyNowPlaying?> =
@@ -279,48 +284,109 @@ class SpotifyWebApi(
         runCatching { json.parseToJsonElement(body).jsonObject }
             .getOrElse { throw SpotifyApiException.Malformed() }
 
+    private sealed interface RawResponse {
+        data class Http(val code: Int, val body: String, val retryAfter: Long?) : RawResponse
+        data class Network(val detail: String) : RawResponse
+    }
+
     private suspend fun call(
         method: String,
         segments: List<String>,
         query: Map<String, String> = emptyMap(),
         body: String? = null,
     ): Result<String> = withContext(Dispatchers.IO) {
-        var token = tokens.accessToken() ?: return@withContext Result.failure(SpotifyApiException.NotSignedIn())
-        for (attempt in 0..1) {
-            val url = buildUrl(segments, query)
-            val requestBody = when {
-                body != null -> body.toRequestBody(JSON_MEDIA)
-                method == "POST" || method == "PUT" -> EMPTY_BODY
-                else -> null
-            }
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer $token")
-                .method(method, requestBody)
-                .build()
-            val (code, text, retryAfter) = try {
-                client.newCall(request).execute().use { resp ->
-                    Triple(
-                        resp.code,
-                        resp.body.string(),
-                        resp.header("Retry-After")?.trim()?.toLongOrNull(),
-                    )
-                }
-            } catch (e: IOException) {
-                return@withContext Result.failure(SpotifyApiException.Network(e.message ?: "I/O error"))
-            }
-            when {
-                code in 200..299 -> return@withContext Result.success(text)
-                code == 401 && attempt == 0 ->
-                    token = tokens.refreshAfterUnauthorized(token) ?: break
-                code == 401 -> break
-                code == 403 -> return@withContext Result.failure(SpotifyApiException.Forbidden())
-                code == 404 -> return@withContext Result.failure(SpotifyApiException.NotFound())
-                code == 429 -> return@withContext Result.failure(SpotifyApiException.RateLimited(retryAfter))
-                else -> return@withContext Result.failure(SpotifyApiException.Http(code))
-            }
+        val wait = rateLimit.leftSeconds()
+        if (wait > 0) return@withContext Result.failure(SpotifyApiException.RateLimited(wait))
+        val initial = acquireToken()
+        if (initial !is SpotifyTokenResult.Token) {
+            return@withContext Result.failure(initial.toApiError(unauthorizedOnSignedOut = false))
         }
-        Result.failure(SpotifyApiException.Unauthorized())
+        executeWithRetry(method, segments, query, body, initial.accessToken)
+    }
+
+    private suspend fun acquireToken(): SpotifyTokenResult =
+        (tokens as? SpotifyAuthService)?.accessTokenResult(rateLimit) ?: tokens.accessTokenResult()
+
+    private suspend fun refreshToken(stale: String): SpotifyTokenResult =
+        (tokens as? SpotifyAuthService)?.refreshAfterUnauthorizedResult(stale, rateLimit)
+            ?: tokens.refreshAfterUnauthorizedResult(stale)
+
+    private fun SpotifyTokenResult.toApiError(unauthorizedOnSignedOut: Boolean): SpotifyApiException = when (this) {
+        is SpotifyTokenResult.Token -> SpotifyApiException.Unauthorized()
+        SpotifyTokenResult.SignedOut ->
+            if (unauthorizedOnSignedOut) SpotifyApiException.Unauthorized() else SpotifyApiException.NotSignedIn()
+        is SpotifyTokenResult.RateLimited -> {
+            if (rateLimit.leftSeconds() == 0L) rateLimit.refused(retryAfterSeconds)
+            SpotifyApiException.RateLimited(rateLimit.leftSeconds())
+        }
+        is SpotifyTokenResult.HttpError -> SpotifyApiException.Http(code)
+        is SpotifyTokenResult.NetworkError -> SpotifyApiException.Network(detail)
+        SpotifyTokenResult.Malformed -> SpotifyApiException.Malformed()
+    }
+
+    private suspend fun executeWithRetry(
+        method: String,
+        segments: List<String>,
+        query: Map<String, String>,
+        body: String?,
+        initialToken: String,
+    ): Result<String> {
+        var token = initialToken
+        var outcome: Result<String>? = null
+        for (attempt in 0..1) {
+            when (val raw = executeRaw(buildRequest(method, segments, query, body, token))) {
+                is RawResponse.Network -> outcome = Result.failure(SpotifyApiException.Network(raw.detail))
+                is RawResponse.Http -> if (raw.code == HTTP_UNAUTHORIZED && attempt == 0) {
+                    when (val refreshed = refreshToken(token)) {
+                        is SpotifyTokenResult.Token -> token = refreshed.accessToken
+                        else -> outcome = Result.failure(refreshed.toApiError(unauthorizedOnSignedOut = true))
+                    }
+                } else {
+                    outcome = mapHttpResponse(raw)
+                }
+            }
+            if (outcome != null) break
+        }
+        return outcome ?: Result.failure(SpotifyApiException.Unauthorized())
+    }
+
+    private fun buildRequest(
+        method: String,
+        segments: List<String>,
+        query: Map<String, String>,
+        body: String?,
+        token: String,
+    ): Request {
+        val requestBody = when {
+            body != null -> body.toRequestBody(JSON_MEDIA)
+            method == "POST" || method == "PUT" -> EMPTY_BODY
+            else -> null
+        }
+        return Request.Builder()
+            .url(buildUrl(segments, query))
+            .header("Authorization", "Bearer $token")
+            .method(method, requestBody)
+            .build()
+    }
+
+    private fun executeRaw(request: Request): RawResponse = try {
+        client.newCall(request).execute().use { resp ->
+            RawResponse.Http(resp.code, resp.body.string(), resp.header("Retry-After")?.trim()?.toLongOrNull())
+        }
+    } catch (e: IOException) {
+        RawResponse.Network(e.message ?: "I/O error")
+    }
+
+    private fun mapHttpResponse(resp: RawResponse.Http): Result<String> = when {
+        resp.code in HTTP_OK_MIN..HTTP_OK_MAX -> Result.success(resp.body)
+        resp.code == HTTP_UNAUTHORIZED -> Result.failure(SpotifyApiException.Unauthorized())
+        resp.code == HTTP_FORBIDDEN -> Result.failure(SpotifyApiException.Forbidden())
+        resp.code == HTTP_NOT_FOUND -> Result.failure(SpotifyApiException.NotFound())
+        resp.code == HTTP_TOO_MANY_REQUESTS -> {
+            rateLimit.refused(resp.retryAfter)
+            Result.failure(SpotifyApiException.RateLimited(rateLimit.leftSeconds()))
+        }
+        else -> Result.failure(SpotifyApiException.Http(resp.code))
     }
 
     private fun buildUrl(segments: List<String>, query: Map<String, String>): HttpUrl =
@@ -383,6 +449,12 @@ class SpotifyWebApi(
         const val SEARCH_LIMIT = 10
         const val LIBRARY_BATCH = 40
         private const val PAGE = 50
+        private const val HTTP_OK_MIN = 200
+        private const val HTTP_OK_MAX = 299
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_NOT_FOUND = 404
+        private const val HTTP_TOO_MANY_REQUESTS = 429
         private val JSON_MEDIA = "application/json".toMediaType()
         private val EMPTY_BODY = ByteArray(0).toRequestBody(null)
     }

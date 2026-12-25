@@ -3,6 +3,7 @@ package com.onyxlens.helix.spotify
 import com.onyxlens.helix.auth.CryptoStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,12 +39,28 @@ sealed interface SpotifyCallbackResult {
     data class Failed(val message: String) : SpotifyCallbackResult
 }
 
+/** Outcome of obtaining or refreshing a bearer token, preserving transient errors for callers. */
+sealed interface SpotifyTokenResult {
+    data class Token(val accessToken: String) : SpotifyTokenResult
+    data object SignedOut : SpotifyTokenResult
+    data class RateLimited(val retryAfterSeconds: Long?) : SpotifyTokenResult
+    data class HttpError(val code: Int) : SpotifyTokenResult
+    data class NetworkError(val detail: String) : SpotifyTokenResult
+    data object Malformed : SpotifyTokenResult
+}
+
 /** Supplies Web API bearer tokens; refreshes transparently. */
 interface SpotifyTokenSource {
     suspend fun accessToken(): String?
 
     /** Called after a 401 for [stale]; returns a usable replacement token or null (signed out). */
     suspend fun refreshAfterUnauthorized(stale: String): String?
+
+    suspend fun accessTokenResult(): SpotifyTokenResult =
+        accessToken()?.let { SpotifyTokenResult.Token(it) } ?: SpotifyTokenResult.SignedOut
+
+    suspend fun refreshAfterUnauthorizedResult(stale: String): SpotifyTokenResult =
+        refreshAfterUnauthorized(stale)?.let { SpotifyTokenResult.Token(it) } ?: SpotifyTokenResult.SignedOut
 }
 
 /**
@@ -75,8 +92,14 @@ class SpotifyAuthService(
 
     private sealed interface TokenOutcome {
         data class Ok(val token: TokenResponse) : TokenOutcome
-        data class Rejected(val code: Int) : TokenOutcome
-        data class Failure(val message: String) : TokenOutcome
+        data class Rejected(val code: Int, val retryAfterSeconds: Long? = null) : TokenOutcome
+        data class NetworkFailure(val message: String) : TokenOutcome
+        data class Malformed(val message: String) : TokenOutcome
+    }
+
+    private sealed interface CallbackCheck {
+        data class Ready(val code: String, val verifier: String, val clientId: String) : CallbackCheck
+        data class Done(val result: SpotifyCallbackResult) : CallbackCheck
     }
 
     /**
@@ -102,27 +125,28 @@ class SpotifyAuthService(
     }
 
     /** Generates verifier + state, persists them (one-shot) and returns the authorize URL to open in the browser. */
-    suspend fun beginAuthorization(): Result<String> {
+    suspend fun beginAuthorization(): Result<String> = tokenMutex.withLock {
         val clientId = config.clientId()
         if (clientId == null) {
             _state.value = SpotifyAuthState.NotConfigured
-            return Result.failure(IllegalStateException(NOT_CONFIGURED))
+            Result.failure(IllegalStateException(NOT_CONFIGURED))
+        } else {
+            val verifier = Pkce.newVerifier(random)
+            val state = Pkce.newState(random)
+            store.putString(KEY_VERIFIER, verifier)
+            store.putString(KEY_PENDING_STATE, state)
+            val url = "$accountsBaseUrl/authorize".toHttpUrl().newBuilder()
+                .addQueryParameter("client_id", clientId)
+                .addQueryParameter("response_type", "code")
+                .addQueryParameter("redirect_uri", REDIRECT_URI)
+                .addQueryParameter("code_challenge_method", "S256")
+                .addQueryParameter("code_challenge", Pkce.challengeS256(verifier))
+                .addQueryParameter("state", state)
+                .addQueryParameter("scope", SCOPES.joinToString(" "))
+                .build()
+            _state.value = SpotifyAuthState.Authorizing
+            Result.success(url.toString())
         }
-        val verifier = Pkce.newVerifier(random)
-        val state = Pkce.newState(random)
-        store.putString(KEY_VERIFIER, verifier)
-        store.putString(KEY_PENDING_STATE, state)
-        val url = "$accountsBaseUrl/authorize".toHttpUrl().newBuilder()
-            .addQueryParameter("client_id", clientId)
-            .addQueryParameter("response_type", "code")
-            .addQueryParameter("redirect_uri", REDIRECT_URI)
-            .addQueryParameter("code_challenge_method", "S256")
-            .addQueryParameter("code_challenge", Pkce.challengeS256(verifier))
-            .addQueryParameter("state", state)
-            .addQueryParameter("scope", SCOPES.joinToString(" "))
-            .build()
-        _state.value = SpotifyAuthState.Authorizing
-        return Result.success(url.toString())
     }
 
     /** Fire-and-forget entry for the callback trampoline; returns immediately. */
@@ -131,121 +155,187 @@ class SpotifyAuthService(
     }
 
     suspend fun handleCallback(uri: String): SpotifyCallbackResult {
-        // Consume the one-shot verifier + state BEFORE validating, so any replay finds nothing pending.
+        val params = parseCallback(uri) ?: return SpotifyCallbackResult.Rejected("Unrecognised callback")
+        return tokenMutex.withLock { handleParsedCallbackLocked(params) }
+    }
+
+    private suspend fun handleParsedCallbackLocked(params: Map<String, String>): SpotifyCallbackResult {
+        // Consume the one-shot verifier + state inside the lock so duplicate deliveries cannot both exchange.
         val verifier = store.getString(KEY_VERIFIER)
         val expectedState = store.getString(KEY_PENDING_STATE)
         store.remove(KEY_VERIFIER)
         store.remove(KEY_PENDING_STATE)
-
-        val params = parseCallback(uri)
-            ?: return rejected("Unrecognised callback", expectedState != null)
-        if (verifier == null || expectedState == null) return rejected("No authorization in progress", false)
-        val gotState = params["state"].orEmpty()
-        if (!MessageDigest.isEqual(gotState.toByteArray(), expectedState.toByteArray())) {
-            return rejected("State mismatch", true)
+        return when (val checked = validateCallbackLocked(params, verifier, expectedState)) {
+            is CallbackCheck.Done -> checked.result
+            is CallbackCheck.Ready -> withContext(NonCancellable) { exchangeCodeLocked(checked) }
         }
-        params["error"]?.let { err ->
-            _state.value = SpotifyAuthState.SignedOut
-            return SpotifyCallbackResult.Denied(err)
-        }
-        val code = params["code"]?.takeIf { it.isNotBlank() } ?: return rejected("Missing code", true)
-        val clientId = config.clientId() ?: return rejected(NOT_CONFIGURED, true)
+    }
 
+    private suspend fun validateCallbackLocked(
+        params: Map<String, String>,
+        verifier: String?,
+        expectedState: String?,
+    ): CallbackCheck {
+        val error = params["error"]
+        val code = params["code"]?.takeIf { it.isNotBlank() }
+        val stateMatches = expectedState != null &&
+            MessageDigest.isEqual(params["state"].orEmpty().toByteArray(), expectedState.toByteArray())
+        return when {
+            verifier == null || expectedState == null ->
+                CallbackCheck.Done(rejected("No authorization in progress", false))
+            !stateMatches -> CallbackCheck.Done(rejected("State mismatch", true))
+            error != null -> {
+                _state.value = SpotifyAuthState.SignedOut
+                CallbackCheck.Done(SpotifyCallbackResult.Denied(error))
+            }
+            code == null -> CallbackCheck.Done(rejected("Missing code", true))
+            else -> config.clientId()?.let { CallbackCheck.Ready(code, verifier, it) }
+                ?: CallbackCheck.Done(rejected(NOT_CONFIGURED, true))
+        }
+    }
+
+    private suspend fun exchangeCodeLocked(ready: CallbackCheck.Ready): SpotifyCallbackResult {
         val form = FormBody.Builder()
             .add("grant_type", "authorization_code")
-            .add("code", code)
+            .add("code", ready.code)
             .add("redirect_uri", REDIRECT_URI)
-            .add("client_id", clientId)
-            .add("code_verifier", verifier)
+            .add("client_id", ready.clientId)
+            .add("code_verifier", ready.verifier)
             .build()
-        return tokenMutex.withLock {
-            when (val outcome = postToken(form)) {
-                is TokenOutcome.Ok -> {
-                    val grantedScopes = outcome.token.scope?.takeIf { it.isNotBlank() } ?: SCOPES.joinToString(" ")
-                    if (!hasRequiredScopes(grantedScopes)) {
-                        wipeTokens()
-                        return@withLock failed("Missing required Spotify scopes. Sign in again and approve access.")
-                    }
+        return when (val outcome = postToken(form)) {
+            is TokenOutcome.Ok -> {
+                val grantedScopes = outcome.token.scope?.takeIf { it.isNotBlank() } ?: SCOPES.joinToString(" ")
+                if (!hasRequiredScopes(grantedScopes)) {
+                    wipeTokens()
+                    failed("Missing required Spotify scopes. Sign in again and approve access.")
+                } else {
                     persist(outcome.token, previousRefresh = null, grantedScopes = grantedScopes)
                     _state.value = SpotifyAuthState.SignedIn
                     SpotifyCallbackResult.SignedIn
                 }
-                is TokenOutcome.Rejected -> failed("Token exchange rejected (HTTP ${outcome.code})")
-                is TokenOutcome.Failure -> failed(outcome.message)
             }
+            is TokenOutcome.Rejected -> failed("Token exchange rejected (HTTP ${outcome.code})")
+            is TokenOutcome.NetworkFailure -> failed(outcome.message)
+            is TokenOutcome.Malformed -> failed(outcome.message)
         }
     }
 
-    override suspend fun accessToken(): String? = tokenMutex.withLock {
+    override suspend fun accessToken(): String? = (accessTokenResult() as? SpotifyTokenResult.Token)?.accessToken
+
+    override suspend fun refreshAfterUnauthorized(stale: String): String? =
+        (refreshAfterUnauthorizedResult(stale) as? SpotifyTokenResult.Token)?.accessToken
+
+    override suspend fun accessTokenResult(): SpotifyTokenResult = accessTokenResult(rateLimit = null)
+
+    override suspend fun refreshAfterUnauthorizedResult(stale: String): SpotifyTokenResult =
+        refreshAfterUnauthorizedResult(stale, rateLimit = null)
+
+    internal suspend fun accessTokenResult(rateLimit: SpotifyRateLimit?): SpotifyTokenResult = tokenMutex.withLock {
         if (!hasRequiredScopes(store.getString(KEY_SCOPES))) {
             wipeTokens()
             _state.value = if (config.clientId() == null) SpotifyAuthState.NotConfigured else SpotifyAuthState.SignedOut
-            return@withLock null
+            return@withLock SpotifyTokenResult.SignedOut
         }
         val access = store.getString(KEY_ACCESS)
         val expiry = store.getString(KEY_EXPIRY)?.toLongOrNull() ?: 0L
-        if (access != null && clock() < expiry - EXPIRY_SKEW_MS) return@withLock access
-        refreshLocked()
+        if (access != null && clock() < expiry - EXPIRY_SKEW_MS) {
+            return@withLock SpotifyTokenResult.Token(access)
+        }
+        renew(rateLimit)
     }
 
-    override suspend fun refreshAfterUnauthorized(stale: String): String? = tokenMutex.withLock {
+    internal suspend fun refreshAfterUnauthorizedResult(
+        stale: String,
+        rateLimit: SpotifyRateLimit?,
+    ): SpotifyTokenResult = tokenMutex.withLock {
         if (!hasRequiredScopes(store.getString(KEY_SCOPES))) {
             wipeTokens()
             _state.value = if (config.clientId() == null) SpotifyAuthState.NotConfigured else SpotifyAuthState.SignedOut
-            return@withLock null
+            return@withLock SpotifyTokenResult.SignedOut
         }
         val current = store.getString(KEY_ACCESS)
-        if (current != null && current != stale) return@withLock current
-        refreshLocked()
+        if (current != null && current != stale) return@withLock SpotifyTokenResult.Token(current)
+        renew(rateLimit)
     }
 
     suspend fun signOut() {
-        tokenMutex.withLock { wipeTokens() }
-        store.remove(KEY_VERIFIER)
-        store.remove(KEY_PENDING_STATE)
-        _state.value = if (config.clientId() == null) SpotifyAuthState.NotConfigured else SpotifyAuthState.SignedOut
+        tokenMutex.withLock {
+            wipeTokens()
+            store.remove(KEY_VERIFIER)
+            store.remove(KEY_PENDING_STATE)
+            _state.value = if (config.clientId() == null) SpotifyAuthState.NotConfigured else SpotifyAuthState.SignedOut
+        }
     }
 
-    private suspend fun refreshLocked(): String? {
+    /**
+     * Spotify gives a new refresh token and drops the old one. So an exchange that has started is finished and stored,
+     * also when nobody waits for the answer any more: without it the sign-in would be lost.
+     */
+    private suspend fun renew(rateLimit: SpotifyRateLimit?): SpotifyTokenResult =
+        withContext(NonCancellable) { refreshLocked(rateLimit) }
+
+    private suspend fun refreshLocked(rateLimit: SpotifyRateLimit?): SpotifyTokenResult {
+        val wait = rateLimit?.leftSeconds()?.takeIf { it > 0 }
+        return if (wait != null) SpotifyTokenResult.RateLimited(wait) else refreshWhenAllowedLocked(rateLimit)
+    }
+
+    private suspend fun refreshWhenAllowedLocked(rateLimit: SpotifyRateLimit?): SpotifyTokenResult {
         val refresh = store.getString(KEY_REFRESH)
         val clientId = config.clientId()
         val storedScopes = store.getString(KEY_SCOPES)
-        if (refresh == null || clientId == null || storedScopes == null || !hasRequiredScopes(storedScopes)) {
+        return if (refresh == null || clientId == null || storedScopes == null || !hasRequiredScopes(storedScopes)) {
             wipeTokens()
             _state.value = if (clientId == null) SpotifyAuthState.NotConfigured else SpotifyAuthState.SignedOut
-            return null
-        }
-        val form = FormBody.Builder()
-            .add("grant_type", "refresh_token")
-            .add("refresh_token", refresh)
-            .add("client_id", clientId)
-            .build()
-        return when (val outcome = postToken(form)) {
-            is TokenOutcome.Ok -> {
-                val updatedScopes: String = outcome.token.scope?.takeIf { it.isNotBlank() } ?: storedScopes
-                if (!hasRequiredScopes(updatedScopes)) {
-                    wipeTokens()
-                    _state.value = SpotifyAuthState.SignedOut
-                    return null
-                }
-                persist(outcome.token, previousRefresh = refresh, grantedScopes = updatedScopes)
-                outcome.token.accessToken
-            }
-            is TokenOutcome.Rejected -> {
-                // Refresh token revoked/invalid: signed out, never retried with the same token.
-                if (outcome.code == 400 || outcome.code == 401) {
-                    wipeTokens()
-                    _state.value = SpotifyAuthState.SignedOut
-                }
-                null
-            }
-            is TokenOutcome.Failure -> null
+            SpotifyTokenResult.SignedOut
+        } else {
+            val form = FormBody.Builder()
+                .add("grant_type", "refresh_token")
+                .add("refresh_token", refresh)
+                .add("client_id", clientId)
+                .build()
+            applyRefreshOutcome(postToken(form), refresh, storedScopes, rateLimit)
         }
     }
 
+    private suspend fun applyRefreshOutcome(
+        outcome: TokenOutcome,
+        previousRefresh: String,
+        storedScopes: String,
+        rateLimit: SpotifyRateLimit?,
+    ): SpotifyTokenResult = when (outcome) {
+        is TokenOutcome.Ok -> {
+            val updatedScopes = outcome.token.scope?.takeIf { it.isNotBlank() } ?: storedScopes
+            if (!hasRequiredScopes(updatedScopes)) {
+                wipeTokens()
+                _state.value = SpotifyAuthState.SignedOut
+                SpotifyTokenResult.SignedOut
+            } else {
+                persist(outcome.token, previousRefresh = previousRefresh, grantedScopes = updatedScopes)
+                SpotifyTokenResult.Token(outcome.token.accessToken)
+            }
+        }
+        is TokenOutcome.Rejected -> when (outcome.code) {
+            // Refresh token revoked/invalid: signed out, never retried with the same token.
+            HTTP_BAD_REQUEST, HTTP_UNAUTHORIZED -> {
+                wipeTokens()
+                _state.value = SpotifyAuthState.SignedOut
+                SpotifyTokenResult.SignedOut
+            }
+            HTTP_TOO_MANY_REQUESTS -> {
+                rateLimit?.refused(outcome.retryAfterSeconds)
+                SpotifyTokenResult.RateLimited(rateLimit?.leftSeconds() ?: outcome.retryAfterSeconds)
+            }
+            else -> SpotifyTokenResult.HttpError(outcome.code)
+        }
+        is TokenOutcome.NetworkFailure -> SpotifyTokenResult.NetworkError(outcome.message)
+        is TokenOutcome.Malformed -> SpotifyTokenResult.Malformed
+    }
+
     private suspend fun persist(token: TokenResponse, previousRefresh: String?, grantedScopes: String) {
+        // The only one that cannot be asked for again.
+        val nextRefresh = token.refreshToken?.takeIf { it.isNotBlank() } ?: previousRefresh
+        nextRefresh?.let { store.putString(KEY_REFRESH, it) }
         store.putString(KEY_ACCESS, token.accessToken)
-        (token.refreshToken ?: previousRefresh)?.let { store.putString(KEY_REFRESH, it) }
         store.putString(KEY_EXPIRY, (clock() + token.expiresIn * 1000L).toString())
         store.putString(KEY_SCOPES, grantedScopes)
     }
@@ -262,12 +352,18 @@ class SpotifyAuthService(
         try {
             client.newCall(request).execute().use { resp ->
                 val body = resp.body.string()
-                if (!resp.isSuccessful) return@use TokenOutcome.Rejected(resp.code)
+                if (!resp.isSuccessful) {
+                    val retryAfter = resp.header("Retry-After")?.trim()?.toLongOrNull()
+                    return@use TokenOutcome.Rejected(resp.code, retryAfter)
+                }
                 runCatching { json.decodeFromString<TokenResponse>(body) }
-                    .fold({ TokenOutcome.Ok(it) }, { TokenOutcome.Failure("Malformed token response") })
+                    .getOrNull()
+                    ?.takeIf { it.accessToken.isNotBlank() }
+                    ?.let(TokenOutcome::Ok)
+                    ?: TokenOutcome.Malformed("Malformed token response")
             }
         } catch (e: IOException) {
-            TokenOutcome.Failure(e.message ?: "Network error")
+            TokenOutcome.NetworkFailure(e.message ?: "Network error")
         }
     }
 
@@ -314,6 +410,9 @@ class SpotifyAuthService(
         const val KEY_EXPIRY = "spotify.token.expiry_ms"
         const val KEY_SCOPES = "spotify.token.scopes"
         private const val EXPIRY_SKEW_MS = 60_000L
+        private const val HTTP_BAD_REQUEST = 400
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_TOO_MANY_REQUESTS = 429
 
         internal fun hasRequiredScopes(grantedRaw: String?): Boolean {
             val granted = grantedRaw?.split(' ')?.filter { it.isNotBlank() }?.toSet() ?: return false
