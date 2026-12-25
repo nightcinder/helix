@@ -435,6 +435,16 @@ class TerminalViewModel(
     private fun keep(tabId: String, asText: String) {
         if (!hasTab(tabId)) return
         drafts.keepTyped(tabId, asText, openField = _uiState.value.activeTabId == tabId)
+        goOnInTheField(tabId)
+    }
+
+    /**
+     * The rest of a line follows its beginning into the field. Else a shell that is up by then gets only the end.
+     * Whoever went elsewhere in between stays there.
+     */
+    private fun goOnInTheField(tabId: String) {
+        val inView = drafts.fieldOpen && _uiState.value.activeTabId == tabId
+        if (inView && keysWish.isInTerminal && drafts.textOf(tabId).isNotEmpty()) keysWish.ask(tabId)
     }
 
     /** Sends clipboard text to the active terminal session, using bracketed paste when enabled by the shell. */
@@ -446,7 +456,7 @@ class TerminalViewModel(
         when {
             activeId == null -> onOutcome(PasteOutcome.NOTHING)
             !isConnected(activeId) -> {
-                drafts.append(activeId, text, openField = _uiState.value.activeTabId == activeId)
+                keepPasted(activeId, text)
                 onOutcome(PasteOutcome.KEPT_IN_WRITE)
             }
             else -> viewModelScope.launch { onOutcome(sendPaste(activeId, text)) }
@@ -457,9 +467,14 @@ class TerminalViewModel(
         transport.trySendInput(tabId, encodePaste(text)) -> PasteOutcome.SENT
         !hasTab(tabId) -> PasteOutcome.NOTHING
         else -> {
-            drafts.append(tabId, text, openField = _uiState.value.activeTabId == tabId)
+            keepPasted(tabId, text)
             PasteOutcome.KEPT_IN_WRITE
         }
+    }
+
+    private fun keepPasted(tabId: String, text: String) {
+        drafts.append(tabId, text, openField = _uiState.value.activeTabId == tabId)
+        goOnInTheField(tabId)
     }
 
     private fun encodePaste(text: String): String =

@@ -18,6 +18,9 @@ class TerminalKeysWish {
     var forTabId: String? by mutableStateOf(null)
         private set
 
+    /** The terminal has the keyboard now. Set by the terminal on screen. */
+    var isInTerminal = false
+
     fun ask(tabId: String? = null) {
         asked = true
         forTabId = tabId

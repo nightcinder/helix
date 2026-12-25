@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -238,7 +239,8 @@ private fun TerminalSession(
             uiStateFlow = viewModel.uiState,
             inView = inView,
             input = remember(viewModel) { viewportInput(viewModel) },
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().weight(1f)
+                .onFocusChanged { viewModel.keysWish.isInTerminal = it.hasFocus },
             // While the field is open that is where somebody writes.
             keysWish = viewModel.keysWish.takeIf { !writing },
             tabId = tab.id,

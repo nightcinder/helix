@@ -254,4 +254,38 @@ class TerminalKeysTest {
         field().assertIsFocused().assertTextContains("l")
         assertEquals(emptyList<Pair<String, String>>(), transport.sent.toList())
     }
+
+    @Test
+    fun aLineThatBeginsBeforeTheShellIsUp_staysInOnePiece() {
+        val ways = listOf<() -> Unit>(
+            { composeRule.onRoot().performKeyInput { pressKey(Key.L) } },
+            { composeRule.runOnIdle { viewModel.pasteText("l") } },
+        )
+        ways.forEachIndexed { index, begin ->
+            if (index == 0) show()
+            viewModel.drafts.fieldOpen = false
+            val tab = viewModel.openHostSshTab(core)
+            composeRule.waitForIdle()
+            begin()
+            composeRule.waitForIdle()
+            say(tab, TerminalConnectionState.Connected)
+            field().assertIsFocused().performTextInput("s")
+            assertEquals("ls", viewModel.drafts.textOf(tab))
+            assertEquals(emptyList<Pair<String, String>>(), transport.sent.toList())
+        }
+    }
+
+    @Test
+    fun aKeyInTheTerminal_beforeTheShellIsUp_leadsToTheField_alsoWhenThatIsOpenAlready() {
+        restoredTab("core")
+        show()
+        pickTab("core")
+        clickOn("Write")
+        composeRule.onRoot().performTouchInput { click(Offset(width * 0.5f, height * 0.4f)) }
+        composeRule.waitForIdle()
+        say("core", TerminalConnectionState.Reconnecting, TerminalProblem.LOST)
+        composeRule.onRoot().performKeyInput { pressKey(Key.L) }
+        composeRule.waitForIdle()
+        field().assertIsFocused().assertTextContains("l")
+    }
 }
