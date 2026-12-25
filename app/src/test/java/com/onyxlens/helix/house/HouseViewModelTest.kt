@@ -1,22 +1,15 @@
 package com.onyxlens.helix.house
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 private const val WAIT = HouseCommands.REPORT_WAIT_MS
@@ -25,7 +18,10 @@ private const val WAIT = HouseCommands.REPORT_WAIT_MS
 @OptIn(ExperimentalCoroutinesApi::class)
 class HouseViewModelTest {
 
-    private val dispatcher = UnconfinedTestDispatcher()
+    @get:Rule
+    val main = MainRule()
+
+    private val dispatcher = main.dispatcher
     private val signedIn = MutableStateFlow(true)
     private val store = FakeRoomStore()
     private val house = FakeHouse(
@@ -43,20 +39,7 @@ class HouseViewModelTest {
         ),
     )
 
-    @Before
-    fun setUp() = Dispatchers.setMain(dispatcher)
-
-    @After
-    fun tearDown() = Dispatchers.resetMain()
-
     private fun model() = HouseViewModel(house, signedIn, store)
-
-    private fun HouseViewModel.level(id: String) = (uiState.value.shown(id) as HouseValue.Level).percent
-
-    private fun TestScope.pass(ms: Long) {
-        advanceTimeBy(ms)
-        runCurrent()
-    }
 
     @Test
     fun theTargetShowsAtOnce_withTheOldLevelBesideIt_untilTheHouseReports() = runTest(dispatcher) {
@@ -64,12 +47,12 @@ class HouseViewModelTest {
         model.lights.set("ceiling", 30)
         assertEquals(listOf("ceiling" to HouseValue.Level(30)), house.sent)
         assertEquals(30, model.level("ceiling"))
-        assertEquals(HouseValue.Level(80), model.uiState.value.pending.getValue("ceiling").reported)
+        assertEquals(HouseValue.Level(80), model.uiState.value.things.getValue("ceiling").reported)
 
         house.reports("ceiling", 30)
-        assertTrue(model.uiState.value.pending.isEmpty())
+        assertTrue(model.uiState.value.going.isEmpty())
         pass(WAIT + 1)
-        assertTrue(model.uiState.value.unchanged.isEmpty())
+        assertTrue(model.uiState.value.failed.isEmpty())
     }
 
     @Test
@@ -80,12 +63,12 @@ class HouseViewModelTest {
         assertEquals(30, model.level("ceiling"))
         pass(2)
         assertEquals(80, model.level("ceiling"))
-        assertTrue("ceiling" in model.uiState.value.unchanged)
+        assertTrue("ceiling" in model.uiState.value.failed)
 
         model.commands.retry("ceiling")
         assertEquals(2, house.sent.size)
         assertEquals(30, model.level("ceiling"))
-        assertTrue(model.uiState.value.unchanged.isEmpty())
+        assertTrue(model.uiState.value.failed.isEmpty())
     }
 
     @Test
@@ -93,9 +76,9 @@ class HouseViewModelTest {
         val model = model()
         model.lights.set("ceiling", 30)
         pass(WAIT + 2_000)
-        assertTrue("ceiling" in model.uiState.value.unchanged)
+        assertTrue("ceiling" in model.uiState.value.failed)
         house.reports("ceiling", 30)
-        assertTrue(model.uiState.value.unchanged.isEmpty())
+        assertTrue(model.uiState.value.failed.isEmpty())
         assertEquals(30, model.level("ceiling"))
     }
 
@@ -106,7 +89,7 @@ class HouseViewModelTest {
         house.reports("ceiling", 35)
         assertEquals(35, model.level("ceiling"))
         pass(WAIT + 1)
-        assertTrue(model.uiState.value.unchanged.isEmpty())
+        assertTrue(model.uiState.value.failed.isEmpty())
     }
 
     @Test
@@ -122,7 +105,7 @@ class HouseViewModelTest {
         assertEquals(60, model.level("ceiling"))
         pass(WAIT)
         assertEquals(30, model.level("ceiling"))
-        assertEquals(HouseValue.Level(60), model.uiState.value.unchanged.getValue("ceiling").target)
+        assertEquals(HouseValue.Level(60), model.uiState.value.things.getValue("ceiling").failure)
     }
 
     @Test
@@ -134,7 +117,7 @@ class HouseViewModelTest {
         house.reports("ceiling", 30)
         assertEquals(60, model.level("ceiling"))
         house.reports("ceiling", 60)
-        assertTrue(model.uiState.value.pending.isEmpty())
+        assertTrue(model.uiState.value.going.isEmpty())
     }
 
     @Test
@@ -148,7 +131,7 @@ class HouseViewModelTest {
         house.reports("ceiling", 80)
         pass(WAIT + 1)
         assertEquals(80, model.level("ceiling"))
-        assertTrue(model.uiState.value.unchanged.isEmpty())
+        assertTrue(model.uiState.value.failed.isEmpty())
     }
 
     @Test
@@ -168,7 +151,7 @@ class HouseViewModelTest {
         house.refuses = true
         model.lights.set("ceiling", 30)
         assertEquals(80, model.level("ceiling"))
-        assertTrue("ceiling" in model.uiState.value.unchanged)
+        assertTrue("ceiling" in model.uiState.value.failed)
     }
 
     @Test
@@ -178,7 +161,7 @@ class HouseViewModelTest {
         model.lights.set("ceiling", 30)
         pass(1_001)
         assertEquals(80, model.level("ceiling"))
-        assertTrue("ceiling" in model.uiState.value.unchanged)
+        assertTrue("ceiling" in model.uiState.value.failed)
     }
 
     @Test
@@ -202,7 +185,7 @@ class HouseViewModelTest {
         pass(WAIT + 1)
         assertEquals(40, model.level("ceiling"))
         assertEquals(40, model.level("shelf"))
-        assertEquals(setOf("shelf"), model.uiState.value.unchanged.keys)
+        assertEquals(setOf("shelf"), model.uiState.value.failed)
     }
 
     @Test
@@ -215,7 +198,7 @@ class HouseViewModelTest {
         model.lights.toggleAll("studio")
         assertEquals(80, model.level("ceiling"))
         assertEquals(40, model.level("shelf"))
-        // Never seen on, so there is no level to go back to.
+        // It was never on, so there is no level to go back to.
         assertEquals(50, model.level("corner"))
     }
 
@@ -246,7 +229,7 @@ class HouseViewModelTest {
         assertTrue(house.sent.isEmpty())
         assertEquals(80, model.level("ceiling"))
         assertNull(model.uiState.value.askingId)
-        assertTrue(model.uiState.value.unchanged.isEmpty())
+        assertTrue(model.uiState.value.failed.isEmpty())
     }
 
     @Test
@@ -265,23 +248,6 @@ class HouseViewModelTest {
         assertTrue(house.sent.isEmpty())
         assertEquals(80, model.level("ceiling"))
         assertNull(model.uiState.value.askingId)
-    }
-
-    @Test
-    fun leavingTheRoom_dropsTheQuestionAndTheNotes_butNotTheCommand() = runTest(dispatcher) {
-        val model = model()
-        model.selectRoom("entry")
-        house.gate = CompletableDeferred()
-        model.lights.set("porch", 0)
-        model.commands.pressDoor("gate")
-        model.selectRoom("studio")
-        house.gate?.complete(Unit)
-        pass(WAIT + 1)
-        model.selectRoom("entry")
-        assertEquals(listOf("porch" to HouseValue.Level(0)), house.sent)
-        assertNull(model.uiState.value.askingId)
-        assertTrue(model.uiState.value.unchanged.isEmpty())
-        assertEquals(60, model.level("porch"))
     }
 
     @Test
@@ -311,7 +277,7 @@ class HouseViewModelTest {
         assertEquals("gate", model.uiState.value.askingId)
         assertEquals(1, house.sent.size)
         model.commands.dismissQuestion()
-        assertEquals("the note is still there", setOf("gate"), model.uiState.value.unchanged.keys)
+        assertEquals("the note is still there", setOf("gate"), model.uiState.value.failed)
         model.commands.retry("gate")
         model.commands.openAskedDoor()
         assertEquals(List(2) { "gate" to HouseValue.Shut(false) }, house.sent)

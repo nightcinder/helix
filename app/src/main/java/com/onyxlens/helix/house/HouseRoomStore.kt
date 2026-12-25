@@ -19,12 +19,14 @@ interface HouseRoomStore {
 }
 
 /** A room that cannot be read or written is not worth a message: the window opens at the first room then. */
-class DataStoreHouseRoomStore(private val context: Context) : HouseRoomStore {
+class DataStoreHouseRoomStore(private val preferences: DataStore<Preferences>) : HouseRoomStore {
+    constructor(context: Context) : this(context.applicationContext.houseDataStore)
+
     override suspend fun read(): String? =
-        context.houseDataStore.data.catch { emit(emptyPreferences()) }.first()[KEY_ROOM]
+        preferences.data.catch { emit(emptyPreferences()) }.first()[KEY_ROOM]
 
     override suspend fun write(roomId: String) {
-        runCatching { context.houseDataStore.edit { it[KEY_ROOM] = roomId } }
+        runCatching { preferences.edit { it[KEY_ROOM] = roomId } }
     }
 
     private companion object {

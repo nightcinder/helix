@@ -2,8 +2,11 @@ package com.onyxlens.helix.house
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -19,26 +22,28 @@ class HouseCommands internal constructor(
     private val uiState: MutableStateFlow<HouseUiState>,
     private val scope: CoroutineScope,
 ) {
+    /** All that is on its way to the house or waits for it. */
+    private val work = SupervisorJob(scope.coroutineContext[Job])
+
     /** The newest command of each tile. */
     private val running = mutableMapOf<String, Job>()
     private var attempts = 0L
 
     fun set(id: String, target: HouseValue) {
-        val state = uiState.value
-        val shown = state.shown(id)
-        if (state.link != HouseLink.LIVE || shown == null) return
-        if (shown == target) {
-            // It is there, or on its way there. A note about something else that did not work is over.
-            uiState.update { it.copy(unchanged = it.unchanged - id) }
-            return
-        }
+        val thing = uiState.value.things[id]?.takeIf { it.answers } ?: return
+        // It is there, or on its way there. After a failure it goes out all the same: that command may still arrive.
+        if (thing.shown == target && thing.failure == null) return
         val attempt = ++attempts
         // Only the newest command counts, so one that is still on its way out does not follow it.
         running.remove(id)?.cancel()
-        uiState.update { it.withCommand(id, target, attempt) }
-        running[id] = scope.launch {
+        uiState.update { it.withCommand(id, HouseCommand(target, attempt)) }
+        running[id] = scope.launch(work) {
             passOn(id, target)
             uiState.update { it.withoutAnswer(id, attempt) }
+        }
+        scope.launch(work) {
+            delay(LATE_REPORT_MS)
+            uiState.update { it.withForgotten(id, attempt) }
         }
     }
 
@@ -58,7 +63,7 @@ class HouseCommands internal constructor(
 
     /** The same command once more. The note can be old by now, so opening a door asks again. */
     fun retry(id: String) {
-        val target = uiState.value.unchanged[id]?.target ?: return
+        val target = uiState.value.things[id]?.failure ?: return
         if (target == HouseValue.Shut(false)) pressDoor(id) else set(id, target)
     }
 
@@ -84,11 +89,14 @@ class HouseCommands internal constructor(
     fun dismissQuestion() = uiState.update { it.copy(askingId = null) }
 
     internal fun cancelAll() {
-        running.values.forEach { it.cancel() }
+        work.cancelChildren()
         running.clear()
     }
 
     companion object {
         const val REPORT_WAIT_MS = 5_000L
+
+        /** Until then a report can still be about a command that was replaced or that failed. */
+        const val LATE_REPORT_MS = 60_000L
     }
 }

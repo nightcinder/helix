@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.house.AllLights
 import com.onyxlens.helix.house.HouseRoom
 import com.onyxlens.helix.house.HouseTile
-import com.onyxlens.helix.house.HouseValue
 import com.onyxlens.helix.house.LevelKind
 import com.onyxlens.helix.house.levelStep
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
@@ -126,6 +125,7 @@ private data class LevelLook(
     val fill: Color,
     val glow: Color,
     val toggleLabel: String,
+    val on: Boolean = percent > 0,
     val dimmable: Boolean = true,
     val answers: Boolean = true,
 )
@@ -133,7 +133,7 @@ private data class LevelLook(
 @Composable
 internal fun LevelTile(view: HouseView, tile: HouseTile.Level) {
     val percent = view.state.shownPercent(tile)
-    val failed = tile.id in view.state.unchanged
+    val failed = view.state.hasFailed(tile.id)
     val curtain = tile.kind == LevelKind.CURTAIN
     val toggle = when {
         curtain -> if (percent > 0) "Close" else "Open"
@@ -142,8 +142,8 @@ internal fun LevelTile(view: HouseView, tile: HouseTile.Level) {
     val look = LevelLook(
         name = tile.name,
         icon = if (curtain) HelixIcons.Curtain else HelixIcons.Lamp,
-        percent = if (tile.answers) percent else 0,
-        tick = (view.state.pending[tile.id]?.reported as? HouseValue.Level)?.percent?.takeIf { it != percent },
+        percent = percent,
+        tick = tile.percent.takeIf { tile.answers && it != percent },
         text = levelText(tile, percent),
         fill = fillOf(tile.kind, percent),
         glow = glowOf(tile.kind),
@@ -163,7 +163,7 @@ internal fun LevelTile(view: HouseView, tile: HouseTile.Level) {
     ) { if (failed) RetryButton(view, tile.id, tile.name) }
 }
 
-/** Stands for the dimmable lamps of a room. What one lamp does not follow is told on that lamp. */
+/** Stands for the lamps of a room. What one lamp does not follow is told on that lamp. */
 @Composable
 internal fun AllLightsTile(view: HouseView, room: HouseRoom, all: AllLights) {
     val look = LevelLook(
@@ -171,10 +171,11 @@ internal fun AllLightsTile(view: HouseView, room: HouseRoom, all: AllLights) {
         icon = HelixIcons.AllLights,
         percent = all.percent,
         tick = all.tick,
-        text = if (all.percent == 0) "Off" else "${all.percent}%",
+        text = if (all.percent > 0) "${all.percent}%" else if (all.on) "On" else "Off",
         fill = PlainFill,
         glow = HelixText,
-        toggleLabel = if (all.percent > 0) "Turn off all lights" else "Turn on all lights",
+        toggleLabel = if (all.on) "Turn off all lights" else "Turn on all lights",
+        on = all.on,
     )
     LevelBar(
         look = look,
@@ -199,11 +200,12 @@ private fun LevelBar(
         animationSpec = if (reduced) snap() else tween(durationMillis = BAR_MS),
         label = "houseLevel",
     )
-    val on = look.percent > 0
-    val container = if (quiet && !on) Color.Transparent else HelixTile
+    val drag = remember { DragWatch() }
+    val container = if (quiet && !look.on) Color.Transparent else HelixTile
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .watchDrags(drag)
             .helixItem(helixItemColors(selected = false, idleContainer = container), RoundedCornerShape(CornerLarge))
             .drawBehind {
                 if (level > 0f) drawRect(look.fill, size = Size(barX(level), size.height))
@@ -214,15 +216,23 @@ private fun LevelBar(
         // Under the row: the text on top of it takes no clicks. The icon and Retry do, for themselves.
         if (look.answers) {
             val area = Modifier.matchParentSize().padding(start = BarStart)
-            if (look.dimmable) BarInput(look, onSet, area) else SwitchInput(look, onToggle, area)
+            if (look.dimmable) {
+                BarInput(look, { if (!drag.dragged) onSet(it) }, area)
+            } else {
+                SwitchInput(look, { if (!drag.dragged) onToggle() }, area)
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = HouseTileHeight).padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(onClick = onToggle, enabled = look.answers, modifier = Modifier.size(DockTouchTarget)) {
-                val tint = if (on) look.glow else helixItemColors(selected = false).secondary
+            IconButton(
+                onClick = { if (!drag.dragged) onToggle() },
+                enabled = look.answers,
+                modifier = Modifier.size(DockTouchTarget),
+            ) {
+                val tint = if (look.on) look.glow else helixItemColors(selected = false).secondary
                 Icon(look.icon, contentDescription = look.toggleLabel, tint = tint, modifier = Modifier.size(20.dp))
             }
             TileParts(text = { TileName(look.name, note = note) }, modifier = Modifier.weight(1f)) {
@@ -240,7 +250,7 @@ private fun LevelBar(
 
 /**
  * Sets the level at the place of a click, with a line under the cursor that shows where that is. Turning the wheel or
- * scrolling the list over it does nothing to the level.
+ * scrolling the list over it does nothing to the level, and a drag is no click ([watchDrags]).
  */
 @Composable
 private fun BarInput(look: LevelLook, onSet: (Int) -> Unit, modifier: Modifier) {

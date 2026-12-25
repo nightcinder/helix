@@ -25,6 +25,7 @@ import com.onyxlens.helix.house.HouseViewModel
 import com.onyxlens.helix.house.LevelKind
 import com.onyxlens.helix.house.RoomControl
 import com.onyxlens.helix.house.SceneOption
+import com.onyxlens.helix.house.failed
 import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -144,7 +145,7 @@ class HouseNarrowTest {
             model.commands.set(room.id, HouseValue.Automatic)
         }
         composeRule.waitForIdle()
-        assertEquals(6, model.uiState.value.unchanged.size)
+        assertEquals(6, model.uiState.value.failed.size)
         assertEverythingFits()
     }
 }

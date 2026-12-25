@@ -70,7 +70,7 @@ fun HousePanel(modifier: Modifier = Modifier, everyRoom: Boolean = false) {
         return
     }
     val state by house.uiState.collectAsStateWithLifecycle()
-    // A question or a note of a while ago must not wait here for the next visit.
+    // A question of a while ago must not wait here for the next visit. What did not change must.
     DisposableEffect(house) { onDispose { house.leaveRoom() } }
     Box(modifier = modifier.fillMaxSize()) {
         when {

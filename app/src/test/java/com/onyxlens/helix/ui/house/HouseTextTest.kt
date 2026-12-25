@@ -8,13 +8,14 @@ import com.onyxlens.helix.house.HouseUiState
 import com.onyxlens.helix.house.LevelKind
 import com.onyxlens.helix.house.RoomControl
 import com.onyxlens.helix.house.lamp
+import com.onyxlens.helix.house.withReport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HouseTextTest {
 
-    private fun state(vararg rooms: HouseRoom) = HouseUiState(link = HouseLink.LIVE, rooms = rooms.toList())
+    private fun state(vararg rooms: HouseRoom) = HouseUiState().withReport(rooms.toList())
 
     @Test
     fun levels_inWords() {

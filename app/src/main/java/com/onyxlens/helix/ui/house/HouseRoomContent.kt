@@ -65,13 +65,13 @@ private fun RoomHeader(view: HouseView, room: HouseRoom) {
                 label = "Resume now",
                 onClick = { view.house.commands.set(room.id, RoomControl.Automatic.value) },
                 variant = HelixButtonVariant.Secondary,
-                pending = room.id in view.state.pending,
+                pending = view.state.goingTo(room.id) != null,
             )
             RoomControl.Automatic -> SmallText("Automatic")
             null -> Unit
         }
     }
-    if (room.id in view.state.unchanged) DidNotChange(view, room.id, room.name)
+    if (view.state.hasFailed(room.id)) DidNotChange(view, room.id, room.name)
 }
 
 @Composable

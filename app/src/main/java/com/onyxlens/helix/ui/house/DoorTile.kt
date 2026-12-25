@@ -24,7 +24,7 @@ import kotlinx.coroutines.delay
 /** The button that opens stands where the one that asked was, so the rest of a double press lands on it. */
 internal const val ASK_SETTLE_MS = 600L
 
-/** Opening asks once, right here. The question goes when the door opens, the room is left or the house is gone. */
+/** Opening asks once, right here. The question goes when the door opens, the room is left or the door is gone. */
 @Composable
 internal fun DoorTile(view: HouseView, tile: HouseTile.Door) {
     if (view.state.askingId == tile.id) {
@@ -32,9 +32,9 @@ internal fun DoorTile(view: HouseView, tile: HouseTile.Door) {
         return
     }
     val commands = view.house.commands
-    val target = view.state.pending[tile.id]?.target as? HouseValue.Shut
+    val target = view.state.goingTo(tile.id) as? HouseValue.Shut
     val goingTo = target?.shut ?: tile.shut
-    val failed = tile.id in view.state.unchanged
+    val failed = view.state.hasFailed(tile.id)
     TileRow(
         text = {
             TileName(tile.name) {

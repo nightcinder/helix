@@ -77,7 +77,7 @@ internal fun TileName(name: String, modifier: Modifier = Modifier, note: @Compos
 
 @Composable
 internal fun StepperTile(view: HouseView, tile: HouseTile.Stepper) {
-    val failed = tile.id in view.state.unchanged
+    val failed = view.state.hasFailed(tile.id)
     TileRow(
         text = {
             TileName(tile.name) {
@@ -134,7 +134,7 @@ internal fun SceneRow(view: HouseView, tile: HouseTile.Scene) {
         BoxWithConstraints {
             SceneButtons(view, tile, perRow = if (maxWidth < NarrowTiles) SCENES_IN_A_ROW / 2 else SCENES_IN_A_ROW)
         }
-        if (tile.id in view.state.unchanged) DidNotChange(view, tile.id, tile.name)
+        if (view.state.hasFailed(tile.id)) DidNotChange(view, tile.id, tile.name)
     }
 }
 

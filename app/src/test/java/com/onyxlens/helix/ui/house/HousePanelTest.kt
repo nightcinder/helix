@@ -32,6 +32,7 @@ import com.onyxlens.helix.house.RoomControl
 import com.onyxlens.helix.house.SceneOption
 import com.onyxlens.helix.house.lamp
 import com.onyxlens.helix.ui.theme.HelixTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -132,6 +133,21 @@ class HousePanelTest {
         composeRule.onNodeWithContentDescription("Retry, Shelf").performClick()
         composeRule.onNodeWithText("Didn't change").assertDoesNotExist()
         assertEquals(listOf("shelf" to HouseValue.Level(0)), house.sent)
+    }
+
+    @Test
+    fun whatFailedWhileTheRoomWasClosed_isToldThere_andNowhereElse() {
+        show()
+        house.gate = CompletableDeferred()
+        composeRule.onNodeWithContentDescription("Turn off Shelf").performClick()
+        composeRule.onNodeWithText("Hall").performClick()
+        house.refuses = true
+        composeRule.runOnUiThread { house.gate?.complete(Unit) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Didn't change").assertDoesNotExist()
+        composeRule.onNodeWithText("Studio").performClick()
+        composeRule.onNodeWithText("Didn't change").assertExists()
+        composeRule.onNodeWithContentDescription("Retry, Shelf").assertExists()
     }
 
     @Test

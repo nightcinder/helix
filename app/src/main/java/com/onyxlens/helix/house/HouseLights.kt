@@ -2,7 +2,8 @@ package com.onyxlens.helix.house
 
 import androidx.compose.runtime.Immutable
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 private const val LEVEL_STEP = 5
 private const val FULL = 100
@@ -18,9 +19,16 @@ internal val HouseRoom.lamps: List<HouseTile.Level>
 internal val HouseRoom.dimmableLamps: List<HouseTile.Level>
     get() = lamps.filter { it.dimmable && it.answers }
 
-/** One bar for all lamps of a room. */
+/** Lamps that are only on or off. A bar cannot dim them, but it can turn them off. */
+internal val HouseRoom.switchedLamps: List<HouseTile.Level>
+    get() = lamps.filter { !it.dimmable && it.answers }
+
+/**
+ * One bar for all lamps of a room that answer. [percent] is the level of the brightest lamp that can dim. [on] is also
+ * true when only a lamp that cannot dim is on.
+ */
 @Immutable
-data class AllLights(val percent: Int, val tick: Int?)
+data class AllLights(val percent: Int, val tick: Int?, val on: Boolean = percent > 0)
 
 /** Null for a room with fewer than two dimmable lamps: the bar of its one lamp is the bar of the room. */
 internal fun HouseUiState.allLights(room: HouseRoom): AllLights? {
@@ -28,7 +36,8 @@ internal fun HouseUiState.allLights(room: HouseRoom): AllLights? {
     if (lamps.size < 2) return null
     val percent = lamps.maxOf { shownPercent(it) }
     val reported = lamps.maxOf { it.percent }
-    return AllLights(percent, reported.takeIf { it != percent })
+    val on = percent > 0 || room.switchedLamps.any { shownPercent(it) > 0 }
+    return AllLights(percent, reported.takeIf { it != percent }, on)
 }
 
 /**
@@ -48,7 +57,7 @@ internal fun balancedLevels(levels: Map<String, Int>, percent: Int): Map<String,
 
 /** What can be asked of lamps and curtains, one at a time and together. */
 class HouseLights internal constructor(
-    private val uiState: StateFlow<HouseUiState>,
+    private val uiState: MutableStateFlow<HouseUiState>,
     private val commands: HouseCommands,
 ) {
     /** The level each lamp had when it was last on, so that it comes back at that level. */
@@ -59,7 +68,13 @@ class HouseLights internal constructor(
 
     internal fun forget() = lastOn.clear()
 
-    fun set(id: String, percent: Int) = commands.set(id, HouseValue.Level(percent.coerceIn(0, FULL)))
+    /** Sets one lamp or curtain by itself. For a lamp that is a new balance with the others in its room. */
+    fun set(id: String, percent: Int) {
+        uiState.update { state -> state.copy(balances = state.balances.filterValues { id !in it }) }
+        ask(id, percent)
+    }
+
+    private fun ask(id: String, percent: Int) = commands.set(id, HouseValue.Level(percent.coerceIn(0, FULL)))
 
     fun toggle(id: String) {
         val state = uiState.value
@@ -70,22 +85,47 @@ class HouseLights internal constructor(
     private fun onLevel(tile: HouseTile.Level): Int =
         if (tile.kind.lamp && tile.dimmable) lastOn[tile.id] ?: FIRST_ON_LEVEL else FULL
 
+    /** [percent] is for the brightest lamp. Lamps that cannot dim follow only when all go off. */
     fun setAll(roomId: String, percent: Int) {
-        val state = uiState.value
-        val levels = lampsOf(roomId).associate { it.id to state.shownPercent(it) }
-        balancedLevels(levels, percent).forEach { (id, level) -> set(id, level) }
+        val room = room(roomId) ?: return
+        balancedLevels(keepBalance(room), percent)
+            // A lamp that stays off is not asked anything.
+            .filterValues { it > 0 || percent == 0 }
+            .forEach { (id, level) -> ask(id, level) }
+        if (percent == 0) room.switchedLamps.forEach { ask(it.id, 0) }
     }
 
+    /** Every lamp of the room that answers. */
     fun toggleAll(roomId: String) {
         val state = uiState.value
-        val lamps = lampsOf(roomId)
+        val room = room(roomId) ?: return
+        val lamps = room.dimmableLamps + room.switchedLamps
         val anyOn = lamps.any { state.shownPercent(it) > 0 }
-        lamps.forEach { set(it.id, if (anyOn) 0 else onLevel(it)) }
+        keepBalance(room)
+        lamps.forEach { ask(it.id, if (anyOn) 0 else onLevel(it)) }
     }
 
-    private fun lampsOf(roomId: String): List<HouseTile.Level> =
-        uiState.value.rooms.firstOrNull { it.id == roomId }?.dimmableLamps.orEmpty()
+    private fun room(id: String): HouseRoom? = uiState.value.rooms.firstOrNull { it.id == id }
+
+    /**
+     * The levels from before the lamps of [room] were first moved together. At a low level all lamps read the same, so
+     * their balance cannot be read back from them. What ends a balance is in [HouseUiState.withReport] and [set], and
+     * a lamp that it has as off but that is on now ends it here.
+     */
+    private fun keepBalance(room: HouseRoom): Map<String, Int> {
+        val state = uiState.value
+        val shown = room.dimmableLamps.associate { it.id to state.shownPercent(it) }
+        val kept = state.balances[room.id]?.takeUnless { balance ->
+            balance.any { (id, level) -> level == 0 && (shown[id] ?: 0) > 0 }
+        }
+        val balance = kept ?: shown
+        uiState.update { it.copy(balances = it.balances + (room.id to balance)) }
+        return balance
+    }
 
     /** Every lamp in the house. One that does not answer is left alone. */
-    fun turnAllOff() = uiState.value.rooms.flatMap { it.lamps }.forEach { set(it.id, 0) }
+    fun turnAllOff() = uiState.value.rooms.forEach { room ->
+        keepBalance(room)
+        room.lamps.forEach { ask(it.id, 0) }
+    }
 }

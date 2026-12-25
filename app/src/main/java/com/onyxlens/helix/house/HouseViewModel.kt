@@ -22,7 +22,7 @@ class HouseViewModel(
     val uiState: StateFlow<HouseUiState> = _uiState.asStateFlow()
 
     val commands = HouseCommands(source, _uiState, viewModelScope)
-    val lights = HouseLights(uiState, commands)
+    val lights = HouseLights(_uiState, commands)
 
     init {
         viewModelScope.launch {
@@ -54,7 +54,7 @@ class HouseViewModel(
     /** Everything that was on screen or on its way ends here. Nothing of it is sent later. */
     private fun drop(link: HouseLink, lastUpdateMs: Long? = null) {
         commands.cancelAll()
-        _uiState.update { it.leftRoom().copy(link = link, lastUpdateMs = lastUpdateMs, rooms = emptyList()) }
+        _uiState.update { it.withoutHouse(link, lastUpdateMs) }
     }
 
     fun selectRoom(id: String) {
@@ -65,7 +65,7 @@ class HouseViewModel(
     fun setRoomOpen(open: Boolean) =
         _uiState.update { (if (open) it else it.leftRoom()).copy(roomOpen = open) }
 
-    /** The user leaves the room or the window. A command that was given still goes out. */
+    /** The user leaves the room or the window. A command that was given goes on, and its tile tells later. */
     fun leaveRoom() = _uiState.update { it.leftRoom() }
 
     fun openPage(id: String) = _uiState.update { it.copy(pageId = id, askingId = null) }

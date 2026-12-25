@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * What the House window needs from a house, and all it knows about one: what is there, and "set this".
  *
- * This is not a contract with a server. Only the sample house of test mode implements it. The work that connects a
- * real house decides how that is done, and may change everything in this file.
+ * This is not a contract with a server, and nothing in the app implements it yet. The work that connects a real house
+ * decides how that is done, and may change everything in this file.
  */
 interface HouseSource {
     /** The last thing the house itself said. Never a guess about what a command will do. */

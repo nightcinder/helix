@@ -35,23 +35,28 @@ class HouseLightsTest {
 
     @Test
     fun oneBarForAll_needsTwoLampsThatCanDim() {
-        val state = HouseUiState()
         val switch = HouseTile.Level("s", "Switch", 100, dimmable = false)
         val silent = HouseTile.Level("q", "Quiet", 0, answers = false)
         val curtain = lamp("curtain", 100, LevelKind.CURTAIN)
-        assertNull(state.allLights(HouseRoom("r", "R", listOf(lamp("a", 20), switch, silent, curtain))))
-        val two = HouseRoom("r", "R", listOf(lamp("a", 20), lamp("b", 50), curtain))
-        assertEquals(AllLights(percent = 50, tick = null), state.allLights(two))
+        fun bar(vararg tiles: HouseTile): AllLights? {
+            val room = HouseRoom("r", "R", tiles.toList())
+            return HouseUiState().withReport(listOf(room)).allLights(room)
+        }
+        assertNull(bar(lamp("a", 20), switch, silent, curtain))
+        assertEquals(AllLights(percent = 50, tick = null), bar(lamp("a", 20), lamp("b", 50), curtain))
     }
 
     @Test
-    fun aLampThatStopsAnswering_endsWhatWasPendingOnIt() {
-        val lamp = lamp("a", 20)
-        fun rooms(tile: HouseTile) = listOf(HouseRoom("r", "R", listOf(tile)))
-        val waiting = HouseUiState().withReport(rooms(lamp)).withCommand("a", HouseValue.Level(60), attempt = 1)
-        val gone = waiting.withReport(rooms(lamp.copy(answers = false)))
-        assertEquals(emptyMap<String, PendingChange>(), gone.pending)
-        assertNull(gone.shown("a"))
-        assertEquals(gone, gone.withoutAnswer("a", attempt = 1))
+    fun theBar_isNotOff_whileALampThatCannotDimIsOn() {
+        val off = listOf(lamp("a", 0), lamp("b", 0))
+        fun bar(vararg more: HouseTile): AllLights? {
+            val room = HouseRoom("r", "R", off + more)
+            return HouseUiState().withReport(listOf(room)).allLights(room)
+        }
+        assertEquals(AllLights(percent = 0, tick = null, on = false), bar())
+        val switch = lamp("s", 100).copy(dimmable = false)
+        assertEquals(AllLights(percent = 0, tick = null, on = true), bar(switch))
+        // Nobody knows about this one, and its own tile says so.
+        assertEquals(AllLights(percent = 0, tick = null, on = false), bar(switch.copy(answers = false)))
     }
 }
