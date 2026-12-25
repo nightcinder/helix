@@ -58,6 +58,23 @@ class SpotifyViewModelTest {
     }
 
     @Test
+    fun twoPlacesThatShowSpotify_keepItGoingUntilTheLastOneCloses() = runTest {
+        val env = TestEnv(server, this, clientId = "")
+        val source = LocalSpotifyPlayerTest.FakeSource(session = LocalSpotifyPlayerTest.FakeSession())
+        val vm = SpotifyViewModel(env.auth, env.api, LocalSpotifyPlayer(source), env.config)
+        vm.start()
+        vm.start()
+        vm.stop()
+        assertTrue(source.listenerRegistered)
+        vm.stop()
+        assertFalse(source.listenerRegistered)
+        vm.stop()
+        vm.start()
+        assertTrue(source.listenerRegistered)
+        vm.stop()
+    }
+
+    @Test
     fun missingNotificationAccessLoadsBrowseAndSupportsWebTransportFallback() = runTest {
         val env = TestEnv(server, this)
         server.enqueue(MockResponse().setBody(tokenJson("a")))
@@ -225,7 +242,7 @@ class SpotifyViewModelTest {
 
         server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "5"))
         vm.toggleLike(track)
-        await(vm) { it.message?.contains("5s") == true }
+        await(vm) { it.message?.contains("0:05") == true }
 
         vm.dismissMessage()
         assertNull(vm.uiState.value.message)

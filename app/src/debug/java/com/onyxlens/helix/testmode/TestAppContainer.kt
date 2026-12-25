@@ -21,6 +21,10 @@ import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.house.HouseSource
 import com.onyxlens.helix.spatial.UrxrPresentationManager
+import com.onyxlens.helix.spotify.LocalSpotifyPlayer
+import com.onyxlens.helix.spotify.SpotifyAuthService
+import com.onyxlens.helix.spotify.SpotifyClientConfig
+import com.onyxlens.helix.spotify.SpotifyWebApi
 import com.onyxlens.helix.ui.panels.NetworkLocation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,8 +35,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * [AppContainer] for test mode: the real repositories and API clients run on top of canned Termix replies and a
- * fake terminal, streams run without a PC, auth is a pre-signed-in fake, and monitoring is a fixed snapshot.
- * Everything else (layout, Spotify state) comes from [base] and makes no call until the user starts it.
+ * fake terminal, streams run without a PC, auth is a pre-signed-in fake, monitoring is a fixed snapshot, and Spotify
+ * is a sample account with a silent player. Everything else (layout, YouTube, Plezy) comes from [base] and makes no
+ * call until the user starts it.
  */
 class TestAppContainer(
     private val base: AppContainer,
@@ -58,6 +63,25 @@ class TestAppContainer(
     override val terminalTransport: TerminalTransport by lazy { FakeTerminalTransport() }
     override val moonlightStreamClient: MoonlightStreamClient by lazy { FakeStreamClient() }
     override val monitoringRepository: MonitoringRepository by lazy { FakeMonitoringRepository() }
+
+    private val spotifyApp by lazy { SampleSpotifyApp() }
+    private val spotifyClient by lazy { SampleSpotifyServer.client(SampleSpotifyServer(spotifyApp)) }
+    private val spotifyStore by lazy { SampleSpotifyServer.signedInStore() }
+
+    override val spotifyClientConfig: SpotifyClientConfig by lazy {
+        SpotifyClientConfig(buildClientId = "testmode", store = spotifyStore)
+    }
+    override val spotifyAuthService: SpotifyAuthService by lazy {
+        SpotifyAuthService(
+            client = spotifyClient,
+            store = spotifyStore,
+            config = spotifyClientConfig,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            accountsBaseUrl = "https://accounts.example.com",
+        )
+    }
+    override val spotifyWebApi: SpotifyWebApi by lazy { SpotifyWebApi(spotifyClient, spotifyAuthService) }
+    override val localSpotifyPlayer: LocalSpotifyPlayer by lazy { LocalSpotifyPlayer(spotifyApp) }
 
     override val displayBackendDetector: DisplayBackendDetector by lazy {
         val real = AndroidDisplayEnvironmentProbe(application)

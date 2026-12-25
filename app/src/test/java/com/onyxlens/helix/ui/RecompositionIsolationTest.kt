@@ -40,7 +40,6 @@ import com.onyxlens.helix.ui.spatial.UrxrCursorController
 import com.onyxlens.helix.ui.spatial.UrxrCursorOverlay
 import com.onyxlens.helix.ui.spatial.UrxrExternalCockpit
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
-import com.onyxlens.helix.ui.spotify.SpotifyPanel
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.LocalRecompositionObserver
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -345,8 +344,8 @@ class RecompositionIsolationTest {
             }
             composeRule.waitForIdle()
             val baselineSlot = counts.countOf("MusicSlot")
-            val baselineCard = counts.countOf("MusicLocalPlaybackCard")
-            val baselineProgress = counts.countOf("MusicLocalProgressLeaf")
+            val baselineCard = counts.countOf("NowPlayingCard")
+            val baselineProgress = counts.countOf("NowPlayingTime")
             val baselineBrowse = browseEmissions.size
 
             for (sec in 2..6) {
@@ -356,10 +355,12 @@ class RecompositionIsolationTest {
             }
 
             assertEquals(baselineSlot, counts.countOf("MusicSlot"))
-            assertEquals(baselineCard, counts.countOf("MusicLocalPlaybackCard"))
-            assertEquals(baselineProgress, counts.countOf("MusicLocalProgressLeaf"))
+            assertEquals(baselineCard, counts.countOf("NowPlayingCard"))
+            // Only the time is drawn again, once for each tick.
+            assertEquals(baselineProgress + 5, counts.countOf("NowPlayingTime"))
             assertEquals(baselineBrowse, browseEmissions.size)
             composeRule.onNodeWithText("Track One").assertIsDisplayed()
+            composeRule.onNodeWithText("0:06").assertIsDisplayed()
             composeRule.onNode(
                 hasProgressBarRangeInfo(
                     ProgressBarRangeInfo(current = 6_000f / 200_000f, range = 0f..1f),
@@ -367,36 +368,6 @@ class RecompositionIsolationTest {
             ).assertIsDisplayed()
         } finally {
             collectJob.cancel()
-            fixture.scope.cancel()
-        }
-    }
-
-    @Test
-    fun spotifyPanel_updatesProgressTextOnTicks() {
-        val fixture = SpotifyTestFixture("Synth Track", durationMs = 120_000L, initialPositionMs = 1_000L)
-        val counts = newCounter()
-
-        try {
-            composeRule.setContent {
-                HelixTheme {
-                    CompositionLocalProvider(LocalRecompositionObserver provides counts.observer()) {
-                        SpotifyPanel(viewModel = fixture.viewModel, onClose = {})
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText("0:01").assertIsDisplayed()
-            val baselinePanel = counts.countOf("SpotifyPanel")
-            val baselineProgress = counts.countOf("NowPlayingProgressRow")
-
-            fixture.positionMs = 5_000L
-            fixture.localPlayer.refresh()
-            composeRule.waitForIdle()
-
-            composeRule.onNodeWithText("0:05").assertIsDisplayed()
-            assertEquals(baselinePanel, counts.countOf("SpotifyPanel"))
-            assertEquals(baselineProgress + 1, counts.countOf("NowPlayingProgressRow"))
-        } finally {
             fixture.scope.cancel()
         }
     }

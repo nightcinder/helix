@@ -248,6 +248,7 @@ class SpotifyWebApiTest {
         server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "7"))
         val rateLimited = env.api.playlists().exceptionOrNull() as SpotifyApiException.RateLimited
         assertEquals(7L, rateLimited.retryAfterSeconds)
+        env.steadyMs.addAndGet(7_000)
 
         server.enqueue(MockResponse().setResponseCode(502))
         assertEquals(502, (env.api.playlists().exceptionOrNull() as SpotifyApiException.Http).code)
