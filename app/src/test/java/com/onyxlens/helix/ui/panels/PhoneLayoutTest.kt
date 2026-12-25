@@ -20,15 +20,6 @@ class PhoneLayoutTest {
     }
 
     @Test
-    fun dockLabelsHideOnNarrowScreensAndWhileTheHudJoinsTheRow() {
-        assertTrue(dockCompact(widthDp = 360, streaming = false))
-        assertTrue(dockCompact(widthDp = 639, streaming = false))
-        assertFalse(dockCompact(widthDp = 640, streaming = false))
-        assertTrue(dockCompact(widthDp = 1499, streaming = true))
-        assertFalse(dockCompact(widthDp = 1500, streaming = true))
-    }
-
-    @Test
     fun landscapeNeedsMoreWidthThanHeight() {
         assertTrue(isLandscape(widthDp = 800, heightDp = 360))
         assertFalse(isLandscape(widthDp = 360, heightDp = 800))

@@ -27,6 +27,9 @@ fun streamChipTone(status: StreamConnectionStatus): ChipTone = when (status) {
 /** Separator between host and state in the status chip label. */
 private const val CHIP_SEP = " · "
 
+/** Three digits, for frames and for milliseconds. */
+private const val WIDEST_NUMBER = 888
+
 /** Icon shape carries the state, so it never relies on colour alone: filled dot, spinner, hollow ring, triangle. */
 enum class StatusIcon { FILLED_DOT, SPINNER, HOLLOW, TRIANGLE }
 
@@ -64,6 +67,17 @@ fun streamChipLabel(hostName: String?, rttMs: Int, status: StreamConnectionStatu
     )
     return (listOf(host) + live.ifEmpty { listOf(statusWord(status)) }).joinToString(CHIP_SEP)
 }
+
+/**
+ * The longest label the chip can have while it streams, or while it does not. The dock keeps this much room for it, so
+ * that new numbers do not make its other labels come and go.
+ */
+fun widestChipLabel(hostName: String?, status: StreamConnectionStatus): String =
+    if (status == StreamConnectionStatus.Connected) {
+        streamChipLabel(hostName, WIDEST_NUMBER, status, WIDEST_NUMBER.toDouble())
+    } else {
+        streamChipLabel(hostName, 0, StreamConnectionStatus.Reconnecting)
+    }
 
 /** One labelled row of the status popover. */
 data class ChipField(val label: String, val value: String)

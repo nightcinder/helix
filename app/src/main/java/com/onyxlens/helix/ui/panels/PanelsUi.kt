@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.settings.SettingsScreen
+import com.onyxlens.helix.ui.cockpit.DockRow
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
+import com.onyxlens.helix.ui.cockpit.DockWhole
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -178,8 +181,8 @@ internal fun CockpitArea.icon(): ImageVector = when (this) {
 }
 
 /**
- * Home Space area tabs: 48dp tall, icon plus label. The selected fill is the shared one and slides between tabs
- * (a snap under reduced motion).
+ * Home Space area tabs: 48dp tall, icon plus label, or the icons alone in a dock without room for the labels. The
+ * selected fill is the shared one and slides between tabs (a snap under reduced motion).
  */
 @Composable
 fun AreaTabs(
@@ -197,7 +200,8 @@ fun AreaTabs(
     val indicatorX by animateDpAsState(with(density) { (span?.first ?: 0).toDp() }, spec, label = "tabIndicatorX")
     val indicatorW by animateDpAsState(with(density) { (span?.second ?: 0).toDp() }, spec, label = "tabIndicatorW")
     Box(modifier = modifier) {
-        if (span != null) {
+        // Not a part of the width of the tabs: that would make them as wide as they were before.
+        if (span != null) Box(modifier = Modifier.matchParentSize()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -213,7 +217,7 @@ fun AreaTabs(
                     .helixItem(helixItemColors(selected = true), RoundedCornerShape(CornerLarge)),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        DockRow {
             areas.forEachIndexed { index, area ->
                 val isSelected = area == selected
                 val interaction = remember(area) { MutableInteractionSource() }
@@ -222,7 +226,7 @@ fun AreaTabs(
                     tween(HelixMotion.FAST_MS, easing = HelixMotion.StandardEasing),
                     label = "tabTint",
                 )
-                Row(
+                DockRow(
                     modifier = Modifier
                         .pressScale(interaction)
                         .onGloballyPositioned { spans[index] = it.positionInParent().x.roundToInt() to it.size.width }
@@ -235,12 +239,14 @@ fun AreaTabs(
                             role = Role.Tab,
                             onClick = { onSelect(area) },
                         )
+                        .semantics { contentDescription = area.title }
                         .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    gap = 8.dp,
                 ) {
                     Icon(area.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-                    Text(area.title, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1)
+                    DockWhole {
+                        Text(area.title, style = MaterialTheme.typography.titleSmall, color = tint, maxLines = 1)
+                    }
                 }
             }
         }
