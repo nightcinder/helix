@@ -153,7 +153,9 @@ fun AndroidXrCockpitScreen(
     LaunchedEffect(pageOpen) { if (!pageOpen) watching = false }
     // The video stops with the screen it is on, also when Full Space is left.
     DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
-    val mode = mediaSlotMode(hasVideo = hasVideo, watching = watching)
+    // At once, not after the effect above: a frame without the small panel would end the video that moves into it.
+    val enlarged = watching && !streamUnderWay
+    val mode = mediaSlotMode(hasVideo = hasVideo, watching = enlarged)
 
     val streamSized by streamViewModel.uiState.collectSliceWithLifecycle { needsStreamSize(it.streamState) }
 
@@ -194,7 +196,7 @@ fun AndroidXrCockpitScreen(
             placement = placement,
             hasVideo = hasVideo,
             canPlayVideo = true,
-            pageInCentre = placement == MediaPlacement.COMPACT && watching,
+            pageInCentre = placement == MediaPlacement.COMPACT && enlarged,
             // While a stream runs, the centre stays with it.
             canResize = placement == MediaPlacement.CENTER || !streamUnderWay,
             onOpenSettings = { currentOnShowSession(true) },
