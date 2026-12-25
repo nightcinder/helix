@@ -3,17 +3,12 @@ package com.onyxlens.helix.ui.settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import com.onyxlens.helix.core.model.AppDiscovery
 import com.onyxlens.helix.core.model.AuthSessionState
-import com.onyxlens.helix.core.model.HostApp
-import com.onyxlens.helix.core.model.HostAppCatalog
-import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.stream.PcWaker
@@ -150,31 +145,6 @@ class SignOutAuditTest {
         composeRule.waitForIdle()
         assertNull("WakeAndStart cancels when signedIn flips false", stream.uiState.value.wake)
         wakeGate.complete(Unit)
-    }
-
-    @Test
-    fun signOut_clearsThePickedPcAndItsApps_andKeepsTheChoices() {
-        val client = FakeMoonlightStreamClient().apply {
-            discovery = {
-                AppDiscovery.Loaded(HostAppCatalog(listOf(HostApp(1, "Desktop")), currentGame = 0))
-            }
-        }
-        val stream = StreamViewModel(client, FakeClipboardBridge())
-        val host = TermixHost(id = 1L, name = "desk", ip = "192.0.2.20")
-        var signedIn by mutableStateOf(true)
-        composeRule.setContent { ForgetAtSignOut(SettingsState(), signedIn, alsoForget = stream::forgetPc) }
-        composeRule.runOnUiThread {
-            stream.selectHost(host)
-            stream.setCodec(StreamCodec.AV1)
-        }
-        composeRule.waitForIdle()
-        assertTrue(stream.uiState.value.appPicker.apps.isNotEmpty())
-
-        signedIn = false
-        composeRule.waitForIdle()
-        assertNull(stream.uiState.value.selectedHost)
-        assertTrue(stream.uiState.value.appPicker.apps.isEmpty())
-        assertEquals(StreamCodec.AV1, stream.uiState.value.config.codec)
     }
 
     private fun assertCanonicalQuestionShown() {

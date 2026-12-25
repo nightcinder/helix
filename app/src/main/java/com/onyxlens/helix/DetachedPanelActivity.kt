@@ -191,7 +191,7 @@ class DetachedPanelActivity : ComponentActivity() {
                     it.authState.isAuthenticated
                 }
                 val settings = rememberWindowSettings()
-                ForgetAtSignOut(settings, isAuthenticated, alsoForget = streamViewModel::forgetPc)
+                ForgetAtSignOut(settings, isAuthenticated)
                 val title = when (panelId) {
                     PANEL_WORKSPACE -> "HELIX · WORKSPACE"
                     PANEL_STREAM -> "HELIX · STREAM"

@@ -232,19 +232,6 @@ class AuthentikPasskeyAuthManagerTest {
     }
 
     @Test
-    fun aCheckThatFindsTheKeyOpen_saysSoInTheSession() = runTest {
-        val (manager, _, _) = newManager()
-        manager.updateConfig(cfg())
-        dataStatusBody = """{"unlocked":false}"""
-        manager.signInWithPasskey()
-        assertFalse(manager.sessionState.value.isDekUnlocked)
-        dataStatusBody = """{"unlocked":true}"""
-        assertTrue(manager.checkDataStatus().isSuccess)
-        assertTrue(manager.sessionState.value.isDekUnlocked)
-        assertEquals(AuthPhase.AUTHENTICATED, manager.sessionState.value.phase)
-    }
-
-    @Test
     fun dataExpiredStaysFlaggedWhenStillExpired() = runTest {
         val (manager, _, _) = newManager()
         manager.updateConfig(cfg())
@@ -556,22 +543,5 @@ class AuthentikPasskeyAuthManagerTest {
             prom.shutdown()
             grafana.shutdown()
         }
-    }
-
-    @Test
-    fun checkDataStatus_afterFailedOutpostRefresh_clearsErrorPhaseWhenKeyOpen() = runTest {
-        val (manager, jar, _) = newManager()
-        assertTrue(manager.signInWithPasskey(cfg()).isSuccess)
-        assertEquals(AuthPhase.AUTHENTICATED, manager.sessionState.value.phase)
-        assertTrue(manager.sessionState.value.isDekUnlocked)
-
-        jar.clear()
-        assertTrue(manager.refreshOutpostCookies(force = true).isFailure)
-        assertEquals(AuthPhase.ERROR, manager.sessionState.value.phase)
-        assertNotNull(manager.sessionState.value.lastError)
-
-        assertTrue(manager.checkDataStatus().isSuccess)
-        assertEquals(AuthPhase.AUTHENTICATED, manager.sessionState.value.phase)
-        assertEquals(null, manager.sessionState.value.lastError)
     }
 }

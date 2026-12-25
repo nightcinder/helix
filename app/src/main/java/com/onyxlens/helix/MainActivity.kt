@@ -243,8 +243,8 @@ class MainActivity : ComponentActivity() {
                     it.authState.isAuthenticated
                 }
                 val windowSettings = rememberSettingsState()
+                ForgetAtSignOut(windowSettings, isAuthenticated)
                 val screenshotController = remember { UrxrScreenshotController(applicationContext, lifecycleScope) }
-                ForgetAtSignOut(windowSettings, isAuthenticated, alsoForget = streamViewModel::forgetPc)
 
                 CompositionLocalProvider(
                     LocalCockpitLayoutManager provides appContainer.cockpitLayoutManager,

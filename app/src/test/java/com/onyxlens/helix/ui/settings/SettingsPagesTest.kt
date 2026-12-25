@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
@@ -22,11 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.core.auth.AuthManager
-import com.onyxlens.helix.core.model.AuthError
 import com.onyxlens.helix.core.model.AuthPhase
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
-import com.onyxlens.helix.core.model.DataStatus
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
@@ -47,7 +44,6 @@ import com.onyxlens.helix.ui.spotify.SpotifyRig
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
-import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,23 +77,9 @@ class SettingsPagesTest {
         username = "someone",
     )
     private val auth = FakeAuthManager().apply { _sessionState.value = signedIn }
-    private var signIns = 0
-    private var dataStatusAnswer: Result<DataStatus> = Result.success(DataStatus(unlocked = true))
     private var saveFailure: Throwable? = null
 
-    /** What the passkey question ends with; it waits until the test says so. */
-    private var passkey = CompletableDeferred<AuthSessionState>()
     private val manager = object : AuthManager by auth {
-        override suspend fun signInWithPasskey(config: AuthentikConfig?): Result<AuthSessionState> {
-            signIns++
-            auth._sessionState.value =
-                auth._sessionState.value.copy(phase = AuthPhase.AUTHENTICATING_PASSKEY, lastError = null)
-            auth._sessionState.value = passkey.await()
-            return Result.success(auth._sessionState.value)
-        }
-
-        override suspend fun checkDataStatus(): Result<DataStatus> = dataStatusAnswer
-
         override suspend fun updateConfig(config: AuthentikConfig) {
             saveFailure?.let { throw it }
             auth.updateConfig(config)
@@ -323,54 +305,12 @@ class SettingsPagesTest {
     }
 
     @Test
-    fun aLockedKey_isUnlockedBySigningInAgain() {
+    fun account_tellsWhatIsConnected_andRefreshes() {
         auth._sessionState.value = signedIn.copy(phase = AuthPhase.DEK_EXPIRED, isDekUnlocked = false)
         show(SettingsSection.ACCOUNT)
-        shows("Locked, so terminals stay closed")
-        press("Sign in again")
-        shows("Signing in")
-        composeRule.onNodeWithText("Sign in again").assertIsNotEnabled()
-        assertEquals(1, signIns)
-
-        passkey.complete(signedIn)
-        composeRule.waitForIdle()
-        showsNot("Sign in again")
-        shows("Unlocked")
-    }
-
-    @Test
-    fun aCancelledSignIn_saysSo_andCanBeTriedAgain() {
-        auth._sessionState.value = signedIn.copy(phase = AuthPhase.DEK_EXPIRED, isDekUnlocked = false)
-        show(SettingsSection.ACCOUNT)
-        press("Sign in again")
-        val cancelled = signedIn.copy(
-            phase = AuthPhase.ERROR,
-            isDekUnlocked = false,
-            lastError = AuthError.PasskeyCancelled(),
-        )
-        passkey.complete(cancelled)
-        composeRule.waitForIdle()
-        shows("The sign-in was cancelled.")
-
-        passkey = CompletableDeferred()
-        press("Sign in again")
-        assertEquals(2, signIns)
-        showsNot("The sign-in was cancelled.")
-    }
-
-    @Test
-    fun checkAgain_tellsWhatTermixSays_andReportsNoAnswer() {
-        auth._sessionState.value = signedIn.copy(isDekUnlocked = false)
-        show(SettingsSection.ACCOUNT)
-        composeRule.onNode(hasText("Terminal key") and hasText("Not checked yet")).assertExists()
-        press("Check again")
+        composeRule.onNode(hasText("Terminal key") and hasText("Locked")).assertExists()
+        press("Refresh session")
         assertTrue(auth.silentRefreshCalled)
-        composeRule.onNode(hasText("Terminal key") and hasText("Unlocked")).assertExists()
-
-        dataStatusAnswer = Result.failure(IOException("timeout"))
-        press("Check again")
-        shows("The check did not work. timeout")
-        composeRule.onNodeWithText("Check again").assertExists()
     }
 
     @Test
@@ -386,22 +326,13 @@ class SettingsPagesTest {
         assertTrue(auth.signOutCalled)
     }
 
-    @Test
-    fun aWindowThatOutlivesTheSignIn_offersNoAccountActions() {
-        show(SettingsSection.ACCOUNT)
-        auth._sessionState.value = AuthSessionState()
-        composeRule.waitForIdle()
-        shows("Sign in in the main window of Helix")
-        for (gone in listOf("Signed in as someone", "Sign out", "Sign in again", "Check again")) showsNot(gone)
-    }
-
     /** Every page has to work in the side column of the glasses. */
     @Test
     fun inTheNarrowestColumn_theButtonsAreStillThere() {
         auth._sessionState.value = signedIn.copy(phase = AuthPhase.DEK_EXPIRED, isDekUnlocked = false)
         stream.selectHost(PC)
         show(SettingsSection.ACCOUNT, width = NARROW)
-        for (button in listOf("Sign out", "Sign in again", "Check again")) {
+        for (button in listOf("Sign out", "Refresh session")) {
             composeRule.onNodeWithText(button).performScrollTo()
             val bounds = composeRule.onNodeWithText(button).fetchSemanticsNode().boundsInRoot
             assertTrue(button, bounds.width > 0 && bounds.right <= NARROW * composeRule.density.density)

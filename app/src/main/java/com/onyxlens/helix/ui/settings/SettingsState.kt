@@ -160,17 +160,14 @@ fun rememberWindowSettings(uncover: () -> Unit = {}): SettingsState {
 
 /**
  * What was typed goes with the sign-in, also in a window where nobody pressed "Sign out". A window that is built again
- * is not signed in for a moment, and that is no sign-out. [alsoForget] is what else the window has of the account.
+ * is not signed in for a moment, and that is no sign-out.
  */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-fun ForgetAtSignOut(settings: SettingsState, signedIn: Boolean, alsoForget: () -> Unit = {}) {
+fun ForgetAtSignOut(settings: SettingsState, signedIn: Boolean) {
     var before by remember { mutableStateOf(false) }
     LaunchedEffect(settings, signedIn) {
-        if (before && !signedIn) {
-            settings.forget()
-            alsoForget()
-        }
+        if (before && !signedIn) settings.forget()
         before = signedIn
     }
 }

@@ -65,20 +65,13 @@ internal class TerminalTab(private val id: String, private val access: TerminalA
         config?.takeIf { !busy }?.let { connect(it.copy(size = size)) }
     }
 
-    /**
-     * The user signs in, or another screen already unlocked the key ([alreadyUnlocked]). Only for a tab that rests
-     * because its key is locked.
-     */
-    fun signInAgain(alreadyUnlocked: Boolean = false) = synchronized(this) {
+    /** The user signs in. Only for a tab that rests because its key is locked. */
+    fun signInAgain() = synchronized(this) {
         val locked = end?.takeIf { doing == Doing.RESTING && it.ending.state == TerminalConnectionState.DataExpired }
         if (locked != null) {
             signInAsked = true
-            if (alreadyUnlocked) {
-                config?.let { connect(it.copy(size = size)) }
-            } else {
-                letGo("Signing in")
-                signIn(locked)
-            }
+            letGo("Signing in")
+            signIn(locked)
         }
     }
 

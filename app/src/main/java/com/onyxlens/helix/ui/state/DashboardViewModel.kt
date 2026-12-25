@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.onyxlens.helix.core.api.HomelabRepository
 import com.onyxlens.helix.core.auth.AuthManager
-import com.onyxlens.helix.core.model.AuthError
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
 import com.onyxlens.helix.core.model.GpuMetrics
@@ -70,10 +69,6 @@ data class DashboardUiState(
     val monitoringSnapshot: MonitoringSnapshot = MonitoringSnapshot(),
     val errorMessage: String? = null,
     internal val isDashboardLoading: Boolean = false,
-    /** "Check again" on the account page. */
-    val accountCheck: AccountCheck? = null,
-    /** True while "Sign in again" on the account page runs. */
-    val signingInAgain: Boolean = false,
 ) {
     val lastSnippetOutput: SnippetExecutionResult?
         get() = (snippetRun as? SnippetRun.Answered)?.result
@@ -121,8 +116,6 @@ class DashboardViewModel(
     private var metricsHeartbeatJob: Job? = null
     private var lastSnippetRunId: Long = 0L
     private var snippetRunJob: Job? = null
-    private var signInAgainJob: Job? = null
-    private var checkAccountJob: Job? = null
 
     init {
         // No display probe here: it is binder IPC to UsbManager/DisplayManager, and the ViewModel is built on
@@ -139,35 +132,21 @@ class DashboardViewModel(
         _uiState.update { it.copy(displayBackend = backend) }
     }
 
-    /** How the last "Sign in again" or "Check again" failed: shown on the Account page, not in the banner too. */
-    private var shownByAccount: AuthError? = null
-
     private fun observeAuthSession() {
         viewModelScope.launch {
             var previous: AuthSessionState? = null
             authManager.sessionState.collect { session ->
                 val prior = previous
                 val accountChanged = prior != null && isAccountChange(prior, session)
-                val signedOut = prior != null && prior.isAuthenticated && !session.isAuthenticated
                 previous = session
-                if (signedOut) cancelAccountWork()
                 if (accountChanged) {
                     forgetSnippetRun()
                     snippets.reset()
                 }
                 _uiState.update { current ->
-                    val accountBusy = current.signingInAgain || current.accountCheck?.running == true
-                    val suppressError = accountBusy || session.lastError === shownByAccount
                     current.copy(
                         authState = session,
-                        // The account page shows how its own sign-in or check ended.
-                        errorMessage = session.lastError?.message?.takeUnless { suppressError } ?: current.errorMessage,
-                        accountCheck = if (signedOut) {
-                            null
-                        } else {
-                            current.accountCheck?.after(current.authState.phase, session.phase)
-                        },
-                        signingInAgain = if (signedOut) false else current.signingInAgain,
+                        errorMessage = session.lastError?.message ?: current.errorMessage
                     )
                 }
                 if (session.isAuthenticated) {
@@ -257,42 +236,6 @@ class DashboardViewModel(
             result.onFailure { error ->
                 _uiState.update { it.copy(errorMessage = error.message) }
             }
-        }
-    }
-
-    private fun cancelAccountWork() {
-        signInAgainJob?.cancel()
-        checkAccountJob?.cancel()
-        shownByAccount = null
-    }
-
-    /** "Sign in again" on the account page. The page shows what becomes of it, not the global loading bar. */
-    fun signInAgain() {
-        if (_uiState.value.signingInAgain) return
-        checkAccountJob?.cancel()
-        _uiState.update { it.copy(signingInAgain = true, accountCheck = null) }
-        signInAgainJob = viewModelScope.launch {
-            try {
-                runCatching { authManager.signInWithPasskey(null) }
-                    .onFailure { if (it is CancellationException) throw it }
-                shownByAccount = authManager.sessionState.value.lastError
-            } finally {
-                _uiState.update { it.copy(signingInAgain = false) }
-            }
-        }
-    }
-
-    /** "Check again" on the account page: renews cookies and checks the terminal key. */
-    fun checkAccount() {
-        val now = _uiState.value
-        if (now.accountCheck?.running == true || now.signingInAgain) return
-        val asked = AccountCheck(running = true)
-        _uiState.update { it.copy(accountCheck = asked) }
-        checkAccountJob = viewModelScope.launch {
-            val answer = authManager.checkAccount()
-            shownByAccount = authManager.sessionState.value.lastError
-            // Another one, or none, when the sign-in changed in between: the answer is about the one before.
-            _uiState.update { if (it.accountCheck === asked) it.copy(accountCheck = answer) else it }
         }
     }
 
@@ -488,8 +431,6 @@ class DashboardViewModel(
      */
     fun signOut() {
         forgetSnippetRun()
-        cancelAccountWork()
-        _uiState.update { it.copy(signingInAgain = false, accountCheck = null) }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 try {

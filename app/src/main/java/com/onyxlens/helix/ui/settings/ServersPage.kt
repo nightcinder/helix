@@ -38,7 +38,4 @@ internal fun ServersPage(state: SettingsState, config: AuthentikConfig, onSave: 
             onSave(config.withAddresses(typed))
         }
     }
-    if (typed.isEmpty() && saved.any { it.required }) {
-        SettingsNote("The sign-in was for the old address. If data is missing, sign in again under Account.")
-    }
 }

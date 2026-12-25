@@ -30,9 +30,7 @@ fun SettingsPanel(
     modifier: Modifier = Modifier,
     closable: Boolean = true,
 ) {
-    val account by dashboardViewModel.uiState.collectSliceWithLifecycle {
-        AccountUi(it.authState, it.accountCheck, it.signingInAgain)
-    }
+    val account by dashboardViewModel.uiState.collectSliceWithLifecycle { it.authState }
     val stream by streamViewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
     val spotify = LocalSpotifyViewModel.current
     val spotifyAuth = spotify?.uiState?.collectSliceWithLifecycle { it.auth }?.value
@@ -40,7 +38,7 @@ fun SettingsPanel(
     val layouts = LocalCockpitLayoutManager.current
     val mode = layouts?.mode?.collectAsStateWithLifecycle()?.value ?: CockpitLayoutMode.PANELS
     val tailnet = LocalTailnetStatus.current?.collectAsStateWithLifecycle()?.value
-    val config = account.auth.config
+    val config = account.config
     LaunchedEffect(config) { state.settle(serverAddresses(config)) }
     LaunchedEffect(spotifyOverride) {
         if (spotifyOverride != null) state.settle(mapOf(SettingsField.SPOTIFY_ID to spotifyOverride))
@@ -54,7 +52,7 @@ fun SettingsPanel(
             SettingsSection.MEDIA to spotifySummary(spotifyAuth),
             SettingsSection.SERVERS to serversSummary(config),
             SettingsSection.LAYOUT to mode.label,
-            SettingsSection.ACCOUNT to accountSummary(account.auth),
+            SettingsSection.ACCOUNT to accountSummary(account),
             SettingsSection.ABOUT to "Version ${BuildConfig.VERSION_NAME}",
         ).map { (section, value) -> RailItem(section, section.label, value) },
         about = { it.about ?: stream.hostName?.takeIf { _ -> it == SettingsSection.STREAM }?.let { pc -> "For $pc" } },

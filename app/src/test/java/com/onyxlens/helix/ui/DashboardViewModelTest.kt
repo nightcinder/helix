@@ -3,8 +3,6 @@ package com.onyxlens.helix.ui
 import com.onyxlens.helix.TestSite
 import com.onyxlens.helix.core.api.HomelabRepository
 import com.onyxlens.helix.core.auth.AuthManager
-import com.onyxlens.helix.core.model.AuthError
-import com.onyxlens.helix.core.model.AuthPhase
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
 import com.onyxlens.helix.core.model.DataStatus
@@ -30,7 +28,6 @@ import com.onyxlens.helix.core.spatial.DisplayEnvironmentProbe
 import com.onyxlens.helix.core.spatial.ExternalDisplayDescriptor
 import com.onyxlens.helix.core.spatial.UsbDeviceDescriptor
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
-import com.onyxlens.helix.ui.state.AccountCheck
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +35,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -47,7 +43,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -64,18 +59,8 @@ class FakeAuthManager : AuthManager {
 
     override suspend fun initialize() {}
 
-    /** How the next sign-in fails. As in the real one, the session says it too. */
-    var signInError: AuthError? = null
-
-    /** How the next refreshOutpostCookies fails. Real runStep writes sessionState.lastError too. */
-    var refreshOutpostError: AuthError? = null
-
     override suspend fun signInWithPasskey(config: AuthentikConfig?): Result<AuthSessionState> {
         passkeyCalled = true
-        signInError?.let {
-            _sessionState.value = _sessionState.value.copy(lastError = it)
-            return Result.failure(IllegalStateException(it.message))
-        }
         val state = _sessionState.value.copy(
             isAuthenticated = true,
             isDekUnlocked = true,
@@ -87,10 +72,6 @@ class FakeAuthManager : AuthManager {
 
     override suspend fun refreshOutpostCookies(force: Boolean): Result<AuthSessionState> {
         silentRefreshCalled = true
-        refreshOutpostError?.let {
-            _sessionState.value = _sessionState.value.copy(phase = AuthPhase.ERROR, lastError = it)
-            return Result.failure(IllegalStateException(it.message))
-        }
         return Result.success(_sessionState.value)
     }
 
@@ -271,144 +252,6 @@ class DashboardViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    @Test
-    fun aSignInAgainThatFails_isOnlySaidOnTheAccountPage() = runTest {
-        val auth = FakeAuthManager()
-        val vm = DashboardViewModel(auth, FakeHomelabRepository(), DisplayBackendDetector(FakeDisplayProbe()))
-        auth.signInError = AuthError.Network("no network")
-        vm.signInAgain()
-        advanceUntilIdle()
-        assertEquals("no network", vm.uiState.value.authState.lastError?.message)
-        assertNull("not in the banner as well", vm.uiState.value.errorMessage)
-
-        auth._sessionState.value = auth._sessionState.value.copy(lastError = AuthError.Network("lost"))
-        advanceUntilIdle()
-        assertEquals("a later failure is news", "lost", vm.uiState.value.errorMessage)
-    }
-
-    @Test
-    fun aCheckAccountThatFails_isOnlySaidOnTheAccountPage() = runTest {
-        val auth = FakeAuthManager().apply {
-            _sessionState.value = AuthSessionState(phase = AuthPhase.AUTHENTICATED, isAuthenticated = true)
-            refreshOutpostError = AuthError.Network("outpost unreachable")
-        }
-        val vm = DashboardViewModel(auth, FakeHomelabRepository(), DisplayBackendDetector(FakeDisplayProbe()))
-        advanceUntilIdle()
-        vm.checkAccount()
-        advanceUntilIdle()
-        assertEquals("outpost unreachable", vm.uiState.value.accountCheck?.problem)
-        assertNull("must not duplicate into top banner", vm.uiState.value.errorMessage)
-
-        auth._sessionState.value = auth._sessionState.value.copy(
-            isAuthenticated = false,
-            lastError = AuthError.Network("later"),
-        )
-        advanceUntilIdle()
-        assertEquals("later", vm.uiState.value.errorMessage)
-    }
-
-    /** Check, sign in again before the answer, check once more: the answers come back in the wrong order as well. */
-    @Test
-    fun anAnswerToAnEarlierCheck_isNotTakenForThisOne() = runTest {
-        for (order in listOf(listOf(0, 1), listOf(1, 0))) {
-            val replies = List(2) { CompletableDeferred<Result<DataStatus>>() }
-            var asked = 0
-            val manager = object : AuthManager by authManager {
-                override suspend fun checkDataStatus(): Result<DataStatus> = replies[asked++].await()
-            }
-            authManager._sessionState.value = AuthSessionState(phase = AuthPhase.AUTHENTICATED, isAuthenticated = true)
-            val model = DashboardViewModel(manager, repository, displayDetector)
-            advanceUntilIdle()
-            model.checkAccount()
-            advanceUntilIdle()
-            for (phase in listOf(AuthPhase.AUTHENTICATING_PASSKEY, AuthPhase.AUTHENTICATED)) {
-                authManager._sessionState.update { it.copy(phase = phase) }
-                advanceUntilIdle()
-            }
-            assertNull("the sign-in is another one", model.uiState.value.accountCheck)
-            model.checkAccount()
-            advanceUntilIdle()
-
-            for (reply in order) {
-                // The first one says locked, the second one unlocked.
-                replies[reply].complete(Result.success(DataStatus(unlocked = reply == 1)))
-                advanceUntilIdle()
-                val now = model.uiState.value.accountCheck
-                val answered = replies[1].isCompleted
-                assertEquals("$order, after $reply", AccountCheck(!answered, true.takeIf { answered }), now)
-            }
-        }
-    }
-
-    @Test
-    fun signInAgain_slowPressedTwiceAndSignedOutMeanwhile_cancelsAndDoesNotReSignIn() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        var calls = 0
-        val manager = object : AuthManager by authManager {
-            override suspend fun signInWithPasskey(config: AuthentikConfig?): Result<AuthSessionState> {
-                calls++
-                gate.await()
-                val authed = AuthSessionState(phase = AuthPhase.AUTHENTICATED, isAuthenticated = true)
-                authManager._sessionState.value = authed
-                return Result.success(authed)
-            }
-        }
-        authManager._sessionState.value = AuthSessionState(phase = AuthPhase.AUTHENTICATED, isAuthenticated = true)
-        val model = DashboardViewModel(manager, repository, displayDetector)
-        advanceUntilIdle()
-
-        model.signInAgain()
-        model.signInAgain()
-        advanceUntilIdle()
-        assertEquals("double press ignored while slow", 1, calls)
-        assertTrue(model.uiState.value.signingInAgain)
-
-        model.signOut()
-        advanceUntilIdle()
-        assertEquals(false, model.uiState.value.signingInAgain)
-        assertEquals(false, model.uiState.value.authState.isAuthenticated)
-
-        gate.complete(Unit)
-        advanceUntilIdle()
-        assertEquals("cancelled sign-in must not re-authenticate", false, model.uiState.value.authState.isAuthenticated)
-    }
-
-    @Test
-    fun checkAccount_slowPressedTwiceAndSignedOutMeanwhile_cancelsBeforeDataStatus() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        var refreshes = 0
-        var dataChecks = 0
-        val manager = object : AuthManager by authManager {
-            override suspend fun refreshOutpostCookies(force: Boolean): Result<AuthSessionState> {
-                refreshes++
-                gate.await()
-                return Result.success(authManager._sessionState.value)
-            }
-
-            override suspend fun checkDataStatus(): Result<DataStatus> {
-                dataChecks++
-                return Result.success(DataStatus(unlocked = true))
-            }
-        }
-        authManager._sessionState.value = AuthSessionState(phase = AuthPhase.AUTHENTICATED, isAuthenticated = true)
-        val model = DashboardViewModel(manager, repository, displayDetector)
-        advanceUntilIdle()
-
-        model.checkAccount()
-        model.checkAccount()
-        advanceUntilIdle()
-        assertEquals(1, refreshes)
-        assertEquals(true, model.uiState.value.accountCheck?.running)
-
-        // Signed out from another window.
-        authManager._sessionState.value = AuthSessionState()
-        advanceUntilIdle()
-        gate.complete(Unit)
-        advanceUntilIdle()
-        assertNull(model.uiState.value.accountCheck)
-        assertEquals("must not query data-status after sign-out", 0, dataChecks)
     }
 
     @Test

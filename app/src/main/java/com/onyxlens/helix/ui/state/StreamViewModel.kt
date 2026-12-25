@@ -249,23 +249,6 @@ class StreamViewModel(
         if (comesBack && otherPc && session.start in myStarts) endSession(setOf(session.start))
     }
 
-    /** After a sign-out: the picked PC and its apps belong to the account that is gone. The choices stay. */
-    fun forgetPc() {
-        endWait()
-        appsJob?.cancel()
-        myStarts.clear()
-        _uiState.update {
-            StreamUiState(
-                streamState = it.streamState,
-                telemetry = it.telemetry,
-                config = StreamConfig().withChoicesOf(it.config),
-                clipboardState = it.clipboardState,
-                isSurfaceAttached = it.isSurfaceAttached,
-                awayRefusal = streamClient.awayRefusal(StreamConfig.DEFAULT_HOST_IP),
-            )
-        }
-    }
-
     /** Re-reads `/applist` and `/serverinfo` for the target host. Unpaired hosts are not queried. */
     fun refreshApps() {
         appsJob?.cancel()

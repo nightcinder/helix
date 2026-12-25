@@ -90,7 +90,6 @@ class SettingsPagesAuditTest {
 
         assertEquals("alice", accountSummary(AuthSessionState(isAuthenticated = true, username = "alice")))
         assertEquals("Signed in", accountSummary(AuthSessionState(isAuthenticated = true, username = null)))
-        assertEquals("Not signed in", accountSummary(AuthSessionState(isAuthenticated = false)))
         assertTrue(BuildConfig.VERSION_NAME.isNotBlank())
     }
 

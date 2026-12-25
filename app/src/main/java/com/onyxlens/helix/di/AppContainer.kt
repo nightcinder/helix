@@ -10,6 +10,7 @@ import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.BuildConfig
 import com.onyxlens.helix.auth.AuthentikPasskeyAuthManager
 import com.onyxlens.helix.auth.CredentialManagerPasskeyRequester
+import com.onyxlens.helix.auth.CryptoStore
 import com.onyxlens.helix.auth.DataExpiredListener
 import com.onyxlens.helix.auth.EncryptedCookieJar
 import com.onyxlens.helix.auth.OutpostReauthInterceptor
@@ -311,12 +312,6 @@ class DefaultAppContainer(
             applicationScope.launch {
                 authMgr.initialize()
                 homeNetworkMonitor.refreshNow()
-            }
-            applicationScope.launch {
-                // Settings can sign in again too, and nothing else tells the terminal tabs that wait for it.
-                whenDataOpens(authMgr.sessionState) {
-                    if (terminalTransportLazy.isInitialized()) terminalTransportLazy.value.reopenLocked()
-                }
             }
         }
     }
