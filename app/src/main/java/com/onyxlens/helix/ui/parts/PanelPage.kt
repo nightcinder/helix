@@ -14,10 +14,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -82,36 +83,52 @@ private fun pageTransition(opening: Boolean, reduced: Boolean): ContentTransform
     }
 }
 
+/** Under this a title and the actions of a page do not fit beside each other: the actions get a line of their own. */
+private val ActionsBesideTitle = 520.dp
+
 /** A page inside a panel: a header with the way back, then the page. Back on the device does the same as the arrow. */
 @Composable
 fun PanelPage(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Column(modifier = modifier.fillMaxSize().background(HelixPanel)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().background(HelixHeader).heightIn(min = 56.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(DockTouchTarget)) {
-                Icon(HelixIcons.Back, contentDescription = "Back", modifier = Modifier.size(20.dp))
-            }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = HelixText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            actions()
-        }
+        PageHeader(title, onBack, actions)
         content()
+    }
+}
+
+@Composable
+private fun PageHeader(title: String, onBack: () -> Unit, actions: (@Composable () -> Unit)?) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().background(HelixHeader)) {
+        val beside = maxWidth >= ActionsBesideTitle
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(DockTouchTarget)) {
+                    Icon(HelixIcons.Back, contentDescription = "Back", modifier = Modifier.size(20.dp))
+                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HelixText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                if (beside) actions?.invoke()
+            }
+            if (!beside && actions != null) {
+                FlowRow(modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 4.dp)) { actions() }
+            }
+        }
     }
 }

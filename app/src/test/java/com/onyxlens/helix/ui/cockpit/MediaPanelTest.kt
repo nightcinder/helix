@@ -1,5 +1,6 @@
 package com.onyxlens.helix.ui.cockpit
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -7,10 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -30,7 +33,6 @@ class MediaPanelTest {
     private class Source(override val id: String) : EmbeddedMediaHost {
         var pauses = 0
         var yields = 0
-        var canGoBack = false
         override val providesOwnVideoSurface = true
 
         @Composable
@@ -50,7 +52,11 @@ class MediaPanelTest {
             yields++
         }
 
-        override fun goBack() = canGoBack.also { canGoBack = false }
+        @Composable
+        override fun BarActions() {
+            Text("Skip sponsors", Modifier.width(130.dp))
+            Text("Previous page", Modifier.width(110.dp))
+        }
     }
 
     private val plezy = Source("plezy")
@@ -107,14 +113,13 @@ class MediaPanelTest {
     }
 
     @Test
-    fun backGoesBackInsideThePageFirst() {
-        youtube.canGoBack = true
+    @Config(qualifiers = "w245dp-h700dp")
+    fun inTheNarrowColumnOfTheGlasses_everyButtonOfTheBarIsInReach() {
+        panel.choice = MediaChoice.YOUTUBE
         show()
-        click("YouTube")
-        back()
-        assertEquals(MediaChoice.YOUTUBE, panel.choice)
-        back()
-        assertNull(panel.choice)
+        composeRule.onNodeWithText("YouTube").assertIsDisplayed()
+        composeRule.onNodeWithText("Skip sponsors").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Enlarge").assertIsDisplayed().assertWidthIsAtLeast(48.dp)
     }
 
     @Test

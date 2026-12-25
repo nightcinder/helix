@@ -78,6 +78,7 @@ import com.edde746.plezy.shared.DeviceQuirks
 import com.edde746.plezy.shared.FlutterOverlayHelper
 import com.edde746.plezy.shared.FrameRateManager
 import com.edde746.plezy.shared.PlayerSurfaceHost
+import com.edde746.plezy.shared.PlezyEmbedding
 import com.edde746.plezy.shared.SurfacePlayerCore
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -4433,9 +4434,7 @@ class ExoPlayerCore(private val activity: Activity) :
     // queued initialize messages.
     Handler(Looper.getMainLooper()).postAtFrontOfQueue {
       sv?.holder?.removeCallback(cb)
-      if (container?.parent != null) {
-        contentView.removeView(container)
-      }
+      PlezyEmbedding.removeVideo(container)
     }
 
     AndroidRuntimeDiagnostics.clearPlayback(activity)

@@ -125,7 +125,7 @@ class MediaChooserHost(
         val host = (if (source == MediaChoice.PLEZY) plezy else youtube) ?: return
         PanelPage(
             title = sourceName(source),
-            onBack = { if (!host.goBack()) choice = null },
+            onBack = { choice = null },
             actions = {
                 host.BarActions()
                 if (state.canPlayVideo && state.canResize) PlaceButton(state)

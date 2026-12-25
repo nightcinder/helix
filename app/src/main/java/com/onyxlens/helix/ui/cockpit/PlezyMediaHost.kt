@@ -34,7 +34,6 @@ import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
-import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
@@ -103,33 +102,16 @@ object PlezyEngine {
     /** The placement that currently owns the engine; null when no Plezy slot is on screen. */
     internal var currentHolder: PlezyViewHolder? = null
 
-    private val closedVideos = PlezyClosedVideos { currentHolder?.videoContainers().orEmpty() }
-
     internal val attachment = PlezyAttachment(
         shown = { currentHolder != null },
         afterThisPass = { Handler(Looper.getMainLooper()).post(it) },
         leave = ::endPlayers,
     )
 
-    internal fun purgeClosedVideos(root: ViewGroup) = closedVideos.purge(root)
-
     private fun endPlayers(activity: Activity) {
         FlutterEngineCache.getInstance().get(ENGINE_ID)?.activityControlSurface?.detachFromActivityForConfigChanges()
-        closedVideos.forget()
         // The video views parked for a next panel belong to players that are gone now.
         PlezyEmbedding.adoptParkedVideo(FrameLayout(activity))
-    }
-
-    private fun watchClosedVideos(engine: FlutterEngine) {
-        val players = listOf<Pair<String, Class<out FlutterPlugin>>>(
-            "com.plezy/exo_player" to ExoPlayerPlugin::class.java,
-            "com.plezy/mpv_player" to MpvPlayerPlugin::class.java,
-        )
-        for ((channel, type) in players) {
-            val player = engine.plugins.get(type) as? MethodChannel.MethodCallHandler ?: continue
-            MethodChannel(engine.dartExecutor.binaryMessenger, channel)
-                .setMethodCallHandler(closedVideos.watch(channel, player))
-        }
     }
 
     fun get(context: Context): FlutterEngine {
@@ -139,7 +121,6 @@ object PlezyEngine {
         // automaticallyRegisterPlugins = true: the generated registrant wires every pub plugin from the module AAR.
         val engine = FlutterEngine(app, null, true)
         PlezyEmbedding.configureEngine(engine, app)
-        watchClosedVideos(engine)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         cache.put(ENGINE_ID, engine)
         return engine
@@ -271,7 +252,6 @@ internal class PlezyViewHolder(
 
         PlezyEmbedding.surfaceRoot = root
         PlezyEmbedding.adoptParkedVideo(root)
-        PlezyEngine.purgeClosedVideos(root)
         videoViews.moving = false
         (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(backCallback)
         backCallback.isEnabled = focused
@@ -316,8 +296,6 @@ internal class PlezyViewHolder(
         detachView()
         PlezyEngine.attachment.hidden()
     }
-
-    fun videoContainers(): List<View> = (0 until root.childCount).map(root::getChildAt).filter { it !== flutterView }
 }
 
 private class PlezyComponent(private val activity: Activity) : ExclusiveAppComponent<Activity> {

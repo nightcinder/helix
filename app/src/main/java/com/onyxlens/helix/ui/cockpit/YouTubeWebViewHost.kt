@@ -14,6 +14,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -48,6 +49,7 @@ import com.onyxlens.helix.media.youtube.stripWebViewUaToken
 import com.onyxlens.helix.ui.theme.HelixFilterChip
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.workspace.RowButton
 import com.onyxlens.helix.ui.workspace.RowIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +85,9 @@ class YouTubeWebViewHost(
     private var destroyed = false
     private val playback = YouTubePlayback(onVideoStarted)
     private var sponsorBlockEnabled by mutableStateOf(true)
+
+    /** YouTube's own history has a page before this one. */
+    private var canGoBack by mutableStateOf(false)
 
     /** The page's process ended. Reload builds a new view. */
     private var failed by mutableStateOf(false)
@@ -127,15 +132,9 @@ class YouTubeWebViewHost(
         mainHandler.post { webView?.evaluateJavascript(PAUSE_VIDEOS_JS, null) }
     }
 
-    /** Back in YouTube's own history. */
-    override fun goBack(): Boolean {
-        val view = webView?.takeIf { it.canGoBack() } ?: return false
-        view.goBack()
-        return true
-    }
-
     @Composable
     override fun BarActions() {
+        if (canGoBack) RowButton(stringResource(R.string.media_previous_page), of = null) { webView?.goBack() }
         HelixFilterChip(
             selected = sponsorBlockEnabled,
             onClick = {
@@ -170,6 +169,7 @@ class YouTubeWebViewHost(
         fetchJob?.cancel()
         fetchJob = null
         playback.stopped()
+        canGoBack = false
         webViewDensityDpi = 0
         val wv = webView ?: return
         webView = null
@@ -201,6 +201,8 @@ class YouTubeWebViewHost(
             }
             return
         }
+        // The Back key goes through the pages of YouTube first. The arrow in the bar leaves at once.
+        BackHandler(enabled = canGoBack) { webView?.goBack() }
         AndroidView(
             factory = {
                 val wv = getOrCreateWebView(viewContext)
@@ -275,6 +277,10 @@ class YouTubeWebViewHost(
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
             !isAllowedYouTubeUrl(request?.url?.toString())
 
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            canGoBack = view?.canGoBack() == true
+        }
+
         // A new page has no video until it says so.
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) = playback.stopped()
 
@@ -303,6 +309,7 @@ class YouTubeWebViewHost(
             if (!current) return
             fetchJob?.cancel()
             playback.stopped()
+            canGoBack = false
             failed = true
         }
     }

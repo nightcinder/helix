@@ -133,4 +133,19 @@ class YouTubeWebViewHostTest {
         composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
         assertNotSame(view, webView())
     }
+
+    @Test
+    fun previousPage_showsOnlyWhenYouTubeHasOne_andTheBackKeyUsesItFirst() {
+        show()
+        composeRule.onNodeWithText("Previous page").assertDoesNotExist()
+        val view = webView()
+        composeRule.runOnUiThread {
+            shadowOf(view).setCanGoBack(true)
+            shadowOf(view).webViewClient.doUpdateVisitedHistory(view, "https://m.youtube.com/watch?v=1", false)
+        }
+        composeRule.onNodeWithText("Previous page").performClick()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(2, shadowOf(view).goBackInvocations)
+    }
 }

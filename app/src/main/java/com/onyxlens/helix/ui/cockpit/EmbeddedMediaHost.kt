@@ -45,9 +45,6 @@ interface EmbeddedMediaHost {
     /** Stops the video because something else takes the sound. Its page stays on screen. */
     fun yieldSound() = pauseVideo()
 
-    /** Goes back inside the host's own page. False when there is nothing to go back to. */
-    fun goBack(): Boolean = false
-
     /** What the host adds to the bar over its page. */
     @Suppress("FunctionNaming") // Compose UI conventions.
     @Composable
