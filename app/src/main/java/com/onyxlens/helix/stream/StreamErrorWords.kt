@@ -2,6 +2,7 @@ package com.onyxlens.helix.stream
 
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.stream.nv.NvHttpException
+import com.onyxlens.helix.stream.nv.NvPairingUnknownException
 import java.io.IOException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
@@ -12,7 +13,7 @@ import javax.net.ssl.SSLException
  * when the PC has answered before in the same try.
  */
 internal fun IOException.inWords(answered: Boolean = false): String = when (this) {
-    is NvHttpException, is StreamRouteException -> message
+    is NvHttpException, is NvPairingUnknownException, is StreamRouteException -> message
     is SSLException -> "The PC did not accept the secure connection."
     else -> null
 } ?: if (answered) "The PC stopped answering." else "The PC did not answer."
@@ -32,6 +33,7 @@ private val SSLException.isAboutTheCertificate: Boolean
  */
 internal fun IOException.toFailure(answered: Boolean): StreamFailure = when {
     this is StreamRouteException -> failure
+    this is NvPairingUnknownException -> StreamFailure.NOT_READY
     this is NvHttpException -> if (isServerTrouble) StreamFailure.NOT_READY else StreamFailure.REFUSED
     this is SSLException -> if (isAboutTheCertificate) StreamFailure.REFUSED else StreamFailure.NOT_READY
     answered -> StreamFailure.NOT_READY

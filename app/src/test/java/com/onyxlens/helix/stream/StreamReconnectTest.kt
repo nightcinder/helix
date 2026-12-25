@@ -8,6 +8,7 @@ import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.stream.nv.NvHttpException
 import com.onyxlens.helix.stream.nv.NvNothingRunsException
+import com.onyxlens.helix.stream.nv.NvPairingUnknownException
 import com.onyxlens.helix.stream.nv.PairingCheck
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -179,6 +180,19 @@ class StreamReconnectTest {
         assertEquals(1 + MAX_RECONNECTS, h.gateway.launches)
         assertEquals(StreamFailure.NOT_READY, h.now.failure)
         assertEquals("The PC stopped answering.", h.now.errorMessage)
+    }
+
+    @Test
+    fun aPairingThatCannotBeProvenDuringATry_isTriedAgain() = reconnectTest { h ->
+        h.stream()
+        h.gateway.launchError = NvPairingUnknownException()
+        h.drop()
+        advanceTimeBy(4_000)
+        assertEquals(StreamConnectionStatus.Reconnecting, h.now.status)
+        h.gateway.launchError = null
+        advanceTimeBy(10_000)
+        assertEquals(StreamConnectionStatus.Reconnecting, h.now.status)
+        assertEquals("the try after it got through to the engine", 3, h.gateway.launches)
     }
 
     @Test

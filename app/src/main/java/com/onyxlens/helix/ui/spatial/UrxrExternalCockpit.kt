@@ -306,6 +306,7 @@ fun UrxrExternalCockpit(
     }
     val isActivelyStreaming = streamSlice.first
     val streamingControlsVisible = streamSlice.second
+    val streamSized by streamViewModel.uiState.collectSlice { needsStreamSize(it.streamState) }
     val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
     val resolution = streamSlice.third
     val alertSummary = monitoringViewModel?.uiState?.collectSlice {
@@ -453,7 +454,7 @@ fun UrxrExternalCockpit(
                         Surface(
                             // Only the picture needs the room. Until then Workspace shows list and detail together.
                             modifier = Modifier
-                                .weight(if (isActivelyStreaming) 1.8f else 1.1f)
+                                .weight(if (streamSized) 1.8f else 1.1f)
                                 .fillMaxHeight()
                                 .graphicsLayer()
                                 .onGloballyPositioned { coords ->

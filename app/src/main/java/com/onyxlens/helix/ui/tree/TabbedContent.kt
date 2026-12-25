@@ -65,8 +65,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.width
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
-import com.onyxlens.helix.core.model.StreamConnectionStatus
-import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.auth.AuthScreen
 import com.onyxlens.helix.ui.monitoring.AlertCountBadge
@@ -85,6 +83,7 @@ import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.stream.isFromAnotherPcThan
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.workspace.AlertList
 import com.onyxlens.helix.ui.workspace.terminalAction
@@ -417,14 +416,8 @@ private fun TabEnv.pickPcOf(tab: ContentTab) {
 private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
     LaunchedEffect(tab.id) { env.pickPcOf(tab) }
     val popOut = env.onToggleStreamPopOut
-    val isActivelyStreaming by remember(env.stream) {
-        env.stream.uiState.map { ui ->
-            val s = ui.streamState
-            (s.status == StreamConnectionStatus.Connected ||
-                s.status == StreamConnectionStatus.Connecting ||
-                s.status == StreamConnectionStatus.Pairing) &&
-                s.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
-        }.distinctUntilChanged()
+    val streamUnderWay by remember(env.stream) {
+        env.stream.uiState.map { isStreamUnderWay(it.streamState) }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = false)
     if (popOut != null && env.treeState.streamPoppedOut) {
         Column(
@@ -441,7 +434,7 @@ private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
     } else {
         Box(Modifier.fillMaxSize()) {
             TreeStream(env)
-            if (popOut != null && !isActivelyStreaming) {
+            if (popOut != null && !streamUnderWay) {
                 IconButton(
                     onClick = popOut,
                     modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp),

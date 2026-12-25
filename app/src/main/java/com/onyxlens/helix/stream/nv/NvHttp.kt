@@ -63,6 +63,9 @@ interface NvHostApi {
 
     suspend fun getServerInfo(): NvServerInfo
 
+    /** True when the last [getServerInfo] answer came over the authenticated HTTPS channel. */
+    val lastServerInfoViaHttps: Boolean
+
     suspend fun getAppList(): List<NvApp>
 
     suspend fun launch(params: NvLaunchParams): NvLaunchResponse
@@ -271,8 +274,7 @@ class NvHttp(
         return info
     }
 
-    /** True when the last [getServerInfo] answer came over the authenticated HTTPS channel. */
-    @Volatile var lastServerInfoViaHttps: Boolean = false
+    @Volatile override var lastServerInfoViaHttps: Boolean = false
         private set
 
     override suspend fun getAppList(): List<NvApp> = parseAppList(execute(httpsClient(), httpsUrl("applist")))

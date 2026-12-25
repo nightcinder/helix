@@ -5,6 +5,7 @@ import com.onyxlens.helix.core.model.HostApp
 import com.onyxlens.helix.core.model.HostAppCatalog
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.VirtualDisplayStatus
+import java.io.IOException
 import java.security.SecureRandom
 
 /** Everything the native stream session needs from a successful /launch or /resume. */
@@ -63,6 +64,25 @@ private fun StreamConfig.checkThatItStillRuns(info: NvServerInfo) {
     if (resumeOnly && info.currentGame == 0) throw NvNothingRunsException()
 }
 
+/**
+ * HTTPS failed: a network that is not steady, a host that restarts, or a changed certificate. The host then answered
+ * over HTTP, where it says "not paired" to everybody, so nobody knows whether this device still is.
+ */
+internal class NvPairingUnknownException : IOException(
+    "The PC did not accept the pairing. If this device was removed there, forget the pairing in Stream settings.",
+)
+
+/** What a host says to a device that it knows. Throws when it does not know this one, or when that is not certain. */
+private suspend fun NvHostApi.pairedServerInfo(): NvServerInfo {
+    val info = getServerInfo()
+    if (info.isPaired) return info
+    throw if (lastServerInfoViaHttps) {
+        NvHttpException("Host no longer lists this client as paired")
+    } else {
+        NvPairingUnknownException()
+    }
+}
+
 class DefaultNvGateway(
     private val identityStore: NvIdentityStore,
     private val random: SecureRandom = SecureRandom(),
@@ -91,12 +111,8 @@ class DefaultNvGateway(
         if (pinned != null && info.isPaired) return PairingCheck.Paired
         if (pinned != null) {
             if (!http.lastServerInfoViaHttps) {
-                // HTTPS failed (network blip, host restarting, or a changed host cert). HTTP always says
-                // PairStatus 0, so it proves nothing: keep the pin and let the caller retry/launch fail.
-                throw NvHttpException(
-                    "The PC did not accept the pairing. If this device was removed there, " +
-                        "forget the pairing in Stream settings.",
-                )
+                // Keep the pin and let the caller try again.
+                throw NvPairingUnknownException()
             }
             // The host answered over HTTPS but no longer lists us (unpaired there): drop the stale pin.
             identityStore.clearPairing(host)
@@ -117,8 +133,7 @@ class DefaultNvGateway(
     override suspend fun discoverApps(host: String): AppDiscovery {
         val http = hostApi(host)
         if (!http.isPinned) return AppDiscovery.Unpaired
-        val info = http.getServerInfo()
-        if (!info.isPaired) throw NvHttpException("Host no longer lists this client as paired")
+        val info = http.pairedServerInfo()
         val apps = http.getAppList().map { HostApp(it.id, it.title, it.isHdrSupported) }
         return AppDiscovery.Loaded(
             HostAppCatalog(
@@ -136,8 +151,7 @@ class DefaultNvGateway(
     override suspend fun launch(host: String, config: StreamConfig, launchQueryParams: String): NvLaunch {
         val http = hostApi(host)
         if (!http.isPinned) throw NvHttpException("Host is not paired")
-        val info = http.getServerInfo()
-        if (!info.isPaired) throw NvHttpException("Host no longer lists this client as paired")
+        val info = http.pairedServerInfo()
 
         val apps = http.getAppList()
         if (apps.isEmpty()) throw NvHttpException("Host has no apps to stream")
