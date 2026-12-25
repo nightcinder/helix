@@ -1,313 +1,313 @@
+@file:Suppress("FunctionNaming") // Compose UI conventions.
+
 package com.onyxlens.helix.ui.snippets
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.SnippetExecutionResult
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.TermixSnippet
-import com.onyxlens.helix.ui.parts.HelixMenuItem
-import com.onyxlens.helix.ui.parts.HelixPicker
+import com.onyxlens.helix.ui.cockpit.DockTouchTarget
+import com.onyxlens.helix.ui.parts.aboveKeyboard
+import com.onyxlens.helix.ui.state.SnippetRun
+import com.onyxlens.helix.ui.state.SnippetsState
 import com.onyxlens.helix.ui.theme.CornerLarge
-import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.CornerSmall
-import com.onyxlens.helix.ui.theme.HelixAction
-import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixError
-import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
-import com.onyxlens.helix.ui.theme.HelixOnAction
-import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.HelixText
-import com.onyxlens.helix.ui.theme.HelixTextStrong
-import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A page lower than this, as on a phone in landscape, has room for one row of controls. */
+private val LowHeight = 320.dp
+private val OutputHeight = 200.dp
+
+internal fun matchingSnippets(snippets: List<TermixSnippet>, query: String): List<TermixSnippet> {
+    val wanted = query.trim()
+    return snippets.filter { snippet ->
+        val texts = listOfNotNull(snippet.name, snippet.command, snippet.description) + snippet.tags
+        texts.any { it.contains(wanted, ignoreCase = true) }
+    }
+}
+
+/** Find a snippet, pick the host it runs on, run it, read what it said. It begins with [firstHostId]. */
+@Suppress("LongParameterList")
 @Composable
 fun SnippetsScreen(
+    state: SnippetsState,
     snippets: List<TermixSnippet>,
     hosts: List<TermixHost>,
-    selectedHostId: Long?,
-    lastOutput: SnippetExecutionResult?,
-    isLoading: Boolean,
-    onSelectHost: (Long) -> Unit,
-    onExecuteSnippet: (Long, Long?) -> Unit,
+    firstHostId: Long?,
+    run: SnippetRun,
+    onExecuteSnippet: (Long, Long) -> Unit,
     modifier: Modifier = Modifier,
+    onDismissOutput: (() -> Unit)? = null,
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-
-    val filteredSnippets = remember(snippets, searchQuery) {
-        if (searchQuery.isBlank()) snippets
-        else snippets.filter { snippet ->
-            snippet.name.contains(searchQuery, ignoreCase = true) ||
-                snippet.command.contains(searchQuery, ignoreCase = true) ||
-                snippet.description?.contains(searchQuery, ignoreCase = true) == true ||
-                snippet.tags.any { it.contains(searchQuery, ignoreCase = true) }
-        }
+    SideEffect { state.beginWith(firstHostId) }
+    DisposableEffect(state) {
+        state.pageShown(true)
+        onDispose { state.pageShown(false) }
     }
-
-    val currentHost = hosts.firstOrNull { it.id == selectedHostId } ?: hosts.firstOrNull()
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // Top Controls: Target Host Selector & Search
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HelixPicker(
-                label = "Target Host",
-                value = currentHost?.displayName ?: "No Hosts Available",
-                modifier = Modifier.weight(1f),
-                enabled = hosts.isNotEmpty(),
-            ) { close ->
-                hosts.forEach { host ->
-                    HelixMenuItem(
-                        label = host.displayName,
-                        detail = host.displayAddress,
-                        onClick = {
-                            close()
-                            onSelectHost(host.id)
-                        },
-                    )
-                }
-            }
+    val query = state.query
+    // A chosen host that is gone is not replaced by another one: Run then asks.
+    val host = hosts.firstOrNull { it.id == state.hostId }
+    val question = hostQuestion(snippets.takeIf { host == null }.orEmpty(), state.asksHostFor)
+    val matching = remember(snippets, query) { matchingSnippets(snippets, query) }
+    val running = run as? SnippetRun.Running
+    val result: (@Composable () -> Unit)? = when (run) {
+        is SnippetRun.Answered, is SnippetRun.Failed -> {
+            { SnippetResult(run, snippets, hosts, onDismissOutput) }
         }
-
-        // Search Bar
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text("Search snippets or commands...") },
-            leadingIcon = { Icon(HelixIcons.Search, contentDescription = null) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(CornerMedium),
-            singleLine = true,
-        )
-
-        // Snippets List & Monospace Output Console
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Snippets List
-            Card(
-                modifier = Modifier
-                    .weight(1.1f)
-                    .fillMaxSize(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                border = HelixEdge.Tile,
-                shape = RoundedCornerShape(CornerLarge),
-            ) {
-                if (filteredSnippets.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (snippets.isEmpty()) "No Termix snippets loaded" else "No matching snippets",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(filteredSnippets, key = { it.id }) { snippet ->
-                            SnippetItemRow(
-                                snippet = snippet,
-                                isLoading = isLoading,
-                                onExecute = {
-                                    onExecuteSnippet(snippet.id, currentHost?.id)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Output Console Card
-            Card(
-                modifier = Modifier
-                    .weight(1.3f)
-                    .fillMaxSize(),
-                colors = CardDefaults.cardColors(containerColor = HelixPanel),
-                shape = RoundedCornerShape(CornerLarge),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                HelixIcons.Terminal,
-                                contentDescription = null,
-                                tint = HelixTextStrong,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "Output",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = HelixText,
-                            )
-                        }
-                        if (lastOutput != null) {
-                            val statusColor = if (lastOutput.success) HelixHealthy else HelixError
-                            val statusText = if (lastOutput.success) "EXIT 0" else "EXIT ${lastOutput.exitCode ?: -1}"
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = statusColor,
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(CornerSmall))
-                            .background(HelixPanel)
-                            .padding(10.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        if (lastOutput == null) {
-                            Text(
-                                text = "Select a snippet and execute against target host to stream output here.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            )
-                        } else {
-                            Text(
-                                text = lastOutput.combinedOutput.ifBlank { "[Process finished with no output]" },
-                                color = if (lastOutput.success) HelixText else HelixWarning,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                ),
-                            )
-                        }
-                    }
-                }
+        SnippetRun.Idle, is SnippetRun.Running -> null
+    }
+    // Read outside of aboveKeyboard: a layout that changes while the keyboard opens would close it again.
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val low = maxHeight < LowHeight
+        val width = maxWidth
+        val space = if (low) Modifier.padding(16.dp, 4.dp) else Modifier.aboveKeyboard().padding(16.dp)
+        Column(modifier = Modifier.fillMaxSize().then(space), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SnippetControls(state, hosts, host, width, low)
+            SnippetList(
+                snippets = matching,
+                nothing = if (snippets.isEmpty()) "No snippets in Termix" else "No snippet matches ${query.trim()}",
+                question = question,
+                // It scrolls with the list. Below it, a long answer would leave the list no room.
+                first = result,
+                news = question ?: run.takeIf { it is SnippetRun.Answered || it is SnippetRun.Failed },
+                modifier = Modifier.weight(1f),
+            ) { snippet ->
+                SnippetItemRow(
+                    snippet = snippet,
+                    enabled = running == null && hosts.isNotEmpty(),
+                    running = running?.snippetId == snippet.id,
+                    onExecute = {
+                        state.run(snippet.id, host?.id, onExecuteSnippet)
+                    },
+                )
             }
         }
     }
 }
 
-@Composable
-fun SnippetItemRow(
-    snippet: TermixSnippet,
-    isLoading: Boolean,
-    onExecute: () -> Unit,
+private fun hostQuestion(snippets: List<TermixSnippet>, asksFor: Long?): String? =
+    snippets.firstOrNull { it.id == asksFor }?.let { "Choose a host for ${it.name}" }
+
+/** Runs it on the host that is in sight, or asks for one. */
+private fun SnippetsState.run(
+    snippetId: Long,
+    hostId: Long?,
+    execute: (Long, Long) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(CornerMedium),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = HelixEdge.Tile,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+    if (hostId == null) {
+        askHostFor(snippetId)
+    } else {
+        clearQuestion()
+        execute(snippetId, hostId)
+    }
+}
+
+@Composable
+private fun SnippetList(
+    snippets: List<TermixSnippet>,
+    nothing: String,
+    question: String?,
+    first: (@Composable () -> Unit)?,
+    news: Any?,
+    modifier: Modifier,
+    row: @Composable (TermixSnippet) -> Unit,
+) {
+    val scroll = rememberLazyListState()
+    // The list keeps the row that was on top, and a result would come in above it, out of sight.
+    LaunchedEffect(news) { if (news != null) scroll.scrollToItem(0) }
+    LazyColumn(modifier = modifier, state = scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (question != null) {
+            item(key = "question") {
                 Text(
-                    text = snippet.name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    question,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HelixText,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                if (!snippet.description.isNullOrBlank()) {
-                    Text(
-                        text = snippet.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+        }
+        if (first != null) item(key = "result") { first() }
+        if (snippets.isEmpty()) {
+            item(key = "nothing") {
+                Text(nothing, style = MaterialTheme.typography.bodyLarge, color = HelixTextSecondary)
+            }
+        }
+        items(snippets, key = { it.id }) { row(it) }
+    }
+}
+
+@Composable
+private fun SnippetItemRow(snippet: TermixSnippet, enabled: Boolean, running: Boolean, onExecute: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .helixItem(helixItemColors(false, idleContainer = HelixTile), RoundedCornerShape(CornerLarge))
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(snippet.name, style = MaterialTheme.typography.bodyLarge, color = HelixText)
+            snippet.description?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = HelixTextSecondary)
+            }
+            Text(
+                snippet.command,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                color = HelixTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        HelixButton(
+            "Run",
+            onClick = onExecute,
+            variant = HelixButtonVariant.Secondary,
+            enabled = enabled || running,
+            pending = running,
+        )
+    }
+}
+
+/** How a run ended, and where. Termix does not always send a code, and then none is shown. */
+internal fun snippetResultTitle(result: SnippetExecutionResult, name: String?, host: String?): String {
+    val what = name ?: "Snippet"
+    val where = host?.let { " on $it" }.orEmpty()
+    val code = result.exitCode?.let { ", exit code $it" }.orEmpty()
+    return if (result.success) "$what finished$where" else "$what failed$where$code"
+}
+
+internal fun snippetResultTitle(
+    result: SnippetExecutionResult,
+    snippets: List<TermixSnippet>,
+    hosts: List<TermixHost>,
+): String = snippetResultTitle(
+    result,
+    name = snippets.firstOrNull { it.id == result.snippetId }?.name,
+    host = hosts.firstOrNull { it.id == result.hostId }?.displayName,
+)
+
+@Composable
+private fun SnippetResult(
+    run: SnippetRun,
+    snippets: List<TermixSnippet>,
+    hosts: List<TermixHost>,
+    onDismiss: (() -> Unit)?,
+) {
+    when (run) {
+        is SnippetRun.Failed -> SnippetFailure(run.reason, onDismiss)
+        is SnippetRun.Answered -> SnippetOutput(
+            run.result,
+            snippetResultTitle(run.result, snippets, hosts),
+            onDismiss,
+        )
+        SnippetRun.Idle, is SnippetRun.Running -> Unit
+    }
+}
+
+/** Why a snippet gave no answer. */
+@Composable
+internal fun SnippetFailure(reason: String, onDismiss: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            reason,
+            style = MaterialTheme.typography.bodyLarge,
+            color = HelixError,
+            modifier = Modifier.weight(1f),
+        )
+        onDismiss?.let {
+            IconButton(onClick = it, modifier = Modifier.size(DockTouchTarget)) {
+                Icon(
+                    HelixIcons.Close,
+                    contentDescription = "Dismiss snippet error",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** What a snippet said, all of it, scrollable. [onDismiss] is null where the output stays. */
+@Composable
+internal fun SnippetOutput(
+    result: SnippetExecutionResult,
+    title: String,
+    onDismiss: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(CornerLarge))
+            .background(HelixTile)
+            .padding(start = 16.dp, bottom = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (result.success) HelixText else HelixError,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+            )
+            onDismiss?.let {
+                IconButton(onClick = it, modifier = Modifier.size(DockTouchTarget)) {
+                    Icon(
+                        HelixIcons.Close,
+                        contentDescription = "Dismiss snippet output",
+                        modifier = Modifier.size(16.dp),
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = snippet.command,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
             }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Button(
-                onClick = onExecute,
-                enabled = !isLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = HelixAction,
-                    contentColor = HelixOnAction,
-                ),
-                shape = RoundedCornerShape(CornerSmall),
-            ) {
-                Icon(HelixIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Run")
-            }
+        }
+        Box(modifier = Modifier.heightIn(max = OutputHeight).verticalScroll(rememberScrollState())) {
+            Text(
+                result.combinedOutput.ifBlank { "No output" },
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                color = HelixText,
+                modifier = Modifier.padding(end = 16.dp),
+            )
         }
     }
 }

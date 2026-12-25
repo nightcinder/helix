@@ -22,6 +22,7 @@ import com.onyxlens.helix.core.model.TermixSnippet
 import com.onyxlens.helix.core.model.WolDevice
 import com.onyxlens.helix.core.model.WolWakeResult
 import com.onyxlens.helix.ui.resolveHostStatus
+import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -296,6 +297,13 @@ class HomelabRepositoryTest {
     }
 
     @Test
+    fun aSnippetThatFails_isNotReportedASecondTime() = runTest(testDispatcher) {
+        fakeApi.snippetFailure = IOException("connection lost")
+        assertTrue(repository.executeSnippet(snippetId = 4, hostId = 1).isFailure)
+        assertNull(repository.lastError.value)
+    }
+
+    @Test
     fun clearData_resetsState() = runTest(testDispatcher) {
         fakeApi.hostsList = listOf(TermixHost(id = 1, name = "core"))
         repository.refreshHosts()
@@ -323,6 +331,7 @@ class HomelabRepositoryTest {
         var wolDevicesList: List<WolDevice> = emptyList()
         var snippetsList: List<TermixSnippet> = emptyList()
         var secretResolveResponse: SnippetSecretResolveResult = SnippetSecretResolveResult()
+        var snippetFailure: Exception? = null
         var snippetExecutionResponse: SnippetExecutionResult = SnippetExecutionResult()
 
         val startHostMetricsCalledWith = mutableListOf<Long>()
@@ -390,6 +399,7 @@ class HomelabRepositoryTest {
             request: SnippetExecutionRequest,
         ): SnippetExecutionResult {
             gate?.await()
+            snippetFailure?.let { throw it }
             lastSnippetExecutionRequest = request
             return snippetExecutionResponse.copy(
                 snippetId = request.snippetId,

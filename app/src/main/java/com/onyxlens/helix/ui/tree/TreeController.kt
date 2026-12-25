@@ -104,7 +104,12 @@ class TreeController(
 
     fun runSnippet(hostId: Long, snippetId: Long) = dashboard.executeSnippet(snippetId, hostId)
 
-    fun openGlobal(kind: TabKind): Boolean = open(contentTab(kind))
+    fun openGlobal(kind: TabKind): Boolean {
+        val tab = contentTab(kind)
+        val isOpen = tree.uiState.value.tabs.tabs.any { it.id == tab.id }
+        if (kind == TabKind.SNIPPETS && !isOpen) dashboard.snippets.reset()
+        return open(tab)
+    }
 
     fun select(tab: ContentTab) = activate(tab)
 

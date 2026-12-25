@@ -25,6 +25,7 @@ import com.onyxlens.helix.core.monitoring.MonitoringRepository
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.monitoring.HostKeyMatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,18 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * The last snippet run that somebody started. Only its own events, a dismissal, a sign-out and another account or
+ * server change it.
+ */
+@Immutable
+sealed interface SnippetRun {
+    data object Idle : SnippetRun
+    data class Running(val id: Long, val snippetId: Long, val hostId: Long) : SnippetRun
+    data class Answered(val id: Long, val result: SnippetExecutionResult) : SnippetRun
+    data class Failed(val id: Long, val snippetId: Long, val hostId: Long, val reason: String) : SnippetRun
+}
 
 @Immutable
 data class DashboardUiState(
@@ -50,12 +63,18 @@ data class DashboardUiState(
     val healthSummary: HealthSummary? = null,
     val wolDevices: List<WolDevice> = emptyList(),
     val snippets: List<TermixSnippet> = emptyList(),
-    val lastSnippetOutput: SnippetExecutionResult? = null,
+    val snippetRun: SnippetRun = SnippetRun.Idle,
     val wolStatus: WolWakeResult? = null,
     val monitoringSnapshot: MonitoringSnapshot = MonitoringSnapshot(),
     val errorMessage: String? = null,
-    val isLoading: Boolean = false,
+    internal val isDashboardLoading: Boolean = false,
 ) {
+    val lastSnippetOutput: SnippetExecutionResult?
+        get() = (snippetRun as? SnippetRun.Answered)?.result
+
+    val isLoading: Boolean
+        get() = isDashboardLoading || snippetRun is SnippetRun.Running
+
     val selectedHost: TermixHost?
         get() = hosts.firstOrNull { it.id == selectedHostId } ?: hosts.firstOrNull()
 
@@ -87,7 +106,12 @@ class DashboardViewModel(
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
+    /** Each window has its own. */
+    val snippets = SnippetsState()
+
     private var metricsHeartbeatJob: Job? = null
+    private var lastSnippetRunId: Long = 0L
+    private var snippetRunJob: Job? = null
 
     init {
         // No display probe here: it is binder IPC to UsbManager/DisplayManager, and the ViewModel is built on
@@ -106,7 +130,15 @@ class DashboardViewModel(
 
     private fun observeAuthSession() {
         viewModelScope.launch {
+            var previous: AuthSessionState? = null
             authManager.sessionState.collect { session ->
+                val prior = previous
+                val accountChanged = prior != null && isAccountChange(prior, session)
+                previous = session
+                if (accountChanged) {
+                    forgetSnippetRun()
+                    snippets.reset()
+                }
                 _uiState.update { current ->
                     current.copy(
                         authState = session,
@@ -119,6 +151,18 @@ class DashboardViewModel(
                 }
             }
         }
+    }
+
+    private fun isAccountChange(previous: AuthSessionState, current: AuthSessionState): Boolean =
+        (previous.isAuthenticated && !current.isAuthenticated) ||
+            (previous.username != null && current.username != previous.username) ||
+            (previous.config.termixBaseUrl != current.config.termixBaseUrl)
+
+    /** The answer of a run belongs to the account that started it. */
+    private fun forgetSnippetRun() {
+        snippetRunJob?.cancel()
+        snippetRunJob = null
+        _uiState.update { it.copy(snippetRun = SnippetRun.Idle) }
     }
 
     private fun observeHomelabData() {
@@ -168,7 +212,7 @@ class DashboardViewModel(
         }
         viewModelScope.launch {
             repository.isLoading.collect { loading ->
-                _uiState.update { it.copy(isLoading = loading) }
+                _uiState.update { it.copy(isDashboardLoading = loading) }
             }
         }
         viewModelScope.launch {
@@ -182,9 +226,9 @@ class DashboardViewModel(
 
     fun signInWithPasskey(config: AuthentikConfig? = null) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isDashboardLoading = true, errorMessage = null) }
             val result = authManager.signInWithPasskey(config)
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(isDashboardLoading = false) }
             result.onFailure { error ->
                 _uiState.update { it.copy(errorMessage = error.message) }
             }
@@ -193,9 +237,9 @@ class DashboardViewModel(
 
     fun silentRefresh() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isDashboardLoading = true, errorMessage = null) }
             val result = authManager.refreshOutpostCookies(force = true)
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(isDashboardLoading = false) }
             result.onFailure { error ->
                 _uiState.update { it.copy(errorMessage = error.message) }
             }
@@ -204,9 +248,9 @@ class DashboardViewModel(
 
     fun onOidcCallbackUri(callbackUri: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isDashboardLoading = true, errorMessage = null) }
             val result = authManager.onOidcCallbackUri(callbackUri)
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(isDashboardLoading = false) }
             result.onFailure { error ->
                 _uiState.update { it.copy(errorMessage = error.message) }
             }
@@ -228,7 +272,7 @@ class DashboardViewModel(
     fun refreshHomelabData(asked: Boolean = true) {
         if (asked) monitoringRepository?.retryLogins()
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isDashboardLoading = true, errorMessage = null) }
             repository.refreshDashboard()
             (_uiState.value.selectedHostId ?: repository.hosts.value.firstOrNull()?.id)?.let { hostId ->
                 askForMetrics(hostId)
@@ -237,7 +281,7 @@ class DashboardViewModel(
                 hosts = repository.hosts.value,
                 wolDevices = repository.wolDevices.value,
             )
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(isDashboardLoading = false) }
         }
     }
 
@@ -264,14 +308,14 @@ class DashboardViewModel(
      */
     fun wakeHost(host: TermixHost) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, wolStatus = null) }
+            _uiState.update { it.copy(isDashboardLoading = true, errorMessage = null, wolStatus = null) }
             val targetMac = host.macAddress ?: host.effectiveHomelabProfile?.wolMacAddress
             val result = repository.wakeDevice(
                 macAddress = targetMac,
                 hostName = host.displayName,
                 hostId = host.id
             )
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(isDashboardLoading = false) }
             result.fold(
                 onSuccess = { wakeResult ->
                     _uiState.update { it.copy(wolStatus = wakeResult) }
@@ -299,12 +343,12 @@ class DashboardViewModel(
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, wolStatus = null) }
+            _uiState.update { it.copy(isDashboardLoading = true, errorMessage = null, wolStatus = null) }
             val result = repository.wakeDevice(
                 macAddress = HomelabDefaults.WOL_MAC.takeIf { it.isNotBlank() },
                 hostName = HomelabDefaults.WOL_HOST.takeIf { it.isNotBlank() }
             )
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(isDashboardLoading = false) }
             result.fold(
                 onSuccess = { wakeResult ->
                     _uiState.update { it.copy(wolStatus = wakeResult) }
@@ -316,23 +360,47 @@ class DashboardViewModel(
         }
     }
 
-    fun executeSnippet(snippetId: Long, hostId: Long? = _uiState.value.selectedHostId) {
-        if (hostId == null) {
-            _uiState.update { it.copy(errorMessage = "No host selected for snippet execution") }
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = repository.executeSnippet(snippetId = snippetId, hostId = hostId)
-            _uiState.update { it.copy(isLoading = false) }
-            result.fold(
-                onSuccess = { execResult ->
-                    _uiState.update { it.copy(lastSnippetOutput = execResult) }
-                },
+    /** Whoever calls this names the host, and it is the one that somebody saw. Only one run at a time. */
+    fun executeSnippet(snippetId: Long, hostId: Long) {
+        if (_uiState.value.snippetRun is SnippetRun.Running) return
+        val running = SnippetRun.Running(id = ++lastSnippetRunId, snippetId = snippetId, hostId = hostId)
+        _uiState.update { it.copy(snippetRun = running, errorMessage = null) }
+        snippetRunJob = viewModelScope.launch {
+            val result = runCatching {
+                repository.executeSnippet(snippetId = snippetId, hostId = hostId)
+            }.fold(
+                onSuccess = { it },
                 onFailure = { error ->
-                    _uiState.update { it.copy(errorMessage = "Snippet execution failed: ${error.message}") }
-                }
+                    if (error is CancellationException) throw error
+                    Result.failure(error)
+                },
             )
+            finishSnippetRun(running, result)
+        }
+    }
+
+    private fun finishSnippetRun(running: SnippetRun.Running, result: Result<SnippetExecutionResult>) {
+        _uiState.update { current ->
+            if (current.snippetRun != running) {
+                current
+            } else {
+                result.fold(
+                    onSuccess = { execResult ->
+                        // Termix does not always say what ran and where, but Helix asked for it.
+                        val named = execResult.copy(
+                            snippetId = execResult.snippetId ?: running.snippetId,
+                            hostId = execResult.hostId ?: running.hostId,
+                        )
+                        current.copy(snippetRun = SnippetRun.Answered(running.id, named))
+                    },
+                    onFailure = { error ->
+                        val reason = "Snippet execution failed: ${error.message}"
+                        current.copy(
+                            snippetRun = SnippetRun.Failed(running.id, running.snippetId, running.hostId, reason),
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -344,8 +412,9 @@ class DashboardViewModel(
         _uiState.update { it.copy(wolStatus = null) }
     }
 
+    /** Takes away how the last run ended. One that still runs stays. */
     fun clearSnippetOutput() {
-        _uiState.update { it.copy(lastSnippetOutput = null) }
+        _uiState.update { if (it.snippetRun is SnippetRun.Running) it else it.copy(snippetRun = SnippetRun.Idle) }
     }
 
     /**
@@ -353,12 +422,14 @@ class DashboardViewModel(
      * finishes even if this ViewModel is cleared.
      */
     fun signOut() {
+        forgetSnippetRun()
         viewModelScope.launch {
             withContext(NonCancellable) {
                 try {
                     authManager.signOut()
                     repository.clearData()
                     monitoringRepository?.clearData()
+                    snippets.reset()
                     _uiState.update {
                         DashboardUiState(
                             displayBackend = it.displayBackend,
