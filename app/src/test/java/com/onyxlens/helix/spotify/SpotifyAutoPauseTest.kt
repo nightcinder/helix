@@ -21,6 +21,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpotifyAutoPauseTest {
     private lateinit var server: MockWebServer
+    private val models = mutableListOf<SpotifyViewModel>()
 
     @Before
     fun setUp() {
@@ -31,6 +32,7 @@ class SpotifyAutoPauseTest {
     @After
     fun tearDown() {
         server.shutdown()
+        stopAll(models)
         Dispatchers.resetMain()
     }
 
@@ -68,7 +70,7 @@ class SpotifyAutoPauseTest {
         val prefs = FakePreferencesStore(initial = true)
         val session = LocalSpotifyPlayerTest.FakeSession(playing = true)
         val local = LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource(session = session))
-        val vm = SpotifyViewModel(env.auth, env.api, local, env.config, prefs)
+        val vm = SpotifyViewModel(env.auth, env.api, local, env.config, prefs).also(models::add)
 
         vm.pauseIfPlaying()
         assertEquals(listOf("pause"), session.calls)
@@ -98,7 +100,7 @@ class SpotifyAutoPauseTest {
             LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource(access = false)),
             env.config,
             prefs,
-        )
+        ).also(models::add)
         await(vm) { !it.isLoading && it.nowPlaying?.isPlaying == true }
 
         val requestsBefore = server.requestCount
@@ -127,6 +129,7 @@ class SpotifyAutoPauseTest {
         val pausedSession = LocalSpotifyPlayerTest.FakeSession(playing = false)
         val local = LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource(session = pausedSession))
         val vm = SpotifyViewModel(env.auth, env.api, local, env.config, FakePreferencesStore(initial = true))
+            .also(models::add)
         await(vm) { !it.isLoading && it.nowPlaying?.isPlaying == true }
 
         val requestsBefore = server.requestCount
