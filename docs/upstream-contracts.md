@@ -72,7 +72,7 @@ Authentication:
 - Mutating calls (`POST`, `PUT`, `PATCH`, `DELETE`) send `X-Electron-App: true`, as the Termix desktop app does.
 
 Data key expiry:
-- A `401` whose body contains `DATA_EXPIRED` maps to `TermixApiException.DataExpired`, and the interceptor starts a single-flight re-unlock (`core/model/AuthModels.kt`, `AuthentikPasskeyAuthManager.kt`).
+- A `401` whose body contains `DATA_EXPIRED` maps to `TermixApiException.DataExpired`, and the interceptor starts a single-flight re-unlock (`core/model/AuthModels.kt`, `AuthentikPasskeyAuthManager.kt`). A failed re-unlock is not retried for 60 seconds, or until a sign-in unlocks the data again or the network changes. The terminal's own sign-in runs at once when asked.
 - A WebSocket close with code `1008` or a `DATA_EXPIRED` reason takes the same recovery path.
 - A locked terminal signs in once by itself, at most once a minute. If the key is still locked after that, the tab says so and waits for the user. A sign-in for a terminal counts as failed after 60 seconds. A network change does not end it.
 

@@ -244,15 +244,19 @@ class DefaultAppContainer(
             scope = applicationScope,
             onEvictConnections = { homeConnectionPool.evictAll() },
             onReconnectTerminals = {
+                if (authentikPasskeyAuthManagerLazy.isInitialized()) {
+                    authentikPasskeyAuthManagerLazy.value.clearRecoveryBackoff()
+                }
                 if (terminalTransportLazy.isInitialized()) {
                     terminalTransportLazy.value.onNetworkChanged()
                 }
             },
             onTailnetReadyOffLan = {
-                if (authentikPasskeyAuthManagerLazy.isInitialized() &&
-                    authentikPasskeyAuthManagerLazy.value.sessionState.value.isAuthenticated
-                ) {
-                    authentikPasskeyAuthManagerLazy.value.refreshOutpostCookies(force = false)
+                if (authentikPasskeyAuthManagerLazy.isInitialized()) {
+                    authentikPasskeyAuthManagerLazy.value.clearRecoveryBackoff()
+                    if (authentikPasskeyAuthManagerLazy.value.sessionState.value.isAuthenticated) {
+                        authentikPasskeyAuthManagerLazy.value.refreshOutpostCookies(force = false)
+                    }
                 }
             },
         ).also { it.start() }

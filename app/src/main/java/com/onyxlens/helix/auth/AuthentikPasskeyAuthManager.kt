@@ -81,11 +81,7 @@ class AuthentikPasskeyAuthManager(
     private var pendingState: String? = null
     private var pendingStateAtMs: Long = 0L
 
-    // Single-flight DATA_EXPIRED recovery.
-    private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val recoveryLock = Any()
-    private var recoveryInFlight: Deferred<Result<AuthSessionState>>? = null
-    private var lastRecoverySuccessAtMs: Long = 0L
+    private val recovery = DataExpiredRecovery(clock, ::runDataExpiredRecovery)
 
     private class FollowResult(
         val code: Int,
@@ -138,23 +134,10 @@ class AuthentikPasskeyAuthManager(
         runCatching { fetchDataStatus() }
     }
 
-    override suspend fun handleDataExpired(): Result<AuthSessionState> {
-        val deferred = synchronized(recoveryLock) {
-            recoveryInFlight?.let { return@synchronized it }
-            if (lastRecoverySuccessAtMs != 0L && clock() - lastRecoverySuccessAtMs < RECOVERY_CACHE_MS) {
-                return Result.success(_state.value)
-            }
-            recoveryScope.async {
-                val r = runDataExpiredRecovery()
-                synchronized(recoveryLock) {
-                    if (r.isSuccess) lastRecoverySuccessAtMs = clock()
-                    recoveryInFlight = null
-                }
-                r
-            }.also { recoveryInFlight = it }
-        }
-        return deferred.await()
-    }
+    override suspend fun handleDataExpired(): Result<AuthSessionState> = recovery.run(byHand = false)
+
+    /** Lets a recovery run again right away, because the network changed. */
+    fun clearRecoveryBackoff() = recovery.forgetFailure()
 
     private suspend fun runDataExpiredRecovery(): Result<AuthSessionState> = mutex.withLock {
         runStep {
@@ -180,6 +163,7 @@ class AuthentikPasskeyAuthManager(
     override suspend fun signOut() = mutex.withLock {
         session.clearTokens()
         cookieJar.clear()
+        recovery.forgetFailure()
         _state.value = AuthSessionState(config = session.config())
         refreshStatuses()
     }
@@ -204,7 +188,7 @@ class AuthentikPasskeyAuthManager(
     }
 
     override suspend fun onDataExpired(): Result<AuthTokens> {
-        handleDataExpired().onFailure { return Result.failure(it) }
+        recovery.run(byHand = true).onFailure { return Result.failure(it) }
         return session.tokens()?.let { Result.success(it) } ?: Result.failure(IllegalStateException("No Termix JWT"))
     }
 
@@ -718,6 +702,7 @@ class AuthentikPasskeyAuthManager(
             }
             throw e
         }
+        if (status.isDekUnlocked && !status.isDataExpired) recovery.forgetFailure()
         _state.value = _state.value.copy(
             phase = if (status.isDataExpired) AuthPhase.DEK_EXPIRED else AuthPhase.AUTHENTICATED,
             isAuthenticated = true,
@@ -734,8 +719,61 @@ class AuthentikPasskeyAuthManager(
         const val LOG_TAG = "HelixAuth"
         const val MAX_FLOW_STEPS = 8
         const val PENDING_STATE_MAX_AGE_MS = 10L * 60 * 1000
-        const val RECOVERY_CACHE_MS = 5_000L
         const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
         val JSON_MEDIA = "application/json".toMediaType()
+    }
+}
+
+/**
+ * Runs one recovery at a time and shares it. A failed one changes the session state, which reloads the dashboard,
+ * which reports DATA_EXPIRED again: answering with the last failure for a while ends that loop.
+ */
+private class DataExpiredRecovery(
+    private val clock: () -> Long,
+    private val attempt: suspend () -> Result<AuthSessionState>,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Any()
+    private var inFlight: Deferred<Result<AuthSessionState>>? = null
+    private var last: Result<AuthSessionState>? = null
+    private var lastAtMs = 0L
+    private var forgets = 0
+
+    /** With [byHand], a failure from before does not count. */
+    suspend fun run(byHand: Boolean): Result<AuthSessionState> {
+        val running = synchronized(lock) {
+            inFlight ?: recent()?.takeIf { it.isSuccess || !byHand }?.let { return it } ?: start()
+        }
+        return running.await()
+    }
+
+    /** The network changed or somebody signed in: a failure from before, or still on its way, does not count. */
+    fun forgetFailure() = synchronized(lock) {
+        forgets++
+        if (last?.isFailure == true) last = null
+    }
+
+    private fun recent(): Result<AuthSessionState>? =
+        last?.takeIf { clock() - lastAtMs in 0 until if (it.isSuccess) SUCCESS_MS else FAILURE_MS }
+
+    private fun start(): Deferred<Result<AuthSessionState>> {
+        val before = forgets
+        return scope.async {
+            var result: Result<AuthSessionState>? = null
+            try {
+                attempt().also { result = it }
+            } finally {
+                synchronized(lock) {
+                    last = result?.takeIf { it.isSuccess || before == forgets }
+                    lastAtMs = clock()
+                    inFlight = null
+                }
+            }
+        }.also { inFlight = it }
+    }
+
+    private companion object {
+        const val SUCCESS_MS = 5_000L
+        const val FAILURE_MS = 60_000L
     }
 }
