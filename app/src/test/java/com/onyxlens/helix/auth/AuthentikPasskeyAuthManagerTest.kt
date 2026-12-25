@@ -1,16 +1,35 @@
 package com.onyxlens.helix.auth
 
+import androidx.lifecycle.ViewModelStore
+import com.onyxlens.helix.core.api.HomelabRepository
 import com.onyxlens.helix.core.auth.PasskeyAssertionRequester
 import com.onyxlens.helix.core.model.AuthPhase
 import com.onyxlens.helix.core.model.AuthentikConfig
+import com.onyxlens.helix.core.spatial.DisplayBackendDetector
+import com.onyxlens.helix.ui.FakeDisplayProbe
+import com.onyxlens.helix.ui.FakeHomelabRepository
+import com.onyxlens.helix.ui.state.DashboardViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +38,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class AuthentikPasskeyAuthManagerTest {
     private val authentik = MockWebServer()
@@ -26,9 +48,13 @@ class AuthentikPasskeyAuthManagerTest {
 
     private val authLog = mutableListOf<String>()
     private val termixLog = mutableListOf<String>()
-    private var dataStatusBody = """{"unlocked":true}"""
-    private var dataStatusCode = 200
+    @Volatile private var dataStatusBody = """{"unlocked":true}"""
+    @Volatile private var dataStatusCode = 200
+    @Volatile private var failTermixWithDisconnect = false
+    @Volatile private var outpostGate: CountDownLatch? = null
+    @Volatile private var outpostEntered: CountDownLatch? = null
     private var requestedChallenge: String? = null
+    private lateinit var lastHttpClient: OkHttpClient
 
     private val jwt = "header.eyJ1c2VybmFtZSI6InVzZXIifQ.sig"
 
@@ -63,9 +89,17 @@ class AuthentikPasskeyAuthManagerTest {
         }
         termix.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                termixLog += "${request.method} ${request.path} auth=${request.getHeader("Authorization")}"
+                val entry = "${request.method} ${request.path} auth=${request.getHeader("Authorization")}"
+                synchronized(termixLog) { termixLog += entry }
                 val p = request.path!!
                 return when {
+                    failTermixWithDisconnect && !p.startsWith("/users/data-status") -> {
+                        if (p.startsWith("/outpost.goauthentik.io/start")) {
+                            outpostEntered?.countDown()
+                            outpostGate?.await(5, TimeUnit.SECONDS)
+                        }
+                        MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
+                    }
                     p.startsWith("/outpost.goauthentik.io/start") ->
                         MockResponse().setResponseCode(302)
                             .addHeader("Set-Cookie", "authentik_proxy_t1=tp; Path=/; Max-Age=14400")
@@ -91,23 +125,29 @@ class AuthentikPasskeyAuthManagerTest {
 
     private fun newManager(
         store: InMemoryCryptoStore = InMemoryCryptoStore(),
+        clock: () -> Long = System::currentTimeMillis,
+        onDataExpired: (AuthentikPasskeyAuthManager) -> Unit = {},
     ): Triple<AuthentikPasskeyAuthManager, EncryptedCookieJar, TermixSessionStore> {
         val jar = EncryptedCookieJar(store)
         val session = TermixSessionStore(store)
         val loopback = InetAddress.getByName("127.0.0.1")
+        val interceptor = TermixAuthInterceptor(session)
         val http = OkHttpClient.Builder()
             .cookieJar(jar)
             .dns(object : Dns {
                 override fun lookup(hostname: String) =
                     if (hostname.endsWith("example.com")) listOf(loopback) else Dns.SYSTEM.lookup(hostname)
             })
-            .addInterceptor(TermixAuthInterceptor(session))
+            .addInterceptor(interceptor)
             .build()
         val requester = PasskeyAssertionRequester { req ->
             requestedChallenge = req
             Result.success("""{"id":"cred","rawId":"cred","type":"public-key","response":{"signature":"sig"}}""")
         }
-        return Triple(AuthentikPasskeyAuthManager(http, jar, session, requester), jar, session)
+        val manager = AuthentikPasskeyAuthManager(http, jar, session, requester, clock)
+        interceptor.listener = DataExpiredListener { onDataExpired(manager) }
+        lastHttpClient = http
+        return Triple(manager, jar, session)
     }
 
     @Test
@@ -201,6 +241,251 @@ class AuthentikPasskeyAuthManagerTest {
         assertEquals(AuthPhase.DEK_EXPIRED, manager.sessionState.value.phase)
         assertFalse(manager.sessionState.value.isDekUnlocked)
     }
+
+    /**
+     * The app's own wiring: a dashboard request answers DATA_EXPIRED, the interceptor starts a recovery, and each
+     * session state change of the failed recovery reloads the dashboard, which answers DATA_EXPIRED again.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun failedRecoveryDoesNotLoopThroughTheDashboard() {
+        val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val recoveries = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = ViewModelStore()
+        Dispatchers.setMain(main)
+        try {
+            val (manager, _, _) = newManager(onDataExpired = { recoveries.launch { it.handleDataExpired() } })
+            runBlocking {
+                manager.updateConfig(cfg())
+                assertTrue(manager.signInWithPasskey().isSuccess)
+            }
+            dataStatusCode = 401
+            dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+            val before = oidcStarts()
+            val dashboardUrl = "${cfg().termixBaseUrl}/users/data-status"
+            val repository = object : HomelabRepository by FakeHomelabRepository() {
+                override suspend fun refreshDashboard(): Result<Unit> = withContext(Dispatchers.IO) {
+                    runCatching {
+                        lastHttpClient.newCall(Request.Builder().url(dashboardUrl).build()).execute().close()
+                    }
+                }
+            }
+            val viewModel = DashboardViewModel(manager, repository, DisplayBackendDetector(FakeDisplayProbe()))
+            store.put("dashboard", viewModel)
+
+            Thread.sleep(2_000)
+
+            assertEquals(1, oidcStarts() - before)
+        } finally {
+            store.clear()
+            recoveries.cancel()
+            Dispatchers.resetMain()
+            main.close()
+        }
+    }
+
+    @Test
+    fun failedRecoveryIsRetriedAfterAMinuteOrAFreshSignIn() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+        fun expire() {
+            dataStatusCode = 401
+            dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+        }
+        expire()
+        val before = oidcStarts()
+        assertTrue(manager.handleDataExpired().isFailure)
+        val failedState = manager.sessionState.value
+        now += 59_999
+        assertTrue(manager.handleDataExpired().isFailure)
+        assertEquals(1, oidcStarts() - before)
+        assertEquals(failedState, manager.sessionState.value)
+
+        now += 1
+        assertTrue(manager.handleDataExpired().isFailure)
+        assertEquals(2, oidcStarts() - before)
+
+        // A sign-in that unlocks the DEK ends the wait.
+        dataStatusCode = 200
+        dataStatusBody = """{"unlocked":true}"""
+        assertTrue(manager.signInWithPasskey().isSuccess)
+        expire()
+        val afterSignIn = oidcStarts()
+        assertTrue(manager.handleDataExpired().isFailure)
+        assertEquals(1, oidcStarts() - afterSignIn)
+    }
+
+    @Test
+    fun terminalReauthBypassesFailureCooldownAndClearsItOnSuccess() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+        dataStatusCode = 401
+        dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+
+        assertTrue(manager.handleDataExpired().isFailure)
+        val afterFail = oidcStarts()
+
+        // User taps "Sign in again" in the terminal (or unlock retries after a network switch).
+        dataStatusCode = 200
+        dataStatusBody = """{"unlocked":true}"""
+        assertTrue(manager.onDataExpired().isSuccess)
+        assertEquals(1, oidcStarts() - afterFail)
+        assertTrue(manager.sessionState.value.isDekUnlocked)
+    }
+
+    @Test
+    fun forcedFailureClearsPreviousSuccessCache() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+
+        assertTrue(manager.handleDataExpired().isSuccess)
+        now += 1_000
+        dataStatusCode = 401
+        dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+        assertTrue(manager.onDataExpired().isFailure)
+        assertTrue(manager.handleDataExpired().isFailure)
+    }
+
+    @Test
+    fun networkFailureWaitsUntilClearedByNetworkChange() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+
+        failTermixWithDisconnect = true
+        dataStatusCode = 401
+        dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+        val before = outpostStarts()
+        assertTrue(manager.handleDataExpired().isFailure)
+        assertEquals(1, outpostStarts() - before)
+
+        // While offline, dashboard reloads do not loop.
+        now += 1_000
+        assertTrue(manager.handleDataExpired().isFailure)
+        assertEquals(1, outpostStarts() - before)
+
+        // Once the network returns, backoff clears and the next attempt recovers at once.
+        failTermixWithDisconnect = false
+        dataStatusCode = 200
+        dataStatusBody = """{"unlocked":true}"""
+        manager.clearRecoveryBackoff()
+        assertTrue(manager.handleDataExpired().isSuccess)
+        assertEquals(2, outpostStarts() - before)
+        assertTrue(manager.sessionState.value.isDekUnlocked)
+    }
+
+    @Test
+    fun clearBackoffDuringInFlightFailureDoesNotCacheStaleCooldown() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+
+        val entered = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        outpostEntered = entered
+        outpostGate = gate
+        try {
+            failTermixWithDisconnect = true
+            dataStatusCode = 401
+            dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+            val before = outpostStarts()
+            val inFlight = async(Dispatchers.IO) { manager.handleDataExpired() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+            // Network returns while the old dead-network attempt is still running.
+            manager.clearRecoveryBackoff()
+            gate.countDown()
+            assertTrue(inFlight.await().isFailure)
+
+            // The stale failure must not block the next recovery attempt.
+            failTermixWithDisconnect = false
+            dataStatusCode = 200
+            dataStatusBody = """{"unlocked":true}"""
+            now += 1_000
+            assertTrue(manager.handleDataExpired().isSuccess)
+            assertEquals(2, outpostStarts() - before)
+        } finally {
+            gate.countDown()
+            outpostEntered = null
+            outpostGate = null
+        }
+    }
+
+    @Test
+    fun signOutDuringInFlightRecoveryDoesNotCacheFailure() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+
+        val entered = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        outpostEntered = entered
+        outpostGate = gate
+        try {
+            failTermixWithDisconnect = true
+            dataStatusCode = 401
+            dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+            val inFlight = async(Dispatchers.IO) { manager.handleDataExpired() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+            val signOutJob = async(Dispatchers.IO) { manager.signOut() }
+            // Give signOut() a moment to run recovery.reset() while the outpost call is still blocked.
+            Thread.sleep(50)
+            gate.countDown()
+            signOutJob.await()
+            runCatching { inFlight.await() }
+
+            // A subsequent recovery attempt must not see a failure cached from before sign-out.
+            failTermixWithDisconnect = false
+            dataStatusCode = 200
+            dataStatusBody = """{"unlocked":true}"""
+            now += 1_000
+            val afterSignOut = manager.handleDataExpired()
+            assertTrue(afterSignOut.isFailure)
+            assertTrue(
+                afterSignOut.exceptionOrNull()?.message?.contains("No valid authentik_session") == true,
+            )
+        } finally {
+            gate.countDown()
+            outpostEntered = null
+            outpostGate = null
+        }
+    }
+
+    @Test
+    fun lockedVerifyDekClearsPreviousSuccessCache() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+
+        assertTrue(manager.handleDataExpired().isSuccess)
+        now += 1_000
+        dataStatusCode = 401
+        dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+        assertTrue(manager.signInWithPasskey().isSuccess)
+        assertFalse(manager.sessionState.value.isDekUnlocked)
+
+        // The next handleDataExpired() within 5 s must not return the stale cached success.
+        val before = oidcStarts()
+        assertTrue(manager.handleDataExpired().isFailure)
+        assertEquals(1, oidcStarts() - before)
+    }
+
+    private fun oidcStarts(): Int =
+        synchronized(termixLog) { termixLog.count { it.startsWith("GET /users/auth/oidc/start") } }
+
+    private fun outpostStarts(): Int =
+        synchronized(termixLog) { termixLog.count { it.startsWith("GET /outpost.goauthentik.io/start") } }
 
     @Test
     fun onOidcCallbackUriStoresJwt() = runTest {

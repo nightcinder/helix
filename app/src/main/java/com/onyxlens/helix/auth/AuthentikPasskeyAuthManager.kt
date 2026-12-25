@@ -81,11 +81,8 @@ class AuthentikPasskeyAuthManager(
     private var pendingState: String? = null
     private var pendingStateAtMs: Long = 0L
 
-    // Single-flight DATA_EXPIRED recovery.
-    private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val recoveryLock = Any()
-    private var recoveryInFlight: Deferred<Result<AuthSessionState>>? = null
-    private var lastRecoverySuccessAtMs: Long = 0L
+    // Single-flight DATA_EXPIRED recovery with short success cache and 60 s failure cooldown.
+    private val recovery = DataExpiredRecovery(clock, RECOVERY_CACHE_MS, RECOVERY_RETRY_MS)
 
     private class FollowResult(
         val code: Int,
@@ -138,23 +135,14 @@ class AuthentikPasskeyAuthManager(
         runCatching { fetchDataStatus() }
     }
 
-    override suspend fun handleDataExpired(): Result<AuthSessionState> {
-        val deferred = synchronized(recoveryLock) {
-            recoveryInFlight?.let { return@synchronized it }
-            if (lastRecoverySuccessAtMs != 0L && clock() - lastRecoverySuccessAtMs < RECOVERY_CACHE_MS) {
-                return Result.success(_state.value)
-            }
-            recoveryScope.async {
-                val r = runDataExpiredRecovery()
-                synchronized(recoveryLock) {
-                    if (r.isSuccess) lastRecoverySuccessAtMs = clock()
-                    recoveryInFlight = null
-                }
-                r
-            }.also { recoveryInFlight = it }
-        }
-        return deferred.await()
-    }
+    override suspend fun handleDataExpired(): Result<AuthSessionState> = handleDataExpired(force = false)
+
+    /** With [force], skips the failure cooldown (used for an explicit terminal re-unlock). */
+    suspend fun handleDataExpired(force: Boolean): Result<AuthSessionState> =
+        recovery.run(force, state = { _state.value }, attempt = ::runDataExpiredRecovery)
+
+    /** Clears the failure cooldown so a recovery can run again as soon as the network changes. */
+    fun clearRecoveryBackoff() = recovery.clearBackoff()
 
     private suspend fun runDataExpiredRecovery(): Result<AuthSessionState> = mutex.withLock {
         runStep {
@@ -177,11 +165,15 @@ class AuthentikPasskeyAuthManager(
 
     override suspend fun updateConfig(config: AuthentikConfig) = mutex.withLock { updateConfigLocked(config) }
 
-    override suspend fun signOut() = mutex.withLock {
-        session.clearTokens()
-        cookieJar.clear()
-        _state.value = AuthSessionState(config = session.config())
-        refreshStatuses()
+    override suspend fun signOut() {
+        recovery.reset()
+        mutex.withLock {
+            session.clearTokens()
+            cookieJar.clear()
+            recovery.reset()
+            _state.value = AuthSessionState(config = session.config())
+            refreshStatuses()
+        }
     }
 
     // ---------------------------------------------------------------- TokenProvider
@@ -204,7 +196,7 @@ class AuthentikPasskeyAuthManager(
     }
 
     override suspend fun onDataExpired(): Result<AuthTokens> {
-        handleDataExpired().onFailure { return Result.failure(it) }
+        handleDataExpired(force = true).onFailure { return Result.failure(it) }
         return session.tokens()?.let { Result.success(it) } ?: Result.failure(IllegalStateException("No Termix JWT"))
     }
 
@@ -709,6 +701,7 @@ class AuthentikPasskeyAuthManager(
             fetchDataStatus()
         } catch (e: AuthFailure) {
             if (e.error is AuthError.DataExpired) {
+                recovery.clearSuccessCache()
                 _state.value = _state.value.copy(
                     phase = AuthPhase.DEK_EXPIRED, isDekUnlocked = false, lastError = e.error,
                     lastUpdatedEpochMs = clock(),
@@ -717,6 +710,11 @@ class AuthentikPasskeyAuthManager(
                 return _state.value
             }
             throw e
+        }
+        if (status.isDekUnlocked && !status.isDataExpired) {
+            recovery.clearBackoff(invalidateInFlight = false)
+        } else {
+            recovery.clearSuccessCache()
         }
         _state.value = _state.value.copy(
             phase = if (status.isDataExpired) AuthPhase.DEK_EXPIRED else AuthPhase.AUTHENTICATED,
@@ -735,7 +733,123 @@ class AuthentikPasskeyAuthManager(
         const val MAX_FLOW_STEPS = 8
         const val PENDING_STATE_MAX_AGE_MS = 10L * 60 * 1000
         const val RECOVERY_CACHE_MS = 5_000L
+        const val RECOVERY_RETRY_MS = 60_000L
         const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
         val JSON_MEDIA = "application/json".toMediaType()
+    }
+}
+
+// A failed recovery changes the session state, which reloads the dashboard, which reports DATA_EXPIRED
+// again. Answering repeats with the last failure, without touching the state, ends that loop.
+private class DataExpiredRecovery(
+    private val clock: () -> Long,
+    private val successCacheMs: Long,
+    private val failureRetryMs: Long,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Any()
+    private var inFlight: Deferred<Result<AuthSessionState>>? = null
+    private var activeAttemptId: Long = 0L
+    private var nextAttemptId: Long = 0L
+    private var generation: Long = 0L
+    private var lastSuccessAtMs: Long = 0L
+    private var lastFailure: Result<AuthSessionState>? = null
+    private var lastFailureAtMs: Long = 0L
+
+    suspend fun run(
+        force: Boolean,
+        state: () -> AuthSessionState,
+        attempt: suspend () -> Result<AuthSessionState>,
+    ): Result<AuthSessionState> {
+        var cached: Result<AuthSessionState>? = null
+        val deferred = synchronized(lock) {
+            val active = inFlight
+            cached = if (!force && active == null) cachedResult(state) else null
+            when {
+                active != null -> active
+                cached != null -> null
+                else -> startLocked(attempt)
+            }
+        }
+        return cached ?: requireNotNull(deferred).await()
+    }
+
+    fun clearBackoff(invalidateInFlight: Boolean = true) {
+        synchronized(lock) {
+            if (invalidateInFlight) generation++
+            lastFailure = null
+            lastFailureAtMs = 0L
+        }
+    }
+
+    fun clearSuccessCache() {
+        synchronized(lock) {
+            lastSuccessAtMs = 0L
+        }
+    }
+
+    fun reset() {
+        val stale = synchronized(lock) {
+            generation++
+            lastSuccessAtMs = 0L
+            lastFailure = null
+            lastFailureAtMs = 0L
+            inFlight.also {
+                inFlight = null
+                activeAttemptId = 0L
+            }
+        }
+        stale?.cancel()
+    }
+
+    private fun cachedResult(state: () -> AuthSessionState): Result<AuthSessionState>? {
+        val now = clock()
+        return when {
+            lastSuccessAtMs != 0L && now - lastSuccessAtMs in 0 until successCacheMs -> Result.success(state())
+            lastFailure != null && now - lastFailureAtMs in 0 until failureRetryMs -> lastFailure
+            else -> null
+        }
+    }
+
+    private fun startLocked(
+        attempt: suspend () -> Result<AuthSessionState>,
+    ): Deferred<Result<AuthSessionState>> {
+        val attemptGeneration = generation
+        val attemptId = ++nextAttemptId
+        val created = scope.async {
+            var result: Result<AuthSessionState>? = null
+            try {
+                result = attempt()
+                result
+            } finally {
+                synchronized(lock) {
+                    if (attemptGeneration == generation) {
+                        recordLocked(result)
+                    }
+                    if (activeAttemptId == attemptId) {
+                        inFlight = null
+                    }
+                }
+            }
+        }
+        activeAttemptId = attemptId
+        inFlight = created
+        return created
+    }
+
+    private fun recordLocked(result: Result<AuthSessionState>?) {
+        when {
+            result == null -> Unit
+            result.isSuccess -> {
+                lastSuccessAtMs = clock()
+                lastFailure = null
+                lastFailureAtMs = 0L
+            }
+            else -> {
+                lastSuccessAtMs = 0L
+                lastFailure = result
+                lastFailureAtMs = clock()
+            }
+        }
     }
 }
