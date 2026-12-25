@@ -29,6 +29,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.TermixHost
@@ -97,6 +98,7 @@ class UrxrBackHandlerTest {
     @Test
     fun windowAndOwnersStayAttachedAcrossSignInChanges() {
         val session = MutableStateFlow(AuthSessionState(isAuthenticated = false))
+        val signedOutMessage = composeRule.activity.getString(R.string.urxr_signed_out)
         val window = composeRule.runOnUiThread { cockpitWindow(session).apply { show() } }
         composeRule.waitForIdle()
         val decor = window.window!!.decorView
@@ -108,6 +110,7 @@ class UrxrBackHandlerTest {
         assertNotNull(vmStoreOwner)
         assertNotNull(savedStateOwner)
         assertNotNull(backOwner)
+        composeRule.onNodeWithText(signedOutMessage).assertExists()
 
         session.value = AuthSessionState(isAuthenticated = true)
         composeRule.waitForIdle()
@@ -117,6 +120,7 @@ class UrxrBackHandlerTest {
         assertSame(savedStateOwner, decor.findViewTreeSavedStateRegistryOwner())
         assertSame(backOwner, decor.findViewTreeOnBackPressedDispatcherOwner())
         composeRule.onNodeWithContentDescription("Alerts", substring = true).assertExists()
+        composeRule.onNodeWithText(signedOutMessage).assertDoesNotExist()
 
         session.value = AuthSessionState(isAuthenticated = false)
         composeRule.waitForIdle()
@@ -126,6 +130,7 @@ class UrxrBackHandlerTest {
         assertSame(savedStateOwner, decor.findViewTreeSavedStateRegistryOwner())
         assertSame(backOwner, decor.findViewTreeOnBackPressedDispatcherOwner())
         composeRule.onNodeWithContentDescription("Alerts", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(signedOutMessage).assertExists()
     }
 
     @Test

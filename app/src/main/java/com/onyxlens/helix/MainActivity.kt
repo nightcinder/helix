@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.content.IntentCompat
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
@@ -271,39 +273,40 @@ class MainActivity : ComponentActivity() {
                         mediaChooserHost = mediaChooserHost,
                         spotifyViewModel = spotifyViewModel,
                     )
-                    DashboardScreen(
-                        viewModel = dashboardViewModel,
-                        terminalViewModel = terminalViewModel,
-                        workspaceViewModel = workspaceViewModel,
-                        streamViewModel = streamViewModel,
-                        spatialViewModel = spatialViewModel,
-                        monitoringViewModel = monitoringViewModel,
-                        treeViewModel = treeViewModel,
-                        modifier = Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz),
-                        initialDestination = initialDestination,
-                        initialPanelId = initialPanelId,
-                        onDetachWindow = { panelId -> launchDetachedPanelWindow(panelId) },
-                        onRequestFullSpace = {
-                            lifecycleScope.launch {
-                                runCatching { requestFullSpace() }
-                                    .onSuccess { res ->
-                                        if (res is SpaceRequestResult.Success) {
-                                            spatialViewModel.setFullSpace()
+                    Box(Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
+                        DashboardScreen(
+                            viewModel = dashboardViewModel,
+                            terminalViewModel = terminalViewModel,
+                            workspaceViewModel = workspaceViewModel,
+                            streamViewModel = streamViewModel,
+                            spatialViewModel = spatialViewModel,
+                            monitoringViewModel = monitoringViewModel,
+                            treeViewModel = treeViewModel,
+                            initialDestination = initialDestination,
+                            initialPanelId = initialPanelId,
+                            onDetachWindow = { panelId -> launchDetachedPanelWindow(panelId) },
+                            onRequestFullSpace = {
+                                lifecycleScope.launch {
+                                    runCatching { requestFullSpace() }
+                                        .onSuccess { res ->
+                                            if (res is SpaceRequestResult.Success) {
+                                                spatialViewModel.setFullSpace()
+                                            }
                                         }
-                                    }
-                            }
-                        },
-                        onRequestHomeSpace = {
-                            lifecycleScope.launch {
-                                runCatching { requestHomeSpace() }
-                                    .onSuccess { res ->
-                                        if (res is SpaceRequestResult.Success) {
-                                            spatialViewModel.setHomeSpace()
+                                }
+                            },
+                            onRequestHomeSpace = {
+                                lifecycleScope.launch {
+                                    runCatching { requestHomeSpace() }
+                                        .onSuccess { res ->
+                                            if (res is SpaceRequestResult.Success) {
+                                                spatialViewModel.setHomeSpace()
+                                            }
                                         }
-                                    }
-                            }
-                        },
-                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
