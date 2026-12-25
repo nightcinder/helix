@@ -229,8 +229,8 @@ class SpotifyPageTest {
 
         composeRule.onNodeWithContentDescription("Add Second to the queue").performClick()
         waitForCall("POST /v1/me/player/queue")
-        waitFor { "spotify:track:t2" in rig.viewModel.uiState.value.queuedUris }
-        composeRule.onNodeWithContentDescription("Second is in the queue").assertExists()
+        waitFor { "spotify:track:t2" in rig.viewModel.uiState.value.justQueuedUris }
+        composeRule.onNodeWithContentDescription("Second was added to the queue").assertExists()
         assertTrue(rig.asked.none { it.startsWith("PUT /v1/me/player/play") })
     }
 

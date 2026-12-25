@@ -76,11 +76,11 @@ internal fun LazyListScope.songRows(
                 enabled = song.uri !in marks.pendingLikes,
             ) { viewModel.toggleLike(song) }
             if (canQueue) {
-                val queued = song.uri in marks.queued
+                val added = song.uri in marks.justQueued
                 RowIcon(
-                    if (queued) HelixIcons.Check else HelixIcons.Add,
-                    if (queued) "${song.name} is in the queue" else "Add ${song.name} to the queue",
-                    enabled = !queued && song.uri !in marks.pendingQueues,
+                    if (added) HelixIcons.Check else HelixIcons.Add,
+                    if (added) "${song.name} was added to the queue" else "Add ${song.name} to the queue",
+                    enabled = !added && song.uri !in marks.pendingQueues,
                 ) { viewModel.addToQueue(song) }
             }
         }
