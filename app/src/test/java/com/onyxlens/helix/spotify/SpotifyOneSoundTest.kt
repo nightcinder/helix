@@ -249,6 +249,24 @@ class SpotifyOneSoundTest {
     }
 
     @Test
+    fun twoVideoStarts_onlyTheNewerAnswerSpeaks() = runTest {
+        val vm = signedIn()
+        playsElsewhere()
+        val answer = CountDownLatch(1)
+        spotify.answers[FakeSpotify.PAUSE] = {
+            answer.await(5, TimeUnit.SECONDS)
+            spotify.answers[FakeSpotify.PAUSE] = { status(204) }
+            status(403)
+        }
+        vm.pauseIfPlaying()
+        vm.pauseIfPlaying()
+        answer.countDown()
+        letAnswersArrive()
+        assertEquals(2, spotify.timesAsked(FakeSpotify.PAUSE))
+        assertNull(vm.uiState.value.message)
+    }
+
+    @Test
     fun switchOff_touchesNeitherSide() = runTest {
         val vm = signedIn()
         vm.setPauseOnVideoStart(false)
