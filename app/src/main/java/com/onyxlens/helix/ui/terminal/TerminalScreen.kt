@@ -1,41 +1,33 @@
 package com.onyxlens.helix.ui.terminal
 
+import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -45,36 +37,26 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.core.model.TerminalConnectionState
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.terminal.Vt100KeyEncoder
 import com.onyxlens.helix.terminal.Vt100SpecialKey
-import com.onyxlens.helix.ui.cockpit.DockTouchTarget
-import com.onyxlens.helix.ui.state.SpecialTerminalKey
+import com.onyxlens.helix.ui.state.PasteOutcome
+import com.onyxlens.helix.ui.state.TerminalChromeState
+import com.onyxlens.helix.ui.state.TerminalKeysWish
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import com.onyxlens.helix.ui.theme.CornerLarge
-import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.HelixAction
-import com.onyxlens.helix.ui.theme.HelixIcons
-import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
-import com.onyxlens.helix.ui.theme.HelixStatus
-import com.onyxlens.helix.ui.theme.HelixStatusDot
-import com.onyxlens.helix.ui.theme.HelixTile
-import com.onyxlens.helix.ui.theme.HelixWarning
-import com.onyxlens.helix.ui.theme.helixItemColors
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
 
-private const val PRINTABLE_ASCII_MIN = 0x20
+/** Between the parts under the terminal. */
+internal val PartSpace = 8.dp
+private val VeryLowHeight = 280.dp
+private val LowHeight = 360.dp
 
 internal fun mapHardwareKeyEventToVt100(keyEvent: KeyEvent): String? {
     if (keyEvent.type != KeyEventType.KeyDown) return null
@@ -165,265 +147,206 @@ private fun keyToPrintableChar(key: Key, shiftPressed: Boolean): Char? {
     return if (shiftPressed) ch.uppercaseChar() else ch
 }
 
-internal fun shouldApplyUiModifiers(keyEvent: KeyEvent, encoded: String): Boolean =
-    !keyEvent.isCtrlPressed &&
-        !keyEvent.isAltPressed &&
-        encoded.length == 1 &&
-        encoded[0].code >= PRINTABLE_ASCII_MIN
-
+/**
+ * One terminal: its screen, what is wrong with the connection, the field to write in and the bar. Without a
+ * session it only says so, because the hosts to open are the caller's.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 fun TerminalScreen(
     viewModel: TerminalViewModel,
     modifier: Modifier = Modifier,
     showTabBar: Boolean = true,
-    /** Trailing controls on the single tab row (host picker "+", snippets). */
-    tabBarActions: @Composable RowScope.() -> Unit = {},
 ) {
     TrackRecomposition("TerminalScreen")
-    var commandInput by remember { mutableStateOf("") }
-    // The text field + send button only exist while Compose is on; the key bar is the default input.
-    var composeOn by rememberSaveable { mutableStateOf(false) }
-    val viewportFocusRequester = remember { FocusRequester() }
-    val chromeState by viewModel.uiState.collectSliceWithLifecycle { it.toChromeState() }
-
-    Column(
+    val chrome by viewModel.uiState.collectSliceWithLifecycle { it.toChromeState() }
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(HelixPanel)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clipToBounds(),
     ) {
-        // Multi-tab terminal strip with active OSC window title subtitle support
-        if (showTabBar) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Box(modifier = Modifier.weight(1f)) {
-                    TerminalTabBar(
-                        tabs = chromeState.tabs,
-                        activeTabId = chromeState.activeTabId,
-                        activeWindowTitle = chromeState.activeTitle,
-                        isAlternateScreen = chromeState.isAlternateScreen,
-                        onSelectTab = viewModel::selectTab,
-                        onCloseTab = viewModel::closeTab,
-                    )
-                }
-                tabBarActions()
+        TerminalColumn(
+            viewModel = viewModel,
+            chrome = chrome,
+            showTabBar = showTabBar,
+            modifier = Modifier.fillMaxSize().padding(PartSpace),
+        )
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun TerminalColumn(
+    viewModel: TerminalViewModel,
+    chrome: TerminalChromeState,
+    showTabBar: Boolean,
+    modifier: Modifier,
+) {
+    val tab = chrome.activeTab
+    Column(modifier = modifier) {
+        if (showTabBar && tab != null) {
+            TerminalTabBar(
+                tabs = chrome.tabs,
+                activeTabId = tab.id,
+                isAlternateScreen = chrome.isAlternateScreen,
+                onSelectTab = viewModel::selectTab,
+                onCloseTab = viewModel::closeTab,
+                modifier = Modifier.padding(bottom = PartSpace),
+            )
+        }
+        if (tab == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "No terminal is open. Open one from a host.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HelixTextSecondary,
+                )
+            }
+        } else {
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                TerminalSession(viewModel, tab, maxHeight)
             }
         }
+    }
+}
 
-        // Monospace terminal viewport with soft/hardware keyboard focus, VT100/xterm styling, and copy/paste
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun TerminalSession(
+    viewModel: TerminalViewModel,
+    tab: TerminalTabState,
+    availableHeight: Dp,
+) {
+    val draft = viewModel.drafts.textOf(tab.id)
+    val writing = viewModel.drafts.fieldOpen
+    val notice = terminalNotice(tab, slow = rememberSlowConnect(tab), unsent = writing && draft.isNotBlank())
+    val onAction: (TerminalAction) -> Unit = { action ->
+        when (action) {
+            TerminalAction.RECONNECT -> viewModel.reconnect()
+            TerminalAction.SIGN_IN -> viewModel.signInAgain()
+        }
+    }
+    if (notice != null && notice.locked) {
+        LockedSession(tab.id, notice, viewModel.keysWish, onAction, Modifier.fillMaxSize())
+        return
+    }
+    val connected = tab.state == TerminalConnectionState.Connected
+    val inView = rememberInView(tab.id)
+    val context = LocalContext.current
+    Column(modifier = Modifier.fillMaxSize()) {
         TerminalViewport(
             uiStateFlow = viewModel.uiState,
-            viewportFocusRequester = viewportFocusRequester,
-            onSendText = viewModel::sendInput,
-            onSendRaw = viewModel::sendRawInput,
-            onHardwareKey = { keyEvent, encoded ->
-                if (shouldApplyUiModifiers(keyEvent, encoded)) {
-                    viewModel.sendInput(encoded)
-                } else {
-                    viewModel.sendRawInput(encoded)
+            inView = inView,
+            input = remember(viewModel) { viewportInput(viewModel) },
+            modifier = Modifier.fillMaxWidth().weight(1f)
+                .onFocusChanged { viewModel.keysWish.isInTerminal = it.hasFocus },
+            // While the field is open that is where somebody writes.
+            keysWish = viewModel.keysWish.takeIf { !writing },
+            tabId = tab.id,
+        )
+        notice?.let {
+            TerminalNoticeRow(
+                notice = it,
+                onAction = onAction,
+                compact = availableHeight < VeryLowHeight,
+            )
+        }
+        if (writing) {
+            // Its undo history belongs to one session, or Ctrl+Z would bring the text of another one here.
+            key(tab.id) {
+                TerminalWriteField(
+                    text = draft,
+                    canSend = connected,
+                    onChange = { viewModel.drafts.write(tab.id, it) },
+                    onSend = viewModel::sendDraft,
+                    keysWish = viewModel.keysWish,
+                    tabId = tab.id,
+                    maxLines = writeFieldMaxLines(availableHeight, hasNotice = notice != null),
+                    modifier = Modifier.padding(top = PartSpace),
+                )
+            }
+        }
+        TerminalKeyBar(
+            state = TerminalKeyBarState(writing = writing, connected = connected),
+            actions = TerminalKeyBarActions(
+                onWrite = viewModel::toggleField,
+                onCopyPressed = inView::copyPressed,
+                onCopy = { copyToClipboard(context, inView.textToCopy()) },
+                onPaste = { pasteInto(viewModel, context, it) },
+                onTmux = viewModel::attachTmux,
+            ),
+        )
+    }
+}
+
+/** What is selected belongs to one session, or Copy would take it from the one that was in front before. */
+@Composable
+private fun rememberInView(tabId: String): TerminalInView {
+    val scroll = rememberScrollState()
+    return key(tabId) {
+        val selection = rememberSelectionState()
+        remember(scroll) { TerminalInView(selection, scroll) }
+    }
+}
+
+private fun writeFieldMaxLines(availableHeight: Dp, hasNotice: Boolean): Int = when {
+    availableHeight < VeryLowHeight || (availableHeight < LowHeight && hasNotice) -> 1
+    availableHeight < LowHeight -> 2
+    else -> WRITE_MAX_LINES
+}
+
+private fun viewportInput(viewModel: TerminalViewModel) = TerminalViewportInput(
+    onSendText = { if (!viewModel.keepForTheField(it)) viewModel.sendInput(it) },
+    onSendRaw = { if (!viewModel.keepForTheField(it)) viewModel.sendRawInput(it) },
+    onHardwareKey = { encoded -> if (!viewModel.keepForTheField(encoded)) viewModel.sendRawInput(encoded) },
+    onPaste = viewModel::pasteText,
+    onResize = viewModel::resize,
+)
+
+/**
+ * There is no terminal here that could take the keyboard. After Sign in again the page keeps it for the session, and
+ * gives that up as soon as somebody goes elsewhere: a key that opens later must not take the keyboard from there.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun LockedSession(
+    tabId: String,
+    notice: TerminalNotice,
+    keysWish: TerminalKeysWish,
+    onAction: (TerminalAction) -> Unit,
+    modifier: Modifier,
+) {
+    val page = remember { FocusRequester() }
+    var signingIn by remember(tabId) { mutableStateOf(false) }
+    LaunchedEffect(keysWish.asked, tabId) { if (!signingIn) keysWish.drop() }
+    Box(
+        modifier = modifier
+            .focusProperties {
+                onExit = {
+                    signingIn = false
+                    keysWish.drop()
                 }
+            }
+            .focusGroup(),
+    ) {
+        TerminalLockedPage(
+            notice = notice,
+            onAction = {
+                signingIn = true
+                onAction(it)
+                page.requestFocus()
             },
-            onPaste = viewModel::pasteText,
-            onResize = viewModel::resize,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+            modifier = Modifier.focusRequester(page).focusable(),
         )
-
-        // Quick modifier bar
-        TerminalModifierBar(
-            isCtrlActive = chromeState.isCtrlActive,
-            isAltActive = chromeState.isAltActive,
-            onSpecialKey = viewModel::sendSpecialKey,
-            composeActive = composeOn,
-            onToggleCompose = { composeOn = !composeOn },
-        )
-
-        // Command / Input Bar (Compose mode only)
-        if (composeOn) Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = commandInput,
-                onValueChange = { commandInput = it },
-                placeholder = { Text("Enter command or text...", fontSize = 14.sp) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(
-                    onSend = {
-                        if (commandInput.isNotBlank()) {
-                            viewModel.sendInput(commandInput + "\r")
-                            commandInput = ""
-                        }
-                    }
-                ),
-                shape = RoundedCornerShape(CornerMedium),
-            )
-
-            Button(
-                onClick = {
-                    if (commandInput.isNotBlank()) {
-                        viewModel.sendInput(commandInput + "\r")
-                        commandInput = ""
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
-                shape = RoundedCornerShape(CornerMedium),
-            ) {
-                Icon(HelixIcons.ArrowUp, contentDescription = "Send", modifier = Modifier.size(16.dp))
-            }
-        }
     }
 }
 
-/** How a terminal session looks on its tab. */
-internal fun TerminalConnectionState.toHelixStatus(): HelixStatus = when (this) {
-    TerminalConnectionState.Connected -> HelixStatus.Healthy
-    TerminalConnectionState.Connecting, TerminalConnectionState.Reconnecting -> HelixStatus.Warning
-    TerminalConnectionState.DataExpired, TerminalConnectionState.Error -> HelixStatus.Error
-    TerminalConnectionState.Disconnected -> HelixStatus.Unknown
-}
-
-@Composable
-fun TerminalTabBar(
-    tabs: List<TerminalTabState>,
-    activeTabId: String?,
-    onSelectTab: (String) -> Unit,
-    onCloseTab: (String) -> Unit,
-    activeWindowTitle: String? = null,
-    isAlternateScreen: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (tabs.isEmpty()) {
-            Text(
-                text = "No open sessions",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        }
-        tabs.forEach { tab ->
-            val isActive = tab.id == activeTabId
-            val colors = helixItemColors(isActive)
-
-            // One compact tab per OPEN session: status dot + host name + close.
-            Surface(
-                modifier = Modifier
-                    .defaultMinSize(minHeight = DockTouchTarget)
-                    .clip(RoundedCornerShape(CornerLarge))
-                    .selectable(selected = isActive, role = Role.Tab) { onSelectTab(tab.id) },
-                color = colors.container,
-                shape = RoundedCornerShape(CornerLarge),
-                border = colors.edge,
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    HelixStatusDot(tab.state.toHelixStatus())
-                    Text(
-                        text = tab.title,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = colors.content,
-                        maxLines = 1,
-                    )
-                    if (isActive && isAlternateScreen) {
-                        Text(
-                            text = "[ALT]",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 14.sp,
-                            ),
-                            color = HelixWarning,
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCloseTab(tab.id) },
-                        modifier = Modifier.size(DockTouchTarget),
-                    ) {
-                        Icon(
-                            HelixIcons.Close,
-                            contentDescription = "Close Tab",
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TerminalModifierBar(
-    isCtrlActive: Boolean,
-    isAltActive: Boolean,
-    onSpecialKey: (SpecialTerminalKey) -> Unit,
-    composeActive: Boolean = false,
-    onToggleCompose: () -> Unit = {},
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ModifierKeyButton("Tab", onClick = { onSpecialKey(SpecialTerminalKey.TAB) })
-        ModifierKeyButton("Ctrl", isActive = isCtrlActive, onClick = { onSpecialKey(SpecialTerminalKey.TOGGLE_CTRL) })
-        ModifierKeyButton("Alt", isActive = isAltActive, onClick = { onSpecialKey(SpecialTerminalKey.TOGGLE_ALT) })
-        ModifierKeyButton("Esc", onClick = { onSpecialKey(SpecialTerminalKey.ESC) })
-        ModifierKeyButton("^C", onClick = { onSpecialKey(SpecialTerminalKey.CTRL_C) })
-        ModifierKeyButton("↑", onClick = { onSpecialKey(SpecialTerminalKey.UP) })
-        ModifierKeyButton("↓", onClick = { onSpecialKey(SpecialTerminalKey.DOWN) })
-        ModifierKeyButton("←", onClick = { onSpecialKey(SpecialTerminalKey.LEFT) })
-        ModifierKeyButton("→", onClick = { onSpecialKey(SpecialTerminalKey.RIGHT) })
-        ModifierKeyButton("tmux", onClick = { onSpecialKey(SpecialTerminalKey.TMUX_ATTACH) })
-        ModifierKeyButton("Compose", isActive = composeActive, onClick = onToggleCompose)
-    }
-}
-
-/** [isActive] is null for a key that only sends something, so a screen reader does not call it "not selected". */
-@Composable
-fun ModifierKeyButton(
-    label: String,
-    isActive: Boolean? = null,
-    onClick: () -> Unit,
-) {
-    val colors = helixItemColors(isActive == true, idleContainer = HelixTile)
-    Surface(
-        modifier = Modifier
-            .defaultMinSize(minHeight = DockTouchTarget)
-            .clip(RoundedCornerShape(CornerMedium))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { if (isActive != null) selected = isActive },
-        color = colors.container,
-        shape = RoundedCornerShape(CornerMedium),
-        border = colors.edge,
-    ) {
-        Box(
-            modifier = Modifier.defaultMinSize(minHeight = DockTouchTarget).padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = colors.content,
-            )
-        }
+private fun pasteInto(viewModel: TerminalViewModel, context: Context, onOutcome: (PasteOutcome) -> Unit) {
+    val text = readClipboardText(context)?.takeIf { it.isNotEmpty() }
+    if (text == null) {
+        onOutcome(PasteOutcome.NOTHING)
+    } else {
+        viewModel.pasteAndReport(text, onOutcome)
     }
 }

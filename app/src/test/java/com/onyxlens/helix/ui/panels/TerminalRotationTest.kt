@@ -8,17 +8,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -55,6 +60,7 @@ private val PORTRAIT = DpSize(426.dp, 900.dp)
 private val LANDSCAPE = DpSize(980.dp, 426.dp)
 
 /** The whole phone layout, turned while it is in use. Every state is taken through both directions. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w1000dp-h1000dp-mdpi")
 class TerminalRotationTest {
@@ -63,6 +69,8 @@ class TerminalRotationTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private var size by mutableStateOf(PORTRAIT)
+    private val transport = FakeTerminalTransport()
+    private lateinit var terminal: TerminalViewModel
     private val homelab = FakeHomelabRepository().apply {
         _hosts.value = listOf(TermixHost(id = 1L, name = "core"), TermixHost(id = 2L, name = "lab"))
         _snippets.value = listOf(
@@ -90,7 +98,7 @@ class TerminalRotationTest {
         val displays = DisplayBackendDetector(FakeSpatialProbe())
         val dashboard = DashboardViewModel(FakeAuthManager(), repository, displays)
         val buffers = TerminalBufferRegistry(composeRule.activity.lifecycleScope)
-        val terminal = TerminalViewModel(FakeTerminalTransport(), workspaces, buffers)
+        terminal = TerminalViewModel(transport, workspaces, buffers)
         val workspace = WorkspaceViewModel(workspaces)
         val stream = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge())
         val spatial = SpatialViewModel(displays)
@@ -126,6 +134,19 @@ class TerminalRotationTest {
     )
 
     private fun search() = composeRule.onNode(hasSetTextAction() and hasText("up", substring = true))
+
+    @Test
+    fun theTerminalKeepsTheKeyboard_throughBothTurns() {
+        composeRule.runOnIdle { terminal.openHostSshTab(TermixHost(id = 1L, name = "core")) }
+        composeRule.waitForIdle()
+        repeat(3) {
+            transport.lastSentInput = null
+            composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.A) }
+            composeRule.waitForIdle()
+            assertEquals("at $size", "a", transport.lastSentInput?.second)
+            turn()
+        }
+    }
 
     private fun click(label: String) {
         composeRule.onNodeWithText(label).performClick()

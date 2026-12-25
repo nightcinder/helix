@@ -104,7 +104,7 @@ class TerminalUnsentTextTest {
         viewModel.sendInput("st")
         viewModel.sendRawInput(DELETE)
         viewModel.sendRawInput("\u001B[A")
-        viewModel.sendSpecialKey(SpecialTerminalKey.CTRL_C)
+        viewModel.sendRawInput("\u0003")
         viewModel.pasteText(" -la")
         advanceUntilIdle()
         assertEquals("ls -la", viewModel.drafts.textOf(tab))
@@ -263,55 +263,15 @@ class TerminalUnsentTextTest {
     }
 
     @Test
-    fun ctrlAndAlt_doNotOutliveAKeyThatNoShellTook() = runTest(dispatcher) {
-        val keys = listOf<() -> Unit>(
-            { viewModel.sendInput("c") },
-            { viewModel.sendSpecialKey(SpecialTerminalKey.UP) },
-        )
+    fun attachTmux_sendsHelixSessionWhenConnected_andDoesNothingOffline() = runTest(dispatcher) {
         val tab = open()
-        for (modifier in listOf(SpecialTerminalKey.TOGGLE_CTRL, SpecialTerminalKey.TOGGLE_ALT)) {
-            for (key in keys) {
-                say(tab, TerminalConnectionState.Reconnecting, TerminalProblem.LOST)
-                viewModel.sendSpecialKey(modifier)
-                key()
-                advanceUntilIdle()
-                assertEquals("no text for a command", "", viewModel.drafts.textOf(tab))
-
-                say(tab, TerminalConnectionState.Connected)
-                viewModel.sendInput("d")
-                advanceUntilIdle()
-                assertEquals("$modifier", listOf(tab to "d"), transport.sent.toList())
-                transport.sent.clear()
-            }
-        }
-    }
-
-    @Test
-    fun ctrl_neverChangesAWholeLine() = runTest(dispatcher) {
-        val tab = open()
-        say(tab, TerminalConnectionState.Connected)
-        viewModel.drafts.write(tab, "date")
-        viewModel.sendSpecialKey(SpecialTerminalKey.TOGGLE_CTRL)
-        viewModel.sendDraft()
-        viewModel.sendInput("x")
+        viewModel.attachTmux()
         advanceUntilIdle()
-        assertEquals(listOf(tab to "date\r", tab to "x"), transport.sent.toList())
-    }
+        assertTrue(transport.tmux.isEmpty())
 
-    @Test
-    fun theKeysOfMore_sendTheirSequences_andTmuxAttaches() = runTest(dispatcher) {
-        val tab = open()
         say(tab, TerminalConnectionState.Connected)
-        val keys = listOf(
-            SpecialTerminalKey.HOME,
-            SpecialTerminalKey.END,
-            SpecialTerminalKey.PAGE_UP,
-            SpecialTerminalKey.PAGE_DOWN,
-            SpecialTerminalKey.TMUX_ATTACH,
-        )
-        keys.forEach(viewModel::sendSpecialKey)
+        viewModel.attachTmux()
         advanceUntilIdle()
-        assertEquals(listOf("\u001B[H", "\u001B[F", "\u001B[5~", "\u001B[6~"), transport.sent.map { it.second })
         assertEquals(listOf("helix"), transport.tmux)
     }
 

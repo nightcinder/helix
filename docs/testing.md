@@ -65,7 +65,7 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | `lab`, terminal | Refuses the login. |
 | Terminal, type `drop` | The connection breaks and comes back after two tries, 6 seconds later. |
 | Terminal, type `exit` | The session ends. |
-| Terminal, type `lock` | The key locks. |
+| Terminal, type `lock` | The key locks. "Sign in again" unlocks it after 2 seconds. |
 | Terminal, type `code` | The host asks for a login code, which Helix cannot give. |
 | House, Whole house, `Side gate` | Was left open, so the rail names it as a problem. Closing it does not ask, opening it does. |
 | House, `Studio` | Is held by the wall switch. Resume now ends that. |
