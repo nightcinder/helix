@@ -23,7 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,12 +71,6 @@ fun TerminalPanel(
         it.activeTab?.target?.hostId
     }
     val snippetsOpen = nav.leftTab == LeftTab.SNIPPETS
-    // Only when somebody leaves the page here. It may be open in Tree while this panel is built.
-    var wasOpen by remember { mutableStateOf(snippetsOpen) }
-    LaunchedEffect(snippetsOpen) {
-        if (wasOpen && !snippetsOpen) dashboardViewModel.snippets.close()
-        wasOpen = snippetsOpen
-    }
     BackHandler(enabled = snippetsOpen) { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }
     Column(modifier = modifier.fillMaxSize()) {
         if (snippetsOpen) {
@@ -112,7 +105,10 @@ fun TerminalPanel(
                         dashboardViewModel = dashboardViewModel,
                         monitoringViewModel = monitoringViewModel,
                         showSnippets = showSnippets,
-                        onOpenSnippets = { onNavChange(nav.selectLeftTab(LeftTab.SNIPPETS)) },
+                        onOpenSnippets = {
+                            dashboardViewModel.snippets.reset()
+                            onNavChange(nav.selectLeftTab(LeftTab.SNIPPETS))
+                        },
                     )
                 },
             )

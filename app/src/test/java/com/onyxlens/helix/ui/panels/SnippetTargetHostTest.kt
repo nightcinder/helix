@@ -59,6 +59,7 @@ class SnippetTargetHostTest {
         )
     }
     private var nav by mutableStateOf(PanelNavState(leftTab = LeftTab.SNIPPETS))
+    private var panelShown by mutableStateOf(true)
 
     @Before
     fun openSnippetsWithATerminalOnCore() {
@@ -70,12 +71,14 @@ class SnippetTargetHostTest {
         terminal.openHostSshTab(core)
         composeRule.setContent {
             HelixTheme {
-                TerminalPanel(
-                    terminalViewModel = terminal,
-                    dashboardViewModel = dashboard,
-                    nav = nav,
-                    onNavChange = { nav = it },
-                )
+                if (panelShown) {
+                    TerminalPanel(
+                        terminalViewModel = terminal,
+                        dashboardViewModel = dashboard,
+                        nav = nav,
+                        onNavChange = { nav = it },
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
@@ -107,6 +110,18 @@ class SnippetTargetHostTest {
         composeRule.waitForIdle()
         assertEquals(selected, dashboard.uiState.value.selectedHostId)
         assertTrue("nobody asked nas for metrics", homelab._liveMetricsByHost.value.isEmpty())
+    }
+
+    @Test
+    fun leftWhileThePanelWasHidden_thePageBeginsAnew() {
+        composeRule.onNodeWithText("nas").performClick()
+        composeRule.runOnIdle { panelShown = false }
+        composeRule.runOnIdle { nav = nav.showTerminal() }
+        composeRule.runOnIdle { panelShown = true }
+        composeRule.onNodeWithText("Snippets").performClick()
+        composeRule.onNodeWithText("Run").performClick()
+        composeRule.waitForIdle()
+        assertEquals(7L to core.id, homelab.executeSnippetCalledWith)
     }
 
     @Test

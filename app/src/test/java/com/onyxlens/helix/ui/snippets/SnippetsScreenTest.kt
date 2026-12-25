@@ -186,7 +186,7 @@ class SnippetsScreenTest {
         composeRule.runOnIdle {
             hosts = listOf(TermixHost(id = 1L, name = "elsewhere"), TermixHost(id = 9L, name = "new"))
             first = 9L
-            state.close()
+            state.reset()
         }
         composeRule.waitForIdle()
         assertEquals(9L, state.hostId)

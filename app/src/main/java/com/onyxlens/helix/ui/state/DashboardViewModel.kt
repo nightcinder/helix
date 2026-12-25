@@ -137,7 +137,7 @@ class DashboardViewModel(
                 previous = session
                 if (accountChanged) {
                     forgetSnippetRun()
-                    snippets.close()
+                    snippets.reset()
                 }
                 _uiState.update { current ->
                     current.copy(
@@ -429,7 +429,7 @@ class DashboardViewModel(
                     authManager.signOut()
                     repository.clearData()
                     monitoringRepository?.clearData()
-                    snippets.close()
+                    snippets.reset()
                     _uiState.update {
                         DashboardUiState(
                             displayBackend = it.displayBackend,

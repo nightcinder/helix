@@ -128,7 +128,7 @@ class SnippetsStateTableTest {
         assertNull(s.asksHostFor)
 
         s.query = "df"
-        s.close()
+        s.reset()
         assertEquals("", s.query)
         assertNull(s.hostId)
         assertNull(s.asksHostFor)
@@ -444,7 +444,7 @@ class SnippetsStateTableTest {
             assertNull(vm.uiState.value.lastSnippetOutput)
             assertTrue(vm.uiState.value.snippetRun is SnippetRun.Failed)
 
-            vm.snippets.close()
+            vm.snippets.reset()
             assertNull(vm.uiState.value.lastSnippetOutput)
 
             vm.clearSnippetOutput()

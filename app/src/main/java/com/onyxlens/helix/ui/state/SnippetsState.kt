@@ -49,8 +49,11 @@ class SnippetsState {
         asksHostFor = null
     }
 
-    /** Somebody left the page. The next time it begins anew. */
-    fun close() {
+    /**
+     * The page begins anew. Whoever opens it calls this, and nobody who leaves it: there are many ways out, also
+     * without the page or its panel on the screen.
+     */
+    fun reset() {
         query = ""
         hostId = null
         asksHostFor = null

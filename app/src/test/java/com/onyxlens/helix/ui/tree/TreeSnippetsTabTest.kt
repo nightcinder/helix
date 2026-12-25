@@ -137,6 +137,18 @@ class TreeSnippetsTabTest {
     }
 
     @Test
+    fun closedAndOpenedAgain_itBeginsAnew() {
+        tree.openTab(contentTab(TabKind.SNIPPETS))
+        showTree()
+        composeRule.onNode(hasText("nas") and isSelectable()).performClick()
+        composeRule.runOnIdle { tree.closeTab(contentTab(TabKind.SNIPPETS).id) }
+        composeRule.onNodeWithText("Snippets", substring = true).performClick()
+        composeRule.onNodeWithText("Run").performClick()
+        composeRule.waitForIdle()
+        assertEquals(7L to 1L, homelab.executeSnippetCalledWith)
+    }
+
+    @Test
     fun aLookAtPanels_keepsTheSearchAndTheHost() {
         tree.openTab(contentTab(TabKind.SNIPPETS))
         showTree()
