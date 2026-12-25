@@ -137,6 +137,8 @@ data class StreamConnectionState(
     val status: StreamConnectionStatus = StreamConnectionStatus.Disconnected,
     val activeTransport: StreamTransportMode = StreamTransportMode.AUTO,
     val targetHostIp: String = StreamConfig.DEFAULT_HOST_IP,
+    /** The app that was asked for. The chosen one can be another by now, for example when this one left the PC. */
+    val targetApp: String? = null,
     val errorMessage: String? = null,
     val connectedEpochMs: Long? = null,
     /** 4-digit PIN to enter on the host while [status] is [StreamConnectionStatus.Pairing]. */

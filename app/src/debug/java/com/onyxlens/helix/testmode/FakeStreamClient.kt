@@ -50,6 +50,7 @@ internal class FakeStreamClient(
         _state.value = StreamConnectionState(
             status = StreamConnectionStatus.Connecting,
             targetHostIp = config.hostIp,
+            targetApp = config.appTitle,
             stage = "Checking network",
         )
         session = scope.launch { start(config) }

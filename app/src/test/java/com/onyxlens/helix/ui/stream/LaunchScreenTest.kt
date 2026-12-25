@@ -247,6 +247,22 @@ class LaunchScreenTest {
     }
 
     @Test
+    fun theChosenAppLeftThePc_saysWhich_andTheButtonNamesTheNextOne() {
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop, game), 0)) }
+        show()
+        viewModel.selectApp(game)
+        composeRule.waitForIdle()
+        press("Start")
+        assertEquals(game.id, client.lastConnectedConfig?.appId)
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop), 0)) }
+        client.fail(StreamFailure.REFUSED, "Game is not on the PC any more.", hostIp = desk.ip)
+        composeRule.waitForIdle()
+        shows("desk did not start Game")
+        press("Open Desktop")
+        assertEquals(desktop.id, client.lastConnectedConfig?.appId)
+    }
+
+    @Test
     fun connecting_canBeCancelled() {
         show()
         client._state.value =

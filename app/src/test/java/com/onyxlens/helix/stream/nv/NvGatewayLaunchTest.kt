@@ -169,7 +169,8 @@ class NvGatewayLaunchTest {
     @Test
     fun selectedAppGoneFromHost_refusesInsteadOfLaunchingAnother() = runTest {
         val host = FakeHost()
-        launchFailure(host, StreamConfig(appId = 99, appTitle = "Gone"))
+        val e = launchFailure(host, StreamConfig(appId = 99, appTitle = "Gone"))
+        assertEquals("Gone is not on the PC any more.", e.message)
         assertTrue(host.calls.isEmpty())
     }
 

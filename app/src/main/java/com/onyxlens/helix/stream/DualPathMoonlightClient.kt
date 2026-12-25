@@ -103,6 +103,7 @@ internal class DualPathMoonlightClient(
         _state.value = StreamConnectionState(
             status = StreamConnectionStatus.Connecting,
             targetHostIp = config.hostIp,
+            targetApp = config.appTitle,
             stage = "Checking network",
         )
         connectJob = clientScope.launch { connectOnRoute(config) }

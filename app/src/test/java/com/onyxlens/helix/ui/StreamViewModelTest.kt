@@ -82,6 +82,7 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
         _state.value = StreamConnectionState(
             status = StreamConnectionStatus.Error,
             targetHostIp = hostIp,
+            targetApp = lastConnectedConfig?.appTitle,
             errorMessage = message,
             failure = failure,
             loginUrl = loginUrl,

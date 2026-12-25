@@ -7,9 +7,9 @@ import com.onyxlens.helix.core.model.StreamFailure
 /** The words for a failure. They follow from where it happened, not from what the error text looks like. */
 internal fun failureCopy(session: StreamConnectionState, name: String, app: String, host: LaunchHost?): FailureCopy {
     val reason = session.errorMessage?.lineSequence()?.firstOrNull()?.trim().orEmpty()
-    return when (session.failure) {
+    val copy = when (session.failure) {
         StreamFailure.NO_ANSWER -> noAnswer(name, host)
-        StreamFailure.REFUSED -> FailureCopy("$name did not start $app", reason)
+        StreamFailure.REFUSED -> FailureCopy("$name did not start ${session.targetApp ?: "the stream"}", reason)
         StreamFailure.AWAY_FROM_HOME -> FailureCopy("$name cannot stream from here", reason)
         StreamFailure.TAILSCALE, StreamFailure.TAILSCALE_SIGN_IN -> FailureCopy("Tailscale is not ready", reason)
         StreamFailure.ENGINE ->
@@ -19,6 +19,8 @@ internal fun failureCopy(session: StreamConnectionState, name: String, app: Stri
         null -> FailureCopy("The stream did not start", "Helix does not know why.", technical = reason)
         else -> pairingCopy(session.failure, name, reason)
     }
+    // Another app is chosen since. The button opens that one, so "Try again" would be wrong.
+    return if (session.targetApp == null || session.targetApp == app) copy else copy.copy(retry = "Open $app")
 }
 
 private fun pairingCopy(failure: StreamFailure, name: String, reason: String): FailureCopy = when (failure) {

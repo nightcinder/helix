@@ -62,6 +62,7 @@ class LaunchViewTest {
     ) = StreamConnectionState(
         status = StreamConnectionStatus.Error,
         targetHostIp = ip,
+        targetApp = "Desktop",
         errorMessage = message,
         failure = failure,
         loginUrl = login,
@@ -179,6 +180,18 @@ class LaunchViewTest {
         val copy = failure(picked(error(StreamFailure.REFUSED, "The PC did not accept the secure connection.")))
         assertEquals("desk did not start Desktop", copy.title)
         assertEquals("The PC did not accept the secure connection.", copy.detail)
+    }
+
+    /** The refusal reads the list again, and that chooses another app. */
+    @Test
+    fun anAppThatLeftThePc_isTheOneThatDidNotStart() {
+        val steam = error(StreamFailure.REFUSED, "Steam is not on the PC any more.").copy(targetApp = "Steam")
+        val copy = failure(picked(steam))
+        assertEquals("desk did not start Steam", copy.title)
+        assertEquals("Steam is not on the PC any more.", copy.detail)
+        assertEquals("the button says what it opens", "Open Desktop", copy.retry)
+        assertEquals("Try again", failure(picked(error(StreamFailure.REFUSED))).retry)
+        assertEquals("desk did not start the stream", failure(picked(steam.copy(targetApp = null))).title)
     }
 
     @Test
