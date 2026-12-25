@@ -19,8 +19,12 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.di.AppContainer
+import com.onyxlens.helix.house.HouseSource
 import com.onyxlens.helix.spatial.UrxrPresentationManager
 import com.onyxlens.helix.ui.panels.NetworkLocation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +72,10 @@ class TestAppContainer(
         MutableStateFlow(NetworkLocation.LAN).asStateFlow()
 
     override fun refreshNetworkLocation() = Unit
+
+    override val houseSource: HouseSource by lazy {
+        SampleHouse(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
 
     override val houseEnabled: Boolean = true
 }

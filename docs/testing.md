@@ -39,7 +39,7 @@ What it fakes, through the same interfaces the app uses:
 - Termix: five hosts (`core`, `nas`, `desktop`, `edge`, `lab`), metrics, health, Wake-on-LAN devices and snippets.
 - Docker, files and live metrics: canned Termix replies (`FakeTermixServer`), read by the real API clients. Three stacks and two loose containers on `core`, one stack on `nas`, and a small file tree. Actions and writes change nothing.
 - Monitoring: three alerts (Grafana, Uptime Kuma, Prometheus), two newer images (Diun) and host metrics.
-- House: has its place in every layout, also without `HELIX_HOUSE_URL`. The window says that House is not connected.
+- House: a sample house (`SampleHouse`), also without `HELIX_HOUSE_URL`. Six rooms with lamps, curtains, doors, heating and scenes. It lives in memory: a command changes it after a moment, and it starts over with the process. Its pages (cameras, energy, music) are not connected.
 - Streams: the launch screen and its states, without a picture (`FakeStreamClient`).
 - Terminal: a stub shell that answers `hostname`, `whoami`, `uptime` and `echo`. On `core` and `nas` it opens at once.
 
@@ -66,6 +66,14 @@ Some of the fake homelab is awkward on purpose. Use it to see how a screen behav
 | Terminal, type `exit` | The session ends. |
 | Terminal, type `lock` | The key locks. |
 | Terminal, type `code` | The host asks for a login code, which Helix cannot give. |
+| House, Whole house, `Side gate` | Was left open, so the rail names it as a problem. Closing it does not ask, opening it does. |
+| House, `Studio` | Is held by the wall switch. Resume now ends that. |
+| House, `Workshop`, `Fan light` | Can only be on or off. All lights turns it off and on with the others, and says "On" while it is the only one that is on. |
+| House, `Pantry` | Has no lamps, only things to read. One of them is a warning. |
+| House, `Test corner`, `Late lamp` | Reports after 7 seconds. The app waits 5, so the tile says "Didn't change" first and then changes after all. |
+| House, `Test corner`, `Silent lamp` | Takes a command but never reports. The tile goes back and offers Retry. All lights in that room shows it too. |
+| House, `Test corner`, `Lost lamp` | Does not answer, so it cannot be set. |
+| House, `Test corner`, Connection to the house, `Lost` | The house cannot be reached. The window says so until you press Retry, which takes 2 seconds. |
 
 The replies copy the source of Plugin-Docker 1.5.0, Plugin-File-Manager 1.5.0, Plugin-Host-Metrics 1.6.1 and plugin-sdk 2.13.1. After a Termix upgrade, compare them again (see `docs/upstream-contracts.md`). A delayed reply also honours the read timeout of the client that asked.
 
