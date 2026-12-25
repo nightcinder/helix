@@ -1,8 +1,10 @@
 package com.onyxlens.helix.spotify
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -50,7 +52,7 @@ class SpotifyTroubleTest {
     private fun searchAnswer(id: String) =
         MockResponse().setBody("""{"tracks":{"items":[${trackJson(id)}]},"albums":{},"playlists":{}}""")
 
-    private suspend fun TestScope.signedIn(): SpotifyViewModel {
+    private suspend fun CoroutineScope.signedIn(): SpotifyViewModel {
         env = TestEnv(server, this)
         env.signInVia()
         val player = LocalSpotifyPlayer(LocalSpotifyPlayerTest.FakeSource(access = false))
@@ -305,16 +307,17 @@ class SpotifyTroubleTest {
     }
 
     @Test
-    fun aSongAddedToTheQueue_saysSoForAMoment_andCanBeAddedAgain() = runTest {
-        val vm = signedIn()
-        vm.addToQueue(song)
-        vm.await { song.uri in it.justQueuedUris }
-        // The answer arrives on another thread, so its timer can start after the first step of this clock.
-        var steps = 0
-        while (vm.uiState.value.justQueuedUris.isNotEmpty() && steps++ < 50) {
-            letAnswersArrive(20)
-            advanceTimeBy(SpotifyViewModel.ADDED_MS + 1)
+    fun aSongAddedToTheQueue_saysSoForAMoment_andCanBeAddedAgain() {
+        // runTest skips a wait as soon as it starts, and the moment with it. This clock moves only when told.
+        val clock = TestCoroutineScheduler()
+        Dispatchers.setMain(UnconfinedTestDispatcher(clock))
+        runBlocking {
+            val vm = CoroutineScope(Dispatchers.Default).signedIn()
+            vm.addToQueue(song)
+            vm.await { song.uri in it.justQueuedUris }
+            letAnswersArrive()
+            clock.advanceTimeBy(SpotifyViewModel.ADDED_MS + 1)
+            vm.await { it.justQueuedUris.isEmpty() && it.pendingQueueUris.isEmpty() }
         }
-        assertTrue(vm.uiState.value.justQueuedUris.isEmpty() && vm.uiState.value.pendingQueueUris.isEmpty())
     }
 }
