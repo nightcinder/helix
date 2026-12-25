@@ -9,12 +9,10 @@ import com.onyxlens.helix.api.TermixApiClient
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
 import com.onyxlens.helix.BuildConfig
 import com.onyxlens.helix.auth.AuthentikPasskeyAuthManager
-import com.onyxlens.helix.auth.BiometricLockManager
 import com.onyxlens.helix.auth.CredentialManagerPasskeyRequester
 import com.onyxlens.helix.auth.CryptoStore
 import com.onyxlens.helix.auth.DataExpiredListener
 import com.onyxlens.helix.auth.EncryptedCookieJar
-import com.onyxlens.helix.auth.canDeviceAuthenticate
 import com.onyxlens.helix.auth.OutpostReauthInterceptor
 import com.onyxlens.helix.auth.TermixAuthInterceptor
 import com.onyxlens.helix.auth.TermixSessionStore
@@ -82,8 +80,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool
@@ -122,13 +118,10 @@ interface AppContainer {
     // Monitoring DI component (Prometheus + Grafana + Diun)
     val monitoringRepository: MonitoringRepository
 
-    // Session biometric / device-credential lock manager
-    val biometricLockManager: BiometricLockManager
-
     // Runtime cockpit layout mode (Panels <-> Tree)
     val cockpitLayoutManager: CockpitLayoutManager
 
-    // Spotify (OAuth2 PKCE, independent of biometric lock state)
+    // Spotify (OAuth2 PKCE)
     val spotifyClientConfig: SpotifyClientConfig
     val spotifyAuthService: SpotifyAuthService
     val spotifyWebApi: SpotifyWebApi
@@ -316,16 +309,6 @@ class DefaultAppContainer(
                 authMgr.initialize()
                 homeNetworkMonitor.refreshNow()
             }
-            applicationScope.launch {
-                authMgr.sessionState
-                    .map { it.isAuthenticated }
-                    .distinctUntilChanged()
-                    .collect { authenticated ->
-                        if (!authenticated) {
-                            biometricLockManager.onSignOut()
-                        }
-                    }
-            }
         }
     }
 
@@ -485,12 +468,6 @@ class DefaultAppContainer(
             prometheusClient = prometheusApiClient,
             grafanaClient = grafanaAlertsClient,
             diunSource = diunLogAlertSource,
-        )
-    }
-
-    override val biometricLockManager: BiometricLockManager by lazy {
-        BiometricLockManager(
-            deviceSupportsAuth = { canDeviceAuthenticate(application) },
         )
     }
 

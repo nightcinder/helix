@@ -33,8 +33,6 @@ import com.onyxlens.helix.spotify.SpotifyViewModel
 import com.onyxlens.helix.ui.auth.CockpitLayoutCard
 import com.onyxlens.helix.ui.auth.DekStatusRow
 import com.onyxlens.helix.ui.auth.HostStatusRow
-import com.onyxlens.helix.ui.auth.LocalBiometricLockManager
-import com.onyxlens.helix.ui.auth.SessionLockCard
 import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.theme.CornerLarge
@@ -136,12 +134,6 @@ internal fun AccountPage(
             shape = RoundedCornerShape(CornerLarge),
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) { Text("Refresh session", fontSize = 14.sp) }
-    }
-    val envLockManager = LocalBiometricLockManager.current
-    if (sessionState.isAuthenticated && envLockManager != null) {
-        SessionLockCard(
-            onLockNow = { envLockManager.lockNow(true) },
-        )
     }
 }
 
