@@ -133,14 +133,17 @@ class WakeWaitTest {
         assertEquals("it went off again", WakePhase.WAITING, asked(up.seconds(long).termixSaid(false).termixSaid(true)))
     }
 
-    /** Nobody knows whether the PC is on. The start at the end says what is in the way instead of a guess. */
+    /** Nobody can tell from here whether the PC woke. The start at the end says what is in the way. */
     @Test
-    fun aPcOutOfReach_thatTermixSaysNothingAbout_isStartedInTheLastSeconds() {
+    fun aPcOutOfReach_isStartedInTheLastSeconds_whateverTermixSays() {
         fun asked(wait: WakeWait) = wait.pcAsked(answers = false, outOfReach = true, number = mine).phase
         val early = WakeWait.WAIT_SECONDS - WakeWait.LAST_SECONDS - 1
-        assertEquals(WakePhase.WAITING, asked(waiting.termixSaid(null).seconds(early)))
-        assertEquals(WakePhase.ASKED, asked(waiting.termixSaid(null).seconds(early + 1)))
-        assertEquals("it is off", WakePhase.WAITING, asked(waiting.termixSaid(false).seconds(early + 1)))
+        for (up in listOf(null, false)) {
+            assertEquals("$up", WakePhase.WAITING, asked(waiting.termixSaid(up).seconds(early)))
+            assertEquals("$up", WakePhase.ASKED, asked(waiting.termixSaid(up).seconds(early + 1)))
+        }
+        val inReach = waiting.seconds(early + 1).pcAsked(answers = false, outOfReach = false, number = mine)
+        assertEquals("it is only silent", WakePhase.WAITING, inReach.phase)
     }
 
     @Test

@@ -60,6 +60,11 @@ class TermixPcWakerTest {
             answer(Result.failure(TermixApiException.Unauthorized())),
         )
         assertEquals(
+            "it did answer",
+            WakeFailure.REFUSED,
+            answer(Result.failure(TermixApiException.ParseError("unexpected token")))?.failure,
+        )
+        assertEquals(
             WakeRefusal(WakeFailure.NOT_SENT, "Termix did not answer"),
             answer(Result.failure(TermixApiException.NetworkError("Termix did not answer"))),
         )

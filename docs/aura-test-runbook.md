@@ -66,7 +66,7 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 13. Pick an app and **Start**. **Pass:** the picture replaces the launch screen; video and audio arrive; the screen stays on.
 14. With an app open on the PC, choose a different one and press **Start**. **Pass:** **Resume `<title>`**, **Close it and open `<title>`** and **Cancel** are offered.
 15. Resume. **Pass:** the same session reattaches. Then close it and open a different app. **Pass:** old one ends, new one starts.
-16. Pick a PC that sleeps and press **Wake and start**. **Pass:** Helix says that it waits, the PC wakes, and the stream starts by itself. Repeat with the PC unplugged. **Pass:** after about two minutes Helix says that it did not wake and offers **Try again**. Then press the settings icon. **Pass:** the stream settings open inside the panel, and Back returns to the launch screen.
+16. Pick a PC that sleeps and press **Wake and start**. **Pass:** Helix says that it waits, the PC wakes, and the stream starts by itself. Repeat with the PC unplugged. **Pass:** after about two minutes Helix says that it did not wake and offers **Try again**. Press **Not now**, then the settings icon. **Pass:** the stream settings open inside the panel, and Back returns to the launch screen.
 
 ### F. Input (3B, ONY-1766)
 17. In a running stream, type on the hardware keyboard. **Pass:** keys arrive on the host, including modifiers and arrows.

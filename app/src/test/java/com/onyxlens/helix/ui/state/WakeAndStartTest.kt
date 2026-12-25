@@ -313,6 +313,26 @@ class WakeAndStartTest {
         assertEquals(StreamFailure.AWAY_FROM_HOME, viewModel.uiState.value.streamState.failure)
     }
 
+    /** Nobody but this device looks for the PC, and it cannot see it. "Did not wake" would be a guess. */
+    @Test
+    fun awayFromHome_aPcOutOfReach_endsWithTheReason_whateverTermixSays() = runTest {
+        client.away = true
+        client.refusalAwayFromHome = { "Only nas can stream away from home." }
+        for ((round, up) in listOf(false, null).withIndex()) {
+            waker.up = up
+            client.endings += StreamFailure.AWAY_FROM_HOME
+            wakeUp()
+            advanceTimeBy(90_000)
+            assertEquals("no start before the end", round, client.connects)
+            advanceTimeBy(40_000)
+            assertNull(wake)
+            assertEquals(round + 1, client.connects)
+            assertEquals(StreamFailure.AWAY_FROM_HOME, viewModel.uiState.value.streamState.failure)
+            viewModel.dismissError()
+            runCurrent()
+        }
+    }
+
     /** The user looks away and back again within the two seconds, and leaves for good after that. */
     @Test
     fun leavingTwice_countsFromTheLastTime() = runTest {

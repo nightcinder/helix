@@ -43,6 +43,8 @@ internal class TermixPcWaker(
             } else {
                 WakeRefusal(WakeFailure.REFUSED, error.message)
             }
+        is TermixApiException.ParseError ->
+            WakeRefusal(WakeFailure.REFUSED, "Helix could not read its answer, so the wake may have gone out.")
         else -> WakeRefusal(WakeFailure.NOT_SENT, userFacingErrorMessage(error))
     }
 

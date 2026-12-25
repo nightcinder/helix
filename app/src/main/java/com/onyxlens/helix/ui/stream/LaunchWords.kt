@@ -79,7 +79,7 @@ private fun notAwake(failure: WakeFailure, name: String, reason: String?) = when
         LaunchView.NotAwake("Termix cannot wake $name", "Add it to the Wake-on-LAN devices in Termix.")
     WakeFailure.REFUSED -> LaunchView.NotAwake("Termix did not wake $name", reason ?: "It gave no reason.")
     WakeFailure.NOT_SENT ->
-        LaunchView.NotAwake("Termix did not answer", "Nobody knows whether the wake went out.", technical = reason)
+        LaunchView.NotAwake("Termix did not answer", "The wake may not have gone out.", technical = reason)
     WakeFailure.DID_NOT_WAKE -> LaunchView.NotAwake("$name did not wake", "It may be off or unplugged.")
     WakeFailure.UNKNOWN ->
         LaunchView.NotAwake("$name did not wake", "Termix did not answer either, so it may still be on its way.")
