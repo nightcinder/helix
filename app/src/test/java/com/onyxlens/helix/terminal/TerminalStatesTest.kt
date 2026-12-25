@@ -23,6 +23,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val LONG_MS = 300_000L
+
+/** The pause before the last try. Shorter than the wait for a shell. */
+private const val LONGEST_PAUSE_MS = 32_000L
 private const val STABLE_MS = TermixWebSocketTerminalTransport.STABLE_SHELL_MS
 private val SSH = TerminalTarget.SshHost(hostId = 1, hostName = "core")
 private val SSH_LIMIT_MS = TermixWebSocketTerminalTransport.silenceLimitMs(SSH)
@@ -122,6 +125,76 @@ class TerminalStatesTest {
         wait(LONG_MS)
         assertEquals(2, h.sockets.size)
         assertEquals("Wrong key", h.last().message)
+    }
+
+    /** The words of Termix for a host that is still starting. */
+    private val unreachable = listOf(
+        "SSH error: Connection refused. The server may not be running or the port may be incorrect.",
+        "SSH error: Network unreachable. Check your network configuration and routing.",
+        "SSH error: Connection timed out. Check your network connection and server availability.",
+        "SSH error: Could not resolve hostname or connect to server.",
+        "SSH error: DNS lookup temporarily failed. Check the Docker/container DNS configuration or try again.",
+        "SSH error: connect EHOSTUNREACH 192.0.2.10:22",
+    )
+
+    @Test
+    fun aHostThatIsStillStarting_keepsItsAutomaticTries() = runTest {
+        val h = TerminalTransportHarness(this)
+        h.connect().shell()
+        wait(STABLE_MS)
+        h.sockets.last().says("""{"type":"disconnected","message":"Connection lost"}""")
+        unreachable.forEachIndexed { index, words ->
+            wait(LONGEST_PAUSE_MS)
+            assertEquals("before: $words", index + 2, h.sockets.size)
+            h.sockets.last().open()
+            h.sockets.last().refuses(words)
+            runCurrent()
+        }
+        assertEquals("the tries are used up", TerminalConnectionState.Error, h.last().state)
+        assertEquals(TerminalProblem.LOST, h.last().problem)
+
+        h.transport.onNetworkChanged()
+        runCurrent()
+        assertEquals(unreachable.size + 2, h.sockets.size)
+        h.sockets.last().shell()
+        assertEquals(TerminalConnectionState.Connected, h.last().state)
+    }
+
+    @Test
+    fun aHostThatNeverAnswered_saysSoAtOnce_andIsNotTriedAgain() = runTest {
+        for (words in unreachable) {
+            val h = TerminalTransportHarness(this)
+            h.connect().open()
+            h.sockets.last().refuses(words)
+            wait(LONG_MS)
+            assertEquals(words, 1, h.sockets.size)
+            assertEquals(TerminalProblem.REFUSED, h.last().problem)
+            assertEquals(words, h.last().message)
+        }
+    }
+
+    /** Each of these can come after a login was tried. */
+    @Test
+    fun anUnclearErrorDuringTheAutomaticTries_endsThem() = runTest {
+        val unclear = listOf(
+            "SSH error: Authentication failed. Please check your username and password/key.",
+            "SSH error: Connection was reset. This may be due to network issues or server timeout.",
+            "SSH error: Timed out while waiting for handshake",
+            "SSH connection timeout",
+            "Something new",
+        )
+        for (words in unclear) {
+            val h = TerminalTransportHarness(this)
+            h.connect().shell()
+            wait(STABLE_MS)
+            h.sockets.last().breaks()
+            wait(1_000)
+            h.sockets.last().open()
+            h.sockets.last().refuses(words)
+            wait(LONG_MS)
+            assertEquals(words, 2, h.sockets.size)
+            assertEquals(words, TerminalProblem.REFUSED, h.last().problem)
+        }
     }
 
     @Test

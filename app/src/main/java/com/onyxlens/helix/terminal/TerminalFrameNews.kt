@@ -46,6 +46,21 @@ private val LOGIN_PROMPTS = mapOf(
     "auth_method_not_available" to Ending.LOGIN_METHOD_REFUSED,
 )
 
+/**
+ * How Termix words a host that it cannot reach (Plugin-SSH-Terminal 1.4.0 to 1.6.1, `terminal-socket.ts`). It sends
+ * them in the same `error` frame as a refused login. Only what surely came before any login is here: a reset or a
+ * timeout of the whole connection can also come in the middle of one, and some hosts lock an account for a second try.
+ */
+private val HOST_UNREACHABLE = listOf(
+    "SSH error: Connection refused.",
+    "SSH error: Network unreachable.",
+    "SSH error: Connection timed out.",
+    "SSH error: Could not resolve hostname",
+    "SSH error: DNS lookup temporarily failed.",
+    "SSH error: connect EHOSTUNREACH",
+    "SSH error: connect EHOSTDOWN",
+)
+
 internal fun readFrame(text: String, json: Json, facts: LineFacts): FrameNews {
     val trimmed = text.trim()
     if (!trimmed.startsWith("{")) return FrameNews.Output(text, ofShell = false)
@@ -74,6 +89,8 @@ private fun readError(obj: JsonObject, whole: String, facts: LineFacts): FrameNe
     return when {
         locked -> FrameNews.Ends(TerminalEnd(Ending.LOCKED, words))
         facts.shellConfirmed -> FrameNews.Complaint(words)
+        HOST_UNREACHABLE.any(words::startsWith) ->
+            FrameNews.Ends(TerminalEnd(Ending.UNREACHABLE, words, BY_TERMIX))
         else -> FrameNews.Ends(TerminalEnd(Ending.REFUSED, words, BY_TERMIX))
     }
 }

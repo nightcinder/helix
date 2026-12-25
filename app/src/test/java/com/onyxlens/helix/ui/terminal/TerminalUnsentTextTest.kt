@@ -238,6 +238,66 @@ class TerminalUnsentTextTest {
         assertEquals(listOf(first to "ls"), transport.sent)
     }
 
+    /** The keyboard on the glasses sends its Enter as a special key, and its letters as text. */
+    @Test
+    fun everyKindOfEnter_startsTheNextLine() = runTest(dispatcher) {
+        val enters = listOf<() -> Unit>(
+            { viewModel.sendInput("\r") },
+            { viewModel.sendRawInput("\r") },
+            { viewModel.sendSpecialKey(SpecialTerminalKey.ENTER) },
+        )
+        val tab = open()
+        for (taking in listOf(true, false)) {
+            transport.taking = taking
+            say(tab, if (taking) TerminalConnectionState.Reconnecting else TerminalConnectionState.Connected)
+            for (enter in enters) {
+                viewModel.drafts.write(tab, "")
+                viewModel.sendInput("cd build")
+                enter()
+                viewModel.sendInput("ls")
+                advanceUntilIdle()
+                assertEquals("cd build\nls", viewModel.drafts.textOf(tab))
+            }
+        }
+        assertTrue(transport.sent.isEmpty())
+    }
+
+    @Test
+    fun ctrlAndAlt_doNotOutliveAKeyThatNoShellTook() = runTest(dispatcher) {
+        val keys = listOf<() -> Unit>(
+            { viewModel.sendInput("c") },
+            { viewModel.sendSpecialKey(SpecialTerminalKey.UP) },
+        )
+        val tab = open()
+        for (modifier in listOf(SpecialTerminalKey.TOGGLE_CTRL, SpecialTerminalKey.TOGGLE_ALT)) {
+            for (key in keys) {
+                say(tab, TerminalConnectionState.Reconnecting, TerminalProblem.LOST)
+                viewModel.sendSpecialKey(modifier)
+                key()
+                advanceUntilIdle()
+                assertEquals("no text for a command", "", viewModel.drafts.textOf(tab))
+
+                say(tab, TerminalConnectionState.Connected)
+                viewModel.sendInput("d")
+                advanceUntilIdle()
+                assertEquals("$modifier", listOf(tab to "d"), transport.sent.toList())
+                transport.sent.clear()
+            }
+        }
+    }
+
+    @Test
+    fun ctrl_neverChangesAWholeLine() = runTest(dispatcher) {
+        val tab = open()
+        say(tab, TerminalConnectionState.Connected)
+        viewModel.drafts.write(tab, "date")
+        viewModel.sendSpecialKey(SpecialTerminalKey.TOGGLE_CTRL)
+        viewModel.sendDraft()
+        viewModel.sendInput("x")
+        advanceUntilIdle()
+        assertEquals(listOf(tab to "date\r", tab to "x"), transport.sent.toList())
+    }
+
     @Test
     fun theKeysOfMore_sendTheirSequences_andTmuxAttaches() = runTest(dispatcher) {
         val tab = open()

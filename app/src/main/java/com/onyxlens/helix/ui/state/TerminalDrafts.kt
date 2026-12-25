@@ -51,8 +51,8 @@ class TerminalDrafts {
             return
         }
         val text = withPlainBreaks(typed).filter { (it >= ' ' && it != DELETE) || it == '\n' }
-        val onlyEnter = text.all { it == '\n' }
-        if (!onlyEnter || textOf(tabId).isNotEmpty()) append(tabId, text)
+        val enterAlone = text.all { it == '\n' } && textOf(tabId).isEmpty()
+        if (text.isNotEmpty() && !enterAlone) append(tabId, text)
     }
 
     /** The keyboard and the clipboard end a line in different ways. */

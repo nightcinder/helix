@@ -29,6 +29,9 @@ internal enum class Ending(
     TAKEN_OVER(TerminalConnectionState.Disconnected, TerminalProblem.TAKEN_OVER),
 
     REFUSED(TerminalConnectionState.Error, TerminalProblem.REFUSED),
+
+    /** Termix could not reach the host, so no login was tried. After a lost shell this is a part of the loss. */
+    UNREACHABLE(TerminalConnectionState.Error, TerminalProblem.REFUSED),
     PASSWORD_WANTED(TerminalConnectionState.Error, TerminalProblem.PASSWORD_WANTED),
     PASSPHRASE_WANTED(TerminalConnectionState.Error, TerminalProblem.PASSPHRASE_WANTED),
     CODE_WANTED(TerminalConnectionState.Error, TerminalProblem.CODE_WANTED),
@@ -51,6 +54,7 @@ internal data class TerminalEnd(val ending: Ending, val message: String? = null,
     /** "Lost" is only said of a shell that was there, and "still locked" only to a user who has just signed in. */
     fun knowing(hadShell: Boolean, signInAsked: Boolean): TerminalEnd = when {
         ending == Ending.LOST && !hadShell -> copy(ending = Ending.NEVER_CONNECTED)
+        ending == Ending.UNREACHABLE && hadShell -> copy(ending = Ending.LOST)
         ending == Ending.LOCKED && signInAsked -> copy(ending = Ending.STILL_LOCKED)
         else -> this
     }

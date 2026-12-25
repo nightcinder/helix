@@ -44,6 +44,7 @@ How Helix reads the frames that come back. Read in the source of Plugin-SSH-Term
 | `sessionTerminatedByOwner` with `reason` | SSH | The owner of a shared session ended it. | Open | Ended. No retry. |
 | `sessionExpired` | SSH | The session to attach to is gone. | Open | A refusal before a shell. |
 | `error` before a shell | Both | The login or the start failed. | Open | Refused. Shows the text, no retry. |
+| `error` before a shell, "SSH error:" with "Connection refused", "Network unreachable", "Connection timed out", "Could not resolve hostname", "DNS lookup temporarily failed" or "connect EHOSTUNREACH" | SSH | Termix could not reach the host, so no login was tried. | Open | The first time: refused, no retry. After a lost shell: still lost, so the automatic tries go on. If Termix changes the words, Helix stops after one try. |
 | `error` in a running shell | Both | A notice. If the shell ends, a frame of its own says so. | Open | Prints it, stays connected. |
 | `error` with code `DATA_LOCKED` or `DATA_EXPIRED` | SSH | The data key is locked. | Closes with 1008 | Locked: see "Data key expiry". |
 | `error` "Session expired - please log in again" | Console | The data key is locked. | Open | The same. |

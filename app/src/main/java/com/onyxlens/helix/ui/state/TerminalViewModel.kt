@@ -365,38 +365,41 @@ class TerminalViewModel(
         }
     }
 
+    /** Text without its modifiers. Ctrl and Alt of the key bar go with it. */
     fun sendInput(data: String) {
-        val activeId = _uiState.value.activeTabId ?: return
-        if (!isConnected(activeId)) {
-            drafts.keepTyped(activeId, data)
-            return
-        }
-        viewModelScope.launch {
-            if (!transport.trySendInput(activeId, withModifiers(data))) drafts.keepTyped(activeId, data)
-        }
-    }
-
-    /** Ctrl and Alt of the key bar hold for one key. */
-    private fun withModifiers(data: String): String {
         val state = _uiState.value
-        _uiState.update { it.copy(isCtrlActive = false, isAltActive = false) }
-        return Vt100KeyEncoder.encodeModifiedInput(
-            input = data,
-            ctrlActive = state.isCtrlActive,
-            altActive = state.isAltActive,
+        val armed = state.isCtrlActive || state.isAltActive
+        releaseModifiers()
+        type(
+            Vt100KeyEncoder.encodeModifiedInput(data, ctrlActive = state.isCtrlActive, altActive = state.isAltActive),
+            // Ctrl and Alt change the first key only. That one is a command to a shell, and no text to keep.
+            asText = if (armed) data.drop(1) else data,
         )
     }
 
-    fun sendRawInput(raw: String) {
-        val activeId = _uiState.value.activeTabId?.takeIf { raw.isNotEmpty() } ?: return
+    /** Keys as a terminal sends them. */
+    fun sendRawInput(raw: String) = type(raw, asText = raw)
+
+    /** The one way for a key: a shell takes it, or its text waits in the field. */
+    private fun type(keys: String, asText: String) {
+        val activeId = _uiState.value.activeTabId?.takeIf { keys.isNotEmpty() } ?: return
         if (!isConnected(activeId)) {
-            drafts.keepTyped(activeId, raw)
+            keep(activeId, asText)
             return
         }
         viewModelScope.launch {
-            if (!transport.trySendInput(activeId, raw)) drafts.keepTyped(activeId, raw)
+            if (!transport.trySendInput(activeId, keys)) keep(activeId, asText)
         }
     }
+
+    private fun keep(tabId: String, asText: String) {
+        // Without this they would wait for the next key that does reach a shell, in any tab.
+        releaseModifiers()
+        drafts.keepTyped(tabId, asText)
+    }
+
+    /** Ctrl and Alt of the key bar hold for one key. */
+    private fun releaseModifiers() = _uiState.update { it.copy(isCtrlActive = false, isAltActive = false) }
 
     /** Sends clipboard text to the active terminal session, using bracketed paste when enabled by the shell. */
     fun pasteText(text: String) {
@@ -420,8 +423,10 @@ class TerminalViewModel(
         val text = drafts.take(activeId)
         // The Enter behind the last line is the one that this press sends.
         val lines = text.trimEnd('\n')
+        // A whole line is no key: Ctrl or Alt must not change its first letter.
+        releaseModifiers()
         viewModelScope.launch {
-            val payload = if ('\n' in lines) encodePaste(lines) + ENTER else withModifiers(lines + ENTER)
+            val payload = if ('\n' in lines) encodePaste(lines) + ENTER else lines + ENTER
             if (!transport.trySendInput(activeId, payload)) drafts.putBack(activeId, text)
         }
     }
@@ -435,10 +440,12 @@ class TerminalViewModel(
     }
 
     private fun sendKey(key: SpecialTerminalKey) {
-        val activeId = _uiState.value.activeTabId?.takeIf(::isConnected) ?: return
-        viewModelScope.launch {
-            key.sequence?.let { transport.sendInput(activeId, it) } ?: transport.attachTmux(activeId, TMUX_SESSION)
+        if (key.sequence != null) {
+            sendRawInput(key.sequence)
+            return
         }
+        val activeId = _uiState.value.activeTabId?.takeIf(::isConnected) ?: return
+        viewModelScope.launch { transport.attachTmux(activeId, TMUX_SESSION) }
     }
 
     fun resize(cols: Int, rows: Int) {
