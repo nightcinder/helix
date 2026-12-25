@@ -59,14 +59,15 @@ fun overflowMenuEntries(canDetach: Boolean, hasSession: Boolean, hasTrackpad: Bo
 data class RightWingPress(val nav: PanelNavState, val visible: Boolean)
 
 /**
- * Pressing the item that is in front hides the wing. Any other press opens the wing at that item, which is then also
- * the tab of Home Space.
+ * Pressing the item that is in front hides the wing. Any other press opens the wing at that item. The tab of Home Space
+ * goes along only when it is at the other one of the two: who came from the stream goes back to the stream.
  */
 fun pressRightWing(nav: PanelNavState, wing: RightWing, wingVisible: Boolean): RightWingPress =
     if (wingVisible && nav.rightWing == wing) {
         RightWingPress(nav, visible = false)
     } else {
-        RightWingPress(nav.selectArea(wing.area), visible = true)
+        val tabGoesAlong = RightWing.entries.any { it.area == nav.area }
+        RightWingPress(if (tabGoesAlong) nav.selectArea(wing.area) else nav.copy(rightWing = wing), visible = true)
     }
 
 /** Immutable navigation state shared by the phone, Home Space and Full Space layouts. */

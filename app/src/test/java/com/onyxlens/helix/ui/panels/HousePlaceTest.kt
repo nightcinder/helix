@@ -99,8 +99,8 @@ class HousePlaceLogicTest {
     }
 
     @Test
-    fun whatIsChosenInTheDockOfFullSpace_isTheTabInHomeSpace_andTheOtherWayRound() {
-        val start = PanelNavState(area = CockpitArea.TERMINAL)
+    fun theWingAndATabOnOneOfTheTwo_goTogether() {
+        val start = PanelNavState(area = CockpitArea.WORKSPACE)
         val house = pressRightWing(start, RightWing.HOUSE, wingVisible = true).nav
         assertEquals(CockpitArea.HOUSE, house.area)
         assertEquals(CockpitArea.WORKSPACE, pressRightWing(house, RightWing.WORKSPACE, wingVisible = true).nav.area)

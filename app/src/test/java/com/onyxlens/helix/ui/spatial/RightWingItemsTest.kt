@@ -79,9 +79,30 @@ class RightWingItemsTest {
         assertLit("Workspace")
         press("House")
         assertLit("House")
-        assertEquals(CockpitArea.HOUSE, nav.area)
         press("Workspace")
         assertLit("Workspace")
+    }
+
+    @Test
+    fun theTabOfHomeSpace_staysAtTheStreamAndTheTerminal() {
+        for (area in listOf(CockpitArea.STREAM, CockpitArea.TERMINAL)) {
+            composeRule.runOnIdle { nav = PanelNavState(area = area) }
+            // Hide Workspace and show it again: all that a build without House can do here.
+            press("Workspace")
+            press("Workspace")
+            assertLit("Workspace")
+            assertEquals(area, nav.area)
+            press("House")
+            assertEquals(area, nav.area)
+        }
+    }
+
+    @Test
+    fun theTabOfHomeSpace_goesAlongBetweenWorkspaceAndHouse() {
+        composeRule.runOnIdle { nav = PanelNavState(area = CockpitArea.WORKSPACE) }
+        press("House")
+        assertEquals(CockpitArea.HOUSE, nav.area)
+        press("Workspace")
         assertEquals(CockpitArea.WORKSPACE, nav.area)
     }
 
