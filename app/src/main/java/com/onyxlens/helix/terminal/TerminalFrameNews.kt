@@ -59,6 +59,7 @@ private val HOST_UNREACHABLE = listOf(
     "SSH error: DNS lookup temporarily failed.",
     "SSH error: connect EHOSTUNREACH",
     "SSH error: connect EHOSTDOWN",
+    "SSH error: Connection lost before handshake",
 )
 
 internal fun readFrame(text: String, json: Json, facts: LineFacts): FrameNews {
