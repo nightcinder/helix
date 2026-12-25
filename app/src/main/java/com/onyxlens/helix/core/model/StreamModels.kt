@@ -97,18 +97,58 @@ enum class StreamConnectionStatus {
     Pairing,
 }
 
+/**
+ * Why a stream did not start or stopped, recorded where it is known. Screens choose their words from this and never
+ * from the error text.
+ */
+@Serializable
+enum class StreamFailure {
+    /** Nothing answered at the PC's address. */
+    NO_ANSWER,
+
+    /** The PC answered, but it did not start the app; the error text says why. */
+    REFUSED,
+
+    /** The PC does not know this device, and pairing needs somebody at the PC. */
+    NOT_PAIRED,
+    PIN_REJECTED,
+    PAIRING_BUSY,
+    PAIRING_FAILED,
+
+    /** Away from home only one PC can be reached, and it is not this one. The error text says which. */
+    AWAY_FROM_HOME,
+
+    /** Tailscale waits for a sign-in; [StreamConnectionState.loginUrl] is the page for it. */
+    TAILSCALE_SIGN_IN,
+
+    /** Tailscale has not started; the error text says why. */
+    TAILSCALE,
+
+    /** The PC accepted the stream, but the video connection did not come up. */
+    ENGINE,
+
+    /** The stream was running and broke off. */
+    LOST,
+}
+
 @Immutable
 @Serializable
 data class StreamConnectionState(
     val status: StreamConnectionStatus = StreamConnectionStatus.Disconnected,
     val activeTransport: StreamTransportMode = StreamTransportMode.AUTO,
     val targetHostIp: String = StreamConfig.DEFAULT_HOST_IP,
+    /** The app that was asked for. The chosen one can be another by now, for example when this one left the PC. */
+    val targetApp: String? = null,
     val errorMessage: String? = null,
     val connectedEpochMs: Long? = null,
     /** 4-digit PIN to enter on the host while [status] is [StreamConnectionStatus.Pairing]. */
     val pairingPin: String? = null,
     /** Human-readable connect stage while [status] is [StreamConnectionStatus.Connecting] (native path). */
     val stage: String? = null,
+    /** Set together with [errorMessage] while [status] is [StreamConnectionStatus.Error]. */
+    val failure: StreamFailure? = null,
+    /** Where to sign in, for [StreamFailure.TAILSCALE_SIGN_IN]. */
+    val loginUrl: String? = null,
 )
 
 /**

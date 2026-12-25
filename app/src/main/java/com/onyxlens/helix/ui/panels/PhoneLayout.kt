@@ -6,9 +6,7 @@ import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,7 +33,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.onyxlens.helix.ui.cockpit.DockActionButton
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.stream.StreamControls
+import com.onyxlens.helix.ui.stream.PhoneStreamControls
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerXLarge
 import com.onyxlens.helix.ui.theme.DockShellPadding
@@ -47,7 +45,7 @@ import com.onyxlens.helix.ui.theme.pressScale
 /** Below this width a phone header cannot hold the status chip and the streaming controls in one row. */
 internal const val TIGHT_HEADER_WIDTH_DP = 480
 
-/** Below this width the dedicated phone streaming controls row switches to icon-only items so labels never clip. */
+/** Below this width the phone's streaming controls use the whole width, so that their names never clip. */
 internal const val TIGHT_CONTROLS_COMPACT_BELOW_DP = 400
 
 /** DESIGN.md scrim over live video (#000000 @ 72%). */
@@ -100,25 +98,20 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** The streaming controls on their own dock-style row, for a tight phone header. */
+/** The streaming controls on their own dock-style row, for a tight phone header: Keyboard, Keys, Clipboard, End. */
 @Composable
 internal fun PhoneStreamControlsRow(
     viewModel: StreamViewModel,
     compact: Boolean,
 ) {
+    val side = if (compact) 0.dp else 8.dp
     Surface(
         shape = RoundedCornerShape(CornerXLarge),
         color = HelixPanel,
         border = HelixEdge.Panel,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = side, vertical = 4.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(DockShellPadding),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StreamControls(viewModel = viewModel, compact = compact)
-        }
+        PhoneStreamControls(viewModel, Modifier.padding(DockShellPadding))
     }
 }
 

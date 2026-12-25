@@ -1,13 +1,12 @@
 package com.onyxlens.helix.stream
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.util.Log
 import android.view.Surface
 import com.onyxlens.helix.core.model.AppDiscovery
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -55,9 +54,7 @@ internal class DualPathMoonlightClient(
 ) : MoonlightStreamClient {
 
     companion object {
-        const val MOONLIGHT_PACKAGE = "com.limelight"
-        const val ARTEMIS_PACKAGE = "com.limelight.noir"
-
+        private const val TAG = "HelixStream"
         private const val MAX_PORT = 65535
         private const val DIRECT_PROBE_TIMEOUT_MS = 1_000
 
@@ -78,8 +75,8 @@ internal class DualPathMoonlightClient(
 
     private val surfaceLock = Any()
 
-    @Volatile
-    private var attachedSurface: Surface? = null
+    /** Every window that can show the stream, the newest last. The newest one renders. Guarded by surfaceLock. */
+    private val surfaces = mutableListOf<Surface>()
     private var pollJob: Job? = null
     private var connectJob: Job? = null
     private val operations = Mutex()
@@ -106,6 +103,7 @@ internal class DualPathMoonlightClient(
         _state.value = StreamConnectionState(
             status = StreamConnectionStatus.Connecting,
             targetHostIp = config.hostIp,
+            targetApp = config.appTitle,
             stage = "Checking network",
         )
         connectJob = clientScope.launch { connectOnRoute(config) }
@@ -114,27 +112,24 @@ internal class DualPathMoonlightClient(
     private suspend fun connectOnRoute(config: StreamConfig) {
         val mode = routes.resolve(config)
         _state.update { it.copy(activeTransport = mode) }
-        if (mode == StreamTransportMode.EXTERNAL_NATIVE) {
-            _state.update {
-                it.copy(status = StreamConnectionStatus.Connected, connectedEpochMs = System.currentTimeMillis())
-            }
-        } else {
-            connectNative(config, mode)
-        }
+        connectNative(config, mode)
     }
 
     private suspend fun connectNative(config: StreamConfig, mode: StreamTransportMode) {
+        var answered = false
         try {
             if (mode == StreamTransportMode.TAILNET) setStage("Connecting to Tailscale")
             val gateway = routes.gateway(mode, config.hostIp)
             if (!nativeAvailable()) {
-                failStream(NATIVE_UNAVAILABLE_MESSAGE)
+                failStream(StreamFailure.ENGINE, NATIVE_UNAVAILABLE_MESSAGE)
                 return
             }
 
             val host = config.hostIp
             setStage("Checking pairing")
-            if (gateway.checkPairing(host) is PairingCheck.NotPaired && !runPairing(gateway, host)) return
+            val pairing = gateway.checkPairing(host)
+            answered = true
+            if (pairing is PairingCheck.NotPaired && !runPairing(gateway, host)) return
 
             setStage("Launching session on host")
             val launch = gateway.launch(host, config, nativeBridge.launchQueryParameters())
@@ -143,9 +138,10 @@ internal class DualPathMoonlightClient(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: IOException) {
-            failStream(e.message ?: "Could not reach the host")
+            failStream(e, answered)
         } catch (e: IllegalArgumentException) {
-            failStream(e.message ?: "Stream setup failed")
+            Log.w(TAG, "The stream did not start", e)
+            failStream(StreamFailure.ENGINE, "Stream setup failed")
         }
     }
 
@@ -173,7 +169,8 @@ internal class DualPathMoonlightClient(
             }
             throw ce
         } catch (e: IOException) {
-            PairResult.Failed(e.message ?: "Could not reach the host")
+            Log.w(TAG, "Pairing failed", e)
+            PairResult.Failed(e.inWords(answered = true))
         }
         return when (result) {
             is PairResult.Paired -> {
@@ -183,15 +180,15 @@ internal class DualPathMoonlightClient(
                 true
             }
             PairResult.PinWrong -> {
-                failStream("The host rejected the PIN. Tap Start Stream to try again.")
+                failStream(StreamFailure.PIN_REJECTED, "The host rejected the PIN")
                 false
             }
             PairResult.AlreadyInProgress -> {
-                failStream("Another pairing is already in progress on the host. Wait a minute, then try again.")
+                failStream(StreamFailure.PAIRING_BUSY, "Another pairing is already in progress on the host")
                 false
             }
             is PairResult.Failed -> {
-                failStream("Pairing failed: ${result.reason}")
+                failStream(StreamFailure.PAIRING_FAILED, result.reason)
                 false
             }
         }
@@ -205,7 +202,9 @@ internal class DualPathMoonlightClient(
                 startNativeOnDispatcher(config, launch, forwards)
             } catch (e: IOException) {
                 stopNative()
-                throw e
+                // The PC did answer: what failed here is a relay port or the address it gave for the video.
+                val message = e.message ?: "Could not open the video ports."
+                throw StreamRouteException(StreamFailure.ENGINE, message, cause = e)
             }
         }
     }
@@ -234,7 +233,7 @@ internal class DualPathMoonlightClient(
                     relays.bind("udp", port)
                     true
                 } catch (e: IOException) {
-                    failStream(e.message ?: "Could not forward a Moonlight media port.")
+                    failStream(StreamFailure.ENGINE, e.message ?: "Could not forward a Moonlight media port.")
                     stopNativeInBackground(sessionId)
                     false
                 }
@@ -245,12 +244,12 @@ internal class DualPathMoonlightClient(
         synchronized(surfaceLock) {
             if (accepted && sessionId == nativeSessionId) {
                 nativeSessionActive = true
-                attachedSurface?.let { nativeBridge.setSurface(it) }
+                surfaces.lastOrNull()?.let { nativeBridge.setSurface(it) }
             }
         }
         if (!accepted) {
             stopNative()
-            failStream("Could not start the native stream engine")
+            failStream(StreamFailure.ENGINE, "Could not start the native stream engine")
         }
     }
 
@@ -264,7 +263,7 @@ internal class DualPathMoonlightClient(
             }
             is NativeStreamEvent.StageComplete -> Unit
             is NativeStreamEvent.StageFailed -> {
-                failStream("Stream failed during ${event.name} (error ${event.errorCode})")
+                failStream(StreamFailure.ENGINE, "${prettyStage(event.name)} failed (error ${event.errorCode})")
                 stopNativeInBackground(sessionId)
             }
             NativeStreamEvent.ConnectionStarted -> {
@@ -272,6 +271,7 @@ internal class DualPathMoonlightClient(
                     it.copy(
                         status = StreamConnectionStatus.Connected,
                         errorMessage = null,
+                        failure = null,
                         connectedEpochMs = System.currentTimeMillis(),
                         stage = null,
                         pairingPin = null,
@@ -281,7 +281,7 @@ internal class DualPathMoonlightClient(
             }
             is NativeStreamEvent.StartResult -> {
                 if (event.result != 0) {
-                    failStream("Could not start the stream (error ${event.result})")
+                    failStream(StreamFailure.ENGINE, "Could not start the stream (error ${event.result})")
                     stopNativeInBackground(sessionId)
                 }
             }
@@ -297,7 +297,7 @@ internal class DualPathMoonlightClient(
                         )
                     }
                 } else {
-                    failStream("Connection lost (error ${event.errorCode})")
+                    failStream(StreamFailure.LOST, "Connection lost (error ${event.errorCode})")
                 }
                 _telemetry.value = StreamTelemetry()
                 stopNativeInBackground(sessionId)
@@ -316,11 +316,19 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    private fun failStream(message: String) {
+    private fun failStream(error: IOException, answered: Boolean) {
+        Log.w(TAG, "The stream did not start", error)
+        val loginUrl = (error as? StreamRouteException)?.loginUrl
+        failStream(error.toFailure(answered), error.inWords(answered), loginUrl)
+    }
+
+    private fun failStream(failure: StreamFailure, message: String, loginUrl: String? = null) {
         _state.update {
             it.copy(
                 status = StreamConnectionStatus.Error,
                 errorMessage = message,
+                failure = failure,
+                loginUrl = loginUrl,
                 connectedEpochMs = null,
                 pairingPin = null,
                 stage = null,
@@ -381,6 +389,8 @@ internal class DualPathMoonlightClient(
                 status = StreamConnectionStatus.Disconnected,
                 activeTransport = StreamTransportMode.AUTO,
                 errorMessage = null,
+                failure = null,
+                loginUrl = null,
                 pairingPin = null,
                 stage = null,
                 connectedEpochMs = null,
@@ -402,28 +412,27 @@ internal class DualPathMoonlightClient(
 
     override fun attachSurface(surface: Surface) {
         synchronized(surfaceLock) {
-            attachedSurface = surface
+            surfaces.removeAll { it === surface }
+            surfaces += surface
             if (nativeSessionActive) nativeBridge.setSurface(surface)
         }
     }
 
     override fun detachSurface() {
-        synchronized(surfaceLock) { detachCurrent() }
-    }
-
-    override fun detachSurface(surface: Surface) {
-        // A window closing must not disturb the stream if another window already took over rendering.
         synchronized(surfaceLock) {
-            if (attachedSurface === surface) detachCurrent()
+            surfaces.clear()
+            if (nativeSessionActive) nativeBridge.setSurface(null)
         }
     }
 
-    // Caller holds surfaceLock.
-    private fun detachCurrent() {
-        attachedSurface = null
-        if (nativeSessionActive) {
-            // Keep the session alive; frames are dropped until a surface returns (an IDR is then requested).
-            nativeBridge.setSurface(null)
+    override fun detachSurface(surface: Surface) {
+        synchronized(surfaceLock) {
+            // A window closing must not disturb the stream if another window already took over rendering.
+            val wasRendering = surfaces.lastOrNull() === surface
+            surfaces.removeAll { it === surface }
+            // The window that showed the stream before gets it back. Without one the session stays alive and drops
+            // frames until a surface returns (an IDR is then requested).
+            if (wasRendering && nativeSessionActive) nativeBridge.setSurface(surfaces.lastOrNull())
         }
     }
 
@@ -452,18 +461,9 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    override fun buildExternalMoonlightIntent(context: Context): Intent {
-        val pm = context.packageManager
-
-        // Try Moonlight first, then Artemis. Moonlight Android reads no HOST/PORT extras, so none are added.
-        val launchIntent = pm?.getLaunchIntentForPackage(MOONLIGHT_PACKAGE)
-            ?: pm?.getLaunchIntentForPackage(ARTEMIS_PACKAGE)
-
-        return launchIntent?.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } ?: Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$ARTEMIS_PACKAGE")).apply {
-            // Neither app is installed: send the user to the store listing.
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+    override fun setAtHomeCheck(atHome: suspend () -> Boolean) {
+        routes.atHome = atHome
     }
+
+    override fun awayRefusal(hostIp: String): String? = routes.awayRefusal(hostIp)
 }

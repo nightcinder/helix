@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.onyxlens.helix.ui.stream.rememberLaunchHosts
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixEdge
@@ -99,9 +100,9 @@ class TabEnv(
     val dashboard: DashboardViewModel,
     val dashboardState: DashboardUiState,
     val onCloseTab: (ContentTab) -> Unit,
+    val monitoring: MonitoringViewModel?,
     /** Non-null only in XR Full Space, where the stream can live in its own panel. */
     val onToggleStreamPopOut: (() -> Unit)? = null,
-    val monitoring: MonitoringViewModel? = null,
     val monitoringState: MonitoringUiState = MonitoringUiState(),
     val onOpenHostTerminal: (TermixHost) -> Unit = {},
     val suppressDialogsInFullSpace: Boolean = false,
@@ -386,6 +387,17 @@ private fun TerminalTabContent(tab: ContentTab, env: TabEnv) {
     TerminalScreen(viewModel = env.terminal, showTabBar = false)
 }
 
+/** The stream of Tree, in its tab or in a panel of its own. The PC is picked in the tree. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+internal fun TreeStream(env: TabEnv) {
+    StreamScreen(
+        viewModel = env.stream,
+        launchHosts = { rememberLaunchHosts(env.dashboard, env.monitoring, pickHere = false) },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
 @Composable
 private fun StreamTabContent(env: TabEnv) {
     val popOut = env.onToggleStreamPopOut
@@ -412,10 +424,7 @@ private fun StreamTabContent(env: TabEnv) {
         }
     } else {
         Box(Modifier.fillMaxSize()) {
-            StreamScreen(
-                viewModel = env.stream,
-                modifier = Modifier.fillMaxSize(),
-            )
+            TreeStream(env)
             if (popOut != null && !isActivelyStreaming) {
                 IconButton(
                     onClick = popOut,

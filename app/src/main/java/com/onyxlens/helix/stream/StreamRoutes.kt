@@ -1,8 +1,10 @@
 package com.onyxlens.helix.stream
 
 import com.onyxlens.helix.core.model.StreamConfig
+import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.stream.nv.NvGateway
+import com.onyxlens.helix.tailnet.HomeTailnetAccess
 import com.onyxlens.helix.tailnet.LOOPBACK
 import com.onyxlens.helix.tailnet.TAILNET_UNAVAILABLE
 import com.onyxlens.helix.tailnet.TailnetAccess
@@ -24,6 +26,14 @@ internal data class TailnetStreamTarget(val hostIp: String, val tailnetHost: Str
     }
 }
 
+/** The way to the PC could not be opened. [message] is written for the screen. */
+internal class StreamRouteException(
+    val failure: StreamFailure,
+    message: String,
+    val loginUrl: String? = null,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
 internal class StreamRoutes(
     private val directGateway: NvGateway,
     private val tailnetGateway: NvGateway? = null,
@@ -31,20 +41,38 @@ internal class StreamRoutes(
     private val tailnetTarget: TailnetStreamTarget? = null,
     private val directProbe: suspend (String, Int) -> Boolean = DualPathMoonlightClient.Companion::probeHostReachable,
 ) {
+    /** See [com.onyxlens.helix.core.stream.MoonlightStreamClient.setAtHomeCheck]. Unknown counts as away. */
+    @Volatile
+    var atHome: suspend () -> Boolean = { false }
+
     suspend fun resolve(config: StreamConfig): StreamTransportMode = when {
         config.transportMode != StreamTransportMode.AUTO -> config.transportMode
         directProbe(config.hostIp, config.port) -> StreamTransportMode.DIRECT_UDP
+        // The direct way is the one that says "no answer". Tailscale would ask for a sign-in because a PC is off.
+        atHome() -> StreamTransportMode.DIRECT_UDP
         else -> StreamTransportMode.TAILNET
     }
+
+    /** Why [hostIp] cannot be reached over the relay, or null when it can. */
+    fun awayRefusal(hostIp: String): String? =
+        if (tailnetTarget == null) TAILNET_UNAVAILABLE else tailnetTarget.refusal(hostIp)
 
     /** The gateway that reaches [hostIp] over [mode]. Throws when the relay would end at a different PC. */
     suspend fun gateway(mode: StreamTransportMode, hostIp: String): NvGateway {
         if (mode != StreamTransportMode.TAILNET) return directGateway
         val access = tailnet
         val gateway = tailnetGateway
-        val refusal = if (tailnetTarget == null) TAILNET_UNAVAILABLE else tailnetTarget.refusal(hostIp)
-        if (access == null || gateway == null || refusal != null) throw IOException(refusal ?: TAILNET_UNAVAILABLE)
-        access.prepareStream()
+        val refusal = awayRefusal(hostIp)
+        if (access == null || gateway == null || refusal != null) {
+            throw StreamRouteException(StreamFailure.AWAY_FROM_HOME, refusal ?: TAILNET_UNAVAILABLE)
+        }
+        try {
+            access.prepareStream()
+        } catch (e: IOException) {
+            val loginUrl = (access as? HomeTailnetAccess)?.state?.value?.loginUrl?.takeIf { it.isNotBlank() }
+            val failure = if (loginUrl != null) StreamFailure.TAILSCALE_SIGN_IN else StreamFailure.TAILSCALE
+            throw StreamRouteException(failure, e.message ?: "Tailscale did not start.", loginUrl, e)
+        }
         return gateway
     }
 

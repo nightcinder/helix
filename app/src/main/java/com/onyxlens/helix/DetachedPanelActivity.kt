@@ -38,6 +38,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.stream.rememberLaunchHosts
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTheme
@@ -246,6 +247,7 @@ class DetachedPanelActivity : FragmentActivity() {
                                             terminalViewModel = terminalViewModel,
                                             streamViewModel = streamViewModel,
                                             treeViewModel = treeViewModel,
+                                            monitoringViewModel = monitoringViewModel,
                                         )
                                     } else {
                                         DetachedWorkspace(
@@ -259,6 +261,9 @@ class DetachedPanelActivity : FragmentActivity() {
 
                                 PANEL_STREAM -> StreamScreen(
                                     viewModel = streamViewModel,
+                                    launchHosts = {
+                                        rememberLaunchHosts(dashboardViewModel, monitoringViewModel, pickHere = true)
+                                    },
                                 )
 
                                 else -> TerminalScreen(

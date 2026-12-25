@@ -46,6 +46,7 @@ import com.onyxlens.helix.ui.state.LocalRecompositionObserver
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
+import com.onyxlens.helix.ui.stream.LaunchHosts
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.theme.HelixTheme
@@ -96,6 +97,14 @@ class RecompositionIsolationTest {
         val streamClient = FakeMoonlightStreamClient()
         val viewModel = StreamViewModel(streamClient, FakeClipboardBridge())
         val counts = newCounter()
+        val pcs = LaunchHosts(
+            hosts = emptyList(),
+            pickHere = true,
+            loading = false,
+            failed = false,
+            onRefresh = {},
+            onWake = {},
+        )
 
         composeRule.setContent {
             HelixTheme {
@@ -105,7 +114,7 @@ class RecompositionIsolationTest {
                             streamChipContent = { LiveStreamStatusChip(viewModel.uiState) },
                             onOpenAlerts = {},
                         )
-                        StreamScreen(viewModel = viewModel, modifier = Modifier.weight(1f))
+                        StreamScreen(viewModel, launchHosts = { pcs }, modifier = Modifier.weight(1f))
                     }
                 }
             }

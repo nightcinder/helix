@@ -61,12 +61,12 @@ Record pass/fail per step. Stop a section on the first failure and capture (sect
 10. Play a title from each. **Pass:** a floating SpatialPanel video opens, audio and video sync, seek works.
 11. Move and resize the panel; close it. **Pass:** no crash, panel is released.
 
-### E. Vibepollo app / virtual-display picker (3A)
-12. Open the stream picker (**App / virtual display**). **Pass:** apps and displays from the streaming host are listed.
-13. Pick an app and **Start Stream**. **Pass:** stream opens in its own panel; video and audio arrive.
-14. With a session running, reopen the picker. **Pass:** **Resume `<title>`** and **Replace & Launch** are offered.
-15. Resume. **Pass:** the same session reattaches. Then Replace & Launch a different app. **Pass:** old one ends, new one starts.
-16. **Launch in Artemis** (if installed). **Pass:** Artemis opens against the same host.
+### E. Launch screen
+12. On the Stream area, open the menu under the PC's name. **Pass:** apps and displays from the streaming host are listed, and **Refresh the list** ends with **Up to date**.
+13. Pick an app and **Start**. **Pass:** the picture replaces the launch screen; video and audio arrive; the screen stays on.
+14. With an app open on the PC, choose a different one and press **Start**. **Pass:** **Resume `<title>`**, **Close it and open `<title>`** and **Cancel** are offered.
+15. Resume. **Pass:** the same session reattaches. Then close it and open a different app. **Pass:** old one ends, new one starts.
+16. Press the settings icon. **Pass:** the stream settings open inside the panel, and Back returns to the launch screen.
 
 ### F. Input (3B, ONY-1766)
 17. In a running stream, type on the hardware keyboard. **Pass:** keys arrive on the host, including modifiers and arrows.

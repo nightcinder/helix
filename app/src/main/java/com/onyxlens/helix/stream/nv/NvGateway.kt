@@ -89,9 +89,8 @@ class DefaultNvGateway(
                 // HTTPS failed (network blip, host restarting, or a changed host cert). HTTP always says
                 // PairStatus 0, so it proves nothing: keep the pin and let the caller retry/launch fail.
                 throw NvHttpException(
-                    "Host did not accept the paired certificate over HTTPS (${http.lastHttpsFailure ?: "no detail"}). " +
-                        "Retry; if this device was " +
-                        "removed in Vibepollo, use Forget pairing and pair again.",
+                    "The PC did not accept the pairing. If this device was removed there, " +
+                        "forget the pairing in Stream settings.",
                 )
             }
             // The host answered over HTTPS but no longer lists us (unpaired there): drop the stale pin.
@@ -161,9 +160,8 @@ class DefaultNvGateway(
                 if (!http.cancel()) throw NvHttpException("Host did not stop the running app")
                 http.launch(params)
             }
-            else -> throw NvHttpException(
-                "Host is already running another app. Resume it or choose Replace & Launch for ${app.title}.",
-            )
+            // The screen that shows this has its own buttons for what to do next.
+            else -> throw NvHttpException("Another app is already running on the PC.")
         }
         val url = response.sessionUrl?.takeIf { it.isNotBlank() }
             ?: throw NvHttpException("Host did not return an RTSP session URL")
@@ -185,7 +183,7 @@ class DefaultNvGateway(
         val id = config.appId
         if (id != null) {
             return apps.firstOrNull { it.id == id }
-                ?: throw NvHttpException("${config.appTitle} is no longer offered by the host. Refresh the app list.")
+                ?: throw NvHttpException("${config.appTitle} is not on the PC any more.")
         }
         return apps.firstOrNull { it.title.equals(config.appTitle, ignoreCase = true) }
             ?: apps.firstOrNull { it.title.equals(StreamConfig.DEFAULT_APP_TITLE, ignoreCase = true) }

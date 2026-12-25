@@ -1,7 +1,5 @@
 package com.onyxlens.helix.core.stream
 
-import android.content.Context
-import android.content.Intent
 import android.view.Surface
 import com.onyxlens.helix.core.model.AppDiscovery
 import com.onyxlens.helix.core.model.ClipboardSource
@@ -12,15 +10,26 @@ import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamTelemetry
 import kotlinx.coroutines.flow.StateFlow
 
+/** Whether, and over which way, a PC can be reached from where the device is now. */
+interface StreamReach {
+    /**
+     * Tells the client how to find out whether the device is at home. At home a PC that does not answer is off, so
+     * Tailscale is not tried for it. The client asks again for every route, because the device moves.
+     */
+    fun setAtHomeCheck(atHome: suspend () -> Boolean) {}
+
+    /** Why Tailscale cannot reach [hostIp], or null when it can. The direct way may be open all the same. */
+    fun awayRefusal(hostIp: String): String? = null
+}
+
 /**
  * High-level Moonlight / Sunshine streaming client contract for Helix.
  *
  * Supports dual-path operation:
  * - Direct UDP streaming via native bridge (`DIRECT_UDP` on LAN / VPN, `<host>:47989`)
  * - Embedded Tailscale (`TAILNET`, using the same native engine)
- * - Intent builder to launch external native Moonlight / Artemis APKs.
  */
-interface MoonlightStreamClient {
+interface MoonlightStreamClient : StreamReach {
     val state: StateFlow<StreamConnectionState>
     val telemetry: StateFlow<StreamTelemetry>
 
@@ -51,8 +60,6 @@ interface MoonlightStreamClient {
     suspend fun sendInput(event: StreamInputEvent)
 
     suspend fun updateConfig(config: StreamConfig)
-
-    fun buildExternalMoonlightIntent(context: Context): Intent
 }
 
 /**

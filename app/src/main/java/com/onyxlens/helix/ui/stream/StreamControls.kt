@@ -1,7 +1,16 @@
 package com.onyxlens.helix.ui.stream
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,7 +19,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.ClipboardSource
 import com.onyxlens.helix.core.model.ClipboardSyncState
@@ -22,15 +37,19 @@ import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.theme.CornerMedium
+import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
 
-/** True while the in-app (Moonlight) stream is running; an Artemis hand-off has no video or input of its own here. */
+/** True while the picture runs in Helix. */
 internal fun isInAppStreaming(state: StreamConnectionState): Boolean =
     state.status == StreamConnectionStatus.Connected && state.activeTransport.inApp
 
 /**
  * True from the first press on Connect until the stream ends, also while it pairs or reconnects. Another PC cannot be
- * picked then: the session would go on under the wrong name. An Artemis hand-off is over once Artemis has it.
+ * picked then: the session would go on under the wrong name.
  */
 internal fun isStreamUnderWay(state: StreamConnectionState): Boolean = when (state.status) {
     StreamConnectionStatus.Connecting, StreamConnectionStatus.Pairing, StreamConnectionStatus.Reconnecting -> true
@@ -87,6 +106,9 @@ private data class StreamControlsSlice(
     val clipboardState: ClipboardSyncState,
 )
 
+/** How one control looks: an item of the dock, or an icon over its name on the phone. */
+private typealias ControlButton = @Composable (icon: ImageVector, label: String, onClick: () -> Unit) -> Unit
+
 /**
  * The streaming HUD that lives in the header while a stream runs: Keys menu, Clipboard menu, Disconnect. Nothing is
  * drawn over the video, so all four desktop corners stay clear. [compact] hides the text labels (phone, tight headers).
@@ -102,58 +124,12 @@ fun StreamControls(
     }
     val visible = streamControlsVisibility(slice.streamState)
     if (!visible.any) return
+    val button: ControlButton = { icon, label, onClick -> DockActionButton(icon, label, onClick, compact) }
     DockRow(modifier = modifier) {
         if (visible.keys) {
-            var open by remember { mutableStateOf(false) }
-            Box {
-                DockActionButton(HelixIcons.Keyboard, "Keys", { open = true }, compact)
-                HelixMenu(expanded = open, onDismiss = { open = false }) {
-                    keysMenuEntries(slice.keyboardRequested).forEach { entry ->
-                        HelixMenuItem(
-                            label = entry.label,
-                            onClick = {
-                                open = false
-                                when (entry.action) {
-                                    KeysAction.WIN -> StreamShortcuts.sendWin(viewModel::sendInput)
-                                    KeysAction.ALT_TAB -> StreamShortcuts.sendAltTab(viewModel::sendInput)
-                                    KeysAction.CTRL_SHIFT_ESC -> StreamShortcuts.sendCtrlShiftEsc(viewModel::sendInput)
-                                    KeysAction.KEYBOARD -> viewModel.toggleKeyboard()
-                                }
-                            },
-                        )
-                    }
-                }
-            }
+            KeysControl(viewModel, keysMenuEntries(slice.keyboardRequested), HelixIcons.Keyboard, button)
         }
-        if (visible.clipboard) {
-            var open by remember { mutableStateOf(false) }
-            val status = clipboardStatusLine(slice.clipboardState)
-            Box {
-                DockActionButton(HelixIcons.Clipboard, "Clipboard", { open = true }, compact)
-                HelixMenu(expanded = open, onDismiss = { open = false }) {
-                    clipboardMenuEntries().forEach { entry ->
-                        HelixMenuItem(
-                            label = entry.label,
-                            onClick = {
-                                open = false
-                                when (entry.action) {
-                                    ClipboardAction.COPY_FROM_PC -> viewModel.pullClipboard()
-                                    ClipboardAction.SEND_TO_PC -> viewModel.pushLocalClipboard()
-                                }
-                            },
-                        )
-                    }
-                    if (status != null) {
-                        Text(
-                            text = status.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (status.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-        }
+        if (visible.clipboard) ClipboardControl(viewModel, slice.clipboardState, button)
         if (visible.disconnect) {
             DockActionButton(
                 icon = HelixIcons.Stop,
@@ -162,6 +138,110 @@ fun StreamControls(
                 compact = compact,
                 containerColor = MaterialTheme.colorScheme.surfaceBright,
             )
+        }
+    }
+}
+
+/** The same controls on a phone. There the keyboard is used all the time, so it has a button of its own. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+internal fun PhoneStreamControls(viewModel: StreamViewModel, modifier: Modifier = Modifier) {
+    val slice by viewModel.uiState.collectSliceWithLifecycle {
+        StreamControlsSlice(it.streamState, it.keyboardRequested, it.clipboardState)
+    }
+    if (!isInAppStreaming(slice.streamState)) return
+    val keyboard = if (slice.keyboardRequested) "Hide keyboard" else "Keyboard"
+    val button: ControlButton = { icon, label, onClick -> PhoneControl(icon, label, onClick) }
+    Row(modifier = modifier.fillMaxWidth()) {
+        Box(Modifier.weight(1f)) {
+            PhoneControl(HelixIcons.Keyboard, "Keyboard", viewModel::toggleKeyboard, description = keyboard)
+        }
+        Box(Modifier.weight(1f)) {
+            val entries = keysMenuEntries(keyboardShown = false).filter { it.action != KeysAction.KEYBOARD }
+            // Next to a Keyboard button this one needs a picture of its own.
+            KeysControl(viewModel, entries, HelixIcons.Swap, button)
+        }
+        Box(Modifier.weight(1f)) { ClipboardControl(viewModel, slice.clipboardState, button) }
+        Box(Modifier.weight(1f)) { PhoneControl(HelixIcons.Power, "End", viewModel::disconnect) }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun PhoneControl(icon: ImageVector, label: String, onClick: () -> Unit, description: String = label) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(CornerMedium))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .semantics { contentDescription = description },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, contentDescription = null, tint = HelixText, modifier = Modifier.size(20.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = HelixText, maxLines = 1)
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun KeysControl(
+    viewModel: StreamViewModel,
+    entries: List<KeysEntry>,
+    icon: ImageVector,
+    button: ControlButton,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        button(icon, "Keys") { open = true }
+        HelixMenu(expanded = open, onDismiss = { open = false }) {
+            entries.forEach { entry ->
+                HelixMenuItem(
+                    label = entry.label,
+                    onClick = {
+                        open = false
+                        when (entry.action) {
+                            KeysAction.WIN -> StreamShortcuts.sendWin(viewModel::sendInput)
+                            KeysAction.ALT_TAB -> StreamShortcuts.sendAltTab(viewModel::sendInput)
+                            KeysAction.CTRL_SHIFT_ESC -> StreamShortcuts.sendCtrlShiftEsc(viewModel::sendInput)
+                            KeysAction.KEYBOARD -> viewModel.toggleKeyboard()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun ClipboardControl(viewModel: StreamViewModel, state: ClipboardSyncState, button: ControlButton) {
+    var open by remember { mutableStateOf(false) }
+    val status = clipboardStatusLine(state)
+    Box {
+        button(HelixIcons.Clipboard, "Clipboard") { open = true }
+        HelixMenu(expanded = open, onDismiss = { open = false }) {
+            clipboardMenuEntries().forEach { entry ->
+                HelixMenuItem(
+                    label = entry.label,
+                    onClick = {
+                        open = false
+                        when (entry.action) {
+                            ClipboardAction.COPY_FROM_PC -> viewModel.pullClipboard()
+                            ClipboardAction.SEND_TO_PC -> viewModel.pushLocalClipboard()
+                        }
+                    },
+                )
+            }
+            if (status != null) {
+                Text(
+                    text = status.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (status.isError) HelixError else HelixTextSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }

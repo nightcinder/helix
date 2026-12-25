@@ -5,19 +5,24 @@ import com.onyxlens.helix.auth.InMemoryCryptoStore
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.stream.nv.NvGateway
+import com.onyxlens.helix.stream.nv.NvHttpException
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
+import com.onyxlens.helix.tailnet.HomeForwardResolution
+import com.onyxlens.helix.tailnet.HomeTailnetAccess
 import com.onyxlens.helix.tailnet.TAILNET_UNAVAILABLE
 import com.onyxlens.helix.tailnet.TailnetAccess
 import com.onyxlens.helix.tailnet.TailnetNode
+import com.onyxlens.helix.tailnet.TailnetStatus
 import com.onyxlens.helix.ui.FakeClipboardBridge
 import com.onyxlens.helix.ui.state.StreamViewModel
 import java.io.File
@@ -28,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -38,6 +44,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.SocketTimeoutException
+import javax.net.ssl.SSLHandshakeException
 
 /** Native direct path state machine with a fake host gateway and a fake JNI bridge (no network, no native code). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -113,6 +121,19 @@ class DirectStreamClientTest {
         }
     }
 
+    /** A node that nobody has signed in to yet. */
+    private class SignedOutTailnet : TailnetAccess, HomeTailnetAccess {
+        override val state = MutableStateFlow(TailnetStatus())
+        override val hasHomeHost = true
+        override val currentHomeForwardPort: Int? = null
+        override suspend fun prepareStream(): Unit = throw IOException("Sign in to Tailscale, then try again.")
+        override fun openStreamForward(protocol: String, port: Int) = Unit
+        override fun closeStreamForward(protocol: String, port: Int) = Unit
+        override fun ensureStarted(retryOnError: Boolean) = Unit
+        override fun awaitHomeForwardPort(timeoutMs: Long) = HomeForwardResolution.Unavailable("signed out")
+        override fun onNetworkChanged() = Unit
+    }
+
     private class FakeGateway : NvGateway {
         var rtspPort = 48010
         var pairing: PairingCheck = PairingCheck.Paired
@@ -123,6 +144,7 @@ class DirectStreamClientTest {
         var unpairError: IOException? = null
         var launches = 0
         var checkError: Exception? = null
+        var launchError: IOException? = null
         var launchConfig: StreamConfig? = null
         var launchQuery: String? = null
 
@@ -139,6 +161,7 @@ class DirectStreamClientTest {
 
         override suspend fun launch(host: String, config: StreamConfig, launchQueryParams: String): NvLaunch {
             launches++
+            launchError?.let { throw it }
             launchConfig = config
             launchQuery = launchQueryParams
             return NvLaunch(
@@ -424,9 +447,23 @@ class DirectStreamClientTest {
         h.gateway.checkError = java.io.IOException("Failed to connect to /192.0.2.20:47989")
         h.client.connect(h.config)
         assertEquals(StreamConnectionStatus.Error, h.client.state.value.status)
-        assertTrue(h.client.state.value.errorMessage!!.contains("192.0.2.20"))
+        assertEquals("The PC did not answer.", h.client.state.value.errorMessage)
         assertNull(h.bridge.startParams)
         h.close()
+    }
+
+    @Test
+    fun aPcThatStopsAfterItsFirstAnswer_isNotCalledUnreachable() = harnessTest { h ->
+        val endings = mapOf(
+            SocketTimeoutException("timeout") to "The PC stopped answering.",
+            SSLHandshakeException("closed") to "The PC did not accept the secure connection.",
+        )
+        for ((error, words) in endings) {
+            h.gateway.launchError = error
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.REFUSED, h.client.state.value.failure)
+            assertEquals(words, h.client.state.value.errorMessage)
+        }
     }
 
     @Test
@@ -534,6 +571,117 @@ class DirectStreamClientTest {
 
         h.client.disconnect()
         h.close()
+    }
+
+    @Test
+    fun closingTheWindowThatShowsTheStream_givesThePictureBackToTheOneBefore() = harnessTest { h ->
+        val panel = Surface(android.graphics.SurfaceTexture(0))
+        val detached = Surface(android.graphics.SurfaceTexture(1))
+        h.client.attachSurface(panel)
+        h.client.connect(h.config)
+        h.bridge.emit(evStarted)
+        h.client.attachSurface(detached)
+        h.client.detachSurface(detached)
+        assertEquals(listOf<Surface?>(panel, detached, panel), h.bridge.surfaceCalls)
+
+        h.client.detachSurface()
+        assertNull(h.bridge.surfaceCalls.last())
+        h.client.disconnect()
+    }
+
+    @Test
+    fun atHome_aPcThatDoesNotAnswerIsNotLookedForThroughTailscale() = runTest {
+        val h = Harness(this, lan = false)
+        try {
+            h.client.setAtHomeCheck { true }
+            h.gateway.checkError = IOException("timeout")
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.NO_ANSWER, h.client.state.value.failure)
+            assertEquals(StreamTransportMode.DIRECT_UDP, h.client.state.value.activeTransport)
+            assertEquals(0, h.tailnet.prepCount)
+
+            // Asked again for every start: the device was carried outside.
+            h.client.setAtHomeCheck { false }
+            h.client.connect(h.config)
+            assertEquals(1, h.tailnet.prepCount)
+            assertEquals(1, h.remoteGateway.launches)
+
+            // Tailscale chosen in the settings stays what was chosen.
+            h.client.setAtHomeCheck { true }
+            h.client.connect(h.config.copy(transportMode = StreamTransportMode.TAILNET))
+            assertEquals(2, h.remoteGateway.launches)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun awayFromHome_onlyTheRelaysPcCanStream() = harnessTest { h ->
+        assertNull(h.client.awayRefusal(h.config.hostIp))
+        assertEquals(
+            "Only desktop can stream away from home. At home, check that this PC is on.",
+            h.client.awayRefusal("192.0.2.40"),
+        )
+    }
+
+    @Test
+    fun everyFailureSaysWhereItHappened() = runTest {
+        val h = Harness(this, lan = false)
+        fun failure() = h.client.state.value.failure
+        try {
+            h.client.connect(h.config.copy(hostIp = "192.0.2.40"))
+            assertEquals(StreamFailure.AWAY_FROM_HOME, failure())
+            h.tailnet.prepareError = IOException("Could not start the embedded Tailscale node.")
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.TAILSCALE, failure())
+
+            h.lan = true
+            h.gateway.checkError = NvHttpException("Another app is running")
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.REFUSED, failure())
+            h.gateway.checkError = null
+            h.gateway.pairing = PairingCheck.NotPaired
+            val pairings = mapOf(
+                PairResult.PinWrong to StreamFailure.PIN_REJECTED,
+                PairResult.AlreadyInProgress to StreamFailure.PAIRING_BUSY,
+                PairResult.Failed("timeout") to StreamFailure.PAIRING_FAILED,
+            )
+            for ((result, expected) in pairings) {
+                h.gateway.pairResult = result
+                h.client.connect(h.config)
+                assertEquals(expected, failure())
+                assertNull(h.client.state.value.pairingPin)
+            }
+
+            h.gateway.pairing = PairingCheck.Paired
+            h.bridge.startOk = false
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.ENGINE, failure())
+            h.client.disconnect()
+            assertNull(failure())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun tailscaleSignIn_handsOverThePageOnlyWhileThereIsOne() = runTest {
+        val node = SignedOutTailnet()
+        val routes = StreamRoutes(
+            directGateway = FakeGateway(),
+            tailnetGateway = FakeGateway(),
+            tailnet = node,
+            tailnetTarget = TailnetStreamTarget("192.0.2.20", "desktop.example.ts.net"),
+            directProbe = { _, _ -> false },
+        )
+        suspend fun refusal() = runCatching { routes.gateway(StreamTransportMode.TAILNET, "192.0.2.20") }
+            .exceptionOrNull() as StreamRouteException
+        node.state.value = TailnetStatus(loginUrl = "https://login.example.com/a/1")
+        assertEquals(StreamFailure.TAILSCALE_SIGN_IN, refusal().failure)
+        assertEquals("https://login.example.com/a/1", refusal().loginUrl)
+        node.state.value = TailnetStatus()
+        assertEquals(StreamFailure.TAILSCALE, refusal().failure)
+        assertNull(refusal().loginUrl)
     }
 
     @Test

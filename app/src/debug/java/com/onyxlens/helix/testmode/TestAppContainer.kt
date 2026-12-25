@@ -16,6 +16,7 @@ import com.onyxlens.helix.core.auth.TokenProvider
 import com.onyxlens.helix.core.monitoring.MonitoringRepository
 import com.onyxlens.helix.core.spatial.AndroidDisplayEnvironmentProbe
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
+import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.di.AppContainer
 import com.onyxlens.helix.spatial.UrxrPresentationManager
@@ -26,8 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * [AppContainer] for test mode: the real repositories and API clients run on top of canned Termix replies and a
- * fake terminal, auth is a pre-signed-in fake, and monitoring is a fixed snapshot. Everything else (layout, Spotify
- * state, stream client) comes from [base] and makes no call until the user starts it.
+ * fake terminal, streams run without a PC, auth is a pre-signed-in fake, and monitoring is a fixed snapshot.
+ * Everything else (layout, Spotify state) comes from [base] and makes no call until the user starts it.
  */
 class TestAppContainer(
     private val base: AppContainer,
@@ -51,6 +52,7 @@ class TestAppContainer(
         WorkspaceTreeRepositoryImpl(dockerApi = dockerApi, sftpApi = sftpApi)
     }
     override val terminalTransport: TerminalTransport by lazy { FakeTerminalTransport() }
+    override val moonlightStreamClient: MoonlightStreamClient by lazy { FakeStreamClient() }
     override val monitoringRepository: MonitoringRepository by lazy { FakeMonitoringRepository() }
 
     override val displayBackendDetector: DisplayBackendDetector by lazy {

@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -38,7 +35,6 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
-import com.onyxlens.helix.ui.theme.HelixIcons
 
 /** Path choices in display order with their short labels. */
 private val PATH_OPTIONS = listOf(
@@ -53,13 +49,12 @@ internal fun canForgetPairing(status: StreamConnectionStatus): Boolean =
 
 /**
  * Stream settings, in the order the user reaches for them: resolution, display, codec, path, clipboard, then
- * the destructive pairing section on its own.
+ * the destructive pairing section on its own. The page around it has the title and the way back.
  */
 @Composable
 internal fun StreamSettingsSheet(
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val config = uiState.config
@@ -71,17 +66,6 @@ internal fun StreamSettingsSheet(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Stream settings",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                    Icon(HelixIcons.Close, contentDescription = "Close stream settings")
-                }
-            }
-
             StreamDropdown(
                 label = "Resolution",
                 value = config.resolution.label,
@@ -211,7 +195,7 @@ private fun <T> SegmentedChoice(
     }
 }
 
-/** Picks one of [options], from the launch card (app) and the settings sheet (resolution). */
+/** Picks one of [options]. */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun <T> StreamDropdown(

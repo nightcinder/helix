@@ -132,7 +132,7 @@ class NvGatewayLaunchTest {
     fun otherAppRunning_replaceFalse_refusesWithoutAnyHostCall() = runTest {
         val host = FakeHost(currentGame = 1)
         val e = launchFailure(host, StreamConfig(appId = 2, appTitle = "Steam Big Picture"))
-        assertTrue(e.message!!.contains("Replace & Launch"))
+        assertEquals("Another app is already running on the PC.", e.message)
         assertTrue(host.calls.isEmpty())
     }
 
@@ -169,7 +169,8 @@ class NvGatewayLaunchTest {
     @Test
     fun selectedAppGoneFromHost_refusesInsteadOfLaunchingAnother() = runTest {
         val host = FakeHost()
-        launchFailure(host, StreamConfig(appId = 99, appTitle = "Gone"))
+        val e = launchFailure(host, StreamConfig(appId = 99, appTitle = "Gone"))
+        assertEquals("Gone is not on the PC any more.", e.message)
         assertTrue(host.calls.isEmpty())
     }
 

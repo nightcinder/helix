@@ -66,6 +66,7 @@ class TreeHouseWiringTest {
                         dashboardUiState = dashboardState,
                         terminalViewModel = terminal,
                         streamViewModel = stream,
+                        monitoringViewModel = null,
                         treeViewModel = tree,
                         treeUiState = treeState,
                         onEnsureTabsVisible = { shown++ },

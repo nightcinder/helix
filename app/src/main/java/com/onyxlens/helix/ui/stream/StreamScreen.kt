@@ -4,39 +4,28 @@ import android.os.Build
 import android.view.Surface as AndroidSurface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,142 +35,168 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.onyxlens.helix.BuildConfig
 import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTelemetry
-import com.onyxlens.helix.core.model.StreamTransportMode
+import com.onyxlens.helix.ui.panels.LocalNetworkLocation
+import com.onyxlens.helix.ui.panels.NetworkLocation
+import com.onyxlens.helix.ui.parts.PanelPage
+import com.onyxlens.helix.ui.parts.PanelPages
 import com.onyxlens.helix.ui.state.StreamUiState
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.state.TrackRecomposition
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.theme.HelixFormFactor
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.LocalHelixFormFactor
-import com.onyxlens.helix.ui.theme.cardCorner
-import com.onyxlens.helix.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** Scrim drawn over anything behind a card or sheet in the video well. */
-private val WellScrim = Color.Black.copy(alpha = 0.72f)
+/** How long a route waits for the first answer to "is the device at home". Without one it counts as away. */
+private const val LOCATION_WAIT_MS = 2_000L
 
 /**
- * The video well. While no stream runs it holds the launch card; the settings sheet slides in from the right
- * (a bottom sheet when [settingsAsBottomSheet], i.e. on a phone).
- * [hostPicker] is the layout's host chip row, shown inside the launch card (null where the layout picks hosts elsewhere).
+ * The stream. While no picture runs, the launch screen covers the black area; the stream settings are a page over it.
+ * [launchHosts] gives the PCs and how they are right now, see [rememberLaunchHosts]. It is only called while the launch
+ * screen shows. There is no default: without it the screen would say things about a PC that are long past.
  * [controlsInHeader] is true where the layout's header / dock hosts the streaming controls (Keys, Clipboard,
  * Disconnect). Layouts without such a header (Tree, detached window, glasses) leave it false and get the same
  * controls in a slim bar above the video, never over it, so all four desktop corners stay clear.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 fun StreamScreen(
     viewModel: StreamViewModel,
+    launchHosts: @Composable () -> LaunchHosts,
     modifier: Modifier = Modifier,
-    hostPicker: (@Composable () -> Unit)? = null,
     controlsInHeader: Boolean = false,
-    settingsAsBottomSheet: Boolean = false,
+    phone: Boolean = false,
 ) {
     TrackRecomposition("StreamScreen")
     val uiState by viewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
-    var showSettings by remember { mutableStateOf(false) }
-    val streamState = uiState.streamState
-    val status = streamState.status
-    val isActivelyStreaming = isInAppStreaming(streamState)
-    val formFactor = if (settingsAsBottomSheet) HelixFormFactor.Phone else LocalHelixFormFactor.current
-    val reduced = rememberReducedMotion()
-    val onOpenSettings = remember { { showSettings = true } }
+    val streaming = isInAppStreaming(uiState.streamState)
+    KeepScreenOn(isStreamUnderWay(uiState.streamState))
+    TellWhetherAtHome(viewModel)
+    val focus = rememberStreamFocus()
+    SideEffect { focus.streamIs(uiState.streamState) }
 
+    val formFactor = if (phone) HelixFormFactor.Phone else LocalHelixFormFactor.current
     CompositionLocalProvider(LocalHelixFormFactor provides formFactor) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-    // Phone in portrait: the video keeps its aspect ratio on top and the launch card sits below it.
-    val cardBelow = streamHeroLayout(phone = settingsAsBottomSheet, landscape = maxWidth > maxHeight) ==
-        StreamHeroLayout.VIDEO_ABOVE_CARD
-    Column(modifier = Modifier.fillMaxSize()) {
-    if (!controlsInHeader && isActivelyStreaming) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        Column(modifier = modifier.fillMaxSize().then(focus.area)) {
+            if (!controlsInHeader && streaming) SlimControlBar(viewModel)
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black).then(focus.content),
+                contentAlignment = Alignment.Center,
             ) {
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
-                StreamControls(viewModel = viewModel, compact = false)
+                VideoWell(viewModel, uiState, focus)
+                // It fades out over the first picture, so the area is never empty in between.
+                // The full name, because the Column around it has one of its own.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !streaming,
+                    enter = fadeIn(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing)),
+                    exit = fadeOut(tween(HelixMotion.EMPHASIZED_MS, easing = HelixMotion.EmphasizedEasing)),
+                ) {
+                    BeforeTheStream(viewModel, uiState, launchHosts, focus)
+                }
             }
         }
     }
-    // Stream Viewport; the launch card and settings sheet are laid over it, nothing is drawn over a running stream.
-    val wellSize = if (cardBelow && !isActivelyStreaming) {
-        Modifier.fillMaxWidth().aspectRatio(uiState.config.resolution.aspectRatio)
-    } else {
-        Modifier.weight(1f).fillMaxWidth()
+}
+
+/** The screen stays on from the first press on Start until the stream ends, also while it connects or comes back. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
     }
-    BoxWithConstraints(
-        modifier = wellSize.background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        val targetAspect = uiState.config.resolution.aspectRatio
-        val availableAspect = if (maxHeight > 0.dp) maxWidth / maxHeight else targetAspect
-        val (surfaceWidth, surfaceHeight) = if (availableAspect > targetAspect) {
-            (maxHeight * targetAspect) to maxHeight
-        } else {
-            maxWidth to (maxWidth / targetAspect)
-        }
+}
 
-        val inputConnected = status == StreamConnectionStatus.Connected &&
-            streamState.activeTransport.inApp
-        // A SurfaceView punches a hole through the window. With no video in it, Android XR shows the
-        // environment through that hole, so the view only exists while a session can render into it.
-        val needsSurface = streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE &&
-            status in SURFACE_STATUSES
-        var activeStreamSurface by remember { mutableStateOf<AndroidSurface?>(null) }
-        val latestStreamFps by rememberUpdatedState(uiState.config.fps)
-        LaunchedEffect(needsSurface, activeStreamSurface, uiState.config.fps) {
-            if (!needsSurface) {
-                activeStreamSurface = null
-            } else {
-                activeStreamSurface?.let { applyStreamSurfaceFrameRate(it, uiState.config.fps) }
-            }
+/** The client asks for every route, so it gets the live answer and not the one of this moment. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun TellWhetherAtHome(viewModel: StreamViewModel) {
+    val location = LocalNetworkLocation.current ?: return
+    LaunchedEffect(viewModel, location) {
+        viewModel.setAtHomeCheck {
+            withTimeoutOrNull(LOCATION_WAIT_MS) { location.first { it != NetworkLocation.CHECKING } } ==
+                NetworkLocation.LAN
         }
+    }
+}
 
-        // Embedded SurfaceView Viewport sized to stream aspect ratio, with the touch/keyboard layer on top.
-        // graphicsLayer isolates the stream surface + input layer into its own render layer.
-        Box(
-            modifier = Modifier
-                .size(width = surfaceWidth, height = surfaceHeight)
-                .graphicsLayer(),
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun SlimControlBar(viewModel: StreamViewModel) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
         ) {
-            if (needsSurface) AndroidView(
-                factory = { ctx ->
-                    SurfaceView(ctx).apply {
-                        setTag(R.id.urxr_capture_surface_name, R.string.urxr_capture_moonlight_layer)
-                        holder.addCallback(object : SurfaceHolder.Callback {
-                            override fun surfaceCreated(holder: SurfaceHolder) {
-                                val surface = holder.surface
-                                activeStreamSurface = surface
-                                applyStreamSurfaceFrameRate(surface, latestStreamFps)
-                                viewModel.attachSurface(surface)
-                            }
+            StreamControls(viewModel = viewModel, compact = false)
+        }
+    }
+}
 
-                            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+/** The launch screen, and the settings as a page over it. Nothing here opens a window. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun BeforeTheStream(
+    viewModel: StreamViewModel,
+    uiState: StreamViewportState,
+    launchHosts: @Composable () -> LaunchHosts,
+    focus: StreamFocus,
+) {
+    var settings by remember { mutableStateOf(false) }
+    val location = LocalNetworkLocation.current?.collectSliceWithLifecycle { it }?.value
+    PanelPages(
+        page = if (settings) Unit else null,
+        sameWhen = { it },
+        pageContent = {
+            PanelPage(title = "Stream settings", onBack = { settings = false }) {
+                StreamSettingsSheet(viewModel, uiState, Modifier.fillMaxSize())
+            }
+        },
+    ) {
+        LaunchScreen(
+            viewModel = viewModel,
+            uiState = uiState,
+            hosts = launchHosts(),
+            away = location == NetworkLocation.WAN,
+            onOpenSettings = { settings = true },
+            focus = focus,
+        )
+    }
+}
 
-                            override fun surfaceDestroyed(holder: SurfaceHolder) {
-                                if (activeStreamSurface === holder.surface) {
-                                    activeStreamSurface = null
-                                }
-                                // Only detaches when this is the surface currently rendering the shared stream.
-                                viewModel.detachSurface(holder.surface)
-                            }
-                        })
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (inputConnected) {
+/** The video at the shape of the stream, with the touch and keyboard layer on top. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun VideoWell(viewModel: StreamViewModel, uiState: StreamViewportState, focus: StreamFocus) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val aspect = uiState.config.resolution.aspectRatio
+        val wide = maxHeight > 0.dp && maxWidth / maxHeight > aspect
+        val width = if (wide) maxHeight * aspect else maxWidth
+        val height = if (wide) maxHeight else maxWidth / aspect
+        // graphicsLayer isolates the stream surface + input layer into its own render layer.
+        Box(modifier = Modifier.size(width = width, height = height).graphicsLayer()) {
+            // A SurfaceView punches a hole through the window. With no video in it, Android XR shows the
+            // environment through that hole, so the view only exists while a session can render into it.
+            if (uiState.streamState.status in SURFACE_STATUSES) StreamSurface(viewModel, uiState.config.fps)
+            if (isInAppStreaming(uiState.streamState)) {
                 StreamInputLayer(
                     onInput = viewModel::sendInput,
                     keyboardRequested = uiState.keyboardRequested,
+                    mayTakeFocus = focus::mayTakeFocus,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (BuildConfig.DEBUG) {
@@ -192,112 +207,39 @@ fun StreamScreen(
                 }
             }
         }
+    }
+}
 
-        // Launch / pairing / connect card while no in-app stream is running; it fades out when the stream starts.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = !isActivelyStreaming && !cardBelow,
-            enter = fadeIn(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing)),
-            exit = fadeOut(tween(HelixMotion.EMPHASIZED_MS, easing = HelixMotion.EmphasizedEasing)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(WellScrim),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    StreamLaunchCard(
-                        viewModel = viewModel,
-                        uiState = uiState,
-                        onOpenSettings = onOpenSettings,
-                        hostPicker = hostPicker,
-                        corner = formFactor.cardCorner(),
-                    )
-                }
-            }
-        }
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun StreamSurface(viewModel: StreamViewModel, fps: Int) {
+    var active by remember { mutableStateOf<AndroidSurface?>(null) }
+    val latestFps by rememberUpdatedState(fps)
+    LaunchedEffect(active, fps) { active?.let { applyStreamSurfaceFrameRate(it, fps) } }
+    AndroidView(
+        factory = { ctx ->
+            SurfaceView(ctx).apply {
+                setTag(R.id.urxr_capture_surface_name, R.string.urxr_capture_moonlight_layer)
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {
+                        val surface = holder.surface
+                        active = surface
+                        applyStreamSurfaceFrameRate(surface, latestFps)
+                        viewModel.attachSurface(surface)
+                    }
 
-        if (settingsAsBottomSheet) {
-            if (showSettings) {
-                ModalBottomSheet(
-                    onDismissRequest = { showSettings = false },
-                    sheetState = rememberBottomSheetState(
-                        initialValue = SheetValue.Hidden,
-                        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ) {
-                    StreamSettingsSheet(
-                        viewModel = viewModel,
-                        uiState = uiState,
-                        onDismiss = { showSettings = false },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) {
+                        if (active === holder.surface) active = null
+                        // Only detaches when this is the surface currently rendering the shared stream.
+                        viewModel.detachSurface(holder.surface)
+                    }
+                })
             }
-        } else {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showSettings,
-                enter = fadeIn(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing)),
-                exit = fadeOut(tween(HelixMotion.EXIT_MS, easing = HelixMotion.ExitEasing)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(WellScrim)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { showSettings = false },
-                        ),
-                )
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showSettings,
-                modifier = Modifier.align(Alignment.CenterEnd),
-                enter = if (reduced) {
-                    fadeIn(tween(HelixMotion.FAST_MS))
-                } else {
-                    slideInHorizontally(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing)) { it } +
-                        fadeIn(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing))
-                },
-                exit = if (reduced) {
-                    fadeOut(tween(HelixMotion.FAST_MS))
-                } else {
-                    slideOutHorizontally(tween(HelixMotion.EXIT_MS, easing = HelixMotion.ExitEasing)) { it } +
-                        fadeOut(tween(HelixMotion.EXIT_MS, easing = HelixMotion.ExitEasing))
-                },
-            ) {
-                StreamSettingsSheet(
-                    viewModel = viewModel,
-                    uiState = uiState,
-                    onDismiss = { showSettings = false },
-                    modifier = Modifier.fillMaxHeight().widthIn(max = 560.dp).fillMaxWidth(),
-                )
-            }
-        }
-    }
-    if (cardBelow) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = !isActivelyStreaming,
-            modifier = Modifier.weight(1f),
-            enter = fadeIn(tween(HelixMotion.STANDARD_MS, easing = HelixMotion.StandardEasing)),
-            exit = fadeOut(tween(HelixMotion.EXIT_MS, easing = HelixMotion.ExitEasing)),
-        ) {
-            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                StreamLaunchCard(
-                    viewModel = viewModel,
-                    uiState = uiState,
-                    onOpenSettings = onOpenSettings,
-                    hostPicker = hostPicker,
-                    corner = formFactor.cardCorner(),
-                )
-            }
-        }
-    }
-    }
-    }
-    }
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 /** Debug-only telemetry badge isolated into its own leaf so stats ticks never recompose [StreamScreen]. */

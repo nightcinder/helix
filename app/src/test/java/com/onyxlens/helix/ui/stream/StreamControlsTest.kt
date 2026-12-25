@@ -28,7 +28,7 @@ class StreamControlsTest {
     }
 
     @Test
-    fun nothingShowsWhileNotStreamingOrInArtemis() {
+    fun nothingShowsWhileNothingStreamsInHelix() {
         assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connecting, StreamTransportMode.DIRECT_UDP)).any)
         assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Disconnected, StreamTransportMode.AUTO)).any)
         assertFalse(streamControlsVisibility(state(StreamConnectionStatus.Connected, StreamTransportMode.EXTERNAL_NATIVE)).any)

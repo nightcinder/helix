@@ -1,7 +1,6 @@
 package com.onyxlens.helix.ui.state
 
-import android.content.Context
-import android.content.Intent
+import android.util.Log
 import android.view.Surface
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -12,11 +11,11 @@ import com.onyxlens.helix.core.model.AppDiscovery
 import com.onyxlens.helix.core.model.ClipboardSyncState
 import com.onyxlens.helix.core.model.HostApp
 import com.onyxlens.helix.core.model.HostAppCatalog
-import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamInputEvent
 import com.onyxlens.helix.core.model.StreamResolution
 import com.onyxlens.helix.core.model.StreamTelemetry
@@ -24,6 +23,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
+import com.onyxlens.helix.stream.inWords
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 enum class AppListStatus { Idle, Loading, Loaded, Unpaired, Error }
 
@@ -61,6 +62,8 @@ data class StreamUiState(
     val confirmingForgetPairing: Boolean = false,
     /** Soft keyboard requested from the header's Keys menu; the input layer in the video well follows it. */
     val keyboardRequested: Boolean = false,
+    /** Why Tailscale cannot reach the picked PC, or null when it can. The direct way may be open all the same. */
+    val awayRefusal: String? = null,
 ) {
     /** The one host name every surface shows: the picked Termix host, else the configured stream host. */
     val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
@@ -74,11 +77,12 @@ data class StreamUiState(
         appPicker = appPicker,
         confirmingForgetPairing = confirmingForgetPairing,
         keyboardRequested = keyboardRequested,
+        awayRefusal = awayRefusal,
     )
 }
 
 /**
- * Non-telemetry slice of [StreamUiState] observed by `StreamScreen`, `StreamLaunchCard`, and `StreamSettingsSheet`.
+ * Non-telemetry slice of [StreamUiState] observed by `StreamScreen`, `LaunchScreen`, and `StreamSettingsSheet`.
  * Keeps high-frequency [StreamTelemetry] ticks from recomposing the video surface or launch/settings chrome.
  */
 @Immutable
@@ -90,6 +94,7 @@ data class StreamViewportState(
     val appPicker: AppPickerState = AppPickerState(),
     val confirmingForgetPairing: Boolean = false,
     val keyboardRequested: Boolean = false,
+    val awayRefusal: String? = null,
 ) {
     val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
         ?: config.hostIp.takeIf { it.isNotBlank() }
@@ -101,7 +106,9 @@ class StreamViewModel(
     private val clipboardBridge: ClipboardBridge,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(StreamUiState())
+    private val _uiState = MutableStateFlow(
+        StreamUiState(awayRefusal = streamClient.awayRefusal(StreamConfig.DEFAULT_HOST_IP)),
+    )
     val uiState: StateFlow<StreamUiState> = _uiState.asStateFlow()
 
     init {
@@ -113,8 +120,9 @@ class StreamViewModel(
     private fun observeStreamState() {
         viewModelScope.launch {
             streamClient.state.collect { state ->
-                val becameConnected = state.status == StreamConnectionStatus.Connected &&
-                    _uiState.value.streamState.status != StreamConnectionStatus.Connected
+                val before = _uiState.value.streamState
+                val becameConnected = state.status == StreamConnectionStatus.Connected && state.status != before.status
+                val wasRefused = state.failure == StreamFailure.REFUSED && before.failure != state.failure
                 _uiState.update { current ->
                     current.copy(
                         streamState = state,
@@ -124,7 +132,8 @@ class StreamViewModel(
                     )
                 }
                 // First connect pairs an unpaired host and may change what is running: re-read /applist.
-                if (becameConnected) refreshApps()
+                // A refusal may come from an app that was started on the PC since the list was read.
+                if (becameConnected || wasRefused) refreshApps()
             }
         }
     }
@@ -145,11 +154,31 @@ class StreamViewModel(
         }
     }
 
+    /**
+     * Picks the PC to stream from. The app and the errors of the PC before it do not come along. Picking the same one
+     * again, as a layout does each time its stream comes into view, only takes over what Termix knows about it now.
+     */
     fun selectHost(host: TermixHost) {
-        val newConfig = _uiState.value.config.copy(
-            hostIp = host.ip.ifBlank { StreamConfig.DEFAULT_HOST_IP }
-        )
-        _uiState.update { it.copy(selectedHost = host, config = newConfig, appPicker = AppPickerState()) }
+        val address = host.ip.ifBlank { StreamConfig.DEFAULT_HOST_IP }
+        val before = _uiState.value
+        // Without a pick the launch screen already shows the PC at the configured address.
+        val samePc = before.config.hostIp == address && (before.selectedHost?.id ?: host.id) == host.id
+        _uiState.update {
+            val config = if (it.config.hostIp == address) {
+                it.config
+            } else {
+                it.config.copy(hostIp = address, appId = null, appTitle = StreamConfig.DEFAULT_APP_TITLE)
+            }
+            it.copy(
+                selectedHost = host,
+                config = config,
+                appPicker = if (samePc) it.appPicker else AppPickerState(),
+                errorMessage = it.errorMessage.takeIf { samePc },
+                awayRefusal = streamClient.awayRefusal(address),
+            )
+        }
+        val messageLeft = before.streamState.status in OVER && before.streamState != StreamConnectionState()
+        if (messageLeft && !samePc) disconnect()
         refreshApps()
     }
 
@@ -158,24 +187,30 @@ class StreamViewModel(
     /** Re-reads `/applist` and `/serverinfo` for the target host. Unpaired hosts are not queried. */
     fun refreshApps() {
         appsJob?.cancel()
-        _uiState.update { it.copy(appPicker = it.appPicker.copy(status = AppListStatus.Loading, message = null)) }
         val config = _uiState.value.config
+        if (config.hostIp.isBlank()) return
+        _uiState.update { it.copy(appPicker = it.appPicker.copy(status = AppListStatus.Loading, message = null)) }
         appsJob = viewModelScope.launch {
             val picker = try {
                 when (val result = streamClient.discoverApps(config)) {
                     is AppDiscovery.Loaded -> AppPickerState(AppListStatus.Loaded, result.catalog)
                     AppDiscovery.Unpaired -> AppPickerState(
                         AppListStatus.Unpaired,
-                        message = "Not paired yet. Start Stream pairs, then the app list loads.",
+                        message = "The list comes after the first start, which pairs this device.",
                     )
                     is AppDiscovery.Unavailable -> failedPicker(result.reason)
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                failedPicker(e.message ?: "Could not read the host's apps")
+                Log.w("HelixStream", "The app list did not come", e)
+                failedPicker((e as? IOException)?.inWords() ?: "The app list could not be read.")
             }
-            _uiState.update { it.copy(appPicker = picker, config = reconcileSelection(it.config, picker)) }
+            _uiState.update {
+                // The answer of another PC is worth nothing here, however late it comes.
+                if (it.config.hostIp != config.hostIp) return@update it
+                it.copy(appPicker = picker, config = reconcileSelection(it.config, picker))
+            }
         }
     }
 
@@ -199,11 +234,18 @@ class StreamViewModel(
         }
     }
 
-    fun setReplaceRunningApp(replace: Boolean) {
-        _uiState.update { it.copy(config = it.config.copy(replaceRunningApp = replace)) }
+    /** Goes back to the app that already runs on the PC. */
+    fun resumeRunningApp() {
+        _uiState.value.appPicker.catalog?.runningApp?.let(::selectApp)
+        connect()
     }
 
-    fun connect() {
+    /** Ends the app that runs on the PC and opens the chosen one. Only this one start may do that. */
+    fun closeRunningAppAndStart() = connect(replaceRunningApp = true)
+
+    fun connect() = connect(replaceRunningApp = false)
+
+    private fun connect(replaceRunningApp: Boolean) {
         val picker = _uiState.value.appPicker
         if (picker.status == AppListStatus.Loaded && picker.apps.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Host has no apps to stream") }
@@ -211,9 +253,14 @@ class StreamViewModel(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(errorMessage = null) }
-            val config = _uiState.value.config
+            val config = _uiState.value.config.copy(replaceRunningApp = replaceRunningApp)
             streamClient.connect(config)
         }
+    }
+
+    /** Puts an error away and shows Start again. Does nothing to a stream that runs. */
+    fun dismissError() {
+        if (_uiState.value.streamState.status in OVER) disconnect()
     }
 
     fun disconnect() {
@@ -294,9 +341,7 @@ class StreamViewModel(
         }
     }
 
-    fun launchNativeMoonlight(context: Context): Intent {
-        return streamClient.buildExternalMoonlightIntent(context)
-    }
+    fun setAtHomeCheck(atHome: suspend () -> Boolean) = streamClient.setAtHomeCheck(atHome)
 
     fun toggleAutoSyncClipboard(enabled: Boolean) {
         clipboardBridge.setAutoSync(enabled)
@@ -331,6 +376,13 @@ class StreamViewModel(
     }
 
     companion object {
+        /** No session is under way; what is left of the last one is at most a message. */
+        private val OVER = setOf(
+            StreamConnectionStatus.Disconnected,
+            StreamConnectionStatus.Error,
+            StreamConnectionStatus.NotPaired,
+        )
+
         fun provideFactory(
             streamClient: MoonlightStreamClient,
             clipboardBridge: ClipboardBridge,
