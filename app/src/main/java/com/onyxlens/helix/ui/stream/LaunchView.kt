@@ -99,7 +99,7 @@ internal fun launchHost(ui: StreamViewportState, hosts: LaunchHosts): LaunchHost
     val picked = ui.selectedHost
     // What Termix said about a PC when it was picked is old news once it is not in the list any more.
     if (picked != null) {
-        return hosts.hosts.firstOrNull { it.host.id == picked.id } ?: LaunchHost(picked, HostStatus.UNKNOWN)
+        return hosts.hosts.firstOrNull { it.host.isSamePcAs(picked) } ?: LaunchHost(picked, HostStatus.UNKNOWN)
     }
     return hosts.hosts.firstOrNull { ui.config.hostIp.isNotBlank() && it.host.ip == ui.config.hostIp }
 }

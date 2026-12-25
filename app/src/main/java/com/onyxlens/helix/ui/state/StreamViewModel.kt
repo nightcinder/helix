@@ -198,7 +198,7 @@ class StreamViewModel(
         val address = host.ip.ifBlank { StreamConfig.DEFAULT_HOST_IP }
         val before = _uiState.value
         // Without a pick the launch screen already shows the PC at the configured address.
-        val samePc = before.config.hostIp == address && (before.selectedHost?.id ?: host.id) == host.id
+        val samePc = before.config.hostIp == address && before.selectedHost?.isSamePcAs(host) != false
         if (!samePc) endWait()
         _uiState.update {
             val name = host.displayName.takeIf { known -> known.isNotBlank() }

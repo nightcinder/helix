@@ -12,6 +12,7 @@ import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
+import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
@@ -196,6 +197,26 @@ class TreeStreamFocusTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("core is streaming").assertDoesNotExist()
         assertEquals(0, streamClient.disconnects)
+    }
+
+    @Test
+    fun aPcThatTermixListsLater_isTheSamePcInItsTab() {
+        homelab._hosts.value = listOf(desktop)
+        val tab = contentTab(TabKind.STREAM, hostName = core.name, address = core.ip)
+        tree.openTab(tab)
+        showTree()
+        streamClient._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Error,
+            failure = StreamFailure.NO_ANSWER,
+            targetHostIp = core.ip,
+            session = StreamConfig(hostIp = core.ip, hostName = core.name, start = 7),
+        )
+        homelab._hosts.value = listOf(desktop, core.copy(macAddress = "02:00:00:00:00:01"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Wake", substring = true).assertExists()
+        composeRule.onNodeWithText(tab.title).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("what went wrong stays on screen", 0, streamClient.disconnects)
     }
 
     /** Checks both the selected tab and what is drawn: the screen used to draw the stream over another tab. */

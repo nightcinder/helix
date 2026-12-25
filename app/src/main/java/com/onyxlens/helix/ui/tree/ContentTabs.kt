@@ -75,16 +75,14 @@ internal fun ContentTab.streamPc(hosts: List<TermixHost>): TermixHost? =
         ?: address?.let { unlistedPc(it, title.substringAfter(" · ", it)) }
 
 internal fun unlistedPc(address: String, name: String?): TermixHost =
-    TermixHost(id = NOT_IN_TERMIX, name = name ?: address, ip = address)
+    TermixHost(id = TermixHost.NOT_IN_TERMIX, name = name ?: address, ip = address)
 
 /** The tab for the stream of this PC. */
-internal fun TermixHost.streamTab(): ContentTab = if (id == NOT_IN_TERMIX) {
+internal fun TermixHost.streamTab(): ContentTab = if (id == TermixHost.NOT_IN_TERMIX) {
     contentTab(TabKind.STREAM, hostName = displayName, address = ip)
 } else {
     contentTab(TabKind.STREAM, id, displayName)
 }
-
-private const val NOT_IN_TERMIX = 0L
 
 /** Content tab wrapping a terminal ViewModel tab that may have been opened outside the tree. */
 fun terminalContentTab(tab: TerminalTabState): ContentTab {

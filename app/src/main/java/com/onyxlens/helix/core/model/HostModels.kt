@@ -63,7 +63,7 @@ object HomelabDefaults {
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class TermixHost(
-    val id: Long = 0L,
+    val id: Long = NOT_IN_TERMIX,
     val name: String = "",
     @JsonNames("ip", "host", "address")
     val ip: String = "",
@@ -88,9 +88,17 @@ data class TermixHost(
     val displayName: String
         get() = name.ifBlank { hostname?.takeIf { it.isNotBlank() } ?: ip.ifBlank { "Host #$id" } }
 
+    /** One that Termix did not list yet has no id of its own. Then the address tells. */
+    fun isSamePcAs(other: TermixHost): Boolean =
+        if (id == NOT_IN_TERMIX || other.id == NOT_IN_TERMIX) ip == other.ip else id == other.id
+
     val displayAddress: String
         get() = ip.ifBlank { hostname.orEmpty() }
 
     val effectiveHomelabProfile: HomelabHostProfile?
         get() = homelabProfile ?: HomelabDefaults.profileFor(name, hostname)
+
+    companion object {
+        const val NOT_IN_TERMIX = 0L
+    }
 }
