@@ -50,10 +50,6 @@ internal const val TIGHT_HEADER_WIDTH_DP = 480
 /** Below this width the dedicated phone streaming controls row switches to icon-only items so labels never clip. */
 internal const val TIGHT_CONTROLS_COMPACT_BELOW_DP = 400
 
-/** Dock labels are hidden below this width; while streaming (HUD joins the row) below [DOCK_STREAMING_COMPACT_BELOW_DP]. */
-internal const val DOCK_COMPACT_BELOW_DP = 640
-internal const val DOCK_STREAMING_COMPACT_BELOW_DP = 1500
-
 /** DESIGN.md scrim over live video (#000000 @ 72%). */
 private val ImmersiveHandleScrim = Color.Black.copy(alpha = 0.72f)
 
@@ -64,10 +60,6 @@ enum class StreamControlsPlacement {
     /** A tight phone header would squeeze the status chip to nothing, so the controls get their own row below it. */
     OWN_ROW,
 }
-
-/** Icon-only dock items on narrow screens, and while the streaming HUD joins the row. */
-internal fun dockCompact(widthDp: Int, streaming: Boolean): Boolean =
-    widthDp < DOCK_COMPACT_BELOW_DP || (streaming && widthDp < DOCK_STREAMING_COMPACT_BELOW_DP)
 
 internal fun streamControlsPlacement(widthDp: Int, streaming: Boolean, phone: Boolean): StreamControlsPlacement =
     if (phone && streaming && widthDp < TIGHT_HEADER_WIDTH_DP) StreamControlsPlacement.OWN_ROW else StreamControlsPlacement.INLINE

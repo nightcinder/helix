@@ -4,19 +4,14 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,6 +64,9 @@ import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 val DockCorner = CornerLarge
 val PanelCorner = CornerXLarge
 
+/** Between the icon of a dock item and its label. */
+private val LabelGap = 6.dp
+
 /** Minimum touch target for every dock control. */
 val DockTouchTarget = 48.dp
 
@@ -79,6 +77,8 @@ data class DockStreamChip(
     val tone: ChipTone,
     val icon: StatusIcon,
     val fields: List<ChipField>,
+    /** The longest [label] of this kind. The dock leaves room for it, so that a changing label moves nothing. */
+    val widestLabel: String = label,
 )
 
 /**
@@ -86,6 +86,9 @@ data class DockStreamChip(
  * Items whose callback is null are not shown, so a host can leave out what its layout already provides.
  * Order, left to right: [leading] (area tabs), status chip, Terminal / Workspace / Media toggles, Alerts,
  * [streamControls] (only while streaming), Home/Full Space switch, [overflow] menu.
+ *
+ * The dock shows what fits in the room it gets ([DockRow]). Labels give way first, then the display in [leading], then
+ * the text of the chip; if the icons alone are too wide, it takes a second row. Nothing is ever out of view.
  *
  * Terminal / Workspace / Media are toggles whose filled state shows visibility. Alerts appears only here.
  * The chip is the only connection status; its popover holds the details.
@@ -108,11 +111,9 @@ fun CockpitDock(
     /** Non-null shows the Home Space toggle; [inFullSpace] chooses which icon is displayed. */
     onToggleSpace: (() -> Unit)? = null,
     inFullSpace: Boolean = true,
-    /** Hide the text labels (phones, narrow strips). */
-    compact: Boolean = false,
     /** Header mode (Home Space, phone): the row spans the width and [leading] / the rest sit at opposite ends. */
     fillWidth: Boolean = false,
-    /** Area tabs in Home Space. */
+    /** Area tabs in Home Space: items with a [DockRank] that leads. */
     leading: (@Composable () -> Unit)? = null,
     /** Phone: the status chip sits at the start, before the right-aligned actions. */
     chipAtStart: Boolean = false,
@@ -128,26 +129,24 @@ fun CockpitDock(
         border = HelixEdge.Panel,
         modifier = modifier,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier
-                .padding(DockShellPadding)
-                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState())),
-        ) {
+        val spread = when {
+            !fillWidth -> DockSpread.NONE
+            chipAtStart -> DockSpread.AFTER_CHIP
+            else -> DockSpread.BEFORE_CHIP
+        }
+        DockRow(modifier = Modifier.padding(DockShellPadding), spread = spread) {
             leading?.invoke()
-            DockChipArea(
-                streamChip = streamChip,
-                streamChipContent = streamChipContent,
-                chipAtStart = chipAtStart,
-                fillWidth = fillWidth,
-            )
-            onToggleTerminal?.let { DockToggle(HelixIcons.Terminal, "Terminal", terminalSelected, it, compact) }
-            onToggleWorkspace?.let { DockToggle(HelixIcons.Stack, "Workspace", workspaceSelected, it, compact) }
-            onToggleMedia?.let { DockToggle(HelixIcons.Media, "Media", mediaSelected, it, compact) }
-            onOpenAlerts?.let { DockAlertsButton(alertCount, hasCriticalAlerts, alertsSelected, it, compact) }
-            streamControls?.invoke()
-            onToggleSpace?.let { DockSpaceButton(inFullSpace = inFullSpace, onClick = it, compact = compact) }
+            if (streamChipContent != null || streamChip != null) {
+                Box(modifier = Modifier.dockFlexible()) {
+                    streamChipContent?.invoke() ?: streamChip?.let { StreamStatusChip(it) }
+                }
+            }
+            onToggleTerminal?.let { DockToggle(HelixIcons.Terminal, "Terminal", terminalSelected, it) }
+            onToggleWorkspace?.let { DockToggle(HelixIcons.Stack, "Workspace", workspaceSelected, it) }
+            onToggleMedia?.let { DockToggle(HelixIcons.Media, "Media", mediaSelected, it) }
+            onOpenAlerts?.let { DockAlertsButton(alertCount, hasCriticalAlerts, alertsSelected, it) }
+            streamControls?.let { controls -> Box(modifier = Modifier.dockRank(DockRank.STREAM)) { controls() } }
+            onToggleSpace?.let { DockSpaceButton(inFullSpace = inFullSpace, onClick = it) }
             overflow?.invoke()
         }
     }
@@ -174,31 +173,34 @@ private fun DockToggle(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    compact: Boolean,
 ) {
     val colors = helixItemColors(selected)
     val content = colors.content
-    Row(
+    DockRow(
         modifier = Modifier
             .dockItem(onClick, Role.Switch, colors)
             .semantics {
                 this.selected = selected
                 contentDescription = if (selected) "$label, shown" else "$label, hidden"
             }
-            .padding(horizontal = if (compact) 12.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 14.dp),
+        gap = LabelGap,
     ) {
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
-        if (!compact) {
-            Text(label, color = content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
+        DockLabel(label, content)
     }
 }
 
+/** The name of a dock item, when the dock has room for it. The item's description has the name in any case. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun DockLabel(text: String, color: Color) {
+    DockWhole { Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}
+
 /**
- * A plain dock action (Keys, Clipboard, Disconnect, Home Space): icon plus label, icon only when [compact]. The label
- * stays as the accessibility description either way.
+ * A plain dock action (Keys, Clipboard, Disconnect, Home Space): an icon, and a label when there is room for it. With
+ * [compact] it is an icon whatever the room. The label stays as the accessibility description either way.
  */
 @Composable
 fun DockActionButton(
@@ -213,28 +215,27 @@ fun DockActionButton(
 ) {
     val colors = helixItemColors(selected = false, idleContainer = containerColor)
     val tint = colors.content
-    Row(
+    DockRow(
         modifier = modifier
             .dockItem(onClick, role, colors)
             .semantics { contentDescription = description }
-            .padding(horizontal = if (compact) 12.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 14.dp),
+        gap = LabelGap,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        if (!compact) Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (!compact) DockLabel(label, tint)
     }
 }
 
 /** Labeled Full Space / Home Space switch: the label names the space you will move to. Same 48dp height as the toggles. */
 @Composable
-private fun DockSpaceButton(inFullSpace: Boolean, onClick: () -> Unit, compact: Boolean) {
+private fun DockSpaceButton(inFullSpace: Boolean, onClick: () -> Unit) {
     val label = if (inFullSpace) "Home Space" else "Full Space"
     DockActionButton(
         icon = if (inFullSpace) HelixIcons.HomeSpace else HelixIcons.FullSpace,
         label = label,
         onClick = onClick,
-        compact = compact,
+        compact = false,
         description = "Switch to $label",
     )
 }
@@ -245,24 +246,22 @@ private fun DockAlertsButton(
     critical: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
-    compact: Boolean,
 ) {
     val tone = when {
         critical -> HelixError
         count > 0 -> HelixWarning
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Row(
+    DockRow(
         modifier = Modifier
             .dockItem(onClick, Role.Button, helixItemColors(selected))
             .semantics { contentDescription = if (count > 0) "Alerts, $count active" else "Alerts" }
-            .padding(horizontal = if (compact) 12.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 14.dp),
+        gap = LabelGap,
     ) {
         Icon(HelixIcons.Bell, contentDescription = null, tint = tone, modifier = Modifier.size(20.dp))
-        if (!compact) Text("Alerts", color = tone, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        AlertCountBadge(count = count, hasCritical = critical)
+        DockLabel("Alerts", tone)
+        AlertCountBadge(count = count, hasCritical = critical, modifier = Modifier.dockFixed())
     }
 }
 
@@ -272,25 +271,6 @@ fun toneColor(tone: ChipTone): Color = when (tone) {
     ChipTone.WARN -> HelixWarning
     ChipTone.BAD -> HelixError
     ChipTone.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
-}
-
-@Suppress("FunctionNaming") // Compose UI conventions.
-@Composable
-private fun RowScope.DockChipArea(
-    streamChip: DockStreamChip?,
-    streamChipContent: (@Composable () -> Unit)?,
-    chipAtStart: Boolean,
-    fillWidth: Boolean,
-) {
-    val hasChip = streamChipContent != null || streamChip != null
-    if (hasChip && chipAtStart) {
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            streamChipContent?.invoke() ?: streamChip?.let { StreamStatusChip(it) }
-        }
-    } else {
-        if (fillWidth) Spacer(modifier = Modifier.weight(1f))
-        streamChipContent?.invoke() ?: streamChip?.let { StreamStatusChip(it) }
-    }
 }
 
 /**
@@ -317,10 +297,10 @@ private fun StreamStatusChip(chip: DockStreamChip) {
     val interaction = remember { MutableInteractionSource() }
     val color = toneColor(chip.tone)
     Box {
-        Row(
+        DockRow(
             modifier = Modifier
                 .pressScale(interaction)
-                .defaultMinSize(minHeight = DockTouchTarget)
+                .defaultMinSize(minWidth = DockTouchTarget, minHeight = DockTouchTarget)
                 .clip(RoundedCornerShape(DockCorner))
                 .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button) { open = !open }
                 .semantics {
@@ -328,17 +308,19 @@ private fun StreamStatusChip(chip: DockStreamChip) {
                     stateDescription = if (open) "Details shown" else "Details hidden"
                 }
                 .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            gap = 8.dp,
         ) {
             StatusIconView(chip.icon, color)
-            Text(
-                text = chip.label,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val style = MaterialTheme.typography.labelLarge
+            DockChipText(widest = chip.widestLabel, style = style, modifier = Modifier.dockFlexible()) {
+                Text(
+                    text = chip.label,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = style,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         HelixMenu(expanded = open, onDismiss = { open = false }) {
             chip.fields.forEach { field -> ChipFieldRow(field) }
@@ -400,6 +382,7 @@ fun dockStreamChip(ui: com.onyxlens.helix.ui.state.StreamUiState, network: Strin
             codec = ui.telemetry.activeCodec,
             telemetry = ui.telemetry,
         ),
+        widestLabel = widestChipLabel(ui.hostName, status),
     )
 }
 

@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -38,8 +37,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import com.onyxlens.helix.ui.cockpit.CockpitDock
+import com.onyxlens.helix.ui.cockpit.DockRank
+import com.onyxlens.helix.ui.cockpit.DockRow
 import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
-import com.onyxlens.helix.ui.cockpit.DockTouchTarget
+import com.onyxlens.helix.ui.cockpit.DockWhole
+import com.onyxlens.helix.ui.cockpit.dockRank
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
@@ -197,31 +199,27 @@ fun HelixPanelsHost(
     // holds the HUD (Keys, Clipboard, Disconnect), so nothing is drawn over the video.
     @Composable
     fun header(areaTabs: Boolean) {
-        // Icon-only items on narrow screens, and in Home Space while the HUD joins the row.
-        val compactDock = dockCompact(screenWidthDp, streaming)
         // A tight phone header moves the HUD to its own row so the status chip keeps its width.
         val controlsOwnRow = streamControlsPlacement(screenWidthDp, streaming, phone) == StreamControlsPlacement.OWN_ROW
         val alertSummary = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
             it.activeAlertCount to it.hasCriticalAlerts
         }?.value ?: (0 to false)
         val tabsSlot: @Composable () -> Unit = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AreaTabs(CockpitArea.entries, nav.area, onSelect = { nav = nav.selectArea(it) })
-                // The dock never named the display backend the panels render into. Phones keep the space for tabs.
-                if (!phone && screenWidthDp >= 720) {
-                    val displayBackend by dashboardViewModel.uiState.collectSliceWithLifecycle {
-                        it.displayBackend
-                    }
-                    DisplayBackendPill(displayBackend)
-                }
+            AreaTabs(
+                areas = CockpitArea.entries,
+                selected = nav.area,
+                onSelect = { nav = nav.selectArea(it) },
+                modifier = Modifier.dockRank(DockRank.TABS),
+            )
+            // The dock never named the display backend the panels render into. It is there when there is room for it.
+            DockWhole(modifier = Modifier.dockRank(DockRank.DISPLAY)) {
+                val displayBackend by dashboardViewModel.uiState.collectSliceWithLifecycle { it.displayBackend }
+                DisplayBackendPill(displayBackend)
             }
         }
         val controlsSlot: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StreamControls(streamViewModel, compact = screenWidthDp < 1100)
+            DockRow {
+                StreamControls(streamViewModel, compact = false)
                 if (immersive) {
                     ImmersiveCollapseButton(onHideChrome = { immersiveChromeShown = false }, compact = true)
                 }
@@ -250,7 +248,6 @@ fun HelixPanelsHost(
                 streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                 onToggleSpace = if (isAndroidXr) onRequestFullSpace else null,
                 inFullSpace = false,
-                compact = compactDock,
                 streamControls = if (streaming && !controlsOwnRow) controlsSlot else null,
                 overflow = { OverflowMenuButton(overflowEntries, onOverflow) },
             )

@@ -100,8 +100,10 @@ the settings sheet of the phone stream, the Tailscale sign-in and Tree.
 ## Components
 **Rail and detail** (`RailDetail`): from 560dp a rail of names beside the detail; below that the list, then the detail
 with a way back. A rail row is a name and the one fact that matters. Workspace: Alerts first, then the hosts.
-**Header / dock** (one row, 64dp: 48 items + 8 padding x2, shell radius 24, panel fill, panel edge).
+**Header / dock** (one row while the icons fit in one, 64dp: 48 items + 8 padding x2, shell radius 24, panel fill, panel edge).
 Order L->R: area tabs (Home Space only) | spacer | status chip | Alerts | Media | Space toggle | More (three-dot menu).
+Short of room (`DockRow`): the labels of the dock go first, then those of the stream controls and of the tabs, then the
+display, then the text of the chip. If the icons alone are too wide, the tabs get a row of their own.
 More menu holds: Detach > (Stream / Terminal / Workspace), Session, Refresh homelab, Trackpad deck, Sign out.
 **Area tabs**: 48dp tall, label titleSmall; the selected fill slides between tabs (standard).
 Icon 20dp + label on XR; phone uses bottom nav instead.

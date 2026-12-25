@@ -1,8 +1,6 @@
 package com.onyxlens.helix.ui.stream
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.onyxlens.helix.core.model.ClipboardSource
@@ -20,6 +17,7 @@ import com.onyxlens.helix.core.model.ClipboardSyncState
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.ui.cockpit.DockActionButton
+import com.onyxlens.helix.ui.cockpit.DockRow
 import com.onyxlens.helix.ui.parts.HelixMenu
 import com.onyxlens.helix.ui.parts.HelixMenuItem
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -104,11 +102,7 @@ fun StreamControls(
     }
     val visible = streamControlsVisibility(slice.streamState)
     if (!visible.any) return
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    DockRow(modifier = modifier) {
         if (visible.keys) {
             var open by remember { mutableStateOf(false) }
             Box {

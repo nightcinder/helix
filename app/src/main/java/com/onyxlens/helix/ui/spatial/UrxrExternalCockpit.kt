@@ -348,7 +348,6 @@ fun UrxrExternalCockpit(
                     .onGloballyPositioned { coords ->
                         cursorController?.setDockBounds(coords.boundsInRoot().toUrxrRect())
                     },
-                compact = streamingControlsVisible,
                 streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState) },
                 terminalSelected = layout.showLeftTerminal,
                 onToggleTerminal = { terminalRequested = !terminalRequested },

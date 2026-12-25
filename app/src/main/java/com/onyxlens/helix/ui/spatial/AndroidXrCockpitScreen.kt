@@ -250,8 +250,6 @@ fun AndroidXrCockpitScreen(
                       Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CockpitDock(
                             modifier = Modifier.padding(6.dp),
-                            // Icon-only toggles while streaming, so the HUD controls fit beside them.
-                            compact = streamingNow,
                             streamControls = if (streamingNow) controlsSlot else null,
                             overflow = { OverflowMenuButton(overflowEntries, onOverflow) },
                             terminalSelected = leftVisible,
