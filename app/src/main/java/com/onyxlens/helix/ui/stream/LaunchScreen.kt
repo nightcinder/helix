@@ -164,7 +164,8 @@ private fun LaunchContent(
         is LaunchView.NoApps -> NoApps(viewModel, uiState, hosts, view)
         is LaunchView.AppRunning -> AppRunning(viewModel, uiState, hosts, view, actions)
         is LaunchView.Waking -> Waking(view, viewModel::disconnect)
-        is LaunchView.NotAwake -> NotAwake(view, launchHost(uiState, hosts)?.host, hosts, viewModel::dismissError)
+        is LaunchView.NotAwake ->
+            NotAwake(view, launchHost(uiState, hosts)?.host, hosts, actions.start, viewModel::dismissError)
         is LaunchView.Pairing -> Pairing(view, sessionHost, viewModel::cancelPairing)
         is LaunchView.Connecting -> Connecting(view, sessionHost, narrow, viewModel::disconnect)
         is LaunchView.Reconnecting -> Reconnecting(sessionHost, viewModel::disconnect)

@@ -361,6 +361,23 @@ class LaunchScreenTest {
         shows("Start")
     }
 
+    /** Termix cannot wake it, and it only looks down: it takes streams all the same. */
+    @Test
+    fun aWakeThatFailed_leavesAPlainStart() {
+        show()
+        for (failure in WakeFailure.entries) {
+            waker.refusal = WakeRefusal(failure)
+            composeRule.runOnIdle { viewModel.wakeAndStart(desk, waker) }
+            composeRule.waitForIdle()
+            val before = client.connects
+            press("Start without waking")
+            assertEquals("$failure", before + 1, client.connects)
+            assertEquals(desk.ip, client.lastConnectedConfig?.hostIp)
+            composeRule.runOnIdle { viewModel.disconnect() }
+            composeRule.waitForIdle()
+        }
+    }
+
     @Test
     fun tailscaleSignIn_opensThePageAndThenStartsAgain() {
         val url = "https://login.example.com/a/1"

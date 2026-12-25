@@ -270,12 +270,13 @@ class StreamViewModel(
     fun connect() = connect(replaceRunningApp = false)
 
     private fun connect(replaceRunningApp: Boolean) {
+        // First, or a wake that failed would hide why nothing starts.
+        endWait()
         val picker = _uiState.value.appPicker
         if (picker.status == AppListStatus.Loaded && picker.apps.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Host has no apps to stream") }
             return
         }
-        endWait()
         _uiState.update { it.copy(errorMessage = null) }
         // What is on the screen now is what was asked for, also when an earlier command holds this one up.
         val config = _uiState.value.config.copy(replaceRunningApp = replaceRunningApp, start = nextStart())

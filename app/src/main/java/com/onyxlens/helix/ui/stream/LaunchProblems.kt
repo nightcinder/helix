@@ -151,9 +151,19 @@ internal fun Waking(view: LaunchView.Waking, onCancel: () -> Unit) {
     HelixButton("Cancel", onCancel, variant = HelixButtonVariant.Secondary)
 }
 
+/** A PC can be on although it looks down, so a wake that failed is never the only way to its stream. */
 @Composable
-internal fun NotAwake(view: LaunchView.NotAwake, host: TermixHost?, hosts: LaunchHosts, onNotNow: () -> Unit) {
+internal fun NotAwake(
+    view: LaunchView.NotAwake,
+    host: TermixHost?,
+    hosts: LaunchHosts,
+    onStart: () -> Unit,
+    onNotNow: () -> Unit,
+) {
     Message(view.title, view.detail, view.technical)
     if (host != null) BigButton("Try again", { hosts.onWake(host) })
-    HelixButton("Not now", onNotNow, variant = HelixButtonVariant.Tertiary)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HelixButton("Start without waking", onStart, variant = HelixButtonVariant.Secondary)
+        HelixButton("Not now", onNotNow, variant = HelixButtonVariant.Tertiary)
+    }
 }
