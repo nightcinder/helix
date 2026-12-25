@@ -35,10 +35,10 @@ import com.onyxlens.helix.ui.theme.helixItemColors
 
 private val TextWidth = 480.dp
 
-/** The PCs, with [trailing] behind the last one. */
+/** The PCs to pick from, with [trailing] behind the last one. */
 @Composable
 internal fun HostRow(
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     selectedId: Long?,
     onPick: (TermixHost) -> Unit,
     trailing: @Composable () -> Unit = {},
@@ -47,7 +47,7 @@ internal fun HostRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        hosts?.hosts?.forEach { entry ->
+        hosts.choices.forEach { entry ->
             val selected = entry.host.id == selectedId
             val colors = helixItemColors(selected)
             Box(

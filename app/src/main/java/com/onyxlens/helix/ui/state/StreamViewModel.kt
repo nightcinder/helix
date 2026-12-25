@@ -62,7 +62,7 @@ data class StreamUiState(
     val confirmingForgetPairing: Boolean = false,
     /** Soft keyboard requested from the header's Keys menu; the input layer in the video well follows it. */
     val keyboardRequested: Boolean = false,
-    /** Why the picked PC cannot stream while the device is away from home, or null when it can. */
+    /** Why Tailscale cannot reach the picked PC, or null when it can. The direct way may be open all the same. */
     val awayRefusal: String? = null,
 ) {
     /** The one host name every surface shows: the picked Termix host, else the configured stream host. */
@@ -154,10 +154,15 @@ class StreamViewModel(
         }
     }
 
-    /** Picks the PC to stream from. The app and the errors of the PC before it do not come along. */
+    /**
+     * Picks the PC to stream from. The app and the errors of the PC before it do not come along. Picking the same one
+     * again, as a layout does each time its stream comes into view, only takes over what Termix knows about it now.
+     */
     fun selectHost(host: TermixHost) {
         val address = host.ip.ifBlank { StreamConfig.DEFAULT_HOST_IP }
         val before = _uiState.value
+        // Without a pick the launch screen already shows the PC at the configured address.
+        val samePc = before.config.hostIp == address && (before.selectedHost?.id ?: host.id) == host.id
         _uiState.update {
             val config = if (it.config.hostIp == address) {
                 it.config
@@ -167,12 +172,13 @@ class StreamViewModel(
             it.copy(
                 selectedHost = host,
                 config = config,
-                appPicker = AppPickerState(),
-                errorMessage = null,
+                appPicker = if (samePc) it.appPicker else AppPickerState(),
+                errorMessage = it.errorMessage.takeIf { samePc },
                 awayRefusal = streamClient.awayRefusal(address),
             )
         }
-        if (before.streamState.status in OVER && before.streamState != StreamConnectionState()) disconnect()
+        val messageLeft = before.streamState.status in OVER && before.streamState != StreamConnectionState()
+        if (messageLeft && !samePc) disconnect()
         refreshApps()
     }
 

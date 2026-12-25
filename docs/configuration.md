@@ -24,7 +24,7 @@ variable `vars.HELIX_SPOTIFY_CLIENT_ID`.
 | `HELIX_GRAFANA_URL` | `https://grafana.example.com` | Grafana alerts. |
 | `HELIX_JELLYFIN_URL` | `https://jellyfin.example.com` | Default Jellyfin server. |
 | `HELIX_STREAM_HOST` | `192.0.2.20` | Default Sunshine/Vibepollo host IP. Off-LAN streaming needs it too: it must be the address Termix has for the PC behind `HELIX_TAILNET_STREAM_HOST`. See "Cleartext" below. |
-| `HELIX_TAILNET_STREAM_HOST` | `host.example.ts.net` | Tailnet hostname of the Sunshine/Vibepollo host for off-LAN streaming. Helix can stream only from this one PC off-LAN. A blank value disables the Tailscale streaming route. |
+| `HELIX_TAILNET_STREAM_HOST` | `host.example.ts.net` | Tailnet hostname of the Sunshine/Vibepollo host for off-LAN streaming. Helix can stream only from this one PC through Tailscale; other PCs need a direct way, such as your own VPN. A blank value disables the Tailscale streaming route. |
 | `HELIX_TAILNET_HOME_HOST` | `proxy.example.ts.net` | Tailnet hostname of the reverse proxy serving Termix, Authentik, Prometheus and Grafana on TCP :443 off-LAN. A blank value keeps direct/public HTTPS routing everywhere. |
 | `HELIX_STREAM_HOST_NAME` | `desktop` | Termix host name to highlight as the recommended stream target. |
 | `HELIX_WOL_HOST` | `workstation` | Termix host name for the quick Wake-on-LAN action. |

@@ -2,7 +2,6 @@ package com.onyxlens.helix.ui.stream
 
 import androidx.compose.runtime.Immutable
 import com.onyxlens.helix.core.model.HostStatus
-import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -19,10 +18,12 @@ data class LaunchHost(val host: TermixHost, val status: HostStatus, val canWake:
     val isDown: Boolean get() = showWakeBolt(status)
 }
 
-/** The PCs of a layout that picks them on the launch screen, and what can be done with them. */
+/** The PCs as Termix knows them right now, and what can be done with them. */
 @Immutable
 data class LaunchHosts(
     val hosts: List<LaunchHost>,
+    /** False where the layout picks the PC elsewhere, as Tree does. The launch screen offers no other PCs then. */
+    val pickHere: Boolean,
     val loading: Boolean,
     /** True when the last call to Termix failed, so an empty list proves nothing. */
     val failed: Boolean,
@@ -30,7 +31,10 @@ data class LaunchHosts(
     val onWake: (TermixHost) -> Unit,
     /** What became of the last wake that was sent. */
     val wake: WolWakeResult? = null,
-)
+) {
+    /** The PCs to pick from on the launch screen. */
+    val choices: List<LaunchHost> get() = if (pickHere) hosts else emptyList()
+}
 
 /** What a failed stream says. [technical] is the error itself, where the words above it explain little. */
 @Immutable
@@ -80,19 +84,21 @@ internal fun otherAppRunning(ui: StreamViewportState): Boolean {
 }
 
 /** The PC the launch screen is about: the picked one, else the one in [hosts] at the configured address. */
-internal fun launchHost(ui: StreamViewportState, hosts: LaunchHosts?): LaunchHost? {
+internal fun launchHost(ui: StreamViewportState, hosts: LaunchHosts): LaunchHost? {
     val picked = ui.selectedHost
-    val listed = hosts?.hosts.orEmpty()
-    if (picked != null) return listed.firstOrNull { it.host.id == picked.id } ?: LaunchHost(picked, picked.status)
-    return listed.firstOrNull { ui.config.hostIp.isNotBlank() && it.host.ip == ui.config.hostIp }
+    // What Termix said about a PC when it was picked is old news once it is not in the list any more.
+    if (picked != null) {
+        return hosts.hosts.firstOrNull { it.host.id == picked.id } ?: LaunchHost(picked, HostStatus.UNKNOWN)
+    }
+    return hosts.hosts.firstOrNull { ui.config.hostIp.isNotBlank() && it.host.ip == ui.config.hostIp }
 }
 
 /** The name of the PC the session is with. Another window can stream from another PC than the one picked here. */
-internal fun sessionHostName(ui: StreamViewportState, hosts: LaunchHosts?): String {
+internal fun sessionHostName(ui: StreamViewportState, hosts: LaunchHosts): String {
     val target = ui.streamState.targetHostIp
     val here = launchHost(ui, hosts)?.host?.displayName ?: ui.hostName
     if (target.isBlank() || target == ui.config.hostIp) return here ?: "the PC"
-    return hosts?.hosts?.firstOrNull { it.host.ip == target }?.host?.displayName ?: target
+    return hosts.hosts.firstOrNull { it.host.ip == target }?.host?.displayName ?: target
 }
 
 /**
@@ -101,7 +107,7 @@ internal fun sessionHostName(ui: StreamViewportState, hosts: LaunchHosts?): Stri
  */
 internal fun launchView(
     ui: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     askedAboutApp: Boolean,
     away: Boolean,
 ): LaunchView = when (ui.streamState.status) {
@@ -115,7 +121,7 @@ internal fun launchView(
 /** No session is under way. An error of another PC is not news about this one. */
 private fun restingView(
     ui: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     askedAboutApp: Boolean,
     away: Boolean,
 ): LaunchView {
@@ -125,7 +131,7 @@ private fun restingView(
     val aboutThisHost = session.targetHostIp == ui.config.hostIp
     val listsNothing = ui.appPicker.catalog?.apps?.isEmpty() == true && ui.appPicker.status in APPS_KNOWN
     return when {
-        name == null && hosts?.hosts?.isEmpty() == true -> LaunchView.NoHosts(hosts.loading, hosts.failed)
+        name == null && hosts.hosts.isEmpty() -> LaunchView.NoHosts(hosts.loading, hosts.failed)
         name == null -> LaunchView.ChooseHost
         session.status == StreamConnectionStatus.Error && aboutThisHost -> failedView(ui, name, host)
         listsNothing -> LaunchView.NoApps(loading = ui.appPicker.status == AppListStatus.Loading)
@@ -149,45 +155,19 @@ private fun failedView(ui: StreamViewportState, name: String, host: LaunchHost?)
     }
 }
 
-/** The words for a failure. They follow from where it happened, not from what the error text looks like. */
-internal fun failureCopy(session: StreamConnectionState, name: String, app: String, host: LaunchHost?): FailureCopy {
-    val reason = session.errorMessage?.lineSequence()?.firstOrNull()?.trim().orEmpty()
-    return when (session.failure) {
-        StreamFailure.NO_ANSWER -> noAnswer(name, host)
-        StreamFailure.REFUSED -> FailureCopy("$name did not start $app", reason)
-        StreamFailure.AWAY_FROM_HOME -> FailureCopy("$name cannot stream from here", reason)
-        StreamFailure.TAILSCALE, StreamFailure.TAILSCALE_SIGN_IN -> FailureCopy("Tailscale is not ready", reason)
-        StreamFailure.ENGINE ->
-            FailureCopy("The video did not start", "$name answered, but no picture came.", technical = reason)
-        StreamFailure.LOST ->
-            FailureCopy("The stream broke off", "The connection to $name was lost.", technical = reason)
-        null -> FailureCopy("The stream did not start", "Helix does not know why.", technical = reason)
-        else -> pairingCopy(session.failure, name, reason)
-    }
-}
+/**
+ * Why Start cannot work, where that is certain before it is pressed: only with the path that always goes through
+ * Tailscale. Otherwise the direct way is tried first, and nobody knows yet whether it is open.
+ */
+private fun startRefusal(ui: StreamViewportState): String? =
+    ui.awayRefusal.takeIf { ui.config.transportMode == StreamTransportMode.TAILNET }
 
-private fun pairingCopy(failure: StreamFailure, name: String, reason: String): FailureCopy = when (failure) {
-    StreamFailure.NOT_PAIRED -> FailureCopy(
-        "$name does not know this device",
-        "Pairing shows a PIN to type on $name.",
-        retry = "Pair again",
-    )
-    StreamFailure.PIN_REJECTED -> FailureCopy("$name rejected the PIN", "The next try shows a new one.")
-    StreamFailure.PAIRING_BUSY ->
-        FailureCopy("$name is already pairing", "Another pairing is open there. Wait a minute, then try again.")
-    else -> FailureCopy("$name did not pair", "The next try shows a new PIN.", technical = reason)
+/** The way the stream takes from away. With the direct path there is nothing to say about it. */
+private fun wayHint(ui: StreamViewportState): String? = when (ui.config.transportMode) {
+    StreamTransportMode.TAILNET -> "Away from home, through Tailscale"
+    StreamTransportMode.AUTO -> "Away from home, through Tailscale if needed".takeIf { ui.awayRefusal == null }
+    else -> null
 }
-
-private fun noAnswer(name: String, host: LaunchHost?) = FailureCopy(
-    title = "$name did not respond",
-    detail = if (host?.status == HostStatus.ONLINE) {
-        "Termix says it is on. Check that Sunshine or Vibepollo is running."
-    } else {
-        "It may be asleep or off the network."
-    },
-    retry = "Retry",
-    offerWake = host != null && (host.canWake || host.isDown),
-)
 
 private fun readyHint(
     ui: StreamViewportState,
@@ -197,15 +177,16 @@ private fun readyHint(
     ended: String?,
 ): String? {
     val picker = ui.appPicker
+    val refusal = startRefusal(ui)
     return when {
         ended != null -> ended
+        refusal != null -> refusal
         host?.status == HostStatus.SLEEPING -> "Asleep"
         host?.status == HostStatus.OFFLINE -> "Off or asleep"
-        away && ui.awayRefusal != null -> ui.awayRefusal
         ui.streamState.status == StreamConnectionStatus.NotPaired || picker.status == AppListStatus.Unpaired ->
             "Not paired yet. Start shows a PIN to type on $name."
         picker.status == AppListStatus.Error -> "$name did not send its app list. Start opens ${ui.config.appTitle}."
-        away && ui.config.transportMode != StreamTransportMode.DIRECT_UDP -> "Away from home, through Tailscale"
+        away -> wayHint(ui)
         else -> null
     }
 }

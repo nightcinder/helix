@@ -44,6 +44,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.SocketTimeoutException
+import javax.net.ssl.SSLHandshakeException
 
 /** Native direct path state machine with a fake host gateway and a fake JNI bridge (no network, no native code). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -142,6 +144,7 @@ class DirectStreamClientTest {
         var unpairError: IOException? = null
         var launches = 0
         var checkError: Exception? = null
+        var launchError: IOException? = null
         var launchConfig: StreamConfig? = null
         var launchQuery: String? = null
 
@@ -158,6 +161,7 @@ class DirectStreamClientTest {
 
         override suspend fun launch(host: String, config: StreamConfig, launchQueryParams: String): NvLaunch {
             launches++
+            launchError?.let { throw it }
             launchConfig = config
             launchQuery = launchQueryParams
             return NvLaunch(
@@ -446,6 +450,20 @@ class DirectStreamClientTest {
         assertEquals("The PC did not answer.", h.client.state.value.errorMessage)
         assertNull(h.bridge.startParams)
         h.close()
+    }
+
+    @Test
+    fun aPcThatStopsAfterItsFirstAnswer_isNotCalledUnreachable() = harnessTest { h ->
+        val endings = mapOf(
+            SocketTimeoutException("timeout") to "The PC stopped answering.",
+            SSLHandshakeException("closed") to "The PC did not accept the secure connection.",
+        )
+        for ((error, words) in endings) {
+            h.gateway.launchError = error
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.REFUSED, h.client.state.value.failure)
+            assertEquals(words, h.client.state.value.errorMessage)
+        }
     }
 
     @Test

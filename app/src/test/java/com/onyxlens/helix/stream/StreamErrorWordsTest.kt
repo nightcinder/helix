@@ -27,6 +27,20 @@ class StreamErrorWordsTest {
     }
 
     @Test
+    fun onlyAPcThatNeverSaidAWord_countsAsSilent() {
+        val timeout = SocketTimeoutException("timeout")
+        assertEquals(StreamFailure.NO_ANSWER, timeout.toFailure(answered = false))
+        assertEquals(StreamFailure.REFUSED, timeout.toFailure(answered = true))
+        assertEquals("The PC stopped answering.", timeout.inWords(answered = true))
+        for (answered in listOf(true, false)) {
+            assertEquals(StreamFailure.REFUSED, SSLHandshakeException("closed").toFailure(answered))
+            assertEquals(StreamFailure.REFUSED, NvHttpException("Host is busy").toFailure(answered))
+            val route = StreamRouteException(StreamFailure.TAILSCALE, "Tailscale is still starting.")
+            assertEquals(StreamFailure.TAILSCALE, route.toFailure(answered))
+        }
+    }
+
+    @Test
     fun whatThePcOrHelixSaid_isShown() {
         assertEquals("Host is not paired", NvHttpException("Host is not paired").inWords())
         val route = StreamRouteException(StreamFailure.TAILSCALE, "Tailscale is still starting.")

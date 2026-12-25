@@ -72,13 +72,13 @@ private val PinSpacing = 0.16.em
 
 /**
  * What the black area shows while no picture is there: the PC, its app and Start, or how far a stream has got and
- * what went wrong. [hosts] is null where the layout picks the PC elsewhere.
+ * what went wrong.
  */
 @Composable
 internal fun LaunchScreen(
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     away: Boolean,
     onOpenSettings: () -> Unit,
     focus: StreamFocus,
@@ -138,13 +138,13 @@ private fun LaunchContent(
     view: LaunchView,
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     actions: LaunchActions,
     narrow: Boolean,
 ) {
     val sessionHost = sessionHostName(uiState, hosts)
     when (view) {
-        is LaunchView.NoHosts -> NoHosts(view, hosts?.onRefresh ?: {})
+        is LaunchView.NoHosts -> NoHosts(view, hosts.onRefresh)
         is LaunchView.ChooseHost -> ChooseHost(hosts, viewModel::selectHost)
         is LaunchView.Ready -> Ready(viewModel, uiState, hosts, view, actions, narrow)
         is LaunchView.NoApps -> NoApps(viewModel, uiState, hosts, view)
@@ -166,7 +166,7 @@ private fun KeyEvent.isEnterPress(): Boolean =
 private fun Ready(
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     view: LaunchView.Ready,
     actions: LaunchActions,
     narrow: Boolean,
@@ -179,7 +179,7 @@ private fun Ready(
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BigButton("Start", actions.start)
         if (view.hint != null) Quiet(view.hint)
-        if (view.down && hosts != null && current != null) WakeButton(hosts, current)
+        if (view.down && current != null) WakeButton(hosts, current)
     }
     HostRow(hosts, current?.host?.id, viewModel::selectHost) {
         IconButton(onClick = actions.openSettings, modifier = Modifier.size(48.dp)) {

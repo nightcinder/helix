@@ -18,7 +18,7 @@ interface StreamReach {
      */
     fun setAtHomeCheck(atHome: suspend () -> Boolean) {}
 
-    /** Why [hostIp] cannot stream while the device is away from home, or null when it can. */
+    /** Why Tailscale cannot reach [hostIp], or null when it can. The direct way may be open all the same. */
     fun awayRefusal(hostIp: String): String? = null
 }
 

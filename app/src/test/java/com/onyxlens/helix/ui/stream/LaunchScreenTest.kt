@@ -80,6 +80,7 @@ class LaunchScreenTest {
     private var hosts by mutableStateOf(
         LaunchHosts(
             hosts = listOf(LaunchHost(desk, HostStatus.ONLINE), LaunchHost(nas, HostStatus.ONLINE)),
+            pickHere = true,
             loading = false,
             failed = false,
             onRefresh = { refreshed++ },
@@ -275,8 +276,35 @@ class LaunchScreenTest {
         shows("Tailscale needs you")
         press("Open sign-in")
         assertEquals(listOf(url), opened)
+        shows("Open sign-in")
         press("Start again")
         assertEquals(1, client.connects)
+    }
+
+    @Test
+    fun tailscaleSignIn_doneSomewhereElse_startsAgainWithoutOpeningThePage() {
+        show()
+        client.fail(
+            StreamFailure.TAILSCALE_SIGN_IN,
+            "Sign in",
+            hostIp = desk.ip,
+            loginUrl = "https://login.example.com/a/1",
+        )
+        composeRule.waitForIdle()
+        press("Start again")
+        assertEquals(1, client.connects)
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
+    fun tailscaleSignIn_notDoneYet_opensTheNewPageAfterAnotherStart() {
+        show()
+        for (page in listOf("https://login.example.com/a/1", "https://login.example.com/a/2")) {
+            client.fail(StreamFailure.TAILSCALE_SIGN_IN, "Sign in", hostIp = desk.ip, loginUrl = page)
+            composeRule.waitForIdle()
+            press("Open sign-in")
+            assertEquals(page, opened.last())
+        }
     }
 
     @Test
@@ -288,19 +316,39 @@ class LaunchScreenTest {
         composeRule.waitForIdle()
         press("Open sign-in")
         composeRule.onNodeWithText(url, substring = true).assertExists()
+        shows("Start again")
         press("Not now")
         shows("Start")
     }
 
     @Test
-    fun awayFromHome_theOtherPcsStayAndSayThatTheyCannotStream() {
+    fun awayFromHome_aPcIsOnlyRefusedOnThePathThroughTailscale() {
         client.refusalAwayFromHome = { ip -> "Only desk can stream away from home.".takeIf { ip == nas.ip } }
         client.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop), 0)) }
         location.value = NetworkLocation.WAN
         show(pick = nas)
+        showsNot("Only desk can stream away from home.")
+        composeRule.runOnIdle { viewModel.setTransportMode(StreamTransportMode.TAILNET) }
+        composeRule.waitForIdle()
         shows("Only desk can stream away from home.")
         press("desk")
         shows("Away from home, through Tailscale")
+    }
+
+    @Test
+    fun aLayoutThatPicksElsewhere_offersNoOtherPcsButTheSameStatusAndWake() {
+        hosts = hosts.copy(
+            hosts = listOf(LaunchHost(desk, HostStatus.SLEEPING, canWake = true), LaunchHost(nas, HostStatus.ONLINE)),
+            pickHere = false,
+        )
+        show()
+        shows("Asleep")
+        showsNot("nas")
+        client.fail(StreamFailure.NO_ANSWER, "timeout", hostIp = desk.ip)
+        composeRule.waitForIdle()
+        showsNot("nas")
+        press("Wake it")
+        assertEquals(listOf(desk), woken)
     }
 
     @Test

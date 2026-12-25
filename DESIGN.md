@@ -72,7 +72,7 @@ No shadows. Elevation is the tone ladder panel -> tile -> control plus the inner
 | fast | tween 150ms, CubicBezier(0.2,0,0,1) | color, opacity, icon swap |
 | standard | tween 260ms, CubicBezier(0.2,0,0,1) | sheet/menu enter, tab indicator slide |
 | exit | tween 150ms, CubicBezier(0.3,0,1,1) | anything leaving |
-| emphasized | tween 400ms, CubicBezier(0.05,0.7,0.1,1) | launch card -> live stream crossfade, header collapse |
+| emphasized | tween 400ms, CubicBezier(0.05,0.7,0.1,1) | launch screen -> live stream crossfade, header collapse |
 | value | animateIntAsState 250ms | telemetry digits roll |
 Menus grow from their trigger (transformOrigin). Exits faster than entrances. No infinite animation
 except the connecting spinner. Reduced motion (ANIMATOR_DURATION_SCALE == 0 or user toggle):
@@ -95,7 +95,7 @@ the case in the Full Space panels, detached windows and Tree, `HelixMenu` falls 
   fill. Say what is lost when the label alone does not.
 - **Page**: `PanelPages` and `PanelPage`. Covers the panel, with a header and Back. An editor asks before it drops text.
 Still dialogs until their own step, and never on the glasses: media and settings on the phone and in Home Space,
-the settings sheet of the phone stream, the Tailscale sign-in and Tree.
+the app's own Tailscale sign-in and Tree. The stream has none: its settings are a page over the launch screen.
 
 ## Components
 **Rail and detail** (`RailDetail`): from 560dp a rail of names beside the detail; below that the list, then the detail
@@ -117,17 +117,17 @@ selected state.
 - Primary: fill primary, text onPrimary, 56 XR / 48 phone. One per region.
 - Secondary: control fill, text onSurface, control edge, 48.
 - Tertiary: text only, HelixTextStrong, 48 touch.
-- Destructive: tertiary in error color, placed in its own section >=24dp from other actions, never in the
-  launch card. Asks in place first (see Menus, questions and pages).
+- Destructive: tertiary in error color, placed in its own section >=24dp from other actions, never on the
+  launch screen. Asks in place first (see Menus, questions and pages).
 - Pending: spinner replaces icon, label stays, width locked; disabled until resolved.
 **Cards**: tile fill and edge, radius 16 (XR) / 12 (phone), padding 16/24, no nesting cards in cards.
 **Hover and press**: a layer of the control's own text colour, 10% on hover and 18% on press. The glasses have no eye
 tracking, so hover is ours to draw.
-**Segmented control** (codec, path): SingleChoiceSegmentedButtonRow, 48dp, settings sheet only.
+**Segmented control** (codec, path): SingleChoiceSegmentedButtonRow, 48dp, only on the stream settings page.
 **Status indicators**: dot 8dp + text label always; no pulse. Host up/down = dot + "up"/"down" text in
 detail views; in chips the dot shape is filled (up) vs hollow (down).
 **Empty states**: one line saying what is missing + one action. No illustration, no paragraph.
-- No hosts: "No hosts from Termix" + Secondary "Refresh".
-- No apps on host: "Host returned no apps" + Secondary "Retry".
+- No PCs on the launch screen: "No PCs to stream from" + Secondary "Refresh".
+- No apps on a PC: "<PC> lists no apps" + Secondary "Try again".
 - No alerts: "No active alerts" + caption "Checked 2 min ago".
-- Stream error: message from mapping table + Primary "Retry" + Tertiary "Details".
+- Stream error: what happened, what it means + Primary "Retry" or "Try again" + Secondary "Stream settings".

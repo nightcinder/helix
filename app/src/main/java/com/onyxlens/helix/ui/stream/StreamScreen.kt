@@ -63,7 +63,8 @@ private const val LOCATION_WAIT_MS = 2_000L
 
 /**
  * The stream. While no picture runs, the launch screen covers the black area; the stream settings are a page over it.
- * [launchHosts] gives the PCs to pick from (null where the layout picks them elsewhere).
+ * [launchHosts] gives the PCs and how they are right now, see [rememberLaunchHosts]. It is only called while the launch
+ * screen shows. There is no default: without it the screen would say things about a PC that are long past.
  * [controlsInHeader] is true where the layout's header / dock hosts the streaming controls (Keys, Clipboard,
  * Disconnect). Layouts without such a header (Tree, detached window, glasses) leave it false and get the same
  * controls in a slim bar above the video, never over it, so all four desktop corners stay clear.
@@ -72,8 +73,8 @@ private const val LOCATION_WAIT_MS = 2_000L
 @Composable
 fun StreamScreen(
     viewModel: StreamViewModel,
+    launchHosts: @Composable () -> LaunchHosts,
     modifier: Modifier = Modifier,
-    launchHosts: (@Composable () -> LaunchHosts)? = null,
     controlsInHeader: Boolean = false,
     phone: Boolean = false,
 ) {
@@ -152,7 +153,7 @@ private fun SlimControlBar(viewModel: StreamViewModel) {
 private fun BeforeTheStream(
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    launchHosts: (@Composable () -> LaunchHosts)?,
+    launchHosts: @Composable () -> LaunchHosts,
     focus: StreamFocus,
 ) {
     var settings by remember { mutableStateOf(false) }
@@ -169,7 +170,7 @@ private fun BeforeTheStream(
         LaunchScreen(
             viewModel = viewModel,
             uiState = uiState,
-            hosts = launchHosts?.invoke(),
+            hosts = launchHosts(),
             away = location == NetworkLocation.WAN,
             onOpenSettings = { settings = true },
             focus = focus,

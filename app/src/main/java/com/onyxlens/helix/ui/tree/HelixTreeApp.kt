@@ -115,7 +115,6 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import com.onyxlens.helix.ui.stream.StreamScreen
 import kotlinx.coroutines.launch
 
 private const val TREE_WIDTH_DP = 320
@@ -144,10 +143,10 @@ fun rememberTreeWiring(
     streamViewModel: StreamViewModel,
     treeViewModel: TreeViewModel,
     treeUiState: TreeUiState,
+    monitoringViewModel: MonitoringViewModel?,
     effectiveTabs: TabsState = treeUiState.tabs,
     inFullSpace: Boolean = false,
     onToggleStreamPopOut: (() -> Unit)? = null,
-    monitoringViewModel: MonitoringViewModel? = null,
     monitoringUiState: MonitoringUiState = MonitoringUiState(),
     onEnsureTabsVisible: (() -> Unit)? = null,
 ): TreeWiring {
@@ -388,9 +387,9 @@ fun HelixTreeApp(
     onDetachWindow: (String) -> Unit,
     onRequestFullSpace: () -> Unit,
     onRequestHomeSpace: () -> Unit,
+    monitoringViewModel: MonitoringViewModel?,
     modifier: Modifier = Modifier,
     initialPanelId: String? = null,
-    monitoringViewModel: MonitoringViewModel? = null,
     onOpenTrackpad: (() -> Unit)? = null,
 ) {
     val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
@@ -640,8 +639,8 @@ fun DetachedTreeWorkspace(
     terminalViewModel: TerminalViewModel,
     streamViewModel: StreamViewModel,
     treeViewModel: TreeViewModel,
+    monitoringViewModel: MonitoringViewModel?,
     modifier: Modifier = Modifier,
-    monitoringViewModel: MonitoringViewModel? = null,
 ) {
     val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val treeUiState by treeViewModel.uiState.collectAsStateWithLifecycle()
@@ -929,10 +928,7 @@ private fun FullSpaceLayout(
                     shape = RoundedCornerShape(if (isActivelyStreaming) 0.dp else CornerMedium),
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        StreamScreen(
-                            viewModel = env.stream,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        TreeStream(env)
                         if (!isActivelyStreaming) {
                             IconButton(
                                 onClick = { env.onToggleStreamPopOut?.invoke() },

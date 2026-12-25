@@ -106,7 +106,7 @@ enum class StreamFailure {
     /** Nothing answered at the PC's address. */
     NO_ANSWER,
 
-    /** The PC answered and said no; the error text is its reason. */
+    /** The PC answered, but it did not start the app; the error text says why. */
     REFUSED,
 
     /** The PC does not know this device, and pairing needs somebody at the PC. */

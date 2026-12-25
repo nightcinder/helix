@@ -6,6 +6,7 @@ import com.onyxlens.helix.core.model.ClipboardSource
 import com.onyxlens.helix.core.model.ClipboardSyncState
 import com.onyxlens.helix.core.model.HostApp
 import com.onyxlens.helix.core.model.HostAppCatalog
+import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
@@ -467,6 +468,84 @@ class StreamViewModelTest {
         viewModel.selectHost(streamHost)
         advanceUntilIdle()
         assertEquals(7, viewModel.uiState.value.config.appId)
+    }
+
+    @Test
+    fun theSamePcPickedAgain_keepsWhatTheScreenSaysAboutIt() = runTest {
+        streamClient.discovery = { AppDiscovery.Loaded(HostAppCatalog(listOf(desktop, remoteMonitor), 0)) }
+        viewModel.selectHost(streamHost)
+        val page = "https://login.example.com/a"
+        for (failure in listOf(StreamFailure.NO_ANSWER, StreamFailure.TAILSCALE_SIGN_IN)) {
+            streamClient.fail(failure, "it went wrong", hostIp = streamHost.ip, loginUrl = page)
+            advanceUntilIdle()
+            val before = viewModel.uiState.value
+
+            // Termix knows it under another name and with another status by now.
+            val renamed = streamHost.copy(name = failure.name, status = HostStatus.ONLINE)
+            viewModel.selectHost(renamed)
+            val apps = viewModel.uiState.value.appPicker.apps
+            assertEquals("the list stays while it is read again", before.appPicker.apps, apps)
+            advanceUntilIdle()
+
+            val after = viewModel.uiState.value
+            assertEquals(before.streamState, after.streamState)
+            assertEquals("it went wrong", after.errorMessage)
+            assertEquals(renamed, after.selectedHost)
+        }
+        assertEquals(0, streamClient.disconnects)
+    }
+
+    @Test
+    fun theConfiguredPcPickedForTheFirstTime_isTheOneOnTheScreenAlready() = runTest {
+        val configured = streamHost.copy(ip = viewModel.uiState.value.config.hostIp)
+        streamClient.fail(StreamFailure.NO_ANSWER, "timeout", hostIp = configured.ip)
+        advanceUntilIdle()
+        viewModel.selectHost(configured)
+        advanceUntilIdle()
+        assertEquals(StreamFailure.NO_ANSWER, viewModel.uiState.value.streamState.failure)
+    }
+
+    @Test
+    fun aNewAddressOrAnotherEntry_isAnotherPc() = runTest {
+        val moved = streamHost.copy(ip = "192.0.2.21")
+        val sameAddress = otherHost.copy(ip = moved.ip)
+        streamClient.refusalAwayFromHome = { ip -> "not $ip" }
+        viewModel.selectHost(streamHost)
+        for (host in listOf(moved, sameAddress)) {
+            streamClient.fail(StreamFailure.NO_ANSWER, "timeout", hostIp = viewModel.uiState.value.config.hostIp)
+            advanceUntilIdle()
+            viewModel.selectHost(host)
+            advanceUntilIdle()
+            val state = viewModel.uiState.value
+            assertNull(state.errorMessage)
+            assertEquals(StreamConnectionStatus.Disconnected, state.streamState.status)
+            assertEquals(host.ip, state.config.hostIp)
+            assertEquals("not ${host.ip}", state.awayRefusal)
+        }
+    }
+
+    @Test
+    fun theSamePcPickedAgain_leavesItsRunningStreamAlone() = runTest {
+        viewModel.selectHost(streamHost)
+        viewModel.connect()
+        advanceUntilIdle()
+        viewModel.selectHost(streamHost)
+        advanceUntilIdle()
+        assertEquals(0, streamClient.disconnects)
+        assertEquals(StreamConnectionStatus.Connected, viewModel.uiState.value.streamState.status)
+    }
+
+    @Test
+    fun anotherPathWhileAnErrorShows_isForTheNextStart() = runTest {
+        viewModel.selectHost(streamHost)
+        streamClient.fail(StreamFailure.AWAY_FROM_HOME, "Only nas can stream.", hostIp = streamHost.ip)
+        advanceUntilIdle()
+        viewModel.setTransportMode(StreamTransportMode.DIRECT_UDP)
+        advanceUntilIdle()
+        assertEquals(StreamFailure.AWAY_FROM_HOME, viewModel.uiState.value.streamState.failure)
+        viewModel.connect()
+        advanceUntilIdle()
+        assertEquals(StreamTransportMode.DIRECT_UDP, streamClient.lastConnectedConfig?.transportMode)
     }
 
     @Test

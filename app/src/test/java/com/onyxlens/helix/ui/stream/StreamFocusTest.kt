@@ -73,6 +73,7 @@ class StreamFocusTest {
     private val viewModel by lazy { StreamViewModel(client, FakeClipboardBridge()) }
     private val hosts = LaunchHosts(
         hosts = listOf(LaunchHost(desk, HostStatus.ONLINE)),
+        pickHere = true,
         loading = false,
         failed = false,
         onRefresh = {},

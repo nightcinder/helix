@@ -29,16 +29,16 @@ internal fun NoHosts(view: LaunchView.NoHosts, onRefresh: () -> Unit) {
 }
 
 @Composable
-internal fun ChooseHost(hosts: LaunchHosts?, onPick: (TermixHost) -> Unit) {
-    Message("Choose a PC", if (hosts == null) "Pick one from your hosts to stream it." else null)
-    HostRow(hosts, selectedId = null, onPick = onPick)
+internal fun ChooseHost(hosts: LaunchHosts, onPick: (TermixHost) -> Unit) {
+    Message("Choose a PC", if (hosts.pickHere) null else "Pick one from your hosts to stream it.")
+    if (hosts.pickHere) HostRow(hosts, selectedId = null, onPick = onPick)
 }
 
 @Composable
 internal fun NoApps(
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     view: LaunchView.NoApps,
 ) {
     val host = launchHost(uiState, hosts)?.host
@@ -47,7 +47,7 @@ internal fun NoApps(
         "Check the app list in Sunshine or Vibepollo.",
     )
     HelixButton("Try again", viewModel::refreshApps, variant = HelixButtonVariant.Secondary, pending = view.loading)
-    if (hosts != null) HostRow(hosts, host?.id, viewModel::selectHost)
+    if (hosts.pickHere) HostRow(hosts, host?.id, viewModel::selectHost)
 }
 
 /** Two different things to do with a PC that is busy, and a way out of both. */
@@ -55,7 +55,7 @@ internal fun NoApps(
 internal fun AppRunning(
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     view: LaunchView.AppRunning,
     actions: LaunchActions,
 ) {
@@ -80,40 +80,38 @@ internal fun AppRunning(
     }
 }
 
-/** The sign-in happens in the browser. Helix cannot see it end, so the button becomes the way back to the stream. */
+/**
+ * The sign-in happens in a browser: from here, from the question the app itself asks, or on another device. So the way
+ * back to the stream is always there, and the buttons keep their places under a double tap.
+ */
 @Composable
 internal fun SignIn(view: LaunchView.SignIn, onTryAgain: () -> Unit, onNotNow: () -> Unit) {
     val browser = LocalUriHandler.current
-    var opened by remember(view.url) { mutableStateOf(false) }
     var noBrowser by remember(view.url) { mutableStateOf(false) }
     val openPage: () -> Unit = {
         // Nothing can open the page on a device without a browser: the handler throws then.
-        val worked = runCatching { browser.openUri(view.url) }.isSuccess
-        opened = worked
-        noBrowser = !worked
+        noBrowser = runCatching { browser.openUri(view.url) }.isFailure
     }
     Message(
         "Tailscale needs you",
-        when {
-            noBrowser -> "No browser here can open the sign-in. Open this page on another device: ${view.url}"
-            opened -> "When you have signed in, start the stream again."
-            else -> "Sign in once so Helix can reach home from here."
+        if (noBrowser) {
+            "No browser here can open the sign-in. Open this page on another device, then start again: ${view.url}"
+        } else {
+            "Sign in once so Helix can reach home from here. Then start again."
         },
     )
-    if (opened) {
-        BigButton("Start again", onTryAgain)
-        HelixButton("Open sign-in again", openPage, variant = HelixButtonVariant.Secondary)
-    } else {
-        BigButton("Open sign-in", openPage)
+    BigButton("Open sign-in", openPage)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HelixButton("Start again", onTryAgain, variant = HelixButtonVariant.Secondary)
+        HelixButton("Not now", onNotNow, variant = HelixButtonVariant.Tertiary)
     }
-    HelixButton("Not now", onNotNow, variant = HelixButtonVariant.Tertiary)
 }
 
 @Composable
 internal fun Failed(
     viewModel: StreamViewModel,
     uiState: StreamViewportState,
-    hosts: LaunchHosts?,
+    hosts: LaunchHosts,
     view: LaunchView.Failed,
     actions: LaunchActions,
 ) {
@@ -121,9 +119,9 @@ internal fun Failed(
     Message(view.copy.title, view.copy.detail, view.copy.technical)
     BigButton(view.copy.retry, actions.start)
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (view.copy.offerWake && host != null && hosts != null) WakeButton(hosts, host)
+        if (view.copy.offerWake && host != null) WakeButton(hosts, host)
         HelixButton("Stream settings", actions.openSettings, variant = HelixButtonVariant.Secondary)
     }
     // The other PCs stay in reach when this one cannot be streamed from.
-    if (hosts != null) HostRow(hosts, host?.host?.id, viewModel::selectHost)
+    if (hosts.pickHere) HostRow(hosts, host?.host?.id, viewModel::selectHost)
 }

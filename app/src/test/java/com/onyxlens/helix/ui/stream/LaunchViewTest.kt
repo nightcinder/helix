@@ -7,6 +7,7 @@ import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamFailure
+import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.AppListStatus
 import com.onyxlens.helix.ui.state.AppPickerState
@@ -30,8 +31,10 @@ class LaunchViewTest {
         canWake: Boolean = false,
         loading: Boolean = false,
         failed: Boolean = false,
+        pickHere: Boolean = true,
     ) = LaunchHosts(
         hosts = listOf(LaunchHost(desk, status, canWake), LaunchHost(nas, HostStatus.ONLINE)),
+        pickHere = pickHere,
         loading = loading,
         failed = failed,
         onRefresh = {},
@@ -42,9 +45,10 @@ class LaunchViewTest {
         state: StreamConnectionState = StreamConnectionState(),
         apps: AppPickerState = AppPickerState(),
         awayRefusal: String? = null,
+        path: StreamTransportMode = StreamTransportMode.AUTO,
     ) = StreamViewportState(
         streamState = state,
-        config = StreamConfig(hostIp = desk.ip, appId = 1, appTitle = "Desktop"),
+        config = StreamConfig(hostIp = desk.ip, appId = 1, appTitle = "Desktop", transportMode = path),
         selectedHost = desk,
         appPicker = apps,
         awayRefusal = awayRefusal,
@@ -65,12 +69,12 @@ class LaunchViewTest {
 
     private fun view(
         ui: StreamViewportState,
-        hosts: LaunchHosts? = hosts(),
+        hosts: LaunchHosts = hosts(),
         asked: Boolean = false,
         away: Boolean = false,
     ) = launchView(ui, hosts, askedAboutApp = asked, away = away)
 
-    private fun failure(ui: StreamViewportState, hosts: LaunchHosts? = hosts()) =
+    private fun failure(ui: StreamViewportState, hosts: LaunchHosts = hosts()) =
         (view(ui, hosts) as LaunchView.Failed).copy
 
     private fun hint(view: LaunchView) = (view as LaunchView.Ready).hint
@@ -83,7 +87,7 @@ class LaunchViewTest {
         assertEquals(LaunchView.NoHosts(loading = true, failed = false), view(nobody, none.copy(loading = true)))
         assertEquals(LaunchView.NoHosts(loading = false, failed = true), view(nobody, none.copy(failed = true)))
         assertEquals(LaunchView.ChooseHost, view(nobody))
-        assertEquals("a layout that picks elsewhere", LaunchView.ChooseHost, view(nobody, hosts = null))
+        assertEquals("a layout that picks elsewhere", LaunchView.ChooseHost, view(nobody, hosts(pickHere = false)))
     }
 
     @Test
@@ -104,11 +108,77 @@ class LaunchViewTest {
     }
 
     @Test
-    fun awayFromHome_itSaysWhichPcCanStream() {
+    fun aRefusalIsOnlySaidBeforehand_whereNoOtherWayIsTried() {
         val refusal = "Only desk can stream away from home."
-        assertEquals(refusal, hint(view(picked(awayRefusal = refusal), away = true)))
-        assertNull("at home it does not matter", hint(view(picked(awayRefusal = refusal))))
-        assertEquals("Away from home, through Tailscale", hint(view(picked(), away = true)))
+        for (away in listOf(true, false)) {
+            val forced = picked(awayRefusal = refusal, path = StreamTransportMode.TAILNET)
+            assertEquals("Start always takes this path", refusal, hint(view(forced, away = away)))
+            for (path in listOf(StreamTransportMode.AUTO, StreamTransportMode.DIRECT_UDP)) {
+                val ui = picked(awayRefusal = refusal, path = path)
+                assertNull("the direct way may be open", hint(view(ui, away = away)))
+            }
+        }
+    }
+
+    @Test
+    fun aRefusalThatAStartEndedIn_isShown() {
+        val refusal = "Only nas can stream away from home."
+        val copy = failure(picked(error(StreamFailure.AWAY_FROM_HOME, refusal), awayRefusal = refusal))
+        assertEquals("desk cannot stream from here", copy.title)
+        assertEquals(refusal, copy.detail)
+    }
+
+    @Test
+    fun awayFromHome_itSaysHowTheStreamGetsThere() {
+        assertEquals("Away from home, through Tailscale if needed", hint(view(picked(), away = true)))
+        val forced = picked(path = StreamTransportMode.TAILNET)
+        assertEquals("Away from home, through Tailscale", hint(view(forced, away = true)))
+        assertNull(hint(view(picked(path = StreamTransportMode.DIRECT_UDP), away = true)))
+        assertNull(hint(view(picked())))
+    }
+
+    @Test
+    fun awayFromHome_theHintsAboutThePcAreNotHidden() {
+        fun away(status: AppListStatus) =
+            hint(view(picked(apps = AppPickerState(status), awayRefusal = "Only nas can stream."), away = true))
+        assertEquals("Not paired yet. Start shows a PIN to type on desk.", away(AppListStatus.Unpaired))
+        assertEquals("desk did not send its app list. Start opens Desktop.", away(AppListStatus.Error))
+    }
+
+    @Test
+    fun whatTermixSaysNow_countsAndNotWhatItSaidWhenThePcWasPicked() {
+        val atThePick = picked().copy(selectedHost = desk.copy(name = "old name", status = HostStatus.OFFLINE))
+        for (pickHere in listOf(true, false)) {
+            val now = hosts(HostStatus.ONLINE, pickHere = pickHere)
+            assertNull(hint(view(atThePick, now)))
+            assertEquals("desk", launchHost(atThePick, now)?.host?.displayName)
+            assertEquals("Off or asleep", hint(view(picked(), hosts(HostStatus.OFFLINE, pickHere = pickHere))))
+        }
+    }
+
+    @Test
+    fun aPcThatIsNotInTheList_keepsItsErrorAndNobodyKnowsItsStatus() {
+        val offAtThePick = picked().copy(selectedHost = desk.copy(status = HostStatus.OFFLINE))
+        val none = hosts().copy(hosts = emptyList())
+        for (list in listOf(none, none.copy(loading = true), none.copy(failed = true))) {
+            assertNull(hint(view(offAtThePick, list)))
+            val copy = failure(offAtThePick.copy(streamState = error(StreamFailure.NO_ANSWER)), list)
+            assertEquals("desk did not respond", copy.title)
+            assertFalse(copy.offerWake)
+        }
+    }
+
+    @Test
+    fun onlyALayoutThatPicksHere_offersTheOtherPcs() {
+        assertEquals(listOf(desk, nas), hosts().choices.map { it.host })
+        assertTrue(hosts(pickHere = false).choices.isEmpty())
+    }
+
+    @Test
+    fun aPcThatSaidSomething_isNotCalledSilent() {
+        val copy = failure(picked(error(StreamFailure.REFUSED, "The PC did not accept the secure connection.")))
+        assertEquals("desk did not start Desktop", copy.title)
+        assertEquals("The PC did not accept the secure connection.", copy.detail)
     }
 
     @Test

@@ -13,7 +13,6 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.stream.nv.NvCrypto
 import com.onyxlens.helix.stream.nv.NvGateway
-import com.onyxlens.helix.stream.nv.NvHttpException
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.PairResult
@@ -116,6 +115,7 @@ internal class DualPathMoonlightClient(
     }
 
     private suspend fun connectNative(config: StreamConfig, mode: StreamTransportMode) {
+        var answered = false
         try {
             if (mode == StreamTransportMode.TAILNET) setStage("Connecting to Tailscale")
             val gateway = routes.gateway(mode, config.hostIp)
@@ -126,7 +126,9 @@ internal class DualPathMoonlightClient(
 
             val host = config.hostIp
             setStage("Checking pairing")
-            if (gateway.checkPairing(host) is PairingCheck.NotPaired && !runPairing(gateway, host)) return
+            val pairing = gateway.checkPairing(host)
+            answered = true
+            if (pairing is PairingCheck.NotPaired && !runPairing(gateway, host)) return
 
             setStage("Launching session on host")
             val launch = gateway.launch(host, config, nativeBridge.launchQueryParameters())
@@ -135,7 +137,7 @@ internal class DualPathMoonlightClient(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: IOException) {
-            failStream(e)
+            failStream(e, answered)
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "The stream did not start", e)
             failStream(StreamFailure.ENGINE, "Stream setup failed")
@@ -167,7 +169,7 @@ internal class DualPathMoonlightClient(
             throw ce
         } catch (e: IOException) {
             Log.w(TAG, "Pairing failed", e)
-            PairResult.Failed(e.inWords())
+            PairResult.Failed(e.inWords(answered = true))
         }
         return when (result) {
             is PairResult.Paired -> {
@@ -313,14 +315,10 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    private fun failStream(error: IOException) {
+    private fun failStream(error: IOException, answered: Boolean) {
         Log.w(TAG, "The stream did not start", error)
-        val message = error.inWords()
-        when (error) {
-            is StreamRouteException -> failStream(error.failure, message, error.loginUrl)
-            is NvHttpException -> failStream(StreamFailure.REFUSED, message)
-            else -> failStream(StreamFailure.NO_ANSWER, message)
-        }
+        val loginUrl = (error as? StreamRouteException)?.loginUrl
+        failStream(error.toFailure(answered), error.inWords(answered), loginUrl)
     }
 
     private fun failStream(failure: StreamFailure, message: String, loginUrl: String? = null) {

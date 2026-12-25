@@ -247,7 +247,7 @@ fun AndroidXrCockpitScreen(
                     if (slotLayout.centerHostContent) {
                         mediaHost.Content(slotState(MediaPlacement.CENTER), Modifier.fillMaxSize())
                     } else {
-                        // Chrome-free: just the video well (and its launch card). Status and controls are in the dock.
+                        // Chrome-free: just the video well or its launch screen. Status and controls are in the dock.
                         CenterPanel(
                             streamViewModel = streamViewModel,
                             dashboardViewModel = dashboardViewModel,
