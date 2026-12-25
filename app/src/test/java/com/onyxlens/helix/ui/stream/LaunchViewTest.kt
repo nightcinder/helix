@@ -211,7 +211,14 @@ class LaunchViewTest {
         assertEquals("desk did not start Desktop", failure(picked(refused)).title)
         assertEquals("Game is running", failure(picked(refused)).detail)
         val running = AppPickerState(AppListStatus.Loaded, HostAppCatalog(listOf(desktop, game), currentGame = 5))
-        assertEquals(LaunchView.AppRunning("Game"), view(picked(refused, running)))
+        val asked = view(picked(refused, running)) as LaunchView.AppRunning
+        assertEquals("Game", asked.title)
+        assertEquals("the failure is still told", "Game is running", asked.failed?.detail)
+
+        for (status in listOf(AppListStatus.Error, AppListStatus.Loading)) {
+            val old = running.copy(status = status)
+            assertEquals("an old list: $status", "Game is running", failure(picked(refused, old)).detail)
+        }
     }
 
     @Test

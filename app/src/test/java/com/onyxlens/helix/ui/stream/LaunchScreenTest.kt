@@ -232,6 +232,21 @@ class LaunchScreenTest {
     }
 
     @Test
+    fun closingTheOtherAppFails_saysWhy_andAsksAgain() {
+        runs(game)
+        show()
+        press("Start")
+        press("Close it and open Desktop")
+        client.fail(StreamFailure.REFUSED, "The PC did not close the app", hostIp = desk.ip)
+        composeRule.waitForIdle()
+        shows("Game is running on desk")
+        shows("desk did not start Desktop")
+        shows("The PC did not close the app")
+        press("Close it and open Desktop")
+        assertEquals(true, client.lastConnectedConfig?.replaceRunningApp)
+    }
+
+    @Test
     fun connecting_canBeCancelled() {
         show()
         client._state.value =

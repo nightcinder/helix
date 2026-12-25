@@ -59,8 +59,11 @@ internal sealed interface LaunchView {
 
     data class NoApps(val loading: Boolean) : LaunchView
 
-    /** Another app runs on the PC. [title] is null when the PC does not list the app that runs. */
-    data class AppRunning(val title: String?) : LaunchView
+    /**
+     * Another app runs on the PC. [title] is null when the PC does not list the app that runs. [failed] is set when a
+     * start did not work: whoever chose to close that app must hear that it is still there, and why.
+     */
+    data class AppRunning(val title: String?, val failed: FailureCopy? = null) : LaunchView
 
     data class Pairing(val pin: String) : LaunchView
 
@@ -146,12 +149,15 @@ private fun restingView(
 private fun failedView(ui: StreamViewportState, name: String, host: LaunchHost?): LaunchView {
     val session = ui.streamState
     val loginUrl = session.loginUrl
+    val copy = failureCopy(session, name, ui.config.appTitle, host)
+    val listIsNew = ui.appPicker.status == AppListStatus.Loaded
     return when {
         session.failure == StreamFailure.TAILSCALE_SIGN_IN && loginUrl != null -> LaunchView.SignIn(loginUrl)
-        // The PC said no because of an app that was not running when the list was read. Now it is known.
-        session.failure == StreamFailure.REFUSED && otherAppRunning(ui) ->
-            LaunchView.AppRunning(ui.appPicker.catalog?.runningApp?.title)
-        else -> LaunchView.Failed(failureCopy(session, name, ui.config.appTitle, host))
+        // The PC said no because of an app that was not running when the list was read. Now it is known. A list that
+        // could not be read again proves nothing about what runs.
+        session.failure == StreamFailure.REFUSED && listIsNew && otherAppRunning(ui) ->
+            LaunchView.AppRunning(ui.appPicker.catalog?.runningApp?.title, copy)
+        else -> LaunchView.Failed(copy)
     }
 }
 

@@ -68,7 +68,7 @@ internal fun AppRunning(
         actions.takeFocus()
         answer(action)
     }
-    Message("${view.title ?: "Another app"} is running on $name", null)
+    Message("${view.title ?: "Another app"} is running on $name", view.failed?.title, view.failed?.detail)
     if (view.title != null) BigButton("Resume ${view.title}", { startWith(viewModel::resumeRunningApp) })
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         HelixButton(
