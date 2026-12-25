@@ -124,7 +124,7 @@ private data class LevelLook(
     val text: String,
     val fill: Color,
     val glow: Color,
-    val toggleLabel: String,
+    val toggleLabel: String?,
     val on: Boolean = percent > 0,
     val dimmable: Boolean = true,
     val answers: Boolean = true,
@@ -147,7 +147,8 @@ internal fun LevelTile(view: HouseView, tile: HouseTile.Level) {
         text = levelText(tile, percent),
         fill = fillOf(tile.kind, percent),
         glow = glowOf(tile.kind),
-        toggleLabel = "$toggle ${tile.name}",
+        // One that does not answer cannot be pressed, so its icon says nothing.
+        toggleLabel = if (tile.answers) "$toggle ${tile.name}" else null,
         dimmable = tile.dimmable,
         answers = tile.answers,
     )

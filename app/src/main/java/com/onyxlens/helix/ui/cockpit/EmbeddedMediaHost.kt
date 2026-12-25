@@ -112,28 +112,24 @@ data class MediaSlotLayout(
     val compact: CompactSlotKind,
     /** Host content layered in the centre panel (expanded / watching state). */
     val centerHostContent: Boolean,
-    /** The Moonlight stream drops into the small slot with a Swap back button. */
-    val streamInSlot: Boolean,
 )
 
 /** Whether Media is open after a press on its button, which is also lit for a watched video: one press ends both. */
 fun mediaAfterPress(mediaVisible: Boolean, watching: Boolean): Boolean = !mediaVisible && !watching
 
 /**
- * Pure placement rules for the three positions: compact slot, centre (expanded) and the swap-with-Moonlight state.
- * [mediaVisible] is the dock Media toggle, [available] whether the host has anything to show, [streaming] whether a
- * stream is under way. Without one there is nothing to swap with, so the small slot keeps Media next to the video.
+ * Pure placement rules for the two positions: compact slot and centre (expanded). A stream that starts ends the second.
+ * [mediaVisible] is the dock Media toggle, [available] whether the host has anything to show.
  */
 fun mediaSlotLayout(
     mode: MediaSlotMode,
     mediaVisible: Boolean,
     available: Boolean,
     hostProvidesOwnSurface: Boolean,
-    streaming: Boolean,
 ): MediaSlotLayout {
     val watching = mode == MediaSlotMode.WATCHING
     val compact = when {
-        (watching && streaming) || !mediaVisible || !available -> CompactSlotKind.NONE
+        !mediaVisible || !available -> CompactSlotKind.NONE
         watching -> CompactSlotKind.CONTENT
         mode == MediaSlotMode.MUSIC -> CompactSlotKind.CONTENT
         hostProvidesOwnSurface -> CompactSlotKind.CONTENT_WITH_VIDEO
@@ -142,6 +138,5 @@ fun mediaSlotLayout(
     return MediaSlotLayout(
         compact = compact,
         centerHostContent = watching,
-        streamInSlot = watching && streaming,
     )
 }

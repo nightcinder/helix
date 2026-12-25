@@ -43,28 +43,15 @@ class SettingsMediaPlacementTest {
     }
 
     @Test
-    fun fullSpace_mediaSlotLayout_keepsMediaRailNextToEnlargedVideoWithoutStream() {
+    fun fullSpace_mediaSlotLayout_keepsMediaRailNextToEnlargedVideo() {
         val watchingIdle = mediaSlotLayout(
             mode = MediaSlotMode.WATCHING,
             mediaVisible = true,
             available = true,
             hostProvidesOwnSurface = true,
-            streaming = false,
         )
         assertEquals(CompactSlotKind.CONTENT, watchingIdle.compact)
         assertTrue(watchingIdle.centerHostContent)
-        assertFalse(watchingIdle.streamInSlot)
-
-        val watchingStreaming = mediaSlotLayout(
-            mode = MediaSlotMode.WATCHING,
-            mediaVisible = true,
-            available = true,
-            hostProvidesOwnSurface = true,
-            streaming = true,
-        )
-        assertEquals(CompactSlotKind.NONE, watchingStreaming.compact)
-        assertTrue(watchingStreaming.centerHostContent)
-        assertTrue(watchingStreaming.streamInSlot)
     }
 
     @Test

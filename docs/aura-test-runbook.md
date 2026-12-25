@@ -43,18 +43,18 @@ different key. Stop and report it; do not uninstall without asking.
 Record pass/fail per step. Stop a section on the first failure and capture (section 6).
 
 ### A. Launch and sign-in
-1. App opens with no crash. **Pass:** auth screen shows the layout selector (Panels (Default) / Tree).
+1. App opens with no crash. **Pass:** the sign-in screen shows, or the cockpit when somebody was signed in.
 2. Sign in with the passkey (SSO). **Pass:** lands in the cockpit; no browser dead-end.
 
 ### B. Tree and Panels switcher (Epic 2)
-3. Select **Tree**, sign in. **Pass:** Tree cockpit renders with live hosts.
-4. Switch to **Panels** and back using the switcher. **Pass:** each switch keeps the session, no restart, data stays live.
+3. In **Settings > Layout**, pick **Tree**. **Pass:** Tree cockpit renders with live hosts.
+4. Switch to **Panels** and back on the same page. **Pass:** each switch keeps the session, no restart, data stays live.
 
 ### C. Spotify (1A)
-5. Tap **Open Spotify** (music-note icon). **Pass:** the mini-player opens in Full Space.
-6. First time only: Connect (OAuth2 PKCE). **Pass:** browser round trip returns via `com.onyxlens.helix://spotify-callback` and devices list.
-7. Pick a device, play, pause, skip. **Pass:** playback follows; with the list empty it says "No Connect devices available."
-8. Close with the X. **Pass:** panel closes, playback state is not lost.
+5. In the **Media** panel, tap **Spotify**. **Pass:** the Spotify page opens in the panel.
+6. First time only: **Connect Spotify** (OAuth2 PKCE). **Pass:** the browser round trip returns via `com.onyxlens.helix://spotify-callback` and the library shows.
+7. Play a song, pause, skip and click on the time bar. **Pass:** playback follows.
+8. Tap **Change source**. **Pass:** the source chooser is back and the music keeps playing.
 
 ### D. Media3 video panel (1B and 1C)
 9. Media panel: sign in to Jellyfin (Quick Connect) and Plex (PIN). **Pass:** both show signed in.
