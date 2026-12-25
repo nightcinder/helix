@@ -1,62 +1,52 @@
 package com.onyxlens.helix.ui.panels
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
-import com.onyxlens.helix.ui.cockpit.SectionLabel
-import com.onyxlens.helix.ui.parts.HelixMenu
-import com.onyxlens.helix.ui.parts.HelixMenuItem
-import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.snippets.SnippetFailure
+import com.onyxlens.helix.ui.snippets.SnippetOutput
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
+import com.onyxlens.helix.ui.snippets.snippetResultTitle
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SnippetRun
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
-import com.onyxlens.helix.ui.stream.offersWake
+import com.onyxlens.helix.ui.terminal.TerminalBarButton
 import com.onyxlens.helix.ui.terminal.TerminalScreen
+import com.onyxlens.helix.ui.terminal.TerminalTabBar
 import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.HelixError
-import com.onyxlens.helix.ui.theme.HelixHealthy
 import com.onyxlens.helix.ui.theme.HelixIcons
-import com.onyxlens.helix.ui.theme.HelixText
-import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
 
+/** From this width the sessions and the buttons stand in one row. */
+private val OneRowWidth = 320.dp
+
+/** One row of sessions, and under it the session, the hosts to open one on, or the snippets. */
+@Suppress("FunctionNaming", "LongParameterList") // Compose UI conventions.
 @Composable
 fun TerminalPanel(
     terminalViewModel: TerminalViewModel,
@@ -67,197 +57,161 @@ fun TerminalPanel(
     showSnippets: Boolean = true,
     monitoringViewModel: MonitoringViewModel? = null,
 ) {
-    val activeTabHostId by terminalViewModel.uiState.collectSliceWithLifecycle {
-        it.activeTab?.target?.hostId
-    }
+    val chrome by terminalViewModel.uiState.collectSliceWithLifecycle { it.toChromeState() }
+    val activeTab = chrome.activeTab
+    var hostsAsked by rememberSaveable { mutableStateOf(false) }
+    // A session that comes to the front, from here or from Workspace, is what the user wants to see.
+    LaunchedEffect(activeTab?.id) { hostsAsked = false }
     val snippetsOpen = nav.leftTab == LeftTab.SNIPPETS
-    BackHandler(enabled = snippetsOpen) { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }
+    val hostsOpen = !snippetsOpen && (hostsAsked || activeTab == null)
+    val showTerminal = { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }
+    // Without a session the list is all there is, and nobody chose it.
+    val hostsChosen = hostsOpen && activeTab != null
+    BackHandler(enabled = snippetsOpen || hostsChosen) {
+        hostsAsked = false
+        if (snippetsOpen) showTerminal()
+    }
     Column(modifier = modifier.fillMaxSize()) {
-        if (snippetsOpen) {
-            val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SectionLabel("Snippets", modifier = Modifier.weight(1f))
-                TextButton(onClick = { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }) {
-                    Text("Back to terminal", color = HelixText)
+        TerminalPanelHeader(
+            snippetsOpen = snippetsOpen.takeIf { showSnippets || it },
+            hostsChosen = hostsChosen,
+            onHosts = {
+                hostsAsked = !hostsOpen
+                if (snippetsOpen) showTerminal()
+            },
+            onSnippets = {
+                if (snippetsOpen) {
+                    showTerminal()
+                } else {
+                    dashboardViewModel.snippets.reset()
+                    onNavChange(nav.selectLeftTab(LeftTab.SNIPPETS))
                 }
-            }
-            SnippetsScreen(
-                state = dashboardViewModel.snippets,
-                snippets = dashboardUiState.snippets,
-                hosts = dashboardUiState.hosts,
-                firstHostId = PanelNavState.firstSnippetHostId(activeTabHostId, dashboardUiState.selectedHost?.id),
-                run = dashboardUiState.snippetRun,
-                onExecuteSnippet = dashboardViewModel::executeSnippet,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                onDismissOutput = dashboardViewModel::clearSnippetOutput,
-            )
-        } else {
-            SnippetResultLeaf(dashboardViewModel = dashboardViewModel)
-            TerminalScreen(
-                viewModel = terminalViewModel,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                tabBarActions = {
-                    TerminalTabBarActions(
-                        terminalViewModel = terminalViewModel,
-                        dashboardViewModel = dashboardViewModel,
-                        monitoringViewModel = monitoringViewModel,
-                        showSnippets = showSnippets,
-                        onOpenSnippets = {
-                            dashboardViewModel.snippets.reset()
-                            onNavChange(nav.selectLeftTab(LeftTab.SNIPPETS))
-                        },
-                    )
+            },
+        ) { place ->
+            TerminalTabBar(
+                tabs = chrome.tabs,
+                activeTabId = activeTab?.id.takeIf { !snippetsOpen && !hostsOpen },
+                isAlternateScreen = chrome.isAlternateScreen,
+                onSelectTab = {
+                    hostsAsked = false
+                    terminalViewModel.selectTab(it)
+                    if (snippetsOpen) showTerminal()
                 },
+                onCloseTab = terminalViewModel::closeTab,
+                modifier = place,
             )
         }
-    }
-}
-
-@Suppress("FunctionNaming") // Compose UI conventions.
-@Composable
-private fun SnippetResultLeaf(dashboardViewModel: DashboardViewModel) {
-    val run by dashboardViewModel.uiState.collectSliceWithLifecycle { it.snippetRun }
-    when (val ended = run) {
-        is SnippetRun.Answered -> SnippetResultCard(ended.result, dashboardViewModel::clearSnippetOutput)
-        is SnippetRun.Failed -> SnippetFailure(
-            ended.reason,
-            onDismiss = dashboardViewModel::clearSnippetOutput,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        SnippetRun.Idle, is SnippetRun.Running -> Unit
-    }
-}
-
-@Suppress("FunctionNaming") // Compose UI conventions.
-@Composable
-private fun TerminalTabBarActions(
-    terminalViewModel: TerminalViewModel,
-    dashboardViewModel: DashboardViewModel,
-    monitoringViewModel: MonitoringViewModel?,
-    showSnippets: Boolean,
-    onOpenSnippets: () -> Unit,
-) {
-    val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
-    val healthSummary by dashboardViewModel.uiState.collectSliceWithLifecycle { it.healthSummary }
-    val wolDevices by dashboardViewModel.uiState.collectSliceWithLifecycle { it.wolDevices }
-    val hostUpByKey = monitoringViewModel?.uiState?.collectSliceWithLifecycle {
-        it.snapshot.hostUpByKey
-    }?.value.orEmpty()
-
-    HostPickerButton(
-        hosts = hosts,
-        onOpenSsh = terminalViewModel::openHostSshTab,
-        onWake = dashboardViewModel::wakeHost,
-        showWake = { offersWake(it, resolveHostStatus(it, healthSummary, hostUpByKey), wolDevices) },
-    )
-    if (showSnippets) {
-        TextButton(
-            onClick = onOpenSnippets,
-            modifier = Modifier.height(DockTouchTarget),
-        ) {
-            Icon(HelixIcons.Play, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Snippets", color = HelixText, fontSize = 14.sp)
-        }
-    }
-}
-
-/** "+" on the terminal tab row: opens a host picker that starts an SSH session (wake button per host). */
-@Composable
-private fun HostPickerButton(
-    hosts: List<TermixHost>,
-    onOpenSsh: (TermixHost) -> Unit,
-    onWake: (TermixHost) -> Unit,
-    showWake: (TermixHost) -> Boolean,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(DockTouchTarget)) {
-            Icon(HelixIcons.Add, contentDescription = "New terminal session", tint = HelixTextStrong)
-        }
-        HelixMenu(expanded = open, onDismiss = { open = false }) {
-            if (hosts.isEmpty()) HelixMenuItem("No hosts available", onClick = { open = false }, enabled = false)
-            hosts.forEach { host ->
-                HelixMenuItem(
-                    label = host.displayName,
-                    icon = HelixIcons.Terminal,
-                    // Wake only for hosts that are down and can be woken: the rule of the launch screen.
-                    trailing = if (showWake(host)) {
-                        {
-                            IconButton(
-                                onClick = {
-                                    open = false
-                                    onWake(host)
-                                },
-                                modifier = Modifier.size(DockTouchTarget),
-                            ) {
-                                Icon(
-                                    HelixIcons.Power,
-                                    contentDescription = "Wake ${host.displayName}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        open = false
-                        onOpenSsh(host)
-                    },
-                )
+        val body = Modifier.weight(1f).fillMaxWidth()
+        when {
+            snippetsOpen -> SnippetsPage(dashboardViewModel, activeTab?.target?.hostId, body)
+            hostsOpen -> TerminalHostList(
+                dashboardViewModel = dashboardViewModel,
+                monitoringViewModel = monitoringViewModel,
+                onOpen = { terminalViewModel.openHostSshTab(it) },
+                modifier = body,
+            )
+            else -> {
+                SnippetResult(dashboardViewModel)
+                TerminalScreen(viewModel = terminalViewModel, modifier = body, showTabBar = false)
             }
         }
     }
 }
 
+/** [snippetsOpen] is null when this panel has no snippets. */
+@Suppress("FunctionNaming", "LongParameterList") // Compose UI conventions.
 @Composable
-private fun SnippetResultCard(
-    lastResult: com.onyxlens.helix.core.model.SnippetExecutionResult?,
-    onDismissResult: () -> Unit,
+private fun TerminalPanelHeader(
+    snippetsOpen: Boolean?,
+    hostsChosen: Boolean,
+    onHosts: () -> Unit,
+    onSnippets: () -> Unit,
+    tabs: @Composable (Modifier) -> Unit,
 ) {
-    val result = lastResult ?: return
-    val color = if (result.success) HelixHealthy else HelixError
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (result.success) "snippet ok" else "snippet failed",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = color,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onDismissResult, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        HelixIcons.Close,
-                        contentDescription = "Dismiss snippet output",
-                        modifier = Modifier.size(14.dp),
-                    )
+    val snippets: @Composable () -> Unit = {
+        if (snippetsOpen != null) {
+            TerminalBarButton("Snippets", isActive = snippetsOpen, onClick = onSnippets)
+        }
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+        val space = Arrangement.spacedBy(8.dp)
+        if (maxWidth < OneRowWidth) {
+            // Beside the buttons not even one tab would fit.
+            Column(verticalArrangement = space) {
+                tabs(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    NewSessionButton(hostsChosen, onHosts)
+                    snippets()
                 }
             }
-            // Full output, scrollable (previously only the first line was shown).
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 160.dp)
-                    .clip(RoundedCornerShape(CornerMedium))
-                    .background(MaterialTheme.colorScheme.background)
-                    .verticalScroll(rememberScrollState())
-                    .padding(6.dp),
-            ) {
-                Text(
-                    text = result.combinedOutput.ifBlank { "(no output)" },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = space) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = space,
+                ) {
+                    tabs(Modifier.weight(1f, fill = false))
+                    NewSessionButton(hostsChosen, onHosts)
+                }
+                snippets()
             }
         }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun NewSessionButton(chosen: Boolean, onClick: () -> Unit) {
+    val colors = helixItemColors(chosen)
+    Box(
+        modifier = Modifier
+            .size(DockTouchTarget)
+            .helixItem(colors, RoundedCornerShape(CornerMedium))
+            .selectable(selected = chosen, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            HelixIcons.Add,
+            contentDescription = "New session",
+            tint = colors.content,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun SnippetsPage(dashboardViewModel: DashboardViewModel, activeTabHostId: Long?, modifier: Modifier) {
+    val dashboard by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+    SnippetsScreen(
+        state = dashboardViewModel.snippets,
+        snippets = dashboard.snippets,
+        hosts = dashboard.hosts,
+        firstHostId = PanelNavState.firstSnippetHostId(activeTabHostId, dashboard.selectedHost?.id),
+        run = dashboard.snippetRun,
+        onExecuteSnippet = dashboardViewModel::executeSnippet,
+        modifier = modifier,
+        onDismissOutput = dashboardViewModel::clearSnippetOutput,
+    )
+}
+
+/** How a run ended after the user left Snippets, or when nobody dismissed it there. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun SnippetResult(dashboardViewModel: DashboardViewModel) {
+    val run by dashboardViewModel.uiState.collectSliceWithLifecycle { it.snippetRun }
+    val snippets by dashboardViewModel.uiState.collectSliceWithLifecycle { it.snippets }
+    val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
+    val place = Modifier.padding(horizontal = 8.dp)
+    when (val ended = run) {
+        is SnippetRun.Answered -> SnippetOutput(
+            result = ended.result,
+            title = snippetResultTitle(ended.result, snippets, hosts),
+            onDismiss = dashboardViewModel::clearSnippetOutput,
+            modifier = place,
+        )
+        is SnippetRun.Failed -> SnippetFailure(ended.reason, dashboardViewModel::clearSnippetOutput, place)
+        SnippetRun.Idle, is SnippetRun.Running -> Unit
     }
 }

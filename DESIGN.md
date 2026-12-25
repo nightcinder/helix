@@ -42,7 +42,7 @@ selected 13% (`HelixEdge`). The primary button has a white 40% highlight along i
 
 ## Selected state
 There is one: `helixItemColors(selected, idleContainer)`. Forest fill, brighter text, selected edge. Tabs, rail rows,
-chips, dock toggles and modifier keys all use it. Do not add a border, underline or check mark of your own.
+chips, dock toggles and terminal bar toggles all use it. Do not add a border, underline or check mark of your own.
 The fill is the visual cue; the control also sets `selected` for screen readers.
 
 ## Type
@@ -126,6 +126,11 @@ tracking, so hover is ours to draw.
 **Segmented control** (codec, path): SingleChoiceSegmentedButtonRow, 48dp, only on the stream settings page.
 **Status indicators**: dot 8dp + text label always; no pulse. Host up/down = dot + "up"/"down" text in
 detail views; in chips the dot shape is filled (up) vs hollow (down).
+**Terminal bar** (`TerminalKeyBar`): one row always shown under the terminal for what a physical keyboard cannot do:
+Write, Copy, Paste, and tmux. Physical keyboard keys (Ctrl, Alt, Tab, Esc, arrows, Home, End, PgUp, PgDn) go directly
+to the focused terminal. The shell takes the height left by the tabs, any notice, the Write field and the bar; in a low
+window the Write field caps its visible lines and vertical viewport padding yields so at least the prompt line stays in
+sight.
 **Empty states**: one line saying what is missing + one action. No illustration, no paragraph.
 - No PCs on the launch screen: "No PCs to stream from" + Secondary "Refresh".
 - No apps on a PC: "<PC> lists no apps" + Secondary "Try again".

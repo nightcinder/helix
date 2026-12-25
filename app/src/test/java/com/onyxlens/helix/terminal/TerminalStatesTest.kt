@@ -138,6 +138,25 @@ class TerminalStatesTest {
     )
 
     @Test
+    fun aConnectionThatEndsBeforeAnyLogin_isTriedAgain() = runTest {
+        val rare = listOf(
+            "SSH error: Connection lost before handshake",
+            "SSH error: connect EHOSTDOWN 192.0.2.10:22",
+        )
+        for (words in rare) {
+            val h = TerminalTransportHarness(this)
+            h.connect().shell()
+            wait(STABLE_MS)
+            h.sockets.last().says("""{"type":"disconnected","message":"Connection lost"}""")
+            wait(LONGEST_PAUSE_MS)
+            h.sockets.last().open()
+            h.sockets.last().refuses(words)
+            wait(LONGEST_PAUSE_MS)
+            assertEquals(words, 3, h.sockets.size)
+        }
+    }
+
+    @Test
     fun aHostThatIsStillStarting_keepsItsAutomaticTries() = runTest {
         val h = TerminalTransportHarness(this)
         h.connect().shell()

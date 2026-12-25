@@ -309,10 +309,15 @@ class Phase2ViewModelsTest {
         advanceUntilIdle()
 
         val tabId = terminalViewModel.uiState.value.activeTabId!!
-        terminalViewModel.sendSpecialKey(SpecialTerminalKey.CTRL_C)
+        terminalViewModel.sendSpecialKey(SpecialTerminalKey.ESC)
         advanceUntilIdle()
 
-        assertEquals(Pair(tabId, "\u0003"), transport.lastSentInput)
+        assertEquals(Pair(tabId, "\u001B"), transport.lastSentInput)
+
+        terminalViewModel.sendSpecialKey(SpecialTerminalKey.ENTER)
+        advanceUntilIdle()
+
+        assertEquals(Pair(tabId, "\r"), transport.lastSentInput)
     }
 
     @Test

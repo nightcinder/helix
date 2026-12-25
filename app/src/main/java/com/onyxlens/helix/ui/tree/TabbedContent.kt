@@ -373,7 +373,7 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
 @Composable
 private fun TerminalTabContent(tab: ContentTab, env: TabEnv) {
     LaunchedEffect(tab.terminalTabId) {
-        tab.terminalTabId?.let { env.terminal.selectTab(it) }
+        tab.terminalTabId?.let { env.terminal.showTab(it) }
     }
     TerminalScreen(viewModel = env.terminal, showTabBar = false)
 }

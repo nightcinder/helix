@@ -88,6 +88,8 @@ Use a local debug build with `HELIX_TAILNET_HOME_HOST` set to the reverse-proxy 
     - Sign in with the passkey (or refresh session) and confirm hosts, Docker, and SFTP files load.
     - Open a Termix SSH terminal, run `pwd`, then toggle Wi-Fi / cellular (or VPN on/off) and verify the
       terminal automatically reconnects with a fresh ticket and accepts input again.
+    - While it is off, the panel says that the connection is lost, counts the tries and offers **Reconnect**. Write a
+      line with **Write**: it stays in the field, and is not sent by itself when the connection returns.
     - Open **Metrics** and **Alerts** and confirm Prometheus metrics and Grafana alerts load off-LAN.
     - Verify media playback (Jellyfin / YouTube / Spotify) still works directly.
 23. Start the stream off-LAN and test clipboard sync:

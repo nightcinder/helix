@@ -33,9 +33,8 @@ internal fun resizeFrame(size: TerminalSize): JsonObject = buildJsonObject {
 
 internal fun attachTmuxFrame(session: String): JsonObject = buildJsonObject {
     put("type", "tmux_attach")
-    put("session", session)
     putJsonObject("data") {
-        put("session", session)
+        put("sessionName", session)
     }
 }
 

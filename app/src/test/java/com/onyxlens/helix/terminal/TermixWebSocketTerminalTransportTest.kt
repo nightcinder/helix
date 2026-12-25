@@ -193,6 +193,7 @@ class TermixWebSocketTerminalTransportTest {
         assertTrue(joinedClientFrames.contains(""""cols":132"""))
         assertTrue(joinedClientFrames.contains(""""rows":42"""))
         assertTrue(joinedClientFrames.contains(""""type":"tmux_attach""""))
+        assertTrue("Termix reads this name only", joinedClientFrames.contains(""""data":{"sessionName":"ops"}"""))
         assertTrue(joinedClientFrames.contains(""""type":"tmux_detach""""))
 
         assertTrue(

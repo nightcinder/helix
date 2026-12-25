@@ -22,7 +22,6 @@ import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.terminal.TerminalEvent
 import com.onyxlens.helix.core.terminal.TerminalTransport
 import com.onyxlens.helix.terminal.TerminalBufferRegistry
-import com.onyxlens.helix.ui.state.SpecialTerminalKey
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -151,6 +150,10 @@ class TerminalInputTest {
             KeyInputCase(AndroidKeyEvent.KEYCODE_DPAD_DOWN, expected = "\u001B[B"),
             KeyInputCase(AndroidKeyEvent.KEYCODE_DPAD_LEFT, expected = "\u001B[D"),
             KeyInputCase(AndroidKeyEvent.KEYCODE_DPAD_RIGHT, expected = "\u001B[C"),
+            KeyInputCase(AndroidKeyEvent.KEYCODE_MOVE_HOME, expected = "\u001B[H"),
+            KeyInputCase(AndroidKeyEvent.KEYCODE_MOVE_END, expected = "\u001B[F"),
+            KeyInputCase(AndroidKeyEvent.KEYCODE_PAGE_UP, expected = "\u001B[5~"),
+            KeyInputCase(AndroidKeyEvent.KEYCODE_PAGE_DOWN, expected = "\u001B[6~"),
             KeyInputCase(AndroidKeyEvent.KEYCODE_C, ctrlPressed = true, expected = "\u0003"),
             KeyInputCase(AndroidKeyEvent.KEYCODE_D, ctrlPressed = true, expected = "\u0004"),
             KeyInputCase(AndroidKeyEvent.KEYCODE_Z, ctrlPressed = true, expected = "\u001A"),
@@ -190,37 +193,6 @@ class TerminalInputTest {
         advanceUntilIdle()
 
         assertEquals(cases.map { tabId to it.expected }, transport.sentInputs)
-    }
-
-    @Test
-    fun stickyModifierBarCtrlAndAlt_modifySoftKeyboardTextAndReset() = runTest(testDispatcher) {
-        viewModel.sendSpecialKey(SpecialTerminalKey.TOGGLE_CTRL)
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isCtrlActive)
-
-        imeController.commitText("c")
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.isCtrlActive)
-
-        viewModel.sendSpecialKey(SpecialTerminalKey.TOGGLE_ALT)
-        advanceUntilIdle()
-        imeController.commitText("f")
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.isAltActive)
-
-        viewModel.sendSpecialKey(SpecialTerminalKey.TOGGLE_CTRL)
-        advanceUntilIdle()
-        imeController.commitText("ab")
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf(
-                tabId to "\u0003",
-                tabId to "\u001Bf",
-                tabId to "\u0001b",
-            ),
-            transport.sentInputs,
-        )
     }
 
     @Test

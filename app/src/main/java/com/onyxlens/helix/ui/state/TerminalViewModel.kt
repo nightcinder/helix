@@ -47,8 +47,6 @@ data class TerminalUiState(
     val buffers: Map<String, String> = emptyMap(),
     val snapshots: Map<String, TerminalScreenSnapshot> = emptyMap(),
     val renderedSnapshots: Map<String, RenderedTerminalSnapshot> = emptyMap(),
-    val isCtrlActive: Boolean = false,
-    val isAltActive: Boolean = false,
 ) {
     val activeTab: TerminalTabState?
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -67,10 +65,7 @@ data class TerminalUiState(
     fun toChromeState(): TerminalChromeState = TerminalChromeState(
         tabs = tabs,
         activeTabId = activeTabId,
-        activeTitle = activeSnapshot?.title,
         isAlternateScreen = activeSnapshot?.isAlternateScreen == true,
-        isCtrlActive = isCtrlActive,
-        isAltActive = isAltActive,
     )
 
     fun toViewportState(): TerminalViewportState = TerminalViewportState(
@@ -81,16 +76,16 @@ data class TerminalUiState(
     )
 }
 
-/** Tab bar + modifier bar slice so terminal output frames do not recompose terminal chrome or sibling panels. */
+/** Tab bar + bar slice so terminal output frames do not recompose terminal chrome or sibling panels. */
 @Immutable
 data class TerminalChromeState(
     val tabs: List<TerminalTabState> = emptyList(),
     val activeTabId: String? = null,
-    val activeTitle: String? = null,
     val isAlternateScreen: Boolean = false,
-    val isCtrlActive: Boolean = false,
-    val isAltActive: Boolean = false,
-)
+) {
+    val activeTab: TerminalTabState?
+        get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
+}
 
 /** Viewport-only slice observed inside `TerminalViewport` so output ticks stay isolated to the viewport leaf. */
 @Immutable
@@ -121,6 +116,9 @@ class TerminalViewModel(
     /** Text that no shell has taken. Each window has its own. */
     val drafts = TerminalDrafts()
 
+    /** Each window has its own, because each has its own focus. */
+    val keysWish = TerminalKeysWish()
+
     /** What the transport last said about each tab. The repository's list only holds how a tab began. */
     private val reported = HashMap<String, TerminalEvent.StateChanged>()
 
@@ -138,7 +136,17 @@ class TerminalViewModel(
             workspaceRepo.workspaceClears.drop(1).collect {
                 reported.clear()
                 drafts.keepOnly(emptySet())
-                _uiState.update { it.copy(activeTabId = null, isCtrlActive = false, isAltActive = false) }
+                drafts.fieldOpen = false
+                keysWish.drop()
+                _uiState.update {
+                    it.copy(
+                        tabs = emptyList(),
+                        activeTabId = null,
+                        buffers = emptyMap(),
+                        snapshots = emptyMap(),
+                        renderedSnapshots = emptyMap(),
+                    )
+                }
             }
         }
     }
@@ -214,8 +222,11 @@ class TerminalViewModel(
         viewModelScope.launch {
             workspaceRepo.terminalTabs.collect { tabs ->
                 val ids = tabs.mapTo(HashSet()) { it.id }
+                val previousActive = _uiState.value.activeTabId
                 reported.keys.retainAll(ids)
                 drafts.keepOnly(ids)
+                keysWish.keepOnly(ids)
+                if (previousActive != null && previousActive !in ids) keysWish.dropFor(previousActive)
                 val current = tabs.map { tab ->
                     (reported[tab.id] ?: transport.lastState(tab.id))?.let { tab.after(it) } ?: tab
                 }
@@ -226,21 +237,27 @@ class TerminalViewModel(
                         activeTabId = state.activeTabId?.takeIf { it in ids } ?: tabs.firstOrNull()?.id,
                     )
                 }
+                val nowActive = _uiState.value.activeTabId
+                if (nowActive != previousActive) drafts.cameToFront(nowActive)
             }
         }
     }
 
+    private fun hasTab(tabId: String): Boolean = _uiState.value.tabs.any { it.id == tabId }
+
     private fun isConnected(tabId: String): Boolean =
         _uiState.value.tabs.firstOrNull { it.id == tabId }?.state == TerminalConnectionState.Connected
 
-    /** Connects the active tab again, now. */
+    /** Somebody wants the active tab connected again, now. */
     fun reconnect() {
         val activeId = _uiState.value.activeTab?.id ?: return
+        keysWish.ask(activeId)
         viewModelScope.launch { transport.reconnect(activeId) }
     }
 
     /** The one way out of a locked key. It brings back every locked tab. */
     fun signInAgain() {
+        keysWish.ask(_uiState.value.activeTab?.id)
         viewModelScope.launch { transport.signInAgain() }
     }
 
@@ -318,9 +335,18 @@ class TerminalViewModel(
         lastSize?.let { (cols, rows) -> applySize(tabId, cols, rows) }
     }
 
+    /** Somebody picked this tab, so its terminal gets the keyboard. */
     fun selectTab(tabId: String) {
+        keysWish.ask(tabId)
+        showTab(tabId)
+    }
+
+    /** Brings a tab to the front without anybody asking for it now. */
+    fun showTab(tabId: String) {
         val previous = _uiState.value.activeTabId
+        if (previous != tabId && keysWish.forTabId != tabId) keysWish.drop()
         _uiState.update { it.copy(activeTabId = tabId) }
+        if (previous != tabId) drafts.cameToFront(tabId)
         workspaceRepo.selectTerminalTab(tabId)
         if (previous != tabId && windowFocused) {
             lastSize?.let { (cols, rows) -> applySize(tabId, cols, rows) }
@@ -344,38 +370,52 @@ class TerminalViewModel(
     }
 
     fun closeTab(tabId: String) {
+        val closingActive = _uiState.value.activeTabId == tabId
+        reported.remove(tabId)
+        drafts.forget(tabId)
+        bufferRegistry.remove(tabId)
+        _uiState.update { current ->
+            val remaining = current.tabs.filterNot { it.id == tabId }
+            val nextActive = if (current.activeTabId == tabId) remaining.firstOrNull()?.id else current.activeTabId
+            current.copy(
+                tabs = remaining,
+                activeTabId = nextActive,
+                buffers = current.buffers - tabId,
+                snapshots = current.snapshots - tabId,
+                renderedSnapshots = current.renderedSnapshots - tabId,
+            )
+        }
+        if (closingActive) drafts.cameToFront(_uiState.value.activeTabId)
+        keysWish.dropFor(tabId)
+        if (closingActive || _uiState.value.tabs.isEmpty()) keysWish.drop()
+        workspaceRepo.closeTerminalTab(tabId)
         viewModelScope.launch {
             transport.disconnect(tabId)
             bufferRegistry.remove(tabId)
-            _uiState.update { current ->
-                val remaining = current.tabs.filterNot { it.id == tabId }
-                val nextActive = if (current.activeTabId == tabId) remaining.firstOrNull()?.id else current.activeTabId
-                val newBuffers = current.buffers - tabId
-                val newSnapshots = current.snapshots - tabId
-                val newRendered = current.renderedSnapshots - tabId
-                current.copy(
-                    tabs = remaining,
-                    activeTabId = nextActive,
-                    buffers = newBuffers,
-                    snapshots = newSnapshots,
-                    renderedSnapshots = newRendered,
-                )
-            }
-            workspaceRepo.closeTerminalTab(tabId)
         }
     }
 
-    /** Text without its modifiers. Ctrl and Alt of the key bar go with it. */
-    fun sendInput(data: String) {
-        val state = _uiState.value
-        val armed = state.isCtrlActive || state.isAltActive
-        releaseModifiers()
-        type(
-            Vt100KeyEncoder.encodeModifiedInput(data, ctrlActive = state.isCtrlActive, altActive = state.isAltActive),
-            // A single key with Ctrl or Alt is a command to a shell. A longer text is kept whole.
-            asText = if (armed && data.length == 1) "" else data,
-        )
+    /** Whoever opens the field wants to write in it, and whoever closes it goes on in the terminal. */
+    fun toggleField() {
+        drafts.fieldOpen = !drafts.fieldOpen
+        keysWish.ask(_uiState.value.activeTab?.id)
     }
+
+    /**
+     * Between a press on Write and the moment its field has the focus the terminal still gets the keys. They are meant
+     * for the field, and the shell must not see them. True when [typed] went there.
+     */
+    internal fun keepForTheField(typed: String): Boolean {
+        val tab = _uiState.value.activeTabId
+        val forThisTab = keysWish.forTabId == null || keysWish.forTabId == tab
+        val onTheWay = drafts.fieldOpen && keysWish.asked && forThisTab
+        if (tab == null || !onTheWay) return false
+        drafts.keepTyped(tab, typed)
+        return true
+    }
+
+    /** Sends typed text to the active shell, or keeps it in the Write field without a shell. */
+    fun sendInput(data: String) = type(data, asText = data)
 
     /** Keys as a terminal sends them. */
     fun sendRawInput(raw: String) = type(raw, asText = raw)
@@ -388,28 +428,37 @@ class TerminalViewModel(
             return
         }
         viewModelScope.launch {
-            if (!transport.trySendInput(activeId, keys)) keep(activeId, asText)
+            if (!transport.trySendInput(activeId, keys) && hasTab(activeId)) keep(activeId, asText)
         }
     }
 
     private fun keep(tabId: String, asText: String) {
-        // Without this they would wait for the next key that does reach a shell, in any tab.
-        releaseModifiers()
-        drafts.keepTyped(tabId, asText)
+        if (!hasTab(tabId)) return
+        drafts.keepTyped(tabId, asText, openField = _uiState.value.activeTabId == tabId)
     }
 
-    /** Ctrl and Alt of the key bar hold for one key. */
-    private fun releaseModifiers() = _uiState.update { it.copy(isCtrlActive = false, isAltActive = false) }
-
     /** Sends clipboard text to the active terminal session, using bracketed paste when enabled by the shell. */
-    fun pasteText(text: String) {
-        val activeId = _uiState.value.activeTabId?.takeIf { text.isNotEmpty() } ?: return
-        if (!isConnected(activeId)) {
-            drafts.append(activeId, text)
-            return
+    fun pasteText(text: String) = pasteAndReport(text) {}
+
+    /** Sends clipboard text and reports whether it reached the shell, was kept in Write, or did nothing. */
+    internal fun pasteAndReport(text: String, onOutcome: (PasteOutcome) -> Unit) {
+        val activeId = _uiState.value.activeTabId?.takeIf { text.isNotEmpty() }
+        when {
+            activeId == null -> onOutcome(PasteOutcome.NOTHING)
+            !isConnected(activeId) -> {
+                drafts.append(activeId, text, openField = _uiState.value.activeTabId == activeId)
+                onOutcome(PasteOutcome.KEPT_IN_WRITE)
+            }
+            else -> viewModelScope.launch { onOutcome(sendPaste(activeId, text)) }
         }
-        viewModelScope.launch {
-            if (!transport.trySendInput(activeId, encodePaste(text))) drafts.append(activeId, text)
+    }
+
+    private suspend fun sendPaste(tabId: String, text: String): PasteOutcome = when {
+        transport.trySendInput(tabId, encodePaste(text)) -> PasteOutcome.SENT
+        !hasTab(tabId) -> PasteOutcome.NOTHING
+        else -> {
+            drafts.append(tabId, text, openField = _uiState.value.activeTabId == tabId)
+            PasteOutcome.KEPT_IN_WRITE
         }
     }
 
@@ -423,30 +472,24 @@ class TerminalViewModel(
         val text = drafts.take(activeId)
         // The Enter behind the last line is the one that this press sends.
         val lines = text.trimEnd('\n')
-        // A whole line is no key: Ctrl or Alt must not change its first letter.
-        releaseModifiers()
         viewModelScope.launch {
             val payload = if ('\n' in lines) encodePaste(lines) + ENTER else lines + ENTER
-            if (!transport.trySendInput(activeId, payload)) drafts.putBack(activeId, text)
+            if (!transport.trySendInput(activeId, payload) && hasTab(activeId)) {
+                drafts.putBack(activeId, text, openField = _uiState.value.activeTabId == activeId)
+            }
         }
     }
 
-    fun sendSpecialKey(key: SpecialTerminalKey) {
-        when (key) {
-            SpecialTerminalKey.TOGGLE_CTRL -> _uiState.update { it.copy(isCtrlActive = !it.isCtrlActive) }
-            SpecialTerminalKey.TOGGLE_ALT -> _uiState.update { it.copy(isAltActive = !it.isAltActive) }
-            else -> sendKey(key)
-        }
-    }
-
-    private fun sendKey(key: SpecialTerminalKey) {
-        if (key.sequence != null) {
-            sendRawInput(key.sequence)
-            return
-        }
+    /** Attaches or creates the Helix tmux session on the active connected shell. */
+    fun attachTmux() {
         val activeId = _uiState.value.activeTabId?.takeIf(::isConnected) ?: return
         viewModelScope.launch { transport.attachTmux(activeId, TMUX_SESSION) }
     }
+
+    fun sendSpecialKey(key: SpecialTerminalKey) = sendRawInput(key.sequence)
+
+    /** What is on the screen of the active tab now, for Copy. */
+    fun visibleText(): String = _uiState.value.activeSnapshot?.visibleText?.trimEnd().orEmpty()
 
     fun resize(cols: Int, rows: Int) {
         val activeId = _uiState.value.activeTabId ?: return
@@ -493,21 +536,11 @@ class TerminalViewModel(
     }
 }
 
-/** The keys of the key bar. [sequence] is what the shell gets; null for a key that does something else. */
-enum class SpecialTerminalKey(val sequence: String? = null) {
+/** What came of a paste: sent to the shell, kept in the Write field, or nothing to paste. */
+enum class PasteOutcome { NOTHING, SENT, KEPT_IN_WRITE }
+
+/** Special keys sent by the on-glasses keyboard. */
+enum class SpecialTerminalKey(val sequence: String) {
     ESC(Vt100SpecialKey.ESC.sequence),
-    TAB(Vt100SpecialKey.TAB.sequence),
-    CTRL_C(Vt100SpecialKey.CTRL_C.sequence),
-    UP(Vt100SpecialKey.UP.sequence),
-    DOWN(Vt100SpecialKey.DOWN.sequence),
-    LEFT(Vt100SpecialKey.LEFT.sequence),
-    RIGHT(Vt100SpecialKey.RIGHT.sequence),
     ENTER(Vt100SpecialKey.ENTER.sequence),
-    HOME(Vt100SpecialKey.HOME.sequence),
-    END(Vt100SpecialKey.END.sequence),
-    PAGE_UP(Vt100SpecialKey.PAGE_UP.sequence),
-    PAGE_DOWN(Vt100SpecialKey.PAGE_DOWN.sequence),
-    TOGGLE_CTRL,
-    TOGGLE_ALT,
-    TMUX_ATTACH,
 }
