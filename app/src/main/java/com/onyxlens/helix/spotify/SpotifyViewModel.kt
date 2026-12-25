@@ -220,6 +220,9 @@ class SpotifyViewModel(
     /** Goes up with each question about the player and each change of it. Only the answer to the last one counts. */
     private var playerTurn = 0
     private var queueTurn = 0
+
+    /** Spotify took these, and needs a moment to list them. The next queue that is shown may miss them. */
+    private var justAdded = emptySet<String>()
     private val checkedSavedUris = mutableSetOf<String>()
     private val pausePrefLock = Any()
     private var hasUserToggledPausePref = false
@@ -277,6 +280,9 @@ class SpotifyViewModel(
         watchers++
         localPlayer.start()
         if (pollJob?.isActive == true) return
+        // Nobody followed the music until now, so nobody saw which of these played.
+        justAdded = emptySet()
+        _uiState.update { it.copy(queuedUris = emptySet()) }
         pollJob = viewModelScope.launch {
             while (isActive) {
                 delay(PROGRESS_TICK_MS)
@@ -396,7 +402,8 @@ class SpotifyViewModel(
             syncSavedFlags(collectSavedCheckUris(unsure, nowPlaying.getOrNull(), queue.getOrNull()))
             val snap = BrowseSnapshot(nowPlaying, playlists, albums, liked, queue, turnOfQueue == queueTurn)
             snap.firstError()?.let { fail(it, topic = SpotifyNoticeTopic.BROWSE, retry = ::loadBrowse) } ?: worked()
-            _uiState.update { mergeBrowseResult(it, snap) }
+            _uiState.update { mergeBrowseResult(it, snap, justAdded) }
+            if (snap.queueSongs != null) justAdded = emptySet()
         }
     }
 
@@ -447,18 +454,20 @@ class SpotifyViewModel(
         return api.currentlyPlaying().onSuccess { np ->
             if (turn != playerTurn) return@onSuccess
             playback.pendingSeekOriginMs = null
-            val before = _uiState.value.nowPlaying?.track?.uri
             val shown = np?.copy(isPlaying = playback.shownPlaying(np.isPlaying))
+            val playing = np?.track?.uri
+            if (playing != _uiState.value.nowPlaying?.track?.uri) forgetPlayed(playing)
             _uiState.update { if (it.isSignedIn) it.copy(nowPlaying = shown) else it }
-            if (np != null && np.track?.uri != before) followTheQueue(np.track?.uri)
         }
     }
 
-    /** [nowPlaying] began, so the queue moved on, and the marks of what was added to it are old. */
-    private fun followTheQueue(nowPlaying: String?) {
-        if (_uiState.value.queuedUris.isEmpty()) return
-        _uiState.update { s -> s.copy(queuedUris = s.queuedUris - setOfNotNull(nowPlaying)) }
-        readQueue(justAdded = null, byItself = true)
+    /** [playing] began, so it left the queue, and so did what was added before it. */
+    private fun forgetPlayed(playing: String?) {
+        val marks = _uiState.value.queuedUris
+        if (playing !in marks) return
+        val left = marks.toList().dropWhile { it != playing }.drop(1).toSet()
+        justAdded = justAdded intersect left
+        _uiState.update { it.copy(queuedUris = left) }
     }
 
     private fun readNowPlaying() {
@@ -554,13 +563,12 @@ class SpotifyViewModel(
         it.copy(isSearching = false, hasSearched = false, searchedQuery = "", searchResults = SpotifySearchResults())
     }
 
-    fun refreshQueue() = readQueue(justAdded = null)
+    fun refreshQueue() {
+        justAdded = emptySet()
+        readQueue(byHand = true)
+    }
 
-    /**
-     * [justAdded] may be missing from the answer, because Spotify needs a moment for it. A read that nobody asked for,
-     * [byItself], says only on the Queue tab that it failed, and takes away no line of something else.
-     */
-    private fun readQueue(justAdded: String?, byItself: Boolean = false) {
+    private fun readQueue(byHand: Boolean) {
         queueJob?.cancel()
         _uiState.update { it.copy(isQueueLoading = true) }
         queueJob = signedInWork.launch {
@@ -576,9 +584,10 @@ class SpotifyViewModel(
             syncSavedFlags(songs.orEmpty().map { it.uri })
             val current = answer.getOrNull()?.currentlyPlaying?.takeIf { pTurn == playerTurn }
             _uiState.update { mergeQueueResult(it, songs, current, justAdded) }
+            if (songs != null) justAdded = emptySet()
             if (error != null && songs == null) {
-                if (!byItself) fail(error, topic = SpotifyNoticeTopic.QUEUE, retry = ::refreshQueue)
-            } else if (justAdded == null && !byItself || _uiState.value.noticeTopic == SpotifyNoticeTopic.QUEUE) {
+                fail(error, topic = SpotifyNoticeTopic.QUEUE, retry = ::refreshQueue)
+            } else if (byHand || _uiState.value.noticeTopic == SpotifyNoticeTopic.QUEUE) {
                 worked()
             }
         }
@@ -595,7 +604,8 @@ class SpotifyViewModel(
                     _uiState.update {
                         it.copy(pendingQueueUris = it.pendingQueueUris - uri, queuedUris = it.queuedUris + uri)
                     }
-                    readQueue(justAdded = uri)
+                    justAdded = justAdded + uri
+                    readQueue(byHand = false)
                 }
                 .onFailure { e ->
                     _uiState.update { it.copy(pendingQueueUris = it.pendingQueueUris - uri) }
@@ -715,6 +725,7 @@ class SpotifyViewModel(
     private fun endSignedInWork(line: String?) {
         wasSignedIn = false
         openAgainAction = null
+        justAdded = emptySet()
         playback.reset()
         signedInWork.cancel()
         signedInWork = newSignedInWork()
@@ -803,26 +814,30 @@ private fun collectSavedCheckUris(
     queue?.queue?.forEach { add(it.uri) }
 }
 
-private fun mergeBrowseResult(s: SpotifyUiState, snap: BrowseSnapshot): SpotifyUiState {
+private fun mergeBrowseResult(s: SpotifyUiState, snap: BrowseSnapshot, justAdded: Set<String>): SpotifyUiState {
     val failed = snap.failedLists()
-    val keptQueued = snap.queueSongs?.let { songs ->
-        s.queuedUris intersect songs.mapTo(mutableSetOf()) { it.uri }
-    } ?: s.queuedUris
     return s.copy(
         isLoading = false,
         playlists = snap.playlists.getOrDefault(s.playlists),
         savedAlbums = snap.albums.getOrDefault(s.savedAlbums),
         queue = snap.queueSongs ?: s.queue,
-        queuedUris = keptQueued,
+        queuedUris = s.marksFor(snap.queueSongs, justAdded),
         failedLists = if (snap.queueIsNew) failed else failed + s.failedLists.filter { it == SpotifyList.QUEUE },
     )
+}
+
+/** Without [songs] the queue is not known, and the marks stay. */
+private fun SpotifyUiState.marksFor(songs: List<SpotifyTrack>?, justAdded: Set<String>): Set<String> {
+    if (songs == null) return queuedUris
+    val listed = songs.mapTo(mutableSetOf()) { it.uri }
+    return queuedUris.filterTo(mutableSetOf()) { it in listed || it in justAdded }
 }
 
 private fun mergeQueueResult(
     s: SpotifyUiState,
     songs: List<SpotifyTrack>?,
     currentlyPlaying: SpotifyTrack?,
-    justAdded: String?,
+    justAdded: Set<String>,
 ): SpotifyUiState {
     val shown = songs ?: s.queue
     val current = currentlyPlaying?.let { track ->
@@ -831,7 +846,7 @@ private fun mergeQueueResult(
     return s.copy(
         isQueueLoading = false,
         queue = shown,
-        queuedUris = (s.queuedUris intersect shown.mapTo(mutableSetOf()) { it.uri }) + setOfNotNull(justAdded),
+        queuedUris = s.marksFor(songs, justAdded),
         failedLists = if (songs == null) s.failedLists + SpotifyList.QUEUE else s.failedLists - SpotifyList.QUEUE,
         nowPlaying = s.nowPlaying ?: current,
     )

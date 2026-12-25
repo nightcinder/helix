@@ -328,4 +328,41 @@ class SpotifyTroubleTest {
         vm.await { it.nowPlaying?.track?.uri == song.uri && it.queuedUris.isEmpty() }
         vm.stop()
     }
+
+    private fun songNamed(id: String) = song.copy(id = id, uri = "spotify:track:$id")
+
+    @Test
+    fun twoSongsAddedQuickly_areBothMarked_andAFailedReadKeepsTheMarks() = runTest {
+        val vm = signedIn()
+        val songs = listOf(songNamed("a"), songNamed("b"))
+        spotify.answers[FakeSpotify.QUEUE] = { slow(MockResponse().setBody("""{"queue":[]}""")) }
+        songs.forEach(vm::addToQueue)
+        vm.await { it.pendingQueueUris.isEmpty() && !it.isQueueLoading }
+        assertEquals(songs.map { it.uri }.toSet(), vm.uiState.value.queuedUris)
+
+        spotify.answers[FakeSpotify.QUEUE] = { status(502) }
+        vm.refreshQueue()
+        vm.await { it.noticeTopic == SpotifyNoticeTopic.QUEUE }
+        assertEquals(songs.map { it.uri }.toSet(), vm.uiState.value.queuedUris)
+    }
+
+    @Test
+    fun aSongThatPlaysBeforeTheQueueIsRead_isNotMarkedAgain() = runTest {
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("other", playing = true) }
+        val vm = signedIn()
+        vm.start()
+        val songs = listOf("a", "b", "c").map(::songNamed)
+        spotify.answers[FakeSpotify.QUEUE] =
+            { MockResponse().setBody("""{"queue":[]}""").setBodyDelay(1, TimeUnit.SECONDS) }
+        songs.forEach { added ->
+            vm.addToQueue(added)
+            vm.await { added.uri in it.queuedUris }
+        }
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("b", playing = true) }
+        advanceTimeBy(5_500)
+        vm.await { it.nowPlaying?.track?.uri == songs[1].uri }
+        vm.await { !it.isQueueLoading }
+        assertEquals("a and b are over", setOf(songs[2].uri), vm.uiState.value.queuedUris)
+        vm.stop()
+    }
 }
