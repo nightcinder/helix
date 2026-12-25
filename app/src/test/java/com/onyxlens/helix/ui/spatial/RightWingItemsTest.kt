@@ -17,6 +17,9 @@ import com.onyxlens.helix.ui.panels.CockpitArea
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightTab
 import com.onyxlens.helix.ui.panels.RightWing
+import com.onyxlens.helix.ui.settings.SettingsField
+import com.onyxlens.helix.ui.settings.SettingsQuestion
+import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
@@ -151,6 +154,29 @@ class RightWingItemsTest {
         assertLit()
 
         press("House")
+        assertFalse(settings.isOpen)
+        assertEquals(RightWing.HOUSE, nav.rightWing)
+    }
+
+    @Test
+    fun dockWaysOut_askBeforeDroppingUnsavedSettingsText() {
+        composeRule.runOnIdle {
+            settings.open(SettingsSection.SERVERS)
+            settings.type(SettingsField.TERMIX, "https://typed.example.com", saved = "")
+        }
+        composeRule.waitForIdle()
+
+        for (target in listOf("Workspace", "House", "Alerts")) {
+            press(target)
+            assertEquals("$target asks first", SettingsQuestion.LEAVE, settings.question)
+            assertTrue("$target keeps settings open", settings.isOpen)
+            composeRule.runOnIdle { settings.stay() }
+            composeRule.waitForIdle()
+        }
+
+        press("House")
+        composeRule.runOnIdle { settings.agree() }
+        composeRule.waitForIdle()
         assertFalse(settings.isOpen)
         assertEquals(RightWing.HOUSE, nav.rightWing)
     }

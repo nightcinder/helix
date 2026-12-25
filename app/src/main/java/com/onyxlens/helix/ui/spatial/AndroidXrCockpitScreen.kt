@@ -75,6 +75,7 @@ import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
 import com.onyxlens.helix.ui.panels.rememberNetworkLocation
 import com.onyxlens.helix.ui.parts.PageOver
+import com.onyxlens.helix.ui.settings.CanOpenSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
@@ -221,7 +222,7 @@ fun AndroidXrCockpitScreen(
                 dashboardViewModel.refreshHomelabData()
                 workspaceViewModel.refresh()
             }
-            OverflowAction.SIGN_OUT -> dashboardViewModel.signOut()
+            OverflowAction.SIGN_OUT -> settings.askToSignOut(dashboardViewModel::signOut)
             OverflowAction.DETACH, OverflowAction.TRACKPAD -> Unit
         }
     }
@@ -262,12 +263,14 @@ fun AndroidXrCockpitScreen(
                         mediaHost.Content(slotState(MediaPlacement.CENTER), Modifier.fillMaxSize())
                     } else {
                         // Chrome-free: just the video well or its launch screen. Status and controls are in the dock.
-                        CenterPanel(
-                            streamViewModel = streamViewModel,
-                            dashboardViewModel = dashboardViewModel,
-                            modifier = Modifier.fillMaxSize(),
-                            monitoringViewModel = monitoringViewModel,
-                        )
+                        CanOpenSettings(settings::open) {
+                            CenterPanel(
+                                streamViewModel = streamViewModel,
+                                dashboardViewModel = dashboardViewModel,
+                                modifier = Modifier.fillMaxSize(),
+                                monitoringViewModel = monitoringViewModel,
+                            )
+                        }
                     }
 
                     // The ONE dock (top-centre Orbiter; no bottom orbiter to avoid Android XR system bar collisions).
@@ -364,7 +367,7 @@ fun AndroidXrCockpitScreen(
                 PageOver(
                     page = if (settings.isOpen) settings else null,
                     sameWhen = { it },
-                    pageContent = { SettingsPanel(dashboardViewModel, it) },
+                    pageContent = { SettingsPanel(dashboardViewModel, streamViewModel, it) },
                 ) {
                     if (currentNav.rightWing == RightWing.HOUSE) HousePanel() else RightWingPanel(
                         nav = currentNav,
@@ -445,12 +448,14 @@ fun AndroidXrCockpitScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    CenterPanel(
-                        streamViewModel = streamViewModel,
-                        dashboardViewModel = dashboardViewModel,
-                        modifier = Modifier.fillMaxSize(),
-                        monitoringViewModel = monitoringViewModel,
-                    )
+                    CanOpenSettings(settings::open) {
+                        CenterPanel(
+                            streamViewModel = streamViewModel,
+                            dashboardViewModel = dashboardViewModel,
+                            modifier = Modifier.fillMaxSize(),
+                            monitoringViewModel = monitoringViewModel,
+                        )
+                    }
                     Button(
                         onClick = { watching = false },
                         colors = ButtonDefaults.buttonColors(

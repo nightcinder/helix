@@ -37,15 +37,17 @@ import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.parts.PageOver
+import com.onyxlens.helix.ui.settings.CanOpenSettings
 import com.onyxlens.helix.ui.settings.ForgetAtSignOut
 import com.onyxlens.helix.ui.settings.LocalWindowSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsState
-import com.onyxlens.helix.ui.settings.rememberSettingsState
+import com.onyxlens.helix.ui.settings.rememberWindowSettings
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.rememberLaunchHosts
+import com.onyxlens.helix.ui.tailnet.LocalTailnetStatus
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTheme
@@ -188,8 +190,8 @@ class DetachedPanelActivity : ComponentActivity() {
                 val isAuthenticated by dashboardViewModel.uiState.collectSliceWithLifecycle {
                     it.authState.isAuthenticated
                 }
-                val settings = rememberSettingsState()
-                ForgetAtSignOut(settings, isAuthenticated)
+                val settings = rememberWindowSettings()
+                ForgetAtSignOut(settings, isAuthenticated, alsoForget = streamViewModel::forgetPc)
                 val title = when (panelId) {
                     PANEL_WORKSPACE -> "HELIX · WORKSPACE"
                     PANEL_STREAM -> "HELIX · STREAM"
@@ -199,6 +201,7 @@ class DetachedPanelActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalCockpitLayoutManager provides container.cockpitLayoutManager,
                     LocalNetworkLocation provides container.networkLocation,
+                    LocalTailnetStatus provides container.tailnetStatus,
                     LocalHouseEnabled provides container.houseEnabled,
                     LocalHouse provides houseViewModel,
                     LocalWindowSettings provides settings,
@@ -252,8 +255,7 @@ class DetachedPanelActivity : ComponentActivity() {
                                             monitoringViewModel = monitoringViewModel,
                                         )
                                     } else {
-                                        // Only Tree opens them here. They come along when the layout changes.
-                                        WithSettings(settings, dashboardViewModel) {
+                                        WithSettings(settings, streamViewModel, dashboardViewModel) {
                                             DetachedWorkspace(
                                                 dashboardViewModel = dashboardViewModel,
                                                 workspaceViewModel = workspaceViewModel,
@@ -264,17 +266,29 @@ class DetachedPanelActivity : ComponentActivity() {
                                     }
                                 }
 
-                                PANEL_STREAM -> StreamScreen(
-                                    viewModel = streamViewModel,
-                                    launchHosts = {
-                                        rememberLaunchHosts(
-                                            streamViewModel,
-                                            dashboardViewModel,
-                                            monitoringViewModel,
-                                            pickHere = true,
-                                        )
-                                    },
-                                )
+                                PANEL_STREAM -> if (isAuthenticated) {
+                                    WithSettings(settings, streamViewModel, dashboardViewModel, isActivelyStreaming) {
+                                        CanOpenSettings(settings::open) {
+                                            StreamScreen(
+                                                viewModel = streamViewModel,
+                                                launchHosts = {
+                                                    rememberLaunchHosts(
+                                                        streamViewModel,
+                                                        dashboardViewModel,
+                                                        monitoringViewModel,
+                                                        pickHere = true,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Sign in in the main window of Helix.",
+                                        color = HelixText,
+                                        modifier = Modifier.align(Alignment.Center),
+                                    )
+                                }
 
                                 else -> TerminalScreen(
                                     viewModel = terminalViewModel,
@@ -313,15 +327,18 @@ class DetachedPanelActivity : ComponentActivity() {
 /** A window of its own, with the settings of that window over its [content]. */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-private fun WithSettings(
+internal fun WithSettings(
     settings: SettingsState,
+    streamViewModel: StreamViewModel,
     dashboardViewModel: DashboardViewModel,
+    pictureUnder: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     PageOver(
         page = settings.takeIf { it.isOpen },
         sameWhen = { it },
-        pageContent = { SettingsPanel(dashboardViewModel, it) },
+        keysBack = pictureUnder,
+        pageContent = { SettingsPanel(dashboardViewModel, streamViewModel, it) },
         content = content,
     )
 }

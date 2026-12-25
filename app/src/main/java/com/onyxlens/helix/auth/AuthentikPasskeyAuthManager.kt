@@ -132,6 +132,23 @@ class AuthentikPasskeyAuthManager(
 
     override suspend fun checkDataStatus(): Result<DataStatus> = mutex.withLock {
         runCatching { fetchDataStatus() }
+            .onFailure { if (it is CancellationException) throw it }
+            .onSuccess(::noteOpenKey)
+    }
+
+    /** A check can be the first to find that the key is open again. Whatever waits for the key looks at the session. */
+    private fun noteOpenKey(status: DataStatus) {
+        val session = _state.value
+        val open = status.isDekUnlocked && !status.isDataExpired
+        val alreadyClear = session.isDekUnlocked && session.phase == AuthPhase.AUTHENTICATED
+        if (!open || !session.isAuthenticated || alreadyClear) return
+        _state.value = session.copy(
+            phase = AuthPhase.AUTHENTICATED,
+            isDekUnlocked = true,
+            dataStatus = status,
+            lastError = null,
+            lastUpdatedEpochMs = clock(),
+        )
     }
 
     override suspend fun handleDataExpired(): Result<AuthSessionState> = recovery.run(byHand = false)

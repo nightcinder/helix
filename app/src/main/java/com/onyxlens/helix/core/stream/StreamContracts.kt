@@ -52,6 +52,12 @@ interface MoonlightStreamClient : StreamReach {
     val state: StateFlow<StreamConnectionState>
     val telemetry: StateFlow<StreamTelemetry>
 
+    /** Holds the choices of the Stream page as some window made them last; null before the first one. */
+    val choices: StateFlow<StreamConfig?>
+
+    /** Tells every window what one chose. [updateConfig] brings it to a stream that runs. */
+    fun choose(config: StreamConfig)
+
     suspend fun connect(config: StreamConfig = StreamConfig())
 
     /**
@@ -88,6 +94,10 @@ interface MoonlightStreamClient : StreamReach {
 
     suspend fun sendInput(event: StreamInputEvent)
 
+    /**
+     * A stream that runs from the same PC starts again with the choices in [config],
+     * with the app it has. One from another PC is left alone.
+     */
     suspend fun updateConfig(config: StreamConfig)
 }
 

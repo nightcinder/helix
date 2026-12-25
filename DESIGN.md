@@ -88,14 +88,13 @@ spatial moves become 150ms crossfades; press keeps a color step.
 ## Menus, questions and pages
 Nothing on the glasses opens a window of its own: a popup there crashes the app or gets no clicks, because the cursor
 only reaches the main window. The phone and Home Space draw the same menus in place. Without a `HelixMenuHost`, which is
-the case in the Full Space panels, detached windows and Tree, `HelixMenu` falls back to the system popup.
+the case in the Full Space panels and detached windows, `HelixMenu` falls back to the system popup.
 - **Menu**: `HelixMenu` inside a `HelixMenuHost`. Control fill, radius 16, rows 56dp, 8dp from its button, always inside
   the window. Back or a press beside it closes it.
 - **Question**: in place. The row or footer that was pressed becomes "Cancel" and the action, in error text on a control
   fill. Say what is lost when the label alone does not.
 - **Page**: `PanelPages` and `PanelPage`. Covers the panel, with a header and Back. An editor asks before it drops text.
-Still dialogs until their own step, and never on the glasses: media and settings on the phone and in Home Space,
-the app's own Tailscale sign-in and Tree. The stream has none: its settings are a page over the launch screen.
+Media and Settings open in the panel in every layout (`PageOver`), never as dialogs or floating panels. Stream settings live under Settings, Stream.
 
 ## Components
 **Rail and detail** (`RailDetail`): from 560dp a rail of names beside the detail; below that the list, then the detail
@@ -104,7 +103,7 @@ with a way back. A rail row is a name and the one fact that matters. Workspace: 
 Order L->R: area tabs (Home Space only) | spacer | status chip | Alerts | Media | Space toggle | More (three-dot menu).
 Short of room (`DockRow`): the labels of the dock go first, then those of the stream controls and of the tabs, then the
 display, then the text of the chip. If the icons alone are too wide, the tabs get a row of their own.
-More menu holds: Detach > (Stream / Terminal / Workspace), Session, Refresh homelab, Trackpad deck, Sign out.
+More menu holds: Detach > (Stream / Terminal / Workspace), Settings, Refresh homelab, Trackpad deck, Sign out.
 **Area tabs**: 48dp tall, label titleSmall; the selected fill slides between tabs (standard).
 Icon 20dp + label on XR; phone uses bottom nav instead.
 **Status chip** (the only connection status): 48dp, no fill, 12dp icon + "host - state" label.
@@ -123,7 +122,9 @@ selected state.
 **Cards**: tile fill and edge, radius 16 (XR) / 12 (phone), padding 16/24, no nesting cards in cards.
 **Hover and press**: a layer of the control's own text colour, 10% on hover and 18% on press. The glasses have no eye
 tracking, so hover is ours to draw.
-**Segmented control** (codec, path): SingleChoiceSegmentedButtonRow, 48dp, only on the stream settings page.
+**Settings** (`SettingsFrame`): a rail and detail. Each rail row shows the real value of its page. A setting is a tile
+with its state in words and at most one button, which goes under the text below 320dp. Two to four choices are
+`HelixTabs`, or rows below 280dp. What is typed is saved by a button, and closing asks once when it was not.
 **Status indicators**: dot 8dp + text label always; no pulse. Host up/down = dot + "up"/"down" text in
 detail views; in chips the dot shape is filled (up) vs hollow (down).
 **Terminal bar** (`TerminalKeyBar`): one row always shown under the terminal for what a physical keyboard cannot do:

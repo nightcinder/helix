@@ -121,6 +121,9 @@ class TermixWebSocketTerminalTransport(
 
     override suspend fun signInAgain() = tabs.values.forEach { it.signInAgain() }
 
+    /** Reopens tabs that rested because the key was locked, once another screen unlocked it. */
+    internal fun reopenLocked() = tabs.values.forEach { it.signInAgain(alreadyUnlocked = true) }
+
     override suspend fun sendInput(tabId: String, data: String) {
         trySendInput(tabId, data)
     }

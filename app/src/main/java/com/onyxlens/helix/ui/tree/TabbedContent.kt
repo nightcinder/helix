@@ -29,7 +29,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -77,6 +76,7 @@ import com.onyxlens.helix.ui.parts.PageOver
 import com.onyxlens.helix.ui.parts.PanelPage
 import com.onyxlens.helix.ui.parts.PanelPages
 import com.onyxlens.helix.ui.parts.rememberKeepInSight
+import com.onyxlens.helix.ui.settings.CanOpenSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
@@ -372,7 +372,8 @@ fun TabPages(active: ContentTab, under: ContentTab?, env: TabEnv) {
     PageOver(
         page = active.takeIf { it.kind.isAside },
         sameWhen = { it.id },
-        keysBack = streaming && under?.kind == TabKind.STREAM,
+        // A stream in a panel of its own leaves only a button in its tab.
+        keysBack = streaming && under?.kind == TabKind.STREAM && !env.treeState.streamPoppedOut,
         pageContent = { TabContent(it, env) },
     ) {
         if (under != null) TabContent(under, env)
@@ -405,7 +406,7 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
                 ),
             )
         }
-        TabKind.SETTINGS -> SettingsPanel(env.dashboard, env.settings, closable = false)
+        TabKind.SETTINGS -> SettingsPanel(env.dashboard, env.stream, env.settings, closable = false)
     }
 }
 
@@ -421,19 +422,21 @@ private fun TerminalTabContent(tab: ContentTab, env: TabEnv) {
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun TreeStream(env: TabEnv) {
-    StreamScreen(
-        viewModel = env.stream,
-        launchHosts = {
-            rememberLaunchHosts(
-                env.stream,
-                env.dashboard,
-                env.monitoring,
-                pickHere = false,
-                onShowStream = env.onShowStream,
-            )
-        },
-        modifier = Modifier.fillMaxSize(),
-    )
+    CanOpenSettings(env.onOpenSettings) {
+        StreamScreen(
+            viewModel = env.stream,
+            launchHosts = {
+                rememberLaunchHosts(
+                    env.stream,
+                    env.dashboard,
+                    env.monitoring,
+                    pickHere = false,
+                    onShowStream = env.onShowStream,
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 /**

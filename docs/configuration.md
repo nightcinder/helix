@@ -4,7 +4,8 @@ Helix has no built-in servers. Every value below is optional and blank by defaul
 
 You can set them in two ways:
 
-- On the sign-in screen, use **Edit** to set the Authentik, Termix, Prometheus, and Grafana URLs.
+- On the sign-in screen, use **Edit** to set the Authentik, Termix, Prometheus, and Grafana URLs. Once signed in, they
+  are under Settings, **Servers**.
   Set the Tailscale streaming and home proxy hosts at build time.
 - **At build time:** set environment variables (or Gradle properties, `-PNAME=value` or
   `~/.gradle/gradle.properties`) when you build. They become the app's defaults. No deployment value lives in
@@ -75,9 +76,9 @@ the public Termix DNS record is removed.
 - **Network changes:** switching Wi-Fi, cellular or VPN re-runs LAN detection, evicts pooled sockets,
   notifies tsnet, and reconnects active terminal sessions with fresh tickets.
 
-Streaming in **Auto** mode checks whether the selected stream host is reachable directly. If the check fails and
+Streaming with the connection **Automatic** checks whether the selected stream host is reachable directly. If the check fails and
 the device is away from home, Helix uses the embedded Tailscale route. At home (the network chip shows **LAN**) it
-does not: a PC that does not answer there is off, and Helix says so. The path **Tailscale** in the stream settings
+does not: a PC that does not answer there is off, and Helix says so. The connection **Tailscale** (Settings, Stream)
 still uses the route everywhere. That route reaches only the PC set in `HELIX_STREAM_HOST` and
 `HELIX_TAILNET_STREAM_HOST`. For any other host Helix shows a message and does not connect. See [server setup](server-setup.md#streaming).
 

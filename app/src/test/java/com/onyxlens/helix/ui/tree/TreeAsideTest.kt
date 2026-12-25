@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.core.model.AuthSessionState
@@ -170,6 +171,46 @@ class TreeAsideTest {
         composeRule.runOnUiThread { tree.openTab(metrics.first()) }
         composeRule.onNodeWithContentDescription("Close Settings").assertIsNotDisplayed()
         composeRule.onNodeWithContentDescription("Close ${metrics.first().title}").assertIsDisplayed()
+    }
+
+    @Test
+    fun closingSettingsTabWithUnsavedText_asksFirst_andStreamSettingsOpensStreamPage() {
+        show()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
+        composeRule.onNodeWithContentDescription("Termix").performTextReplacement("https://typed.example.com")
+        composeRule.waitForIdle()
+
+        // Closing the Settings tab asks before losing typed text.
+        composeRule.onNodeWithContentDescription("Close Settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        assertEquals(TabKind.SETTINGS, activeKind())
+
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertEquals(TabKind.SETTINGS, activeKind())
+
+        // Opening another tab keeps Settings tab open; closing it asks and brings it to front.
+        val streamTab = contentTab(TabKind.STREAM, hostId = desktop.id, hostName = desktop.name)
+        composeRule.runOnUiThread { tree.openTab(streamTab) }
+        composeRule.waitForIdle()
+        assertEquals(TabKind.STREAM, activeKind())
+
+        composeRule.onNodeWithContentDescription("Close Settings").performClick()
+        composeRule.waitForIdle()
+        assertEquals(TabKind.SETTINGS, activeKind())
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+
+        composeRule.onNodeWithText("Leave").performClick()
+        composeRule.waitForIdle()
+        assertEquals(TabKind.STREAM, activeKind())
+
+        // Stream settings button opens Settings tab at the Stream page.
+        composeRule.onNodeWithContentDescription("Stream settings").performClick()
+        composeRule.waitForIdle()
+        assertEquals(TabKind.SETTINGS, activeKind())
+        composeRule.onNodeWithText("For desktop").assertExists()
     }
 
     private fun picture(): SurfaceView? = composeRule.runOnUiThread { find(composeRule.activity.window.decorView) }

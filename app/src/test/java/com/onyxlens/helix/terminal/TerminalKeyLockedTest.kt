@@ -61,6 +61,26 @@ class TerminalKeyLockedTest {
     }
 
     @Test
+    fun reopenLocked_bringsBackLockedTabsWithoutCallingSignIn() = runTest {
+        val h = TerminalTransportHarness(this, ::signIn)
+        h.connect("a").closes(1008, "DATA_EXPIRED")
+        h.connect("b").closes(1008, "DATA_EXPIRED")
+        runCurrent()
+        assertEquals(TerminalConnectionState.DataExpired, h.last("a").state)
+        assertEquals(TerminalConnectionState.DataExpired, h.last("b").state)
+
+        signIns = 0
+        h.transport.reopenLocked()
+        runCurrent()
+        assertEquals("key is already unlocked so no re-auth loop", 0, signIns)
+        assertEquals(4, h.sockets.size)
+        h.sockets.takeLast(2).forEach { it.shell() }
+        runCurrent()
+        assertEquals(TerminalConnectionState.Connected, h.last("a").state)
+        assertEquals(TerminalConnectionState.Connected, h.last("b").state)
+    }
+
+    @Test
     fun pressedTwice_signsInOnce() = runTest {
         val h = TerminalTransportHarness(this, ::signIn)
         h.connect().closes(1008, "DATA_EXPIRED")

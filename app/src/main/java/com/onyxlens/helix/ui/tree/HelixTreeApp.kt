@@ -140,6 +140,8 @@ class TreeWiring(
     val tabsPane: @Composable (Modifier, (() -> Unit)?) -> Unit,
     /** Shows the settings tab, at a page or as it was left. */
     val openSettings: (SettingsSection?) -> Unit,
+    /** A question is waiting on the tab in front. */
+    val asks: Boolean,
 )
 
 /**
@@ -172,11 +174,11 @@ fun rememberTreeWiring(
         settings.open(section)
         showSettings()
     }
-    // The tab follows the settings of the window: another layout or Back can have opened or closed them.
+    // The tab follows the settings of the window: another layout, Back or a question can have opened or closed them.
     val settingsTab = effectiveTabs.tabs.firstOrNull { it.kind == TabKind.SETTINGS }
-    LaunchedEffect(settings.isOpen, settingsTab == null) {
+    LaunchedEffect(settings.isOpen, settingsTab == null, settings.question) {
         when {
-            settings.isOpen && settingsTab == null -> showSettings()
+            settings.isOpen && (settingsTab == null || settings.question != null) -> showSettings()
             !settings.isOpen && settingsTab != null -> controller.close(settingsTab)
         }
     }
@@ -348,7 +350,7 @@ fun rememberTreeWiring(
             },
         ) { tab -> TabPages(tab, effectiveTabs.under, env) }
     }
-    return TreeWiring(controller, env, treePane, tabsPane, openSettings)
+    return TreeWiring(controller, env, treePane, tabsPane, openSettings, settings.question != null)
 }
 
 @Composable
@@ -627,6 +629,7 @@ fun HelixTreeApp(
             banners = banners,
             treePane = wiring.treePane,
             tabsPane = wiring.tabsPane,
+            asks = wiring.asks,
             alertCount = monitoringUiState.activeAlertCount,
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
         )
@@ -657,6 +660,7 @@ fun HelixTreeApp(
             banners = banners,
             treePane = wiring.treePane,
             tabsPane = wiring.tabsPane,
+            asks = wiring.asks,
             alertCount = monitoringUiState.activeAlertCount,
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
         )
@@ -698,6 +702,7 @@ fun DetachedTreeWorkspace(
         banners = { TreeBanners(dashboardViewModel, dashboardUiState, treeViewModel, treeUiState) },
         treePane = wiring.treePane,
         tabsPane = wiring.tabsPane,
+        asks = wiring.asks,
         alertCount = monitoringUiState.activeAlertCount,
         hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
     )
@@ -746,6 +751,8 @@ private fun AdaptiveTreeLayout(
     banners: @Composable () -> Unit,
     treePane: @Composable (Modifier, () -> Unit) -> Unit,
     tabsPane: @Composable (Modifier, (() -> Unit)?) -> Unit,
+    /** A question is waiting on the tab in front, so the tree must not cover it. */
+    asks: Boolean,
     modifier: Modifier = Modifier,
     alertCount: Int = 0,
     hasCriticalAlerts: Boolean = false,
@@ -759,6 +766,7 @@ private fun AdaptiveTreeLayout(
     BackHandler(enabled = navigator.canNavigateBack()) {
         scope.launch { navigator.navigateBack() }
     }
+    LaunchedEffect(asks) { if (asks) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) }
     // Closing the last tab on a compact screen returns to the tree.
     LaunchedEffect(hasTabs) {
         if (!hasTabs && navigator.canNavigateBack()) navigator.navigateBack()

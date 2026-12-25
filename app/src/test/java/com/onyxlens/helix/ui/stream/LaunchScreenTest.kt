@@ -45,6 +45,8 @@ import com.onyxlens.helix.ui.FakeMoonlightStreamClient
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
 import com.onyxlens.helix.ui.panels.NetworkLocation
 import com.onyxlens.helix.ui.parts.HelixMenuHost
+import com.onyxlens.helix.ui.settings.CanOpenSettings
+import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.awaitCancellation
@@ -100,6 +102,7 @@ class LaunchScreenTest {
         ),
     )
     private lateinit var view: View
+    private val settingsOpened = mutableListOf<SettingsSection>()
 
     private fun show(width: Dp = 660.dp, height: Dp = 680.dp, pick: TermixHost? = desk) {
         if (pick != null) viewModel.selectHost(pick)
@@ -115,7 +118,9 @@ class LaunchScreenTest {
                 HelixTheme {
                     HelixMenuHost {
                         Box(Modifier.size(width, height)) {
-                            StreamScreen(viewModel, launchHosts = { hosts }, controlsInHeader = true)
+                            CanOpenSettings({ settingsOpened += it }) {
+                                StreamScreen(viewModel, launchHosts = { hosts }, controlsInHeader = true)
+                            }
                         }
                     }
                 }
@@ -482,40 +487,18 @@ class LaunchScreenTest {
     }
 
     @Test
-    fun theSettingsAreAPageInsideThePanelAndBackReturns() {
+    fun theSettings_openAtTheStreamPageOfTheLayout() {
         show()
         composeRule.onNodeWithContentDescription("Stream settings").performClick()
         composeRule.waitForIdle()
-        // A picker tells its name as a description, not as a text.
-        composeRule.onNodeWithContentDescription("Resolution").performScrollTo().assertIsDisplayed()
-        for (setting in listOf("Codec", "Path", "Clipboard auto-sync", "Forget pairing with desk")) {
-            composeRule.onNodeWithText(setting).performScrollTo().assertIsDisplayed()
-        }
+        assertEquals(listOf(SettingsSection.STREAM), settingsOpened)
         composeRule.onAllNodes(isRoot()).assertCountEquals(1)
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.waitForIdle()
-        shows("Start")
-        composeRule.onNodeWithContentDescription("Resolution").assertDoesNotExist()
-        showsNot("Codec")
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun enterOnAKeyboardStarts() {
         show()
-        composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
-        composeRule.waitForIdle()
-        assertEquals(1, client.connects)
-    }
-
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun enterStartsAfterTheSettingsWereOpenToo() {
-        show()
-        composeRule.onNodeWithContentDescription("Stream settings").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.waitForIdle()
         composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
         assertEquals(1, client.connects)

@@ -58,7 +58,7 @@ private val RailWidth = 196.dp
 private val RailItemHeight = 56.dp
 
 /** Under this the rail and a detail beside it are both too narrow to read, so they take turns. */
-private val TwoPaneMinWidth = 560.dp
+internal val TwoPaneMinWidth = 560.dp
 
 @Immutable
 data class RailItem<K : Any>(
