@@ -1,6 +1,5 @@
 package com.onyxlens.helix.ui.terminal
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.contextmenu.builder.item
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
@@ -26,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -141,7 +140,7 @@ internal class TerminalViewportInput(
 @Composable
 internal fun TerminalViewport(
     uiStateFlow: StateFlow<TerminalUiState>,
-    selectionState: SelectionState,
+    inView: TerminalInView,
     input: TerminalViewportInput,
     modifier: Modifier = Modifier,
     keysWish: TerminalKeysWish? = null,
@@ -159,7 +158,8 @@ internal fun TerminalViewport(
         )
     }
     val textInputState = rememberTerminalTextInputState()
-    val scrollState = rememberScrollState()
+    val scrollState = inView.scroll
+    val selectionState = inView.selection
     val activeSnapshot = viewportState.activeSnapshot
     var cursorLine by remember { mutableStateOf<IntRange?>(null) }
     StayAtThePrompt(activeSnapshot, scrollState, cursorLine = { cursorLine })
@@ -190,8 +190,7 @@ internal fun TerminalViewport(
     ) {
         TerminalViewportBody(
             state = viewportState,
-            scrollState = scrollState,
-            selectionState = selectionState,
+            inView = inView,
             onTap = {
                 if (hasActiveTab) {
                     if (selectionState.selectedTexts.isNotEmpty()) {
@@ -211,8 +210,7 @@ internal fun TerminalViewport(
 @Composable
 private fun TerminalViewportBody(
     state: TerminalViewportState,
-    scrollState: ScrollState,
-    selectionState: SelectionState,
+    inView: TerminalInView,
     onTap: () -> Unit,
     onPaste: (String) -> Unit,
     onCursorLine: (IntRange) -> Unit,
@@ -242,7 +240,7 @@ private fun TerminalViewportBody(
                 .fillMaxSize()
                 .padding(horizontal = ViewportPadding, vertical = verticalPadding)
                 .onSizeChanged { viewportContentHeightPx = it.height }
-                .verticalScroll(scrollState),
+                .verticalScroll(inView.scroll),
         ) {
             val fullHeightDp = with(density) { viewportContentHeightPx.coerceAtLeast(1).toDp() }
             if (state.hasActiveTab) {
@@ -257,15 +255,17 @@ private fun TerminalViewportBody(
                     }
                 }
                 val rendered = annotated?.takeIf { !(it.isEmpty() && activeSnapshot?.visibleText.isNullOrBlank()) }
+                if (rendered == null) SideEffect { inView.drawn = null }
                 TerminalSessionTextArea(
                     rendered = rendered,
                     viewportHeightPx = viewportContentHeightPx,
                     fullHeightDp = fullHeightDp,
                     textStyle = terminalTextStyle,
-                    selectionState = selectionState,
+                    selectionState = inView.selection,
                     onTap = onTap,
                     onPaste = onPaste,
                     onTextLayout = { text ->
+                        inView.drawn = text
                         activeSnapshot?.let { onCursorLine(text.lineAt(cursorOffset(text.layoutInput.text.text, it))) }
                     },
                     emptyText = if (state.isConnected) "Connected. The shell has not sent anything yet." else "",

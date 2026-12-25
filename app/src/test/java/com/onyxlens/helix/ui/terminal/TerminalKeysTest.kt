@@ -155,7 +155,7 @@ class TerminalKeysTest {
         for (rendered in listOf(false, true)) {
             if (rendered) {
                 transport.prints("core", "hello")
-                composeRule.waitUntil { viewModel.visibleText().isNotEmpty() }
+                composeRule.waitUntil { !viewModel.uiState.value.activeSnapshot?.visibleText.isNullOrBlank() }
             }
             places.forEach { place ->
                 goElsewhere()

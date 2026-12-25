@@ -488,9 +488,6 @@ class TerminalViewModel(
 
     fun sendSpecialKey(key: SpecialTerminalKey) = sendRawInput(key.sequence)
 
-    /** What is on the screen of the active tab now, for Copy. */
-    fun visibleText(): String = _uiState.value.activeSnapshot?.visibleText?.trimEnd().orEmpty()
-
     fun resize(cols: Int, rows: Int) {
         val activeId = _uiState.value.activeTabId ?: return
         val clampedCols = cols.coerceAtLeast(10)

@@ -102,6 +102,7 @@ fun TerminalPanel(
             )
         }
         val body = Modifier.weight(1f).fillMaxWidth()
+        SnippetResult(dashboardViewModel, shown = !snippetsOpen)
         when {
             snippetsOpen -> SnippetsPage(dashboardViewModel, activeTab?.target?.hostId, body)
             hostsOpen -> TerminalHostList(
@@ -110,10 +111,7 @@ fun TerminalPanel(
                 onOpen = { terminalViewModel.openHostSshTab(it) },
                 modifier = body,
             )
-            else -> {
-                SnippetResult(dashboardViewModel)
-                TerminalScreen(viewModel = terminalViewModel, modifier = body, showTabBar = false)
-            }
+            else -> TerminalScreen(viewModel = terminalViewModel, modifier = body, showTabBar = false)
         }
     }
 }
@@ -196,10 +194,11 @@ private fun SnippetsPage(dashboardViewModel: DashboardViewModel, activeTabHostId
     )
 }
 
-/** How a run ended after the user left Snippets, or when nobody dismissed it there. */
+/** How a run ended after the user left Snippets, or when nobody dismissed it there. Snippets shows it itself. */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-private fun SnippetResult(dashboardViewModel: DashboardViewModel) {
+private fun SnippetResult(dashboardViewModel: DashboardViewModel, shown: Boolean) {
+    if (!shown) return
     val run by dashboardViewModel.uiState.collectSliceWithLifecycle { it.snippetRun }
     val snippets by dashboardViewModel.uiState.collectSliceWithLifecycle { it.snippets }
     val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }

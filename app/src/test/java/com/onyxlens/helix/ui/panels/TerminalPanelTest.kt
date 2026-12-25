@@ -243,6 +243,22 @@ class TerminalPanelTest {
     }
 
     @Test
+    fun aResultIsSeenOverTheHostsToo() {
+        homelab._snippets.value = listOf(TermixSnippet(id = 7L, name = "Uptime", command = "uptime"))
+        show()
+        click("Snippets")
+        click("nas")
+        click("Run")
+        click("Snippets")
+        composeRule.onNodeWithText("Open a session").assertIsDisplayed()
+        composeRule.onNodeWithText("Uptime finished on nas").assertIsDisplayed()
+
+        composeRule.runOnIdle { terminal.openHostSshTab(core) }
+        composeRule.onNodeWithContentDescription("New session").performClick()
+        composeRule.onNodeWithText("Uptime finished on nas").assertIsDisplayed()
+    }
+
+    @Test
     fun aResultOverTheSession_namesItsHost() {
         homelab._snippets.value = listOf(TermixSnippet(id = 7L, name = "Uptime", command = "uptime"))
         terminal.openHostSshTab(core)

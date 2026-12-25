@@ -3,18 +3,24 @@ package com.onyxlens.helix.ui.terminal
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.onyxlens.helix.core.model.TerminalConnectionState
@@ -201,10 +207,46 @@ class TerminalScreenTest {
         assertEquals(listOf(tab to "uptime"), transport.sent)
 
         transport.prints(tab, "load average 0.81")
-        composeRule.waitUntil { viewModel.visibleText().isNotEmpty() }
+        composeRule.waitUntil { !viewModel.uiState.value.activeSnapshot?.visibleText.isNullOrBlank() }
         composeRule.mainClock.advanceTimeBy(3_000)
         click("Copy")
         composeRule.onNodeWithText("Copied").assertIsDisplayed()
         assertEquals("load average 0.81", clipboard().primaryClip?.getItemAt(0)?.text?.toString())
+    }
+
+    private fun copied() = clipboard().primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+
+    @Test
+    fun copyTakesTheLinesInView_alsoAfterScrollingUp() {
+        open(TerminalConnectionState.Connected)
+        transport.prints(tab, (1..200).joinToString("\r\n") { "line $it." })
+        composeRule.waitUntil { !viewModel.uiState.value.activeSnapshot?.visibleText.isNullOrBlank() }
+        composeRule.waitForIdle()
+        click("Copy")
+        assertTrue(copied(), copied().endsWith("line 200.") && "line 1." !in copied().lines())
+
+        composeRule.onNode(hasText("line 1.", substring = true)).performTouchInput {
+            repeat(12) { swipeDown(startY = visibleSize.height * 0.2f, endY = visibleSize.height * 0.9f) }
+        }
+        composeRule.waitForIdle()
+        click("Copy")
+        assertTrue(copied(), copied().startsWith("line 1.\nline 2.") && "line 200." !in copied())
+    }
+
+    @Test
+    fun copyTakesTheSelection_evenThoughTheButtonIsPressed() {
+        open(TerminalConnectionState.Connected)
+        transport.prints(tab, "alpha beta gamma")
+        composeRule.waitUntil { !viewModel.uiState.value.activeSnapshot?.visibleText.isNullOrBlank() }
+        composeRule.onNode(hasText("alpha", substring = true)).performMouseInput { doubleClick(Offset(5f, 5f)) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Copy").performMouseInput { click() }
+        composeRule.waitForIdle()
+        assertEquals("alpha", copied())
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Copied").performMouseInput { click() }
+        composeRule.waitForIdle()
+        assertEquals("nothing is selected any more", "alpha beta gamma", copied())
     }
 }

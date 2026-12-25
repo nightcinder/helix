@@ -84,7 +84,7 @@ class TerminalKeyBarLayoutTest {
         composeRule.waitForIdle()
         transport.says(tab, TerminalConnectionState.Connected)
         transport.prints(tab, PROMPT)
-        composeRule.waitUntil { terminal.visibleText().isNotEmpty() }
+        composeRule.waitUntil { !terminal.uiState.value.activeSnapshot?.visibleText.isNullOrBlank() }
         composeRule.waitForIdle()
     }
 

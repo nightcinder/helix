@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -231,13 +231,12 @@ private fun TerminalSession(
         return
     }
     val connected = tab.state == TerminalConnectionState.Connected
-    // What is selected belongs to one session, or Copy would take it from the one that was in front before.
-    val selection = key(tab.id) { rememberSelectionState() }
+    val inView = rememberInView(tab.id)
     val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize()) {
         TerminalViewport(
             uiStateFlow = viewModel.uiState,
-            selectionState = selection,
+            inView = inView,
             input = remember(viewModel) { viewportInput(viewModel) },
             modifier = Modifier.fillMaxWidth().weight(1f),
             // While the field is open that is where somebody writes.
@@ -267,11 +266,22 @@ private fun TerminalSession(
             state = TerminalKeyBarState(writing = writing, connected = connected),
             actions = TerminalKeyBarActions(
                 onWrite = viewModel::toggleField,
-                onCopy = { copyToClipboard(context, selection.textOr { viewModel.visibleText() }) },
+                onCopyPressed = inView::copyPressed,
+                onCopy = { copyToClipboard(context, inView.textToCopy()) },
                 onPaste = { pasteInto(viewModel, context, it) },
                 onTmux = viewModel::attachTmux,
             ),
         )
+    }
+}
+
+/** What is selected belongs to one session, or Copy would take it from the one that was in front before. */
+@Composable
+private fun rememberInView(tabId: String): TerminalInView {
+    val scroll = rememberScrollState()
+    return key(tabId) {
+        val selection = rememberSelectionState()
+        remember(scroll) { TerminalInView(selection, scroll) }
     }
 }
 
@@ -326,9 +336,6 @@ private fun LockedSession(
         )
     }
 }
-
-private fun SelectionState.textOr(screen: () -> String): String =
-    selectedTexts.joinToString("\n") { it.text }.ifEmpty { screen() }
 
 private fun pasteInto(viewModel: TerminalViewModel, context: Context, onOutcome: (PasteOutcome) -> Unit) {
     val text = readClipboardText(context)?.takeIf { it.isNotEmpty() }
