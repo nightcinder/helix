@@ -199,6 +199,18 @@ jobs:
           # zizmor: ignore[cache-poisoning] -- the cache is off on tag refs; the workflow has no tag trigger now.
           cache-disabled: ${{ runner.environment != 'github-hosted' || startsWith(github.ref, 'refs/tags/') }}
 
+      # Robolectric gets its Android jars from Maven Central itself while the tests run, past Gradle and its cache. When
+      # that download fails, every Compose test fails with it. An entry is named after the jars in it, so a new jar makes
+      # a new entry, and the newest one is restored. As with the NDK, only main writes.
+      - name: Restore the Android jars of Robolectric
+        id: robolectric-cache
+        if: ${{ runner.environment == 'github-hosted' && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-newest
+          restore-keys: robolectric-
+
       - name: Run unit tests, lint and the debug build
         run: |
           set -euo pipefail
@@ -213,6 +225,23 @@ jobs:
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
             -Pkotlin.daemon.jvmargs=-Xmx3g \
             testDebugUnitTest lintDebug assembleDebug
+
+      # There are none when the tests came out of the build cache and nothing was restored.
+      - name: Name the Android jars of Robolectric
+        id: robolectric-jars
+        run: |
+          set -euo pipefail
+          jars="$(find "$HOME/.m2/repository/org/robolectric" -name '*.jar' -printf '%f\n' 2>/dev/null | LC_ALL=C sort || true)"
+          if [ -n "$jars" ]; then
+            echo "key=robolectric-$(sha256sum <<<"$jars" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save the Android jars of Robolectric
+        if: ${{ runner.environment == 'github-hosted' && github.ref == 'refs/heads/main' && steps.robolectric-jars.outputs.key != '' && steps.robolectric-jars.outputs.key != steps.robolectric-cache.outputs.cache-matched-key }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-jars.outputs.key }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # The account artifact quota is shared and can be full; that must not fail an otherwise green build.
