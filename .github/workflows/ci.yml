@@ -199,6 +199,17 @@ jobs:
           # zizmor: ignore[cache-poisoning] -- the cache is off on tag refs; the workflow has no tag trigger now.
           cache-disabled: ${{ runner.environment != 'github-hosted' || startsWith(github.ref, 'refs/tags/') }}
 
+      # Robolectric gets its Android jars from Maven Central itself while the tests run, past Gradle and its cache. When
+      # that download fails, every Compose test fails with it. As with the NDK, only main writes the entry.
+      - name: Restore the Android jars of Robolectric
+        id: robolectric-cache
+        if: ${{ runner.environment == 'github-hosted' && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       - name: Run unit tests, lint and the debug build
         run: |
           set -euo pipefail
@@ -213,6 +224,13 @@ jobs:
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
             -Pkotlin.daemon.jvmargs=-Xmx3g \
             testDebugUnitTest lintDebug assembleDebug
+
+      - name: Save the Android jars of Robolectric
+        if: ${{ runner.environment == 'github-hosted' && github.ref == 'refs/heads/main' && steps.robolectric-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # The account artifact quota is shared and can be full; that must not fail an otherwise green build.
