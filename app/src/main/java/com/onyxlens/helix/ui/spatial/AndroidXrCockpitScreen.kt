@@ -29,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +42,8 @@ import androidx.xr.compose.spatial.OrbiterDefaults
 import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.spatial.Subspace
 import androidx.xr.compose.subspace.SpatialPanel
+import androidx.xr.compose.subspace.layout.ResizePolicy
+import androidx.xr.compose.subspace.layout.SpatialResizeEventType
 import androidx.xr.compose.subspace.layout.SubspaceModifier
 import androidx.xr.compose.subspace.layout.height
 import androidx.xr.compose.subspace.layout.movable
@@ -47,6 +51,7 @@ import androidx.xr.compose.subspace.layout.offset
 import androidx.xr.compose.subspace.layout.resizable
 import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
+import androidx.xr.compose.unit.DpVolumeSize
 import com.onyxlens.helix.core.spatial.SpatialPanelId
 import com.onyxlens.helix.ui.cockpit.CockpitDock
 import com.onyxlens.helix.ui.cockpit.DockTouchTarget
@@ -90,9 +95,10 @@ import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.workspace.WorkspaceLinks
+import kotlin.math.roundToInt
 
 /** Small media slot below the centre panel: music card, mini video, or the stream while watching. */
-private const val SLOT_WIDTH_DP = 640
+internal const val SLOT_WIDTH_DP = 640
 private const val MUSIC_SLOT_HEIGHT_DP = 420
 private const val VIDEO_MINI_HEIGHT_DP = 360
 private const val VIDEO_MINI_PANEL_HEIGHT_DP = VIDEO_MINI_HEIGHT_DP + 72
@@ -141,20 +147,7 @@ fun AndroidXrCockpitScreen(
     LaunchedEffect(hasVideo) { if (!hasVideo) watching = false }
     val mode = mediaSlotMode(hasVideo = hasVideo, watching = watching)
 
-    val centerWidthDp = resolution.spatialPanelWidthDp(
-        videoHeightDp = 780,
-        chromeHorizontalDp = 0,
-        minWidthDp = 1120,
-        maxWidthDp = 1680,
-    )
-    val centerHeightDp = if (mode == MediaSlotMode.WATCHING) centerWidthDp * 9 / 16 else 780
-    val wingWidthDp = 660
-    val wingHeightDp = 680
-    val wingOffsetXDp = resolution.spatialWingOffsetXDp(
-        centerWidthDp = centerWidthDp,
-        wingWidthDp = wingWidthDp,
-    )
-    val slotTopDp = -(centerHeightDp / 2 + SLOT_GAP_DP)
+    val streamSized by streamViewModel.uiState.collectSliceWithLifecycle { needsStreamSize(it.streamState) }
 
     // Panels missing from the map are treated as visible. Terminal and Workspace step aside while watching.
     val centerVisible = spatialUiState.panels[SpatialPanelId.CENTER_DESKTOP]?.visible != false
@@ -213,15 +206,29 @@ fun AndroidXrCockpitScreen(
     }
 
     Subspace(modifier = SubspaceModifier) {
+        // In here, so that growing does not run the whole screen again for every frame.
+        val watchingNow = mode == MediaSlotMode.WATCHING
+        val centre = rememberCentrePanel(
+            target = centreSize(resolution, watching = watchingNow, streaming = streamSized),
+            watching = watchingNow,
+        )
+        // The size that is drawn, also after a resize by hand: the wings and the media slot stay clear of it.
+        val wingOffsetXDp = resolution.spatialWingOffsetXDp(
+            centerWidthDp = widthBetweenWingsDp(centre.size.widthDp),
+            wingWidthDp = WING_WIDTH_DP,
+        )
+        val slotTopDp = -(centre.size.heightDp / 2 + SLOT_GAP_DP)
+        val dockWidthDp by rememberUpdatedState(centre.dockWidthDp)
+
         // 1. Centre slot. Normally the Moonlight stream; while watching it is a transparent control layer over the
         // video surface. The pill dock Orbiter always hangs off this panel.
         if (centerVisible) SpatialPanel(
             modifier = SubspaceModifier
-                .width(centerWidthDp.dp)
-                .height(centerHeightDp.dp)
+                .width(centre.size.widthDp.dp)
+                .height(centre.size.heightDp.dp)
                 .offset(0.dp, 0.dp, 0.dp)
                 .movable()
-                .resizable(),
+                .resizableCentre(centre),
         ) {
             val panelColor = if (mode == MediaSlotMode.WATCHING) Color.Transparent else HelixPanel
             Surface(
@@ -249,7 +256,8 @@ fun AndroidXrCockpitScreen(
                     ) {
                       Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CockpitDock(
-                            modifier = Modifier.padding(6.dp),
+                            // An Orbiter is no wider than its panel. While that moves, the dock keeps to one width.
+                            modifier = Modifier.widthIn(max = dockWidthDp.dp).padding(6.dp),
                             streamControls = if (streamingNow) controlsSlot else null,
                             overflow = { OverflowMenuButton(overflowEntries, onOverflow) },
                             terminalSelected = leftVisible,
@@ -288,8 +296,8 @@ fun AndroidXrCockpitScreen(
         // 2. Left Wing SpatialPanel: terminal (one tab row of open sessions, key bar)
         if (leftVisible) SpatialPanel(
             modifier = SubspaceModifier
-                .width(wingWidthDp.dp)
-                .height(wingHeightDp.dp)
+                .width(WING_WIDTH_DP.dp)
+                .height(WING_HEIGHT_DP.dp)
                 .offset((-wingOffsetXDp).dp, 0.dp, 80.dp)
                 .rotate(0f, WING_YAW_DEGREES, 0f)
                 .movable()
@@ -314,8 +322,8 @@ fun AndroidXrCockpitScreen(
         // 3. Right Wing SpatialPanel: Workspace overview (hosts, needs attention, stacks)
         if (rightVisible) SpatialPanel(
             modifier = SubspaceModifier
-                .width(wingWidthDp.dp)
-                .height(wingHeightDp.dp)
+                .width(WING_WIDTH_DP.dp)
+                .height(WING_HEIGHT_DP.dp)
                 .offset(wingOffsetXDp.dp, 0.dp, 80.dp)
                 .rotate(0f, -WING_YAW_DEGREES, 0f)
                 .movable()
@@ -439,7 +447,7 @@ fun AndroidXrCockpitScreen(
 
         if (showSession) SpatialPanel(
             modifier = SubspaceModifier
-                .width(780.dp)
+                .width(SESSION_WIDTH_DP.dp)
                 .height(580.dp)
                 .offset(0.dp, 0.dp, 180.dp)
                 .movable()
@@ -458,4 +466,24 @@ fun AndroidXrCockpitScreen(
             }
         }
     }
+}
+
+/**
+ * Resizing by hand for the centre panel. The size goes through [centre] and not through the library's own policy: that
+ * one keeps the size of the hand and ignores width() and height() from then on, so a stream could not make the panel
+ * grow. There is no handle while the panel moves, which also ends a drag that a stream start or end interrupts.
+ */
+@Composable
+private fun SubspaceModifier.resizableCentre(centre: CentrePanelState): SubspaceModifier {
+    val density = LocalDensity.current
+    return resizable(
+        enabled = !centre.moving,
+        minimumSize = DpVolumeSize(CENTRE_MIN_WIDTH_DP.dp, CENTRE_MIN_HEIGHT_DP.dp, 0.dp),
+        resizePolicy = ResizePolicy.custom { event ->
+            if (event.type == SpatialResizeEventType.End) {
+                val size = with(density) { DpSize(event.size.width.toDp(), event.size.height.toDp()) }
+                centre.onResized(CentreSize(size.width.value.roundToInt(), size.height.value.roundToInt()))
+            }
+        },
+    )
 }

@@ -42,7 +42,7 @@ Decisions made in this design:
 | `media/Media3PlayerController.kt` | ExoPlayer with `DefaultHttpDataSource` + per-stream headers, external subtitles, track selection | No HLS module (needed for some IPTV and YouTube live) |
 | `ui/cockpit/MediaSlot.kt` | `MusicSlot` (state A: Spotify bar, source chips, flat Continue Watching list), `VideoControlsBar` (C and B), `MediaSetupSection` | Flat list only. The YouTube chip launches the YouTube app. The `EMBEDDED` chip is SpatialFin. |
 | `ui/cockpit/CockpitLogic.kt` | `MediaSlotMode` MUSIC / VIDEO_MINI / WATCHING, `mediaSlotMode()`, `sidePanelVisible()` | No "browse in centre" state |
-| `ui/spatial/AndroidXrCockpitScreen.kt` | Centre panel `centerWidthDp` (1120-1680) x 780, wings 660x680, slot 640 wide (`MUSIC_SLOT_HEIGHT_DP` 420, `VIDEO_MINI_HEIGHT_DP` 360, `VIDEO_CONTROLS_HEIGHT_DP` 72), one `SpatialExternalSurface` call site for C and B | SpatialFin panel (item 6) to delete |
+| `ui/spatial/AndroidXrCockpitScreen.kt` | Centre panel 660x680 until a stream runs, then `centreSize()` (1120-1680 x 780), wings 660x680, slot 640 wide (`MUSIC_SLOT_HEIGHT_DP` 420, `VIDEO_MINI_HEIGHT_DP` 360, `VIDEO_CONTROLS_HEIGHT_DP` 72), one `SpatialExternalSurface` call site for C and B | SpatialFin panel (item 6) to delete |
 | `ui/spatial/UrxrExternalCockpit.kt` | Three-column Presentation layout (terminal / Moonlight / workspace). No media. | Media has no place on URXR yet |
 | `ui/spatial/PixelTrackpadDeck.kt` | Phone trackpad. Drag sends `StreamInputEvent.MouseMove` to the Moonlight stream only. | No way to point at Helix's own UI on the glasses |
 | `ui/panels/PanelsHost.kt` | 2D / Home Space. Media opens `MusicSlot` in a dialog with `canPlayVideo = false`. | Phone cannot play video |
@@ -88,8 +88,8 @@ Panel sizes:
 | Android XR slot | A (compact browse + Spotify bar) | 640 x 480 | Was 420 high. 480 fits the bar, the chips and one full card row. Keep `.resizable()`. |
 | Android XR slot | C (mini video) | 640 x 360 + 72 controls | Unchanged |
 | Android XR slot | DESKTOP_MINI | 640 x 360 | Unchanged (today's "Swap back" panel). Used by B and B-browse. |
-| Android XR centre | B-browse | `centerWidthDp` x 780 | Same panel as the desktop. Left rail 88 wide, content fills the rest. |
-| Android XR centre | B (video) | `centerWidthDp` x `centerWidthDp*9/16` | Unchanged |
+| Android XR centre | B-browse | The size of the centre panel: 660x680, or 1120-1680 x 780 while a stream runs | Same panel as the desktop. Left rail 88 wide, content fills the rest. |
+| Android XR centre | B (video) | W x W*9/16, where W is the stream width of the chosen resolution (1120-1680) | Unchanged, whether a stream runs or not |
 | URXR display | compact browse | the right column (weight 1.1) | Media replaces Workspace while open |
 | URXR display | expanded browse / video | the centre column (weight 1.8) | Moonlight moves to the right column |
 | Phone | browse | full screen | Same composable, expanded layout above 720 dp width, compact below |
