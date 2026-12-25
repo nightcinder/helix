@@ -18,10 +18,11 @@ enum class TabKind(val label: String) {
     ALERTS("Alerts"),
     SESSION("Session"),
     SNIPPETS("Snippets"),
+    HOUSE("House"),
     ;
 
     /** Global tabs are not bound to a tree node and exist at most once. */
-    val isGlobal: Boolean get() = this == ALERTS || this == SESSION || this == SNIPPETS
+    val isGlobal: Boolean get() = this == ALERTS || this == SESSION || this == SNIPPETS || this == HOUSE
 }
 
 /**

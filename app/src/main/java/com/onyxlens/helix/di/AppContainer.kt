@@ -135,6 +135,9 @@ interface AppContainer {
     val spotifyPreferencesStore: SpotifyPreferencesStore
     val sponsorBlockClient: SponsorBlockClient
 
+    /** False: House has no place in any layout. */
+    val houseEnabled: Boolean
+
     companion object {
         /**
          * [launchIntent] is the intent of the first activity. Only debug builds read it, to start the signed-in
@@ -531,4 +534,5 @@ class DefaultAppContainer(
         SponsorBlockClient(httpClient = spotifyHttpClient)
     }
 
+    override val houseEnabled: Boolean = SiteConfig.HOUSE_URL.isNotBlank()
 }

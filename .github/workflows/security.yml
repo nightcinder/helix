@@ -245,5 +245,7 @@ jobs:
         run: python3 -m unittest -v tools/test_check_public.py
       - name: Run build-private-apk unit tests
         run: python3 -m unittest -v tools/test_build_private_apk.py
+      - name: Run build-debug-op unit tests
+        run: python3 -m unittest -v tools/test_build_debug_op.py
       - name: Scan repository for private data
         run: python3 tools/check_public.py

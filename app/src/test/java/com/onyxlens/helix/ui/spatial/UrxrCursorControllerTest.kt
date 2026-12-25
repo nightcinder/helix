@@ -369,6 +369,24 @@ class UrxrCursorControllerTest {
     }
 
     @Test
+    fun urxrCockpitLayout_houseHasTheSameRulesAsWorkspace() {
+        fun right(houseRequested: Boolean = true, mediaOpen: Boolean = false, settingsOpen: Boolean = false) =
+            urxrCockpitLayout(
+                terminalRequested = true,
+                workspaceRequested = false,
+                mediaOpen = mediaOpen,
+                mediaExpanded = false,
+                hasVideo = false,
+                settingsOpen = settingsOpen,
+                houseRequested = houseRequested,
+            ).right
+        assertEquals(UrxrRightSlot.HOUSE, right())
+        assertEquals(UrxrRightSlot.NONE, right(houseRequested = false))
+        assertEquals(UrxrRightSlot.MEDIA_COMPACT, right(mediaOpen = true))
+        assertEquals(UrxrRightSlot.SETTINGS, right(settingsOpen = true))
+    }
+
+    @Test
     fun urxrCockpitLayout_switchesCompactAndExpandedMediaCleanly() {
         val base = urxrCockpitLayout(
             terminalRequested = true,

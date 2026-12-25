@@ -1,7 +1,6 @@
 package com.onyxlens.helix.ui.cockpit
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -35,12 +34,13 @@ import org.robolectric.annotation.GraphicsMode
 private const val NARROWEST_DP = 660
 private const val WIDEST_DP = 1680
 
-private val TOGGLE_LABELS = listOf("Terminal", "Workspace", "Media", "Alerts", "Home Space")
+private val TOGGLE_LABELS = listOf("Terminal", "Workspace", "House", "Media", "Alerts", "Home Space")
 private val STREAM_LABELS = listOf("Keys", "Clipboard", "Disconnect")
 private val BUTTONS = listOf(
     "Stream status",
     "Terminal",
     "Workspace",
+    "House",
     "Media",
     "Alerts, 12 active",
     "Switch to Home Space",
@@ -69,11 +69,10 @@ class CockpitDockFitTest {
                 HelixTheme {
                     Box(Modifier.width(widthDp.dp)) {
                         CockpitDock(
-                            // The place of one more button without a label.
-                            leading = { Box(Modifier.size(48.dp)) },
                             streamChipContent = { LiveStreamStatusChip(chip) },
                             onToggleTerminal = {},
                             onToggleWorkspace = {},
+                            onToggleHouse = {},
                             onToggleMedia = {},
                             alertCount = 12,
                             onOpenAlerts = {},

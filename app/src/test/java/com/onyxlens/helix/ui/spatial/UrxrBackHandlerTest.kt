@@ -113,13 +113,53 @@ class UrxrBackHandlerTest {
         composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertExists()
     }
 
+    @Test
+    fun withoutHouse_theDockHasNoItemForIt() {
+        composeRule.runOnUiThread { cockpitWindow(AuthSessionState(isAuthenticated = true)).show() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("House", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun house_takesTheColumnFromWorkspace_andTheBellTakesItBack() {
+        composeRule.runOnUiThread {
+            cockpitWindow(AuthSessionState(isAuthenticated = true), houseEnabled = true).show()
+        }
+        composeRule.onNodeWithContentDescription("House, hidden").performClick()
+        composeRule.onNodeWithText("House is not connected yet").assertExists()
+        composeRule.onNodeWithContentDescription("Workspace, hidden").assertExists()
+
+        composeRule.onNodeWithContentDescription("Alerts", substring = true).performClick()
+        composeRule.onNodeWithText("House is not connected yet").assertDoesNotExist()
+        composeRule.onNode(isSelectable() and isSelected() and hasText("Alerts")).assertExists()
+    }
+
+    @Test
+    fun settings_giveTheColumnBackToHouse_andPressingItAgainHidesIt() {
+        composeRule.runOnUiThread {
+            cockpitWindow(AuthSessionState(isAuthenticated = true), houseEnabled = true).show()
+        }
+        composeRule.onNodeWithContentDescription("House, hidden").performClick()
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Session").performClick()
+        composeRule.onNodeWithText("House is not connected yet").assertDoesNotExist()
+        // The settings are in its column: the first press brings House back.
+        composeRule.onNodeWithContentDescription("House, hidden").performClick()
+        composeRule.onNodeWithText("House is not connected yet").assertExists()
+        composeRule.onNodeWithContentDescription("House, shown").performClick()
+        composeRule.onNodeWithText("House is not connected yet").assertDoesNotExist()
+    }
+
     private fun Dialog.press(keyCode: Int) {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
     /** Signed out it shows one line of text. */
-    private fun cockpitWindow(session: AuthSessionState = AuthSessionState()): UrxrCockpitPresentation {
+    private fun cockpitWindow(
+        session: AuthSessionState = AuthSessionState(),
+        houseEnabled: Boolean = false,
+    ): UrxrCockpitPresentation {
         val activity = composeRule.activity
         val displays = activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val repo = FakeWorkspaceTreeRepository()
@@ -145,6 +185,7 @@ class UrxrBackHandlerTest {
                 },
                 displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
             ),
+            houseEnabled = houseEnabled,
         )
     }
 

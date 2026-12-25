@@ -85,6 +85,7 @@ object HelixIcons {
     val Lock by outline("Lock", "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")
     val LockOpen by outline("LockOpen", "M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2")
     val Media by outline("Media", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5l5.5 3.5-5.5 3.5z")
+    val House by outline("House", "M4 11l8-7 8 7v9h-5v-6H9v6H4z")
     val Metrics by outline("Metrics", "M4 4h16v16H4zM8 16v-3M12 16V8M16 16v-5")
     val More by outline("More", "M12 5v.01M12 12v.01M12 19v.01", stroke = DOT)
     val Music by outline(

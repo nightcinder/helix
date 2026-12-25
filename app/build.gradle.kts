@@ -30,6 +30,7 @@ val SITE_VARIABLES = listOf(
     "HELIX_WOL_MAC",
     "HELIX_DIUN_HOST",
     "HELIX_HOST_ALIASES",
+    "HELIX_HOUSE_URL",
 )
 
 @Suppress("UNCHECKED_CAST")

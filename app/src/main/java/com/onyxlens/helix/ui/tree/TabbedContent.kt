@@ -72,6 +72,7 @@ import com.onyxlens.helix.ui.monitoring.AlertCountBadge
 import com.onyxlens.helix.ui.dashboard.MetricGaugeCard
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.monitoring.PrometheusHostMetricsSection
+import com.onyxlens.helix.ui.house.HousePanel
 import com.onyxlens.helix.ui.snippets.SnippetsScreen
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
@@ -125,6 +126,7 @@ fun TabKind.icon(): ImageVector = when (this) {
     TabKind.ALERTS -> HelixIcons.Bell
     TabKind.SESSION -> HelixIcons.Shield
     TabKind.SNIPPETS -> HelixIcons.Code
+    TabKind.HOUSE -> HelixIcons.House
 }
 
 /**
@@ -363,6 +365,7 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
             onSelectHost = { env.dashboard.selectHost(it) },
             onExecuteSnippet = { snippetId, hostId -> env.dashboard.executeSnippet(snippetId, hostId) },
         )
+        TabKind.HOUSE -> HousePanel()
         TabKind.SESSION -> AuthScreen(
             sessionState = env.dashboardState.authState,
             isLoading = env.dashboardState.isLoading,

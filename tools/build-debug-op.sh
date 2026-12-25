@@ -54,7 +54,7 @@ import sys
 
 gradle_path, json_path, env_nul_path, flags_nul_path, expected_path = sys.argv[1:6]
 
-OPTIONAL_SITE_VARS = {"HELIX_TAILNET_HOME_HOST"}
+OPTIONAL_SITE_VARS = {"HELIX_TAILNET_HOME_HOST", "HELIX_HOUSE_URL"}
 
 with open(gradle_path, "r", encoding="utf-8") as fh:
     gradle_text = fh.read()

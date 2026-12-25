@@ -167,7 +167,8 @@ class PanelNavStateTest {
         assertNull(PanelNavState.fromSaveable(listOf(9, 0, 0)))
         assertNull(PanelNavState.fromSaveable(listOf(0, 0, 9)))
         assertNull(PanelNavState.fromSaveable(listOf(0)))
-        assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 0)))
+        assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 9)))
+        assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 0, 0)))
     }
 
     @Test
