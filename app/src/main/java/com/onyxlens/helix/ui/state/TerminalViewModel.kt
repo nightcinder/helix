@@ -372,8 +372,8 @@ class TerminalViewModel(
         releaseModifiers()
         type(
             Vt100KeyEncoder.encodeModifiedInput(data, ctrlActive = state.isCtrlActive, altActive = state.isAltActive),
-            // Ctrl and Alt change the first key only. That one is a command to a shell, and no text to keep.
-            asText = if (armed) data.drop(1) else data,
+            // A single key with Ctrl or Alt is a command to a shell. A longer text is kept whole.
+            asText = if (armed && data.length == 1) "" else data,
         )
     }
 
