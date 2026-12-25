@@ -172,7 +172,7 @@ class SpotifyOneSoundTest {
     }
 
     @Test
-    fun pausePressedBeforeThePlayIsTaken_leavesTheVideoAlone() = runTest {
+    fun playAndPausePressedFast_endLikePressedSlowly_withBothStopped() = runTest {
         spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = false) }
         val vm = signedIn()
         val answer = CountDownLatch(1)
@@ -185,7 +185,48 @@ class SpotifyOneSoundTest {
         answer.countDown()
         letAnswersArrive()
         assertEquals(1, spotify.timesAsked(FakeSpotify.PAUSE))
-        assertEquals(emptyList<String>(), events.toList())
+        assertEquals(listOf("videoPauses"), events.toList())
+    }
+
+    @Test
+    fun aSecondSkipThatFails_doesNotTakeBackTheFirst() = runTest {
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = false) }
+        val vm = signedIn()
+        val answer = CountDownLatch(1)
+        spotify.answers[SKIP] = {
+            answer.await(5, TimeUnit.SECONDS)
+            spotify.answers[SKIP] = { status(502) }
+            status(204)
+        }
+        vm.skipNext()
+        vm.skipNext()
+        answer.countDown()
+        vm.await { it.noticeTopic == SpotifyNoticeTopic.PLAYBACK }
+        assertEquals(listOf("videoPauses"), events.toList())
+
+        // Spotify does not show the music yet, but it took the first skip.
+        vm.pauseIfPlaying()
+        letAnswersArrive()
+        assertEquals(1, spotify.timesAsked(FakeSpotify.PAUSE))
+    }
+
+    @Test
+    fun aPauseForAVideoThatFails_isSaid_alsoWithANewerPressBehindIt() = runTest {
+        val vm = signedIn()
+        playsElsewhere()
+        val answer = CountDownLatch(1)
+        spotify.answers[FakeSpotify.PAUSE] = { status(500) }
+        spotify.answers[SKIP] = {
+            answer.await(5, TimeUnit.SECONDS)
+            status(204)
+        }
+        vm.pauseIfPlaying()
+        vm.skipNext()
+        vm.await { it.noticeTopic == SpotifyNoticeTopic.VIDEO }
+        answer.countDown()
+        letAnswersArrive()
+        assertEquals(listOf("videoPauses"), events.toList())
+        assertNull(vm.uiState.value.message)
     }
 
     @Test
