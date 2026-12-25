@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.onyxlens.helix.ui.panels.ErrorBanner
 import com.onyxlens.helix.ui.parts.RailDetail
 import com.onyxlens.helix.ui.parts.RailItem
 import com.onyxlens.helix.ui.parts.TwoPaneMinWidth
@@ -36,13 +37,16 @@ import com.onyxlens.helix.ui.theme.HelixTextSecondary
 
 /**
  * The list of pages, the page that is picked, and the question before something typed is lost. [about] is the line
- * under the title of a page, [onClose] is null where Settings are a tab, which has its own way out.
+ * under the title of a page, [onClose] is null where Settings are a tab, which has its own way out. [problem] is why a
+ * save or a refresh failed; it stands here because the glasses and the windows of their own have no other place for it.
  */
 @Composable
 internal fun SettingsFrame(
     state: SettingsState,
     items: List<RailItem<SettingsSection>>,
     about: (SettingsSection) -> String?,
+    problem: String?,
+    onDismissProblem: () -> Unit,
     onClose: (() -> Unit)?,
     modifier: Modifier = Modifier,
     page: @Composable ColumnScope.(SettingsSection) -> Unit,
@@ -53,6 +57,7 @@ internal fun SettingsFrame(
         state.question?.let {
             Box(modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)) { Question(it, state) }
         }
+        problem?.let { ErrorBanner(it, onDismissProblem) }
         if (onlyList) {
             PageTitle("Settings", null, onClose, Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp))
         }

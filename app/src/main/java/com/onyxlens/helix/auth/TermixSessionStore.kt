@@ -37,8 +37,9 @@ class TermixSessionStore(private val store: CryptoStore) {
     }
 
     suspend fun saveConfig(config: AuthentikConfig) {
-        configRef.set(config)
+        // Stored first: addresses that could not be stored must not look saved until the next start.
         store.putString(KEY_CONFIG, json.encodeToString(AuthentikConfig.serializer(), config))
+        configRef.set(config)
     }
 
     suspend fun getMeta(key: String): String? = store.getString("meta_$key")

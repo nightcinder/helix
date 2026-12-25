@@ -263,6 +263,7 @@ class DashboardViewModel(
 
     fun updateAuthentikConfig(config: AuthentikConfig) {
         viewModelScope.launch {
+            clearError()
             runCatching { authManager.updateConfig(config) }.onFailure { error ->
                 if (error is CancellationException) throw error
                 val why = error.message.orEmpty()

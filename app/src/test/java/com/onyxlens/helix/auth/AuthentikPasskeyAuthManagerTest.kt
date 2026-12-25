@@ -9,6 +9,11 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.ui.FakeDisplayProbe
 import com.onyxlens.helix.ui.FakeHomelabRepository
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import java.io.IOException
+import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,10 +42,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.net.InetAddress
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class AuthentikPasskeyAuthManagerTest {
     private val authentik = MockWebServer()
@@ -123,8 +124,29 @@ class AuthentikPasskeyAuthManagerTest {
         listOf(authentik, termix).forEach { it.shutdown() }
     }
 
+    /** The write fails, as with a full disk. */
+    @Test
+    fun addressesThatCouldNotBeStored_areNotTaken() = runTest {
+        val memory = InMemoryCryptoStore()
+        var full = false
+        val store = object : CryptoStore by memory {
+            override suspend fun putString(key: String, value: String) {
+                if (full) throw IOException("disk full")
+                memory.putString(key, value)
+            }
+        }
+        val (manager, _, session) = newManager(store)
+        manager.updateConfig(cfg())
+        full = true
+        val other = cfg().copy(grafanaBaseUrl = "https://new.example.com")
+        assertTrue(runCatching { manager.updateConfig(other) }.isFailure)
+        manager.refreshOutpostCookies(force = true)
+        assertEquals(cfg(), manager.sessionState.value.config)
+        assertEquals(cfg(), session.config())
+    }
+
     private fun newManager(
-        store: InMemoryCryptoStore = InMemoryCryptoStore(),
+        store: CryptoStore = InMemoryCryptoStore(),
         clock: () -> Long = System::currentTimeMillis,
         onDataExpired: (AuthentikPasskeyAuthManager) -> Unit = {},
     ): Triple<AuthentikPasskeyAuthManager, EncryptedCookieJar, TermixSessionStore> {

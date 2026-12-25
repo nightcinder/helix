@@ -32,8 +32,8 @@ internal enum class StreamNow(val note: String? = null) {
     RUNNING("The stream is running. A change here restarts it right away."),
     STARTING("The stream is starting. A change here counts from the next start."),
 
-    /** The client has one stream for all windows, and a change here would pull it over to the PC of this window. */
-    OTHER_PC("Another window streams from another PC. These can be changed when that stream has ended."),
+    /** The client has one stream for all windows, and the PC that is picked here is not the one it is from. */
+    OTHER_PC("A stream from another PC is running. These can be changed when it has ended."),
 }
 
 internal fun streamNow(ui: StreamViewportState): StreamNow {

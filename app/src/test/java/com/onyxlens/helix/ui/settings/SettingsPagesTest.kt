@@ -1,6 +1,7 @@
 package com.onyxlens.helix.ui.settings
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import com.onyxlens.helix.core.model.AuthPhase
 import com.onyxlens.helix.core.model.AuthSessionState
 import com.onyxlens.helix.core.model.AuthentikConfig
 import com.onyxlens.helix.core.model.StreamCodec
+import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamResolution
@@ -43,7 +45,9 @@ import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.spotify.SpotifyRig
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.theme.HelixTheme
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,7 +58,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w1200dp-h900dp")
@@ -78,8 +81,12 @@ class SettingsPagesTest {
     )
     private val auth = FakeAuthManager().apply { _sessionState.value = signedIn }
     private var saveFailure: Throwable? = null
+    private var refreshFailure: Throwable? = null
 
     private val manager = object : AuthManager by auth {
+        override suspend fun refreshOutpostCookies(force: Boolean): Result<AuthSessionState> =
+            refreshFailure?.let { Result.failure(it) } ?: auth.refreshOutpostCookies(force)
+
         override suspend fun updateConfig(config: AuthentikConfig) {
             saveFailure?.let { throw it }
             auth.updateConfig(config)
@@ -259,7 +266,12 @@ class SettingsPagesTest {
         showsNot("Saved")
         shows("Not saved yet")
         assertTrue(state.hasUnsaved)
-        assertEquals("The addresses are not saved. disk full", dashboard.uiState.value.errorMessage)
+        shows("The addresses are not saved. disk full")
+
+        saveFailure = null
+        press("Save")
+        shows("Saved")
+        showsNot("The addresses are not saved. disk full")
     }
 
     @Test
@@ -283,6 +295,26 @@ class SettingsPagesTest {
         composeRule.waitForIdle()
         shows(StreamNow.OTHER_PC.note.orEmpty())
         composeRule.onNode(isSelectable() and hasText("H.264")).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRefreshThatFails_saysWhy_onThePage() {
+        refreshFailure = IOException("no answer")
+        show(SettingsSection.ACCOUNT)
+        press("Refresh session")
+        shows("no answer")
+        composeRule.onNodeWithContentDescription("Dismiss error").performClick()
+        composeRule.waitForIdle()
+        showsNot("no answer")
+    }
+
+    @Test
+    fun theBuiltInPc_canBeForgotten_beforeAnyWasPicked() {
+        val ui = StreamViewportState(StreamConnectionState(), StreamConfig(hostIp = PC.ip))
+        composeRule.setContent { HelixTheme { Column { StreamPage(ui, stream) } } }
+        shows("Pairing with ${PC.ip}")
+        pressOutside("Forget")
+        assertTrue(stream.uiState.value.confirmingForgetPairing)
     }
 
     @Test

@@ -31,6 +31,7 @@ fun SettingsPanel(
     closable: Boolean = true,
 ) {
     val account by dashboardViewModel.uiState.collectSliceWithLifecycle { it.authState }
+    val problem by dashboardViewModel.uiState.collectSliceWithLifecycle { it.errorMessage }
     val stream by streamViewModel.uiState.collectSliceWithLifecycle { it.toViewportState() }
     val spotify = LocalSpotifyViewModel.current
     val spotifyAuth = spotify?.uiState?.collectSliceWithLifecycle { it.auth }?.value
@@ -56,6 +57,8 @@ fun SettingsPanel(
             SettingsSection.ABOUT to "Version ${BuildConfig.VERSION_NAME}",
         ).map { (section, value) -> RailItem(section, section.label, value) },
         about = { it.about ?: stream.hostName?.takeIf { _ -> it == SettingsSection.STREAM }?.let { pc -> "For $pc" } },
+        problem = problem,
+        onDismissProblem = dashboardViewModel::clearError,
         onClose = if (closable) ({ state.leave() }) else null,
         modifier = modifier,
     ) { section ->
