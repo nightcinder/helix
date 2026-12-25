@@ -160,9 +160,8 @@ class DefaultNvGateway(
                 if (!http.cancel()) throw NvHttpException("Host did not stop the running app")
                 http.launch(params)
             }
-            else -> throw NvHttpException(
-                "Host is already running another app. Resume it or choose Replace & Launch for ${app.title}.",
-            )
+            // The screen that shows this has its own buttons for what to do next.
+            else -> throw NvHttpException("Another app is already running on the PC.")
         }
         val url = response.sessionUrl?.takeIf { it.isNotBlank() }
             ?: throw NvHttpException("Host did not return an RTSP session URL")
