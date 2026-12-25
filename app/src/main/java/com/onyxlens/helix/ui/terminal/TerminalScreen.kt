@@ -251,16 +251,19 @@ private fun TerminalSession(
             )
         }
         if (writing) {
-            TerminalWriteField(
-                text = draft,
-                canSend = connected,
-                onChange = { viewModel.drafts.write(tab.id, it) },
-                onSend = viewModel::sendDraft,
-                keysWish = viewModel.keysWish,
-                tabId = tab.id,
-                maxLines = writeFieldMaxLines(availableHeight, hasNotice = notice != null),
-                modifier = Modifier.padding(top = PartSpace),
-            )
+            // Its undo history belongs to one session, or Ctrl+Z would bring the text of another one here.
+            key(tab.id) {
+                TerminalWriteField(
+                    text = draft,
+                    canSend = connected,
+                    onChange = { viewModel.drafts.write(tab.id, it) },
+                    onSend = viewModel::sendDraft,
+                    keysWish = viewModel.keysWish,
+                    tabId = tab.id,
+                    maxLines = writeFieldMaxLines(availableHeight, hasNotice = notice != null),
+                    modifier = Modifier.padding(top = PartSpace),
+                )
+            }
         }
         TerminalKeyBar(
             state = TerminalKeyBarState(writing = writing, connected = connected),
