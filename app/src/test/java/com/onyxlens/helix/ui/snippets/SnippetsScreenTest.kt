@@ -97,7 +97,9 @@ class SnippetsScreenTest {
         show()
         composeRule.onAllNodesWithText("Run")[0].performClick()
         assertEquals(listOf(1L to 2L), runs)
-        run = answered(SnippetExecutionResult(snippetId = 1L, hostId = 2L, success = true, exitCode = 0, stdout = "42% used"))
+        run = answered(
+            SnippetExecutionResult(snippetId = 1L, hostId = 2L, success = true, exitCode = 0, stdout = "42% used"),
+        )
         composeRule.onNodeWithText("Disk space finished on nas").assertIsDisplayed()
         composeRule.onNodeWithText("42% used").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dismiss snippet output").performClick()

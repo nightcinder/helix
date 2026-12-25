@@ -278,6 +278,9 @@ class SnippetsStateTableTest {
             FakeWorkspaceTreeRepository(),
             TerminalBufferRegistry(scope),
         )
+        val workspace = WorkspaceViewModel(FakeWorkspaceTreeRepository())
+        val stream = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge())
+        val spatial = SpatialViewModel(detector)
         try {
             composeRule.setContent {
                 HelixTheme {
@@ -285,9 +288,9 @@ class SnippetsStateTableTest {
                         DashboardScreen(
                             viewModel = dashboard,
                             terminalViewModel = terminal,
-                            workspaceViewModel = WorkspaceViewModel(FakeWorkspaceTreeRepository()),
-                            streamViewModel = StreamViewModel(FakeMoonlightStreamClient(), FakeClipboardBridge()),
-                            spatialViewModel = SpatialViewModel(detector),
+                            workspaceViewModel = workspace,
+                            streamViewModel = stream,
+                            spatialViewModel = spatial,
                             treeViewModel = tree,
                         )
                     }
