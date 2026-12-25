@@ -82,7 +82,7 @@ internal class SpotifyVideoPause(
         if (saysStill && !playAsked) return Result.success(false)
         val paused = api.pausePlayback().map { true }
         // Spotify refuses to pause what does not play.
-        return if (saysStill && paused.isFailure) Result.success(false) else paused
+        return if (saysStill && paused.exceptionOrNull() is SpotifyApiException.Forbidden) Result.success(false) else paused
     }
 
     private companion object {
