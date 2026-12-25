@@ -1,35 +1,15 @@
 package com.onyxlens.helix.core.model
 
 import androidx.compose.runtime.Immutable
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
 
-@Serializable(with = StreamTransportModeSerializer::class)
+@Serializable
 enum class StreamTransportMode(val displayName: String) {
     AUTO("Auto (Direct / Tailscale)"),
     DIRECT_UDP("Direct UDP (LAN / WireGuard)"),
     TAILNET("Tailscale");
 
     val inApp: Boolean get() = this == DIRECT_UDP || this == TAILNET
-}
-
-internal object StreamTransportModeSerializer : KSerializer<StreamTransportMode> {
-    override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("StreamTransportMode", PrimitiveKind.STRING)
-
-    override fun serialize(encoder: Encoder, value: StreamTransportMode) {
-        encoder.encodeString(value.name)
-    }
-
-    override fun deserialize(decoder: Decoder): StreamTransportMode {
-        val raw = decoder.decodeString()
-        return StreamTransportMode.entries.firstOrNull { it.name == raw } ?: StreamTransportMode.AUTO
-    }
 }
 
 @Serializable
