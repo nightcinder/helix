@@ -14,7 +14,7 @@ bouncycastle = "1.87"
 kotlinxSerializationJson = "1.13.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
-xrCompose = "1.0.0-rc02"
+xrCompose = "1.1.0-alpha01"
 xrScenecore = "1.0.1"
 # Floor for the transitive Guava (AndroidX); see the constraint in app/build.gradle.kts.
 guava = "33.8.0-android"
