@@ -59,7 +59,7 @@ class TreeController(
             NodeAction.METRICS -> return open(contentTab(TabKind.METRICS, node.hostId, hostName))
             NodeAction.STREAM -> {
                 host ?: return false
-                return open(contentTab(TabKind.STREAM, node.hostId, hostName))
+                return open(host.streamTab())
             }
             NodeAction.LOGS -> {
                 val c = (node as? TreeNode.Container)?.container ?: return false
@@ -121,11 +121,12 @@ class TreeController(
         // stopped regardless; the detached window can reconnect. The stream of another PC has a tab of its own.
         if (tab.kind == TabKind.STREAM) {
             val hosts = dashboard.uiState.value.hosts
-            val address = tab.address ?: hosts.firstOrNull { it.id == tab.hostId }?.ip
+            // Termix may have a new address for it by now.
+            val addresses = listOfNotNull(tab.address, hosts.firstOrNull { it.id == tab.hostId }?.ip)
             val session = stream.uiState.value.streamState
             // The PC of the tab may have left the list. Then the one that streams tells whether it is another.
-            val another = if (address != null) {
-                session.isFromAnotherPcThan(address)
+            val another = if (addresses.isNotEmpty()) {
+                addresses.all(session::isFromAnotherPcThan)
             } else {
                 hosts.any { it.ip == session.session?.hostIp }
             }

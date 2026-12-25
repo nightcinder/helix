@@ -133,7 +133,7 @@ class TreeStreamFocusTest {
             targetHostIp = core.ip,
             session = StreamConfig(hostIp = core.ip, hostName = core.name, start = 7),
         )
-        tree.openTab(contentTab(TabKind.STREAM, desktop.id, desktop.name))
+        tree.openTab(desktop.streamTab())
         showTree()
         assertEquals("the stream that runs goes first", core.id, tree.uiState.value.tabs.active?.hostId)
 
@@ -181,7 +181,7 @@ class TreeStreamFocusTest {
     @Test
     fun theTabOfAPcThatTermixDoesNotList_showsItsStreamAgain_afterAnotherTab() {
         homelab._hosts.value = listOf(desktop)
-        tree.openTab(contentTab(TabKind.STREAM, desktop.id, desktop.name))
+        tree.openTab(desktop.streamTab())
         streamClient._state.value = StreamConnectionState(
             status = StreamConnectionStatus.Connected,
             activeTransport = StreamTransportMode.DIRECT_UDP,
@@ -202,7 +202,7 @@ class TreeStreamFocusTest {
     @Test
     fun aPcThatTermixListsLater_isTheSamePcInItsTab() {
         homelab._hosts.value = listOf(desktop)
-        val tab = contentTab(TabKind.STREAM, hostName = core.name, address = core.ip)
+        val tab = core.copy(id = TermixHost.NOT_IN_TERMIX).streamTab()
         tree.openTab(tab)
         showTree()
         streamClient._state.value = StreamConnectionState(
@@ -217,6 +217,10 @@ class TreeStreamFocusTest {
         composeRule.onNodeWithText(tab.title).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals("what went wrong stays on screen", 0, streamClient.disconnects)
+
+        tree.openTab(core.streamTab())
+        val open = tree.uiState.value.tabs.tabs.filter { it.kind == TabKind.STREAM }
+        assertEquals("one tab, which knows its host now", listOf<Long?>(core.id), open.map { it.hostId })
     }
 
     /** Checks both the selected tab and what is drawn: the screen used to draw the stream over another tab. */

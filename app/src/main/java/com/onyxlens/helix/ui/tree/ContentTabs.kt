@@ -37,7 +37,7 @@ data class ContentTab(
     val hostId: Long? = null,
     val containerId: String? = null,
     val terminalTabId: String? = null,
-    /** Of a PC that Termix did not list when the tab opened. It may list that PC later. */
+    /** Of the PC of a stream tab. Termix may not list that PC, or only later. */
     val address: String? = null,
 )
 
@@ -53,8 +53,9 @@ fun contentTab(
     val id = when {
         kind == TabKind.TERMINAL -> "term:${terminalTabId.orEmpty()}"
         kind.isGlobal -> kind.name.lowercase()
-        else ->
-            listOf(kind.name.lowercase(), hostId?.toString() ?: address ?: "-", containerId ?: "-").joinToString(":")
+        // By address, which stays the same when Termix lists the PC later.
+        kind == TabKind.STREAM -> "stream:${address ?: hostId ?: "-"}"
+        else -> listOf(kind.name.lowercase(), hostId?.toString() ?: "-", containerId ?: "-").joinToString(":")
     }
     val subject = containerName?.takeIf { it.isNotBlank() } ?: hostName.takeIf { it.isNotBlank() }
     val title = if (kind.isGlobal || subject == null) kind.label else "${kind.label} · $subject"
@@ -78,11 +79,12 @@ internal fun unlistedPc(address: String, name: String?): TermixHost =
     TermixHost(id = TermixHost.NOT_IN_TERMIX, name = name ?: address, ip = address)
 
 /** The tab for the stream of this PC. */
-internal fun TermixHost.streamTab(): ContentTab = if (id == TermixHost.NOT_IN_TERMIX) {
-    contentTab(TabKind.STREAM, hostName = displayName, address = ip)
-} else {
-    contentTab(TabKind.STREAM, id, displayName)
-}
+internal fun TermixHost.streamTab(): ContentTab = contentTab(
+    TabKind.STREAM,
+    hostId = id.takeIf { it != TermixHost.NOT_IN_TERMIX },
+    hostName = displayName,
+    address = ip.ifBlank { null },
+)
 
 /** Content tab wrapping a terminal ViewModel tab that may have been opened outside the tree. */
 fun terminalContentTab(tab: TerminalTabState): ContentTab {
@@ -130,9 +132,12 @@ data class TabsState(
 ) {
     val active: ContentTab? get() = tabs.firstOrNull { it.id == activeId }
 
-    /** Opens [tab], or just selects it when a tab with the same id is already open. */
-    fun open(tab: ContentTab): TabsState =
-        if (tabs.any { it.id == tab.id }) copy(activeId = tab.id) else TabsState(tabs + tab, tab.id)
+    /** Opens [tab], or selects the open one with its id, which learns its host when it had none. */
+    fun open(tab: ContentTab): TabsState = if (tabs.any { it.id == tab.id }) {
+        TabsState(tabs.map { if (it.id == tab.id && it.hostId == null) tab else it }, tab.id)
+    } else {
+        TabsState(tabs + tab, tab.id)
+    }
 
     fun select(id: String): TabsState = if (tabs.any { it.id == id }) copy(activeId = id) else this
 
@@ -182,11 +187,5 @@ fun resolveEffectiveTreeTabs(
     } else {
         hosts.firstOrNull { isStreamHost(it) } ?: hosts.firstOrNull()
     }
-    val streamTab = contentTab(
-        kind = TabKind.STREAM,
-        hostId = streamHost?.id,
-        hostName = streamHost?.displayName ?: streamState.session?.hostName ?: resolvedIp,
-        address = resolvedIp.takeIf { streamHost == null && it.isNotBlank() },
-    )
-    return tabs.open(streamTab)
+    return tabs.open((streamHost ?: unlistedPc(resolvedIp, streamState.session?.hostName)).streamTab())
 }

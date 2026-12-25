@@ -30,7 +30,7 @@ import com.onyxlens.helix.ui.tree.TabContent
 import com.onyxlens.helix.ui.tree.TabEnv
 import com.onyxlens.helix.ui.tree.TabKind
 import com.onyxlens.helix.ui.tree.TreeController
-import com.onyxlens.helix.ui.tree.contentTab
+import com.onyxlens.helix.ui.tree.streamTab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,7 +70,7 @@ class RememberLaunchHostsTest {
     private val terminal by lazy {
         TerminalViewModel(FakeTerminalTransport(), workspace, TerminalBufferRegistry(scope))
     }
-    private val streamTab: ContentTab = contentTab(TabKind.STREAM, hostId = desk.id, hostName = desk.name)
+    private val streamTab: ContentTab = desk.streamTab()
 
     @After
     fun tearDown() = scope.cancel()

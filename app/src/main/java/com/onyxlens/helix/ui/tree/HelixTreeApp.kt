@@ -274,7 +274,7 @@ fun rememberTreeWiring(
                     }
                     TabPivotAction.FILES -> controller.select(contentTab(TabKind.FILES, hostId, hostName))
                     TabPivotAction.METRICS -> controller.select(contentTab(TabKind.METRICS, hostId, hostName))
-                    TabPivotAction.STREAM -> controller.select(contentTab(TabKind.STREAM, hostId, hostName))
+                    TabPivotAction.STREAM -> host?.let { controller.select(it.streamTab()) }
                     TabPivotAction.LOGS -> {
                         val cid = tab.containerId ?: return@TabbedContent
                         val cname = tab.title.substringAfter(" · ", cid)
