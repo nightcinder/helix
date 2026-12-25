@@ -90,6 +90,7 @@ import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.isStreamUnderWay
+import com.onyxlens.helix.ui.stream.settingsInUse
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixEdge
@@ -132,7 +133,7 @@ fun AndroidXrCockpitScreen(
     val streamLayout by streamViewModel.uiState.collectSliceWithLifecycle {
         Triple(
             isInAppStreaming(it.streamState),
-            it.config.resolution,
+            it.streamState.settingsInUse(it.config).resolution,
             streamControlsVisibility(it.streamState).any,
         )
     }

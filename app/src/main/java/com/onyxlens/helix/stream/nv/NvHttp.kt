@@ -30,6 +30,9 @@ import kotlin.coroutines.resumeWithException
 
 class NvHttpException(message: String, val statusCode: Int = -1, cause: Throwable? = null) : IOException(message, cause)
 
+/** A session was to be taken up again, but no app runs on the PC any more. */
+class NvNothingRunsException : IOException("No app runs on the PC any more")
+
 data class NvServerInfo(
     val hostname: String,
     val appVersion: String,
@@ -59,6 +62,9 @@ interface NvHostApi {
     val isPinned: Boolean
 
     suspend fun getServerInfo(): NvServerInfo
+
+    /** True when the last [getServerInfo] answer came over the authenticated HTTPS channel. */
+    val lastServerInfoViaHttps: Boolean
 
     suspend fun getAppList(): List<NvApp>
 
@@ -268,8 +274,7 @@ class NvHttp(
         return info
     }
 
-    /** True when the last [getServerInfo] answer came over the authenticated HTTPS channel. */
-    @Volatile var lastServerInfoViaHttps: Boolean = false
+    @Volatile override var lastServerInfoViaHttps: Boolean = false
         private set
 
     override suspend fun getAppList(): List<NvApp> = parseAppList(execute(httpsClient(), httpsUrl("applist")))

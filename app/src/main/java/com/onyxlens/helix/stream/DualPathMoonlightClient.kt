@@ -3,6 +3,7 @@ package com.onyxlens.helix.stream
 import android.util.Log
 import android.view.Surface
 import com.onyxlens.helix.core.model.AppDiscovery
+import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
@@ -17,6 +18,7 @@ import com.onyxlens.helix.stream.nv.NvGateway
 import com.onyxlens.helix.stream.nv.NvHttpException
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
+import com.onyxlens.helix.stream.nv.NvNothingRunsException
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
 import com.onyxlens.helix.tailnet.LOOPBACK
@@ -29,16 +31,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -59,6 +62,7 @@ internal class DualPathMoonlightClient(
     companion object {
         private const val TAG = "HelixStream"
         private const val MAX_PORT = 65535
+        private const val STATS_MS = 1_000L
         private const val DIRECT_PROBE_TIMEOUT_MS = 1_000
 
         const val NATIVE_UNAVAILABLE_MESSAGE = "Native streaming engine is not available in this build"
@@ -74,14 +78,14 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    private var currentConfig = StreamConfig()
-
     private val surfaceLock = Any()
 
     /** Every window that can show the stream, the newest last. The newest one renders. Guarded by surfaceLock. */
     private val surfaces = mutableListOf<Surface>()
-    private var pollJob: Job? = null
-    private var connectJob: Job? = null
+
+    /** Runs from the start of a session to its end, with every try to bring it back. */
+    @Volatile
+    private var sessionJob: Job? = null
     private val operations = Mutex()
 
     // Mutated on nativeDispatcher. JNI invokes bind synchronously before a negotiated port is used.
@@ -94,11 +98,24 @@ internal class DualPathMoonlightClient(
     /** Guarded by surfaceLock. Surface changes reach JNI only after native start returns. */
     private var nativeSessionActive = false
 
-    private val _state = MutableStateFlow(StreamConnectionState())
+    /** Written by [on] only. */
+    private val session = MutableStateFlow(StreamSession())
+    private val sessionLock = Any()
+
+    private val _state = MutableStateFlow(session.value.shown)
     override val state: StateFlow<StreamConnectionState> = _state.asStateFlow()
 
     private val _telemetry = MutableStateFlow(StreamTelemetry())
     override val telemetry: StateFlow<StreamTelemetry> = _telemetry.asStateFlow()
+
+    /** Tells the record of the session what has happened. True when that changed anything. */
+    private fun on(event: StreamSession.() -> StreamSession): Boolean = synchronized(sessionLock) {
+        val before = session.value
+        val after = before.event()
+        session.value = after
+        _state.value = session.value.shown
+        after != before
+    }
 
     override suspend fun connect(config: StreamConfig) = operations.withLock { startLocked(config) }
 
@@ -111,19 +128,54 @@ internal class DualPathMoonlightClient(
     /** Once begun it goes through: a window that closes now must not leave half a session behind. */
     private suspend fun startLocked(config: StreamConfig) = withContext(NonCancellable) {
         disconnectLocked()
-        currentConfig = config
-        _state.value = StreamConnectionState(
-            status = StreamConnectionStatus.Connecting,
-            targetHostIp = config.hostIp,
-            stage = "Checking network",
-            session = config,
-        )
-        connectJob = clientScope.launch { connectOnRoute(config) }
+        on { StreamSession.starting(config) }
+        sessionJob = clientScope.launch { runSession(config) }
+    }
+
+    /** Follows the record: it starts, watches and brings back until the session is over. */
+    private suspend fun runSession(config: StreamConfig) {
+        connectOnRoute(config)
+        while (true) {
+            val now = session.first { !it.isStarting }
+            when {
+                now.isRunning -> watchStream()
+                now.isBetweenTries -> bringBack()
+                else -> break
+            }
+        }
+        withContext(nativeDispatcher) { stopNative() }
+    }
+
+    private suspend fun watchStream() = coroutineScope {
+        val work = launch {
+            launch { pollStats() }
+            delay(StreamReconnects.STABLE_MS)
+            on { ranWell() }
+        }
+        session.first { !it.isRunning }
+        work.cancelAndJoin()
+        _telemetry.value = StreamTelemetry()
+    }
+
+    /** Plans one try and makes it. The way to the PC is chosen again: the network may be another one by now. */
+    private suspend fun bringBack() {
+        session.value.lastEnd?.let { Log.w(TAG, it.message) }
+        on { nextTry() }
+        // The session before this try has to be gone, or the PC would get two at the same time.
+        withContext(nativeDispatcher) { stopNative() }
+        if (!session.value.isBetweenTries) return
+        delay(StreamReconnects.PAUSE_MS * session.value.tries)
+        on { tryBegins() }
+        val inTime = withTimeoutOrNull(StreamReconnects.TRY_LIMIT_MS) {
+            session.value.shown.session?.let { connectOnRoute(it) }
+            session.first { !it.isStarting }
+        }
+        if (inTime == null) on { tryRanOut() }
     }
 
     private suspend fun connectOnRoute(config: StreamConfig) {
         val mode = routes.resolve(config)
-        _state.update { it.copy(activeTransport = mode) }
+        on { routeChosen(mode) }
         connectNative(config, mode)
     }
 
@@ -145,10 +197,14 @@ internal class DualPathMoonlightClient(
 
             setStage("Launching session on host")
             val launch = gateway.launch(host, config, nativeBridge.launchQueryParameters())
+            on { launched(launch.appTitle) }
             setStage("Starting stream")
             startNative(config, launch, mode)
         } catch (ce: CancellationException) {
             throw ce
+        } catch (e: NvNothingRunsException) {
+            Log.w(TAG, "The app was closed on the PC", e)
+            on { endedByHost() }
         } catch (e: IOException) {
             failStream(e, answered)
         } catch (e: IllegalArgumentException) {
@@ -167,37 +223,17 @@ internal class DualPathMoonlightClient(
     /** Runs PIN pairing. Returns true when paired; otherwise the UI state already reflects why not. */
     private suspend fun runPairing(gateway: NvGateway, host: String): Boolean {
         val pin = pinGenerator()
-        _state.update {
-            it.copy(
-                status = StreamConnectionStatus.Pairing,
-                pairingPin = pin,
-                stage = null,
-                errorMessage = null,
-            )
-        }
+        on { pairingAsked(pin) }
+        if (session.value.shown.status != StreamConnectionStatus.Pairing) return false
         val result = try {
             gateway.pair(host, pin)
-        } catch (ce: CancellationException) {
-            // The owner cancelled (or disconnect was pressed): fall back to NotPaired, not an error.
-            _state.update {
-                if (it.status == StreamConnectionStatus.Pairing) {
-                    it.copy(status = StreamConnectionStatus.NotPaired, pairingPin = null)
-                } else {
-                    it
-                }
-            }
-            throw ce
         } catch (e: IOException) {
             Log.w(TAG, "Pairing failed", e)
             PairResult.Failed(e.inWords(answered = true))
         }
         return when (result) {
-            is PairResult.Paired -> {
-                _state.update {
-                    it.copy(status = StreamConnectionStatus.Connecting, pairingPin = null, stage = "Paired")
-                }
-                true
-            }
+            // Somebody may have cancelled in this moment. The pairing stays, but nothing starts.
+            is PairResult.Paired -> on { paired() }
             PairResult.PinWrong -> {
                 failStream(StreamFailure.PIN_REJECTED, "The host rejected the PIN")
                 false
@@ -230,6 +266,7 @@ internal class DualPathMoonlightClient(
 
     private fun startNativeOnDispatcher(config: StreamConfig, launch: NvLaunch, forwards: StreamForwards?) {
         val sessionId = ++nativeSessionId
+        if (!on { engineBegins(sessionId) }) return
         val params = NativeStartParams(
             host = if (forwards == null) launch.host else LOOPBACK,
             appVersion = launch.appVersion,
@@ -252,8 +289,7 @@ internal class DualPathMoonlightClient(
                     relays.bind("udp", port)
                     true
                 } catch (e: IOException) {
-                    failStream(StreamFailure.ENGINE, e.message ?: "Could not forward a Moonlight media port.")
-                    stopNativeInBackground(sessionId)
+                    engineFailed(sessionId, e.message ?: "Could not forward a Moonlight media port.")
                     false
                 }
             }
@@ -272,67 +308,30 @@ internal class DualPathMoonlightClient(
         }
     }
 
+    /** The engine must not be stopped on the thread that calls this. [runSession] does it once the record says so. */
     private fun onNativeEvent(sessionId: Int, event: NativeStreamEvent) {
-        if (_state.value.status == StreamConnectionStatus.Error) return
         when (event) {
-            is NativeStreamEvent.StageStarting -> {
-                _state.update {
-                    if (it.status == StreamConnectionStatus.Connecting) it.copy(stage = prettyStage(event.name)) else it
-                }
-            }
+            is NativeStreamEvent.StageStarting -> on { fromEngine(sessionId) { stage(prettyStage(event.name)) } }
             is NativeStreamEvent.StageComplete -> Unit
-            is NativeStreamEvent.StageFailed -> {
-                failStream(StreamFailure.ENGINE, "${prettyStage(event.name)} failed (error ${event.errorCode})")
-                stopNativeInBackground(sessionId)
-            }
-            NativeStreamEvent.ConnectionStarted -> {
-                _state.update {
-                    it.copy(
-                        status = StreamConnectionStatus.Connected,
-                        errorMessage = null,
-                        failure = null,
-                        connectedEpochMs = System.currentTimeMillis(),
-                        stage = null,
-                        pairingPin = null,
-                    )
-                }
-                startStatsPolling(sessionId)
-            }
-            is NativeStreamEvent.StartResult -> {
-                if (event.result != 0) {
-                    failStream(StreamFailure.ENGINE, "Could not start the stream (error ${event.result})")
-                    stopNativeInBackground(sessionId)
-                }
-            }
-            is NativeStreamEvent.ConnectionTerminated -> {
-                if (event.errorCode == 0) {
-                    _state.update {
-                        it.copy(
-                            status = StreamConnectionStatus.Disconnected,
-                            activeTransport = StreamTransportMode.AUTO,
-                            errorMessage = "The host ended the stream",
-                            connectedEpochMs = null,
-                            stage = null,
-                        )
-                    }
-                } else {
-                    failStream(StreamFailure.LOST, "Connection lost (error ${event.errorCode})")
-                }
-                _telemetry.value = StreamTelemetry()
-                stopNativeInBackground(sessionId)
-            }
+            is NativeStreamEvent.StageFailed ->
+                engineFailed(sessionId, "${prettyStage(event.name)} failed (error ${event.errorCode})")
+            NativeStreamEvent.ConnectionStarted ->
+                on { fromEngine(sessionId) { connected(System.currentTimeMillis()) } }
+            is NativeStreamEvent.StartResult ->
+                if (event.result != 0) engineFailed(sessionId, "Could not start the stream (error ${event.result})")
+            is NativeStreamEvent.ConnectionTerminated -> onTerminated(sessionId, event.errorCode)
             is NativeStreamEvent.ConnectionStatus -> Unit
         }
     }
 
-    /** LiStopConnection must not run on the callback thread that reported the failure. */
-    private fun stopNativeInBackground(sessionId: Int) {
-        if (sessionId != nativeSessionId) return
-        pollJob?.cancel()
-        pollJob = null
-        clientScope.launch(nativeDispatcher) {
-            if (sessionId == nativeSessionId) stopNative()
-        }
+    private fun onTerminated(sessionId: Int, errorCode: Int) {
+        val lost = StreamEnd(StreamFailure.LOST, "Connection lost (error $errorCode)")
+        val canComeBack = StreamReconnects.canComeBack(errorCode)
+        on { fromEngine(sessionId) { if (errorCode == 0) endedByHost() else failed(lost, canComeBack) } }
+    }
+
+    private fun engineFailed(sessionId: Int, message: String) {
+        on { fromEngine(sessionId) { failed(StreamEnd(StreamFailure.ENGINE, message)) } }
     }
 
     private fun failStream(error: IOException, answered: Boolean) {
@@ -342,37 +341,26 @@ internal class DualPathMoonlightClient(
     }
 
     private fun failStream(failure: StreamFailure, message: String, loginUrl: String? = null) {
-        _state.update {
-            it.copy(
-                status = StreamConnectionStatus.Error,
-                errorMessage = message,
-                failure = failure,
-                loginUrl = loginUrl,
-                connectedEpochMs = null,
-                pairingPin = null,
-                stage = null,
-            )
-        }
+        on { failed(StreamEnd(failure, message, loginUrl)) }
     }
 
-    private fun setStage(stage: String) {
-        _state.update { if (it.status == StreamConnectionStatus.Connecting) it.copy(stage = stage) else it }
+    private fun setStage(name: String) {
+        on { stage(name) }
     }
 
     private fun prettyStage(name: String): String =
         name.replaceFirstChar { c -> c.uppercaseChar() }
 
     override fun cancelPairing() {
-        if (_state.value.status == StreamConnectionStatus.Pairing) {
-            connectJob?.cancel()
-        }
+        val job = sessionJob
+        if (on { pairingCancelled() }) job?.cancel()
     }
 
     override suspend fun forgetPairing(config: StreamConfig) = operations.withLock {
         withContext(NonCancellable) {
             disconnectLocked()
             identityStore.clearPairing(config.hostIp)
-            _state.update { it.copy(status = StreamConnectionStatus.NotPaired) }
+            on { forgotten() }
         }
 
         try {
@@ -382,42 +370,25 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    private fun startStatsPolling(sessionId: Int) {
-        pollJob?.cancel()
-        pollJob = clientScope.launch {
-            while (isActive && sessionId == nativeSessionId && _state.value.status == StreamConnectionStatus.Connected) {
-                // Only measured data: with no native data the telemetry stays zero.
-                val measured = withContext(nativeDispatcher) { nativeBridge.getStats() }
-                if (sessionId != nativeSessionId) return@launch
-                _telemetry.value = (measured ?: StreamTelemetry(activeCodec = currentConfig.codec))
-                    .copy(activeTransport = _state.value.activeTransport)
-                delay(1000L)
-            }
+    private suspend fun pollStats() {
+        while (true) {
+            // Only measured data: with no native data the telemetry stays zero.
+            val measured = withContext(nativeDispatcher) { nativeBridge.getStats() }
+            val shown = _state.value
+            _telemetry.value = (measured ?: StreamTelemetry(activeCodec = shown.session?.codec ?: StreamCodec.HEVC))
+                .copy(activeTransport = shown.activeTransport)
+            delay(STATS_MS)
         }
     }
 
     override suspend fun disconnect() = withContext(NonCancellable) { operations.withLock { disconnectLocked() } }
 
     private suspend fun disconnectLocked() {
-        connectJob?.cancelAndJoin()
-        connectJob = null
-        pollJob?.cancelAndJoin()
-        pollJob = null
+        sessionJob?.cancelAndJoin()
+        sessionJob = null
         withContext(nativeDispatcher) { stopNative() }
         _telemetry.value = StreamTelemetry()
-        _state.update {
-            it.copy(
-                status = StreamConnectionStatus.Disconnected,
-                activeTransport = StreamTransportMode.AUTO,
-                errorMessage = null,
-                failure = null,
-                loginUrl = null,
-                pairingPin = null,
-                stage = null,
-                connectedEpochMs = null,
-                session = null,
-            )
-        }
+        on { disconnected() }
     }
 
     private fun stopNative() {
@@ -478,13 +449,18 @@ internal class DualPathMoonlightClient(
 
     override suspend fun updateConfig(config: StreamConfig) {
         operations.withLock {
-            val session = _state.value.session
+            val running = _state.value.session
             // The settings of another PC, or of a session that is over, change nothing here.
-            if (session == null || session.hostIp != config.hostIp) return
+            if (running == null || running.hostIp != config.hostIp) return
             // Another app that was picked since is for the next start, not for this session.
-            val changed = config.copy(appId = session.appId, appTitle = session.appTitle, replaceRunningApp = false)
-            currentConfig = changed
-            if (_state.value.status == StreamConnectionStatus.Connected) startLocked(changed)
+            val changed = config.copy(
+                hostName = config.hostName ?: running.hostName,
+                appId = running.appId,
+                appTitle = running.appTitle,
+                replaceRunningApp = false,
+            )
+            on { settingsChanged(changed) }
+            if (session.value.isRunning) startLocked(changed)
         }
     }
 

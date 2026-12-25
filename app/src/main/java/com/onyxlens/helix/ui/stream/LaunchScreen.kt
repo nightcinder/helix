@@ -168,9 +168,10 @@ private fun LaunchContent(
             NotAwake(view, launchHost(uiState, hosts)?.host, hosts, actions.start, viewModel::dismissError)
         is LaunchView.Pairing -> Pairing(view, sessionHost, viewModel::cancelPairing)
         is LaunchView.Connecting -> Connecting(view, sessionHost, narrow, viewModel::disconnect)
-        is LaunchView.Reconnecting -> Reconnecting(sessionHost, viewModel::disconnect)
+        is LaunchView.Reconnecting -> Reconnecting(view, sessionHost, viewModel::disconnect)
         is LaunchView.SignIn -> SignIn(view, actions.start, viewModel::dismissError)
         is LaunchView.Failed -> Failed(viewModel, uiState, hosts, view, actions)
+        is LaunchView.OtherStreams -> OtherStreams(view, hosts.onShowStream, viewModel::disconnect)
     }
 }
 
@@ -306,10 +307,4 @@ private fun Connecting(
         if (view.stage != null) Quiet(view.stage)
     }
     HelixButton("Cancel", onCancel, variant = HelixButtonVariant.Secondary)
-}
-
-@Composable
-private fun Reconnecting(name: String, onStop: () -> Unit) {
-    Message("Reconnecting to $name", "The picture stopped.")
-    HelixButton("Stop", onStop, variant = HelixButtonVariant.Secondary)
 }

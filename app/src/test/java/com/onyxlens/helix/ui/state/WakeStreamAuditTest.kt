@@ -72,16 +72,17 @@ class WakeStreamAuditTest {
         status: StreamConnectionStatus,
         start: Long,
         failure: StreamFailure? = null,
+        hostName: String? = null,
     ) = StreamConnectionState(
         status = status,
         targetHostIp = hostIp,
         failure = failure,
         errorMessage = if (failure != null) "err" else null,
-        session = StreamConfig(hostIp = hostIp, start = start),
+        session = StreamConfig(hostIp = hostIp, hostName = hostName, start = start),
     )
 
     private fun TestScope.setReconnecting(host: TermixHost, start: Long) {
-        client._state.value = session(host.ip, StreamConnectionStatus.Reconnecting, start)
+        client._state.value = session(host.ip, StreamConnectionStatus.Reconnecting, start, hostName = host.name)
         runCurrent()
     }
 
@@ -151,6 +152,23 @@ class WakeStreamAuditTest {
         assertEquals(0, waker.wakes)
         assertNull(viewModel.uiState.value.wake)
         assertEquals(StreamConnectionStatus.Reconnecting, client.state.value.status)
+    }
+
+    @Test
+    fun wakeDuringReconnect_otherPcStartedHere_stopsReconnectThenWakesOther() = runTest {
+        viewModel.selectHost(desk)
+        viewModel.connect()
+        runCurrent()
+        val deskStart = client.lastConnectedConfig!!.start
+        setReconnecting(desk, start = deskStart)
+
+        client.takesStreams = { it.hostIp == nas.ip }
+        viewModel.wakeAndStart(nas, waker)
+        advanceUntilIdle()
+        assertEquals(1, client.disconnects)
+        assertEquals(1, waker.wakes)
+        assertEquals(nas.ip, client.lastConnectedConfig?.hostIp)
+        assertEquals(StreamConnectionStatus.Connected, client.state.value.status)
     }
 
     @Test
@@ -231,7 +249,7 @@ class WakeStreamAuditTest {
             host = desk,
             waker = FakeWaker(),
             client = localClient,
-            config = { StreamConfig(hostIp = desk.ip) },
+            config = { StreamConfig(hostIp = desk.ip, hostName = desk.name) },
             nextStart = {
                 if (!injected) {
                     injected = true
@@ -258,7 +276,7 @@ class WakeStreamAuditTest {
             StreamFailure.NO_ANSWER,
             "nas did not answer",
             hostIp = nas.ip,
-            session = StreamConfig(hostIp = nas.ip, start = 99),
+            session = StreamConfig(hostIp = nas.ip, hostName = nas.name, start = 99),
         )
         runCurrent()
 

@@ -33,11 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.onyxlens.helix.core.model.StreamConnectionStatus
-import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightWingPanel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.rememberLaunchHosts
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
@@ -171,15 +170,14 @@ class DetachedPanelActivity : FragmentActivity() {
 
         setContent {
             HelixTheme {
-                TailnetLoginPrompt(container.tailnetStatus)
+                TailnetLoginPrompt(container.tailnetStatus, container.moonlightStreamClient.state)
                 val isAuthenticated by remember(dashboardViewModel) {
                     dashboardViewModel.uiState.map { it.authState.isAuthenticated }.distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = false)
                 val isActivelyStreaming by remember(streamViewModel, panelId) {
                     streamViewModel.uiState.map { ui ->
                         panelId == PANEL_STREAM &&
-                            ui.streamState.status == StreamConnectionStatus.Connected &&
-                            ui.streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
+                            isInAppStreaming(ui.streamState)
                     }.distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = false)
 

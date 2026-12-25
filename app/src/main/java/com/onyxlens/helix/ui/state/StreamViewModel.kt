@@ -75,6 +75,7 @@ data class StreamUiState(
 ) {
     /** The one host name every surface shows: the picked Termix host, else the configured stream host. */
     val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
+        ?: config.hostName
         ?: config.hostIp.takeIf { it.isNotBlank() }
 
     fun toViewportState(): StreamViewportState = StreamViewportState(
@@ -107,6 +108,7 @@ data class StreamViewportState(
     val wake: WakeState? = null,
 ) {
     val hostName: String? get() = selectedHost?.displayName?.takeIf { it.isNotBlank() }
+        ?: config.hostName
         ?: config.hostIp.takeIf { it.isNotBlank() }
 }
 
@@ -116,13 +118,21 @@ class StreamViewModel(
     private val clipboardBridge: ClipboardBridge,
 ) : ViewModel() {
 
+    /**
+     * What the client is busy with as this window opens. Back closes the app while the stream goes on, so the next
+     * window takes over the PC, the app and the settings, and is as responsible for the stream as the one before.
+     */
+    private val found: StreamConfig? = streamClient.state.value.session
+
     private val _uiState = MutableStateFlow(
-        StreamUiState(awayRefusal = streamClient.awayRefusal(StreamConfig.DEFAULT_HOST_IP)),
+        (found?.copy(replaceRunningApp = false, resumeOnly = false, start = 0) ?: StreamConfig()).let {
+            StreamUiState(config = it, awayRefusal = streamClient.awayRefusal(it.hostIp))
+        },
     )
     val uiState: StateFlow<StreamUiState> = _uiState.asStateFlow()
 
-    /** The numbers of all starts that were asked for here and not by another window. */
-    private val myStarts = mutableSetOf<Long>()
+    /** The numbers of all starts that were asked for here and not by another window, and of the one [found]. */
+    private val myStarts = listOfNotNull(found?.start).toMutableSet()
 
     private fun nextStart(): Long = StreamStarts.next().also { myStarts += it }
 
@@ -159,6 +169,7 @@ class StreamViewModel(
                 // First connect pairs an unpaired host and may change what is running: re-read /applist.
                 // A refusal may come from an app that was started on the PC since the list was read.
                 if (becameConnected || wasRefused) refreshApps()
+                leaveOtherPcAlone()
             }
         }
     }
@@ -187,13 +198,19 @@ class StreamViewModel(
         val address = host.ip.ifBlank { StreamConfig.DEFAULT_HOST_IP }
         val before = _uiState.value
         // Without a pick the launch screen already shows the PC at the configured address.
-        val samePc = before.config.hostIp == address && (before.selectedHost?.id ?: host.id) == host.id
+        val samePc = before.config.hostIp == address && before.selectedHost?.isSamePcAs(host) != false
         if (!samePc) endWait()
         _uiState.update {
+            val name = host.displayName.takeIf { known -> known.isNotBlank() }
             val config = if (it.config.hostIp == address) {
-                it.config
+                it.config.copy(hostName = name)
             } else {
-                it.config.copy(hostIp = address, appId = null, appTitle = StreamConfig.DEFAULT_APP_TITLE)
+                it.config.copy(
+                    hostIp = address,
+                    hostName = name,
+                    appId = null,
+                    appTitle = StreamConfig.DEFAULT_APP_TITLE,
+                )
             }
             it.copy(
                 selectedHost = host,
@@ -204,8 +221,20 @@ class StreamViewModel(
             )
         }
         val messageLeft = before.streamState.status in OVER && before.streamState != StreamConnectionState()
-        if (!samePc && messageLeft) disconnect()
+        if (!samePc && messageLeft) disconnect() else leaveOtherPcAlone()
         refreshApps()
+    }
+
+    /**
+     * A stream that broke off does not come back once another PC is picked: nobody waits for it any more. One that
+     * another window started is left to that window.
+     */
+    private fun leaveOtherPcAlone() {
+        val state = _uiState.value
+        val session = state.streamState.session ?: return
+        val comesBack = state.streamState.status == StreamConnectionStatus.Reconnecting
+        val otherPc = session.hostIp != state.config.hostIp
+        if (comesBack && otherPc && session.start in myStarts) endSession(setOf(session.start))
     }
 
     /** Re-reads `/applist` and `/serverinfo` for the target host. Unpaired hosts are not queried. */

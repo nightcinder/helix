@@ -57,6 +57,8 @@ enum class StreamResolution(
 @Serializable
 data class StreamConfig(
     val hostIp: String = DEFAULT_HOST_IP,
+    /** What the PC was called when it was picked. A window that opens later has no other name for it. */
+    val hostName: String? = null,
     val port: Int = DEFAULT_PORT,
     val fps: Int = DEFAULT_FPS,
     val bitrateKbps: Int = DEFAULT_BITRATE_KBPS,
@@ -68,6 +70,11 @@ data class StreamConfig(
     val appTitle: String = DEFAULT_APP_TITLE,
     /** When another app is running on the host: stop it (`/cancel`) before launching [appId]. */
     val replaceRunningApp: Boolean = false,
+    /**
+     * For a stream that comes back by itself: only take back what still runs on the host. Nothing is launched but the
+     * virtual displays, which the host never lists as running.
+     */
+    val resumeOnly: Boolean = false,
     /** The number of the start this belongs to, see [com.onyxlens.helix.core.stream.StreamStarts]. 0 before one. */
     val start: Long = 0,
 ) {
@@ -84,11 +91,16 @@ data class StreamConfig(
     }
 }
 
+/** How often a stream that broke off is started again before its error is shown. */
+const val MAX_RECONNECTS = 5
+
 @Serializable
 enum class StreamConnectionStatus {
     Disconnected,
     Connecting,
     Connected,
+
+    /** The stream broke off, and Helix starts it again by itself. */
     Reconnecting,
     Error,
 
@@ -155,6 +167,8 @@ data class StreamConnectionState(
     val pairingPin: String? = null,
     /** Human-readable connect stage while [status] is [StreamConnectionStatus.Connecting] (native path). */
     val stage: String? = null,
+    /** Which of the [MAX_RECONNECTS] tries is under way while [status] is [StreamConnectionStatus.Reconnecting]. */
+    val reconnectTry: Int = 0,
     /** Set together with [errorMessage] while [status] is [StreamConnectionStatus.Error]. */
     val failure: StreamFailure? = null,
     /** Where to sign in, for [StreamFailure.TAILSCALE_SIGN_IN]. */

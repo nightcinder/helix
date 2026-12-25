@@ -102,6 +102,10 @@ Hosts, Wake-on-LAN devices and Docker access all come from Termix, so add your h
   that PC, and Sunshine or Vibepollo must start with the PC. Helix sends the wake through Termix, asks the PC itself
   every few seconds for about two minutes, and then starts the stream. Away from home, a PC
   that Tailscale does not reach cannot be asked. The wait then ends by saying why, and offers the wake again.
+- A stream that breaks off is started again by itself, at most 5 times, and each time Helix looks for the way to the
+  PC again. It does not come back after you end it or sign out, after you pick another PC in the window that started
+  the stream or in one opened since, or when the PC no longer knows this device. An app that was closed on the PC stays closed, except for the
+  virtual displays `Remote Monitor` and `Remote Input`, which are opened again.
 - On the LAN or a VPN, Helix streams directly (GameStream on 47984-48010). Pairing and server info use
   plain HTTP on 47989; see `HELIX_STREAM_HOST` in [configuration.md](configuration.md).
 - For off-LAN streaming, connect the PC to your tailnet, your private Tailscale network.

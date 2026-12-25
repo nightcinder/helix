@@ -125,6 +125,7 @@ import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.stream.StreamControls
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.isStreamUnderWay
+import com.onyxlens.helix.ui.stream.settingsInUse
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
@@ -300,11 +301,12 @@ fun UrxrExternalCockpit(
         Triple(
             isInAppStreaming(it.streamState),
             streamControlsVisibility(it.streamState).any,
-            it.config.resolution,
+            it.streamState.settingsInUse(it.config).resolution,
         )
     }
     val isActivelyStreaming = streamSlice.first
     val streamingControlsVisible = streamSlice.second
+    val streamSized by streamViewModel.uiState.collectSlice { needsStreamSize(it.streamState) }
     val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
     val resolution = streamSlice.third
     val alertSummary = monitoringViewModel?.uiState?.collectSlice {
@@ -452,7 +454,7 @@ fun UrxrExternalCockpit(
                         Surface(
                             // Only the picture needs the room. Until then Workspace shows list and detail together.
                             modifier = Modifier
-                                .weight(if (isActivelyStreaming) 1.8f else 1.1f)
+                                .weight(if (streamSized) 1.8f else 1.1f)
                                 .fillMaxHeight()
                                 .graphicsLayer()
                                 .onGloballyPositioned { coords ->

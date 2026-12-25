@@ -15,7 +15,7 @@ interface PcWaker {
     suspend fun isUp(host: TermixHost): Boolean?
 }
 
-/** Why no wake was sent. [reason] is what Termix said about it, when that helps. */
+/** Termix did not confirm the wake. [failure] tells whether it may have gone out, [reason] what Termix said. */
 data class WakeRefusal(val failure: WakeFailure, val reason: String? = null)
 
 /** How a wake can end without a stream. */

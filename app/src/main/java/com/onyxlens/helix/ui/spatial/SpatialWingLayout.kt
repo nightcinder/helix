@@ -45,9 +45,6 @@ internal fun centreSize(resolution: StreamResolution, watching: Boolean, streami
 /** The wings do not come nearer than this for a narrow centre: the media slot and the session panel stay as wide. */
 internal fun widthBetweenWingsDp(centreWidthDp: Int): Int = maxOf(centreWidthDp, WING_WIDTH_DP)
 
-/**
- * The panel is large while a stream runs. Nothing sets Reconnecting for a stream yet; when something does, the panel
- * must stay large, because the picture is still in it.
- */
+/** The panel is large while a stream runs. It stays large while one comes back, or it would jump twice for a drop. */
 internal fun needsStreamSize(state: StreamConnectionState): Boolean =
     isInAppStreaming(state) || (state.status == StreamConnectionStatus.Reconnecting && state.activeTransport.inApp)

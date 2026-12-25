@@ -1,12 +1,12 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.runtime.Immutable
-import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.core.model.TerminalTarget
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.StreamUiState
+import com.onyxlens.helix.ui.stream.isStreamUnderWay
 
 /** Kinds of content a tab in the detail area can show (concept A: connection tree + tabs). */
 enum class TabKind(val label: String) {
@@ -37,6 +37,8 @@ data class ContentTab(
     val hostId: Long? = null,
     val containerId: String? = null,
     val terminalTabId: String? = null,
+    /** Of the PC of a stream tab. Termix may not list that PC, or only later. */
+    val address: String? = null,
 )
 
 fun contentTab(
@@ -46,10 +48,13 @@ fun contentTab(
     containerId: String? = null,
     containerName: String? = null,
     terminalTabId: String? = null,
+    address: String? = null,
 ): ContentTab {
     val id = when {
         kind == TabKind.TERMINAL -> "term:${terminalTabId.orEmpty()}"
         kind.isGlobal -> kind.name.lowercase()
+        // By address, which stays the same when Termix lists the PC later.
+        kind == TabKind.STREAM -> "stream:${address ?: hostId ?: "-"}"
         else -> listOf(kind.name.lowercase(), hostId?.toString() ?: "-", containerId ?: "-").joinToString(":")
     }
     val subject = containerName?.takeIf { it.isNotBlank() } ?: hostName.takeIf { it.isNotBlank() }
@@ -61,8 +66,25 @@ fun contentTab(
         hostId = hostId,
         containerId = containerId,
         terminalTabId = terminalTabId,
+        address = address,
     )
 }
+
+/** The PC of a stream tab. One that Termix does not list has no id, only the address and name that the tab keeps. */
+internal fun ContentTab.streamPc(hosts: List<TermixHost>): TermixHost? =
+    hosts.firstOrNull { if (hostId != null) it.id == hostId else it.ip == address }
+        ?: address?.let { unlistedPc(it, title.substringAfter(" · ", it)) }
+
+internal fun unlistedPc(address: String, name: String?): TermixHost =
+    TermixHost(id = TermixHost.NOT_IN_TERMIX, name = name ?: address, ip = address)
+
+/** The tab for the stream of this PC. */
+internal fun TermixHost.streamTab(): ContentTab = contentTab(
+    TabKind.STREAM,
+    hostId = id.takeIf { it != TermixHost.NOT_IN_TERMIX },
+    hostName = displayName,
+    address = ip.ifBlank { null },
+)
 
 /** Content tab wrapping a terminal ViewModel tab that may have been opened outside the tree. */
 fun terminalContentTab(tab: TerminalTabState): ContentTab {
@@ -110,9 +132,12 @@ data class TabsState(
 ) {
     val active: ContentTab? get() = tabs.firstOrNull { it.id == activeId }
 
-    /** Opens [tab], or just selects it when a tab with the same id is already open. */
-    fun open(tab: ContentTab): TabsState =
-        if (tabs.any { it.id == tab.id }) copy(activeId = tab.id) else TabsState(tabs + tab, tab.id)
+    /** Opens [tab], or selects the open one with its id, which learns its host when it had none. */
+    fun open(tab: ContentTab): TabsState = if (tabs.any { it.id == tab.id }) {
+        TabsState(tabs.map { if (it.id == tab.id && it.hostId == null) tab else it }, tab.id)
+    } else {
+        TabsState(tabs + tab, tab.id)
+    }
 
     fun select(id: String): TabsState = if (tabs.any { it.id == id }) copy(activeId = id) else this
 
@@ -131,7 +156,7 @@ data class TabsState(
 
 /**
  * Synchronously resolves frame-1 Tree tabs when switching from Panels to Tree while an in-app
- * Moonlight stream is Connecting, Pairing, or Connected (`activeTransport != EXTERNAL_NATIVE`).
+ * Moonlight stream is under way (`activeTransport != EXTERNAL_NATIVE`).
  */
 fun resolveEffectiveTreeTabs(
     tabs: TabsState,
@@ -150,21 +175,17 @@ fun resolveEffectiveTreeTabs(
     targetHostIp: String,
     hosts: List<TermixHost>,
 ): TabsState {
-    val isActiveStream = (streamState.status == StreamConnectionStatus.Connecting ||
-        streamState.status == StreamConnectionStatus.Pairing ||
-        streamState.status == StreamConnectionStatus.Connected) &&
+    val isActiveStream = isStreamUnderWay(streamState) &&
         streamState.activeTransport != StreamTransportMode.EXTERNAL_NATIVE
     if (!isActiveStream || tabs.active?.kind == TabKind.STREAM) {
         return tabs
     }
     val resolvedIp = streamState.targetHostIp.ifBlank { targetHostIp }
-    val streamHost = hosts.firstOrNull { it.ip == resolvedIp }
-        ?: hosts.firstOrNull { isStreamHost(it) }
-        ?: hosts.firstOrNull()
-    val streamTab = contentTab(
-        kind = TabKind.STREAM,
-        hostId = streamHost?.id,
-        hostName = streamHost?.displayName ?: resolvedIp,
-    )
-    return tabs.open(streamTab)
+    // A PC that Termix does not list keeps its own name. Another one would only be a guess.
+    val streamHost = if (resolvedIp.isNotBlank()) {
+        hosts.firstOrNull { it.ip == resolvedIp }
+    } else {
+        hosts.firstOrNull { isStreamHost(it) } ?: hosts.firstOrNull()
+    }
+    return tabs.open((streamHost ?: unlistedPc(resolvedIp, streamState.session?.hostName)).streamTab())
 }

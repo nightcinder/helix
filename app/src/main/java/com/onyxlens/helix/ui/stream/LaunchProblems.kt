@@ -4,7 +4,6 @@ package com.onyxlens.helix.ui.stream
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.onyxlens.helix.core.model.MAX_RECONNECTS
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
@@ -147,7 +147,7 @@ internal fun Failed(
 @Composable
 internal fun Waking(view: LaunchView.Waking, onCancel: () -> Unit) {
     Message(view.title, view.detail)
-    HelixMeter({ view.progress }, HelixAction, Modifier.width(BarWidth).height(4.dp))
+    HelixMeter({ view.progress }, HelixAction, Modifier.width(BarWidth))
     HelixButton("Cancel", onCancel, variant = HelixButtonVariant.Secondary)
 }
 
@@ -166,4 +166,25 @@ internal fun NotAwake(
         HelixButton("Start without waking", onStart, variant = HelixButtonVariant.Secondary)
         HelixButton("Not now", onNotNow, variant = HelixButtonVariant.Tertiary)
     }
+}
+
+/** There is one stream at a time, and it belongs to another PC than the one that was picked. */
+@Composable
+internal fun OtherStreams(view: LaunchView.OtherStreams, onShow: (TermixHost) -> Unit, onEnd: () -> Unit) {
+    val title = if (view.connecting) "${view.name} is connecting" else "${view.name} is streaming"
+    Message(title, "One PC streams at a time.")
+    // Without a place of its own it can still be ended.
+    if (view.host != null) {
+        HelixButton("Go to ${view.name}", { onShow(view.host) })
+    } else {
+        HelixButton("Disconnect ${view.name}", onEnd, variant = HelixButtonVariant.Secondary)
+    }
+}
+
+/** The stream broke off, and Helix starts it again. The bar is the tries that are used up. */
+@Composable
+internal fun Reconnecting(view: LaunchView.Reconnecting, name: String, onStop: () -> Unit) {
+    Message("Reconnecting to $name", "The picture stopped. Try ${view.tryNumber} of $MAX_RECONNECTS.")
+    HelixMeter({ view.tryNumber.toFloat() / MAX_RECONNECTS }, HelixAction, Modifier.width(BarWidth))
+    HelixButton("Stop", onStop, variant = HelixButtonVariant.Secondary)
 }

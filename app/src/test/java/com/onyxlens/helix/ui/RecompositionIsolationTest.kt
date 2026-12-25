@@ -104,6 +104,7 @@ class RecompositionIsolationTest {
             failed = false,
             onRefresh = {},
             onWake = {},
+            onShowStream = {},
         )
 
         composeRule.setContent {
