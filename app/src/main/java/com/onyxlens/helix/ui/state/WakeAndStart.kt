@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A stream that waits for its PC to wake up, or the reason why it no longer does. */
 @Immutable
@@ -44,7 +46,9 @@ sealed interface WakeState {
  * Wakes a PC, waits until it takes streams, and starts one. It tells [WakeWait] what happens and does what follows
  * from it. Everything here runs on one thread, so the events come one after the other.
  *
- * Cancelling [run] ends the wait. Whoever does that also ends the session with the number [startUnderWay].
+ * Cancelling [run] ends the wait. Whoever does that also ends the session with the number [startUnderWay], and waits
+ * for [startToLand] before that. Nobody may wait for [run] itself: a question to a PC or to Termix that is under way
+ * can take many seconds to give up.
  */
 internal class WakeAndStart(
     private val host: TermixHost,
@@ -60,6 +64,12 @@ internal class WakeAndStart(
 
     /** The number of the start that is under way, or null when there is none. */
     val startUnderWay: Long? get() = wait.value.run { start.takeIf { hasStart } }
+
+    /** Held while a start is handed to the client. A cancelled one can still go through. */
+    private val handingOver = Mutex()
+
+    /** Returns when the client shows the session of [startUnderWay], or will never get that start. */
+    suspend fun startToLand() = handingOver.withLock { }
 
     suspend fun run() = coroutineScope {
         val work = launch { work() }
@@ -99,7 +109,7 @@ internal class WakeAndStart(
         on { pcAsked(answer, nextStart()) }
         val number = startUnderWay ?: return
         // Not taken when another window was quicker. The session it shows then ends this wait.
-        client.connectIfFree(config().copy(start = number))
+        handingOver.withLock { client.connectIfFree(config().copy(start = number)) }
         on { startTaken(client.state.value) }
     }
 

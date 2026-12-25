@@ -1,6 +1,8 @@
 package com.onyxlens.helix.ui.state
 
 import androidx.lifecycle.ViewModelStore
+import com.onyxlens.helix.core.model.AppDiscovery
+import com.onyxlens.helix.core.model.HostAppCatalog
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.StreamCodec
 import com.onyxlens.helix.core.model.StreamConfig
@@ -16,6 +18,7 @@ import com.onyxlens.helix.ui.FakeMoonlightStreamClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +30,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,11 +51,17 @@ class WakeAndStartTest {
 
         override suspend fun wake(host: TermixHost): WakeRefusal? {
             wakes++
-            gate?.await()
+            gate?.awaitDeaf()
             return refusal
         }
 
-        override suspend fun isUp(host: TermixHost): Boolean? = up
+        /** Holds the check of the PC until it is completed. */
+        var upGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun isUp(host: TermixHost): Boolean? {
+            upGate?.awaitDeaf()
+            return up
+        }
     }
 
     private val desk = TermixHost(id = 3, name = "desk", ip = "192.0.2.20")
@@ -230,6 +240,82 @@ class WakeAndStartTest {
                 assertEquals("$end while $phase", StreamConnectionStatus.Disconnected, client.state.value.status)
             }
         }
+    }
+
+    /** The real calls block a thread, and a cancelled one still takes until its timeout. No press waits for that. */
+    @Test
+    fun aQuestionThatDoesNotStop_holdsUpNeitherCancelNorTheNextStart() = runTest {
+        val stuck = CompletableDeferred<Unit>()
+        val phases: Map<String, () -> Unit> = mapOf(
+            "the wake is on its way" to { waker.gate = stuck },
+            "Termix is asked" to { waker.upGate = stuck },
+            "the PC is asked" to {
+                client.takesStreams = {
+                    stuck.awaitDeaf()
+                    true
+                }
+            },
+            "Termix is asked during the start" to {
+                waker.upGate = stuck
+                client.takesStreams = { true }
+                client.keepsConnecting = true
+            },
+        )
+        for ((phase, arrange) in phases) {
+            waker.gate = null
+            waker.upGate = null
+            client.takesStreams = { false }
+            arrange()
+            wakeUp()
+            advanceTimeBy(11_000)
+            assertTrue(phase, wake is WakeState.Waiting)
+            val disconnects = client.disconnects
+            viewModel.disconnect()
+            runCurrent()
+            assertTrue("Cancel while $phase", client.disconnects > disconnects)
+            assertEquals("Cancel while $phase", StreamConnectionStatus.Disconnected, client.state.value.status)
+
+            client.keepsConnecting = false
+            viewModel.connect()
+            runCurrent()
+            assertEquals("Start after $phase", StreamConnectionStatus.Connected, client.state.value.status)
+            viewModel.disconnect()
+            runCurrent()
+        }
+        val connects = client.connects
+        stuck.complete(Unit)
+        muchLater()
+        assertEquals("a late answer starts nothing", connects, client.connects)
+    }
+
+    /** The client may be handing over a start that no longer can be stopped. The Cancel comes after it. */
+    @Test
+    fun aStartThatIsBeingHandedOver_isEndedOnceItLands() = runTest {
+        client.takesStreams = { true }
+        for (press in listOf(viewModel::disconnect, viewModel::dismissError, { viewModel.selectHost(nas) })) {
+            val landing = CompletableDeferred<Unit>()
+            client.connectGate = landing
+            val connects = client.connects
+            wakeUp()
+            press()
+            runCurrent()
+            assertEquals(connects, client.connects)
+            landing.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("it went through", connects + 1, client.connects)
+            assertEquals(StreamConnectionStatus.Disconnected, client.state.value.status)
+        }
+    }
+
+    @Test
+    fun startWithoutApps_saysSo_alsoAfterAWakeThatFailed() = runTest {
+        client.discovery = { AppDiscovery.Loaded(HostAppCatalog(emptyList(), 0)) }
+        waker.refusal = WakeRefusal(WakeFailure.NO_DEVICE)
+        wakeUp()
+        assertTrue(wake is WakeState.Failed)
+        viewModel.connect()
+        assertNull("it would hide why nothing starts", wake)
+        assertEquals("Host has no apps to stream", viewModel.uiState.value.errorMessage)
     }
 
     @Test
@@ -446,3 +532,6 @@ class WakeAndStartTest {
         assertEquals(1, client.connects)
     }
 }
+
+/** Waits as a call does that blocks its thread: being cancelled does not end it. */
+private suspend fun CompletableDeferred<Unit>.awaitDeaf() = withContext(NonCancellable) { await() }

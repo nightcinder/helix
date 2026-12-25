@@ -329,21 +329,22 @@ class StreamViewModel(
     /** Ends a wait for a PC and takes it off the screen. A stream that it was just starting ends too. */
     private fun endWait() {
         _uiState.update { it.copy(wake = null) }
-        val job = waitJob ?: return
-        val start = wait?.startUnderWay
+        val ended = wait ?: return
+        val start = ended.startUnderWay
+        waitJob?.cancel()
         wait = null
         waitJob = null
-        job.cancel()
-        send { job.join() }
-        if (start != null) endSession(setOf(start))
+        if (start == null) return
+        send { ended.startToLand() }
+        endSession(setOf(start))
     }
 
     /** The window is gone, and with it the scope that would end a start of a wait: nobody looks at that one. */
     override fun onCleared() {
-        val start = wait?.startUnderWay ?: return
-        val job = waitJob
+        val ended = wait ?: return
+        val start = ended.startUnderWay ?: return
         CoroutineScope(Dispatchers.Main.immediate + NonCancellable).launch {
-            job?.join()
+            ended.startToLand()
             if (streamClient.state.value.session?.start == start) streamClient.disconnect()
         }
     }

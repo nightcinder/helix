@@ -25,6 +25,7 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -61,7 +63,11 @@ class FakeMoonlightStreamClient : MoonlightStreamClient {
         return discovery()
     }
 
+    /** Holds every connect until it is completed. As in the real client, one that has begun goes through. */
+    var connectGate: CompletableDeferred<Unit>? = null
+
     override suspend fun connect(config: StreamConfig) {
+        withContext(NonCancellable) { connectGate?.await() }
         lastConnectedConfig = config
         isConnected = true
         connects++

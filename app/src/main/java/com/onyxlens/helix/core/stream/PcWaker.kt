@@ -29,6 +29,9 @@ enum class WakeFailure {
     /** Termix did not answer, so it is not known whether the wake went out. */
     NOT_SENT,
 
+    /** Termix answered something that Helix cannot read, so the wake may have gone out. */
+    UNREADABLE,
+
     /** The time is over and nothing was seen of the PC. */
     DID_NOT_WAKE,
 
