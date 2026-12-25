@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -32,6 +34,7 @@ import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
@@ -43,7 +46,7 @@ import io.flutter.plugin.platform.PlatformPlugin
  *
  * One FlutterEngine is created lazily and cached for the whole process, so sign-in state and playback survive the slot
  * moving between the compact, centre and swap placements. A FlutterView can attach to one engine at a time, so each
- * placement change attaches a fresh view to the same engine.
+ * placement change attaches a fresh view to the same engine. [PlezyAttachment] ends the players when the slot is left.
  *
  * Ownership: attaching happens in a DisposableEffect (never during composition) and claims a token from
  * [PlezyEngine.ownership]. When a new placement attaches it first hands off from the previous one (detaching its view
@@ -100,6 +103,35 @@ object PlezyEngine {
     /** The placement that currently owns the engine; null when no Plezy slot is on screen. */
     internal var currentHolder: PlezyViewHolder? = null
 
+    private val closedVideos = PlezyClosedVideos { currentHolder?.videoContainers().orEmpty() }
+
+    internal val attachment = PlezyAttachment(
+        shown = { currentHolder != null },
+        afterThisPass = { Handler(Looper.getMainLooper()).post(it) },
+        leave = ::endPlayers,
+    )
+
+    internal fun purgeClosedVideos(root: ViewGroup) = closedVideos.purge(root)
+
+    private fun endPlayers(activity: Activity) {
+        FlutterEngineCache.getInstance().get(ENGINE_ID)?.activityControlSurface?.detachFromActivityForConfigChanges()
+        closedVideos.forget()
+        // The video views parked for a next panel belong to players that are gone now.
+        PlezyEmbedding.adoptParkedVideo(FrameLayout(activity))
+    }
+
+    private fun watchClosedVideos(engine: FlutterEngine) {
+        val players = listOf<Pair<String, Class<out FlutterPlugin>>>(
+            "com.plezy/exo_player" to ExoPlayerPlugin::class.java,
+            "com.plezy/mpv_player" to MpvPlayerPlugin::class.java,
+        )
+        for ((channel, type) in players) {
+            val player = engine.plugins.get(type) as? MethodChannel.MethodCallHandler ?: continue
+            MethodChannel(engine.dartExecutor.binaryMessenger, channel)
+                .setMethodCallHandler(closedVideos.watch(channel, player))
+        }
+    }
+
     fun get(context: Context): FlutterEngine {
         val cache = FlutterEngineCache.getInstance()
         cache.get(ENGINE_ID)?.let { return it }
@@ -107,6 +139,7 @@ object PlezyEngine {
         // automaticallyRegisterPlugins = true: the generated registrant wires every pub plugin from the module AAR.
         val engine = FlutterEngine(app, null, true)
         PlezyEmbedding.configureEngine(engine, app)
+        watchClosedVideos(engine)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         cache.put(ENGINE_ID, engine)
         return engine
@@ -199,11 +232,6 @@ internal class PlezyViewHolder(
         backCallback.isEnabled = value && PlezyEngine.ownership.isOwner(token)
     }
 
-    private val component = object : ExclusiveAppComponent<Activity> {
-        override fun detachFromFlutterEngine() = Unit
-        override fun getAppComponent(): Activity = activity
-    }
-
     private val flutterView = FlutterView(activity, FlutterTextureView(activity)).apply {
         layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -243,11 +271,15 @@ internal class PlezyViewHolder(
 
         PlezyEmbedding.surfaceRoot = root
         PlezyEmbedding.adoptParkedVideo(root)
+        PlezyEngine.purgeClosedVideos(root)
         videoViews.moving = false
         (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(backCallback)
         backCallback.isEnabled = focused
         flutterView.attachToFlutterEngine(eng)
-        eng.activityControlSurface.attachToActivity(component, lifecycle)
+        // Attaching again would end the players, so a move leaves the engine on the Activity.
+        PlezyEngine.attachment.join(activity) {
+            eng.activityControlSurface.attachToActivity(PlezyComponent(activity), lifecycle)
+        }
         platformPlugin = PlatformPlugin(activity, eng.platformChannel, platformDelegate)
         // Adding the observer replays the current lifecycle state, so a resumed host sends appIsResumed() here.
         lifecycle.addObserver(lifecycleObserver)
@@ -256,7 +288,6 @@ internal class PlezyViewHolder(
 
     /** The new owner has claimed; tear down this placement's view and move the video container across. */
     private fun handOffTo(next: PlezyViewHolder) {
-        engine?.activityControlSurface?.detachFromActivityForConfigChanges()
         detachView()
         PlezyEmbedding.reparentVideo(root, next.root)
     }
@@ -282,9 +313,16 @@ internal class PlezyViewHolder(
         // Compose disposes the old placement before the new one attaches, so park the video container for adoption.
         PlezyEmbedding.parkVideo(root)
         engine?.lifecycleChannel?.appIsInactive()
-        engine?.activityControlSurface?.detachFromActivityForConfigChanges()
         detachView()
+        PlezyEngine.attachment.hidden()
     }
+
+    fun videoContainers(): List<View> = (0 until root.childCount).map(root::getChildAt).filter { it !== flutterView }
+}
+
+private class PlezyComponent(private val activity: Activity) : ExclusiveAppComponent<Activity> {
+    override fun detachFromFlutterEngine() = Unit
+    override fun getAppComponent(): Activity = activity
 }
 
 /**
