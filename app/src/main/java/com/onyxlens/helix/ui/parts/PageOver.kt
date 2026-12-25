@@ -27,15 +27,15 @@ import com.onyxlens.helix.ui.theme.HelixPanel
 /**
  * Shows [page] over [content]. The page takes the keyboard focus, every press and Back, so nothing reaches what it
  * covers. The [content] stays composed under it and comes back as it was left: the picture of a running stream, an open
- * detail, a place in a list. [keysBack] says whether the content gets the keyboard focus when the page closes: right
- * for a picture, wrong for a screen where Enter starts something.
+ * detail, a place in a list. [keysBack] gives the content the keyboard focus when the page closes. Only for content
+ * that is the picture of a running stream: anywhere else the focus lands on a button, and Enter presses it.
  */
 @Composable
 fun <P : Any> PageOver(
     page: P?,
     sameWhen: (P) -> Any,
-    keysBack: Boolean,
     modifier: Modifier = Modifier,
+    keysBack: Boolean = false,
     pageContent: @Composable (P) -> Unit,
     content: @Composable () -> Unit,
 ) {

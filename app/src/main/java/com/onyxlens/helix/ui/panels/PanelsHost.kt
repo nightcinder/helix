@@ -286,7 +286,7 @@ fun HelixPanelsHost(
             settings = settings,
             dashboardViewModel = dashboardViewModel,
             onLeaveMedia = { nav = nav.copy(media = false) },
-            streaming = streaming,
+            pictureUnder = streaming && nav.area == CockpitArea.STREAM,
             modifier = m,
             content = area,
         )
@@ -431,14 +431,14 @@ private fun CockpitPages(
     settings: SettingsState,
     dashboardViewModel: DashboardViewModel,
     onLeaveMedia: () -> Unit,
-    streaming: Boolean,
+    pictureUnder: Boolean,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
     PageOver(
         page = cover,
         sameWhen = { it },
-        keysBack = streaming,
+        keysBack = pictureUnder,
         modifier = modifier,
         pageContent = { page ->
             when (page) {

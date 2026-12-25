@@ -372,7 +372,7 @@ fun TabPages(active: ContentTab, under: ContentTab?, env: TabEnv) {
     PageOver(
         page = active.takeIf { it.kind.isAside },
         sameWhen = { it.id },
-        keysBack = streaming,
+        keysBack = streaming && under?.kind == TabKind.STREAM,
         pageContent = { TabContent(it, env) },
     ) {
         if (under != null) TabContent(under, env)

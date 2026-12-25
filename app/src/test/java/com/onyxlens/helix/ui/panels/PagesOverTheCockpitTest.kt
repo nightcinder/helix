@@ -13,7 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
@@ -90,6 +93,8 @@ class PagesOverTheCockpitTest {
     }
 
     private fun back() {
+        // A press on the way in is not there for Back yet.
+        composeRule.waitForIdle()
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
     }
@@ -207,6 +212,21 @@ class PagesOverTheCockpitTest {
             composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
             composeRule.waitForIdle()
             assertEquals(0, client.connects)
+        }
+    }
+
+    @Test
+    fun withAStreamInTheBackground_closingAPageOverAnotherArea_putsTheKeysOnNothingInIt() {
+        show()
+        startStream()
+        for (area in listOf("Workspace", "Terminal")) {
+            item(area).performClick()
+            for (open in listOf({ openSettings() }, { item("Media").performClick(); Unit })) {
+                open()
+                back()
+                // Android gives them to the first thing in the window, which is in the dock.
+                composeRule.onNode(isFocused()).assert(hasContentDescription("Stream status", substring = true))
+            }
         }
     }
 

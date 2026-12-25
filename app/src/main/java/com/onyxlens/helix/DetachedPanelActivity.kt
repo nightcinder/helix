@@ -253,7 +253,7 @@ class DetachedPanelActivity : ComponentActivity() {
                                         )
                                     } else {
                                         // Only Tree opens them here. They come along when the layout changes.
-                                        WithSettings(settings, streamViewModel, dashboardViewModel) {
+                                        WithSettings(settings, dashboardViewModel) {
                                             DetachedWorkspace(
                                                 dashboardViewModel = dashboardViewModel,
                                                 workspaceViewModel = workspaceViewModel,
@@ -315,15 +315,12 @@ class DetachedPanelActivity : ComponentActivity() {
 @Composable
 private fun WithSettings(
     settings: SettingsState,
-    streamViewModel: StreamViewModel,
     dashboardViewModel: DashboardViewModel,
     content: @Composable () -> Unit,
 ) {
-    val streaming by streamViewModel.uiState.collectSliceWithLifecycle { isInAppStreaming(it.streamState) }
     PageOver(
         page = settings.takeIf { it.isOpen },
         sameWhen = { it },
-        keysBack = streaming,
         pageContent = { SettingsPanel(dashboardViewModel, it) },
         content = content,
     )

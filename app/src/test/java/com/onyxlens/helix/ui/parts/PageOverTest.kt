@@ -43,7 +43,6 @@ class PageOverTest {
             PageOver(
                 page = page,
                 sameWhen = { it },
-                keysBack = false,
                 pageContent = {
                     BackHandler { page = null }
                     Text(it)

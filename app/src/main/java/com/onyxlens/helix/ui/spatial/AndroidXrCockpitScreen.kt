@@ -364,7 +364,6 @@ fun AndroidXrCockpitScreen(
                 PageOver(
                     page = if (settings.isOpen) settings else null,
                     sameWhen = { it },
-                    keysBack = false,
                     pageContent = { SettingsPanel(dashboardViewModel, it) },
                 ) {
                     if (currentNav.rightWing == RightWing.HOUSE) HousePanel() else RightWingPanel(

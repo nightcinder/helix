@@ -12,7 +12,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -134,6 +137,26 @@ class TreeAsideTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.A) }
         composeRule.waitForIdle()
         assertTrue("the picture has them again", client.lastSentInput is StreamInputEvent.Key)
+    }
+
+    @Test
+    fun withAStreamInTheBackground_closingSettingsOverAnotherTab_putsTheKeysOnNothingInIt() {
+        show()
+        client._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            activeTransport = StreamTransportMode.DIRECT_UDP,
+            targetHostIp = desktop.ip,
+        )
+        composeRule.runOnUiThread {
+            tree.openTab(contentTab(TabKind.STREAM, hostId = desktop.id, hostName = "desktop"))
+            tree.openTab(contentTab(TabKind.FILES, hostId = desktop.id, hostName = "desktop"))
+        }
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Close Settings").performClick()
+        composeRule.waitForIdle()
+        assertEquals(TabKind.FILES, activeKind())
+        // Android gives them to the first thing in the window, which is the filter over the hosts.
+        composeRule.onNode(isFocused()).assert(hasSetTextAction())
     }
 
     @Test
