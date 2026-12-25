@@ -6,7 +6,9 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,35 +20,39 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
+import com.onyxlens.helix.ui.theme.HelixPanel
 
 /**
- * Shows [page] over [content]. The page gets the keyboard focus, so that no key goes to what it covers.
- *
- * With [keepContent] the content stays composed under the page, where nobody can see, press or focus it: the picture of
- * a running stream is a surface of its own, and taking it away would mean building it again. [keysBack] says whether
- * the content gets the keyboard focus when the page closes: right for a picture, wrong for a screen where Enter starts
- * something.
+ * Shows [page] over [content]. The page takes the keyboard focus, every press and Back, so nothing reaches what it
+ * covers. The [content] stays composed under it and comes back as it was left: the picture of a running stream, an open
+ * detail, a place in a list. [keysBack] says whether the content gets the keyboard focus when the page closes: right
+ * for a picture, wrong for a screen where Enter starts something.
  */
 @Composable
 fun <P : Any> PageOver(
     page: P?,
     sameWhen: (P) -> Any,
-    keepContent: Boolean,
     keysBack: Boolean,
     modifier: Modifier = Modifier,
     pageContent: @Composable (P) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val pageWithKeys: @Composable (P) -> Unit = { shown -> TakesTheKeys { pageContent(shown) } }
-    if (!keepContent) {
-        PanelPages(page, sameWhen, modifier, pageWithKeys, content)
-        return
-    }
     val covered = page != null
     val underneath = remember { FocusRequester() }
     Box(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize().focusRequester(underneath).outOfReach(covered)) { content() }
-        PanelPages(page, sameWhen, pageContent = pageWithKeys) {}
+        Box(modifier = Modifier.fillMaxSize().focusRequester(underneath).outOfReach(covered)) {
+            WithoutBack(covered, content)
+        }
+        PanelPages(
+            page = page,
+            sameWhen = sameWhen,
+            // A Surface also takes the presses on its empty parts.
+            pageContent = { shown ->
+                Surface(color = HelixPanel, modifier = Modifier.fillMaxSize()) { TakesTheKeys { pageContent(shown) } }
+            },
+        ) {}
     }
     var wasCovered by remember { mutableStateOf(false) }
     val giveBack by rememberUpdatedState(keysBack)
@@ -54,6 +60,14 @@ fun <P : Any> PageOver(
         if (wasCovered && !covered && giveBack) underneath.requestFocus()
         wasCovered = covered
     }
+}
+
+/** The last one to ask for Back gets it, and what is covered can be the last. So Back is off there while [covered]. */
+@Composable
+private fun WithoutBack(covered: Boolean, content: @Composable () -> Unit) {
+    val window = LocalNavigationEventDispatcherOwner.current ?: return content()
+    val back = rememberNavigationEventDispatcherOwner(enabled = !covered, parent = window)
+    CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides back, content = content)
 }
 
 /** While [covered] neither a screen reader nor the keyboard focus gets in, also when something inside asks for it. */

@@ -323,8 +323,6 @@ private fun WithSettings(
     PageOver(
         page = settings.takeIf { it.isOpen },
         sameWhen = { it },
-        // A stream can start under the page from another window, and a wait for a PC goes on under it.
-        keepContent = true,
         keysBack = streaming,
         pageContent = { SettingsPanel(dashboardViewModel, it) },
         content = content,

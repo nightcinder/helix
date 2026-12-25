@@ -12,8 +12,7 @@ import com.onyxlens.helix.ui.settings.SettingsState
  * wing steps aside, so none of them is lit; a press then chooses what stands there afterwards and never hides it.
  *
  * [settings] lie over what the wing shows, and open it when it is hidden. None of the items is lit then either, and the
- * first press brings back what they cover. Leaving the settings can take an answer first, so [nav] is read when the
- * place changes and not when the item is pressed.
+ * first press brings back what they cover. [nav] is read when the place changes, because the dock keeps old items.
  */
 internal class RightWingItems(
     private val nav: () -> PanelNavState,

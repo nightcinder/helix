@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
 import com.onyxlens.helix.core.model.TermixHost
@@ -364,21 +364,14 @@ private fun ContentTabChip(
     }
 }
 
-/**
- * The content of the active tab. Settings and Media lie over the tab that was open before them, so that the picture of
- * a running stream is not built again.
- */
+/** The content of the active tab. Settings and Media lie over the tab that they go back to, [under] them. */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-fun TabPages(active: ContentTab, tabs: List<ContentTab>, env: TabEnv) {
-    var lastWorked by remember { mutableStateOf<ContentTab?>(null) }
-    SideEffect { if (!active.kind.isAside) lastWorked = active }
-    val under = if (active.kind.isAside) lastWorked?.takeIf { last -> tabs.any { it.id == last.id } } else active
+fun TabPages(active: ContentTab, under: ContentTab?, env: TabEnv) {
     val streaming by env.stream.uiState.collectSliceWithLifecycle { isInAppStreaming(it.streamState) }
     PageOver(
         page = active.takeIf { it.kind.isAside },
         sameWhen = { it.id },
-        keepContent = under?.kind == TabKind.STREAM,
         keysBack = streaming,
         pageContent = { TabContent(it, env) },
     ) {
@@ -542,11 +535,13 @@ private fun FileViewer(edit: FileEdit, onClose: () -> Unit) {
                     .padding(12.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                Text(
-                    text = edit.content,
-                    color = HelixText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                )
+                SelectionContainer {
+                    Text(
+                        text = edit.content,
+                        color = HelixText,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    )
+                }
             }
         }
     }

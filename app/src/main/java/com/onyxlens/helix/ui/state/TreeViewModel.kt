@@ -35,7 +35,7 @@ data class FileEdit(
     val path: String,
     val name: String,
     val content: String,
-    /** Set when the file could not be read as plain text. */
+    /** Why this is not the whole file as it is on the host, or null. */
     val lock: TextLock? = null,
 )
 

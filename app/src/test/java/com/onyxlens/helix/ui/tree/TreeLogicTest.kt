@@ -15,7 +15,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class TreeLogicTest {
+class TreeLogicTest {
+
     init {
         TestSite.apply()
     }
@@ -96,6 +97,15 @@ class TreeLogicTest {
     fun firstExternalTerminalBecomesActiveWhenNothingIsOpen() {
         val (tabs, _) = syncTerminalTabs(TabsState(), listOf(term("a")), emptySet())
         assertEquals("term:a", tabs.activeId)
+    }
+
+    @Test
+    fun aTerminalOpenedElsewhere_doesNotGetUnderTheSettings() {
+        val metrics = contentTab(TabKind.METRICS, 1, "core")
+        val start = TabsState().open(metrics).open(contentTab(TabKind.SETTINGS))
+        val (tabs, _) = syncTerminalTabs(start, listOf(term("a")), emptySet())
+        assertEquals("settings", tabs.activeId)
+        assertEquals(metrics, tabs.under)
     }
 
     @Test

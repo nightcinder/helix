@@ -364,7 +364,6 @@ fun AndroidXrCockpitScreen(
                 PageOver(
                     page = if (settings.isOpen) settings else null,
                     sameWhen = { it },
-                    keepContent = false,
                     keysBack = false,
                     pageContent = { SettingsPanel(dashboardViewModel, it) },
                 ) {

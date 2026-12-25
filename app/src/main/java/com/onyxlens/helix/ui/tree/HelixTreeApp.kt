@@ -346,7 +346,7 @@ fun rememberTreeWiring(
                     onOpenSnippets = { controller.openGlobal(TabKind.SNIPPETS) },
                 )
             },
-        ) { tab -> TabPages(tab, effectiveTabs.tabs, env) }
+        ) { tab -> TabPages(tab, effectiveTabs.under, env) }
     }
     return TreeWiring(controller, env, treePane, tabsPane, openSettings)
 }
@@ -734,7 +734,7 @@ private fun TreeBanners(
 
 /**
  * 1. Phone/tablet/window: tree in the list pane, tabbed content in the detail pane (single pane on compact).
- * [header] receives a callback that switches to the detail pane, so top-bar tabs (Alerts, Web, Session,
+ * [header] receives a callback that switches to the detail pane, so top-bar tabs (Alerts, Settings,
  * Snippets) are visible on compact screens. On compact screens the open tabs also show as a switcher under the tree.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)

@@ -286,8 +286,6 @@ fun HelixPanelsHost(
             settings = settings,
             dashboardViewModel = dashboardViewModel,
             onLeaveMedia = { nav = nav.copy(media = false) },
-            // Only the stream has a picture that must not be built again.
-            keepContent = nav.area == CockpitArea.STREAM,
             streaming = streaming,
             modifier = m,
             content = area,
@@ -433,7 +431,6 @@ private fun CockpitPages(
     settings: SettingsState,
     dashboardViewModel: DashboardViewModel,
     onLeaveMedia: () -> Unit,
-    keepContent: Boolean,
     streaming: Boolean,
     modifier: Modifier,
     content: @Composable () -> Unit,
@@ -441,7 +438,6 @@ private fun CockpitPages(
     PageOver(
         page = cover,
         sameWhen = { it },
-        keepContent = keepContent,
         keysBack = streaming,
         modifier = modifier,
         pageContent = { page ->
@@ -451,20 +447,18 @@ private fun CockpitPages(
                     val mediaHost = LocalEmbeddedMediaHost.current
                     // A video that was started in here does not go on after it is closed.
                     DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
-                    Surface(color = HelixPanel, modifier = Modifier.fillMaxSize()) {
-                        MediaArea(
-                            host = mediaHost,
-                            // Video needs Full Space.
-                            state = EmbeddedMediaState(
-                                placement = MediaPlacement.COMPACT,
-                                hasVideo = false,
-                                canPlayVideo = false,
-                                onOpenSettings = { settings.open(SettingsSection.MEDIA) },
-                                onToggleExpand = {},
-                            ),
-                            onBack = onLeaveMedia,
-                        )
-                    }
+                    MediaArea(
+                        host = mediaHost,
+                        // Video needs Full Space.
+                        state = EmbeddedMediaState(
+                            placement = MediaPlacement.COMPACT,
+                            hasVideo = false,
+                            canPlayVideo = false,
+                            onOpenSettings = { settings.open(SettingsSection.MEDIA) },
+                            onToggleExpand = {},
+                        ),
+                        onBack = onLeaveMedia,
+                    )
                 }
             }
         },

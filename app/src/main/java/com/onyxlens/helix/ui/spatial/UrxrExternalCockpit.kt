@@ -325,6 +325,8 @@ fun UrxrExternalCockpit(
         railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
     )
     val mediaInFront = layout.right == UrxrRightSlot.MEDIA_COMPACT || layout.center == UrxrCenterSlot.MEDIA
+    // Settings can take the column of a video. Nobody could see or stop it then.
+    LaunchedEffect(mediaInFront) { if (!mediaInFront) mediaHost.pauseVideo() }
 
     val streamSlice by streamViewModel.uiState.collectSlice {
         Triple(
@@ -342,6 +344,7 @@ fun UrxrExternalCockpit(
     }?.value ?: (0 to false)
     val reducedMotion = rememberReducedMotion()
 
+    // Null while no column shows the stream: what stands in its place gets the pointer and the keys then.
     var moonlightRawBounds by remember { mutableStateOf<UrxrRect?>(null) }
     val aspectRatio = resolution.aspectRatio
     val remoteWidth = resolution.width
@@ -482,6 +485,7 @@ fun UrxrExternalCockpit(
 
                 when (layout.center) {
                     UrxrCenterSlot.MOONLIGHT -> {
+                        DisposableEffect(Unit) { onDispose { moonlightRawBounds = null } }
                         Surface(
                             // Only the picture needs the room. Until then Workspace shows list and detail together.
                             modifier = Modifier
@@ -598,6 +602,7 @@ fun UrxrExternalCockpit(
                     }
 
                     UrxrRightSlot.MOONLIGHT_COMPACT -> {
+                        DisposableEffect(Unit) { onDispose { moonlightRawBounds = null } }
                         Surface(
                             modifier = Modifier
                                 .weight(1.1f)
