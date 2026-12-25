@@ -335,21 +335,10 @@ class AuthentikPasskeyAuthManagerTest {
         assertTrue(manager.onDataExpired().isSuccess)
         assertEquals(1, oidcStarts() - afterFail)
         assertTrue(manager.sessionState.value.isDekUnlocked)
-    }
 
-    @Test
-    fun forcedFailureClearsPreviousSuccessCache() = runTest {
-        var now = 1_000_000L
-        val (manager, _, _) = newManager(clock = { now })
-        manager.updateConfig(cfg())
-        manager.signInWithPasskey()
-
-        assertTrue(manager.handleDataExpired().isSuccess)
-        now += 1_000
-        dataStatusCode = 401
-        dataStatusBody = """{"code":"DATA_EXPIRED"}"""
-        assertTrue(manager.onDataExpired().isFailure)
-        assertTrue(manager.handleDataExpired().isFailure)
+        // A second locked terminal shares that sign-in.
+        assertTrue(manager.onDataExpired().isSuccess)
+        assertEquals(1, oidcStarts() - afterFail)
     }
 
     @Test
@@ -438,11 +427,10 @@ class AuthentikPasskeyAuthManagerTest {
             assertTrue(entered.await(5, TimeUnit.SECONDS))
 
             val signOutJob = async(Dispatchers.IO) { manager.signOut() }
-            // Give signOut() a moment to run recovery.reset() while the outpost call is still blocked.
-            Thread.sleep(50)
             gate.countDown()
             signOutJob.await()
-            runCatching { inFlight.await() }
+            // Who waits for the old attempt gets its answer, not a cancellation.
+            assertTrue(inFlight.await().isFailure)
 
             // A subsequent recovery attempt must not see a failure cached from before sign-out.
             failTermixWithDisconnect = false
@@ -459,26 +447,6 @@ class AuthentikPasskeyAuthManagerTest {
             outpostEntered = null
             outpostGate = null
         }
-    }
-
-    @Test
-    fun lockedVerifyDekClearsPreviousSuccessCache() = runTest {
-        var now = 1_000_000L
-        val (manager, _, _) = newManager(clock = { now })
-        manager.updateConfig(cfg())
-        manager.signInWithPasskey()
-
-        assertTrue(manager.handleDataExpired().isSuccess)
-        now += 1_000
-        dataStatusCode = 401
-        dataStatusBody = """{"code":"DATA_EXPIRED"}"""
-        assertTrue(manager.signInWithPasskey().isSuccess)
-        assertFalse(manager.sessionState.value.isDekUnlocked)
-
-        // The next handleDataExpired() within 5 s must not return the stale cached success.
-        val before = oidcStarts()
-        assertTrue(manager.handleDataExpired().isFailure)
-        assertEquals(1, oidcStarts() - before)
     }
 
     private fun oidcStarts(): Int =

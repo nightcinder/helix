@@ -17,7 +17,7 @@
 namespace helix {
 namespace {
 
-constexpr int kReopenBackoffPackets = 200;  // about 1 s of 5 ms packets
+constexpr int kReopenAfterPackets = 40;  // about 0.2 s of 5 ms packets
 
 struct AudioState {
     std::mutex mutex;
@@ -31,7 +31,6 @@ struct AudioState {
     int64_t decoded = 0;
     int64_t underrunsDropped = 0;
     int packetsUntilReopen = 0;
-    bool awaitingFirstWrite = false;
 };
 
 AudioState a;
@@ -63,7 +62,6 @@ void teardownLocked() {
     }
     a.enabled = false;
     a.packetsUntilReopen = 0;
-    a.awaitingFirstWrite = false;
 }
 
 bool openStreamLocked() {
@@ -99,27 +97,23 @@ bool openStreamLocked() {
     return true;
 }
 
-// A device change (headset, Bluetooth, glasses) disconnects a stream for good, so it has to be replaced.
-void reopenStreamLocked() {
-    a.awaitingFirstWrite = false;
-    if (a.stream != nullptr) {
-        AAudioStream_close(a.stream);
-        a.stream = nullptr;
-    }
+// A device change (headset, Bluetooth, glasses) disconnects a stream for good, so a new one replaces it. The new
+// device may not be ready at once, so every try waits a little.
+void dropStreamLocked() {
+    if (a.stream != nullptr) AAudioStream_close(a.stream);
+    a.stream = nullptr;
+    a.packetsUntilReopen = kReopenAfterPackets;
+}
+
+bool reopenStreamLocked() {
+    if (--a.packetsUntilReopen > 0) return false;
     if (openStreamLocked()) {
         aaudio_result_t st = AAudioStream_requestStart(a.stream);
-        if (st == AAUDIO_OK) {
-            a.packetsUntilReopen = 0;
-            a.awaitingFirstWrite = true;
-        } else {
-            LOGW("AAudio restart failed: %s", AAudio_convertResultToText(st));
-            AAudioStream_close(a.stream);
-            a.stream = nullptr;
-            a.packetsUntilReopen = kReopenBackoffPackets;
-        }
-    } else {
-        a.packetsUntilReopen = kReopenBackoffPackets;
+        if (st == AAUDIO_OK) return true;
+        LOGW("AAudio restart failed: %s", AAudio_convertResultToText(st));
     }
+    dropStreamLocked();
+    return false;
 }
 
 bool openDecoderLocked() {
@@ -211,12 +205,7 @@ void audioSample(char* data, int length) {
     if (data == nullptr || length <= 0) return;
     std::lock_guard<std::mutex> lock(a.mutex);
     if (!a.enabled || a.codec == nullptr) return;
-    if (a.stream == nullptr) {
-        // The last reopen failed: the new device may not have been ready.
-        if (--a.packetsUntilReopen > 0) return;
-        reopenStreamLocked();
-        if (a.stream == nullptr) return;
-    }
+    if (a.stream == nullptr && !reopenStreamLocked()) return;
 
     ssize_t in = AMediaCodec_dequeueInputBuffer(a.codec, 2000);
     if (in >= 0) {
@@ -243,19 +232,7 @@ void audioSample(char* data, int length) {
                 aaudio_result_t w = AAudioStream_write(a.stream, pcm + info.offset, frames, 0);
                 if (w >= 0 && w < frames) a.underrunsDropped++;  // output buffer full: drop the tail (stay low latency)
                 a.decoded += frames;
-                if (w == AAUDIO_ERROR_DISCONNECTED) {
-                    if (a.awaitingFirstWrite) {
-                        // The reopened stream disconnected before accepting audio; back off instead of thrashing.
-                        AAudioStream_close(a.stream);
-                        a.stream = nullptr;
-                        a.packetsUntilReopen = kReopenBackoffPackets;
-                        a.awaitingFirstWrite = false;
-                    } else {
-                        reopenStreamLocked();
-                    }
-                } else if (w >= 0) {
-                    a.awaitingFirstWrite = false;
-                }
+                if (w == AAUDIO_ERROR_DISCONNECTED) dropStreamLocked();
             }
             AMediaCodec_releaseOutputBuffer(a.codec, static_cast<size_t>(out), false);
         } else if (out == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED || out == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
