@@ -1,4 +1,4 @@
-"""Guards values that .github/workflows/ci.yml must hand to the build.
+"""Guards what the CI build needs: values from .github/workflows/ci.yml, and what the build prints in its log.
 
 Run: python3 -m unittest -v tools/test_ci_workflow.py
 """
@@ -6,7 +6,9 @@ import os
 import re
 import unittest
 
-CI_YML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "ci.yml")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+CI_YML = os.path.join(ROOT, ".github", "workflows", "ci.yml")
+ROOT_BUILD = os.path.join(ROOT, "build.gradle.kts")
 SPOTIFY_ENV = "HELIX_SPOTIFY_CLIENT_ID: ${{ vars.HELIX_SPOTIFY_CLIENT_ID }}"
 
 
@@ -34,6 +36,16 @@ class CiWorkflowTests(unittest.TestCase):
                 step_env(step),
                 "without it the CI build of Helix shows 'Spotify not configured' (docs/configuration.md)",
             )
+
+    def test_failed_unit_tests_print_message_and_stack_trace(self):
+        with open(ROOT_BUILD, encoding="utf-8") as handle:
+            code = "\n".join(line for line in handle.read().splitlines() if not line.lstrip().startswith("//"))
+        self.assertRegex(
+            code,
+            r"(?m)^subprojects \{\n    tasks\.withType<Test>\(\)\.configureEach \{\n        testLogging \{\n"
+            r"            exceptionFormat = TestExceptionFormat\.FULL\n",
+            "without it a failed test in CI shows only the exception class and a line, and CI keeps no test report",
+        )
 
 
 if __name__ == "__main__":
