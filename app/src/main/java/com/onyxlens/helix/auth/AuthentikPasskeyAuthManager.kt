@@ -52,6 +52,8 @@ class AuthentikPasskeyAuthManager(
     private val session: TermixSessionStore,
     private val passkeyRequester: PasskeyAssertionRequester,
     private val clock: () -> Long = System::currentTimeMillis,
+    // No DATA_EXPIRED listener: this manager is what the listener calls.
+    termixInterceptor: TermixAuthInterceptor = TermixAuthInterceptor(session),
 ) : AuthManager, TokenProvider {
 
     private val client: OkHttpClient = httpClient.newBuilder()
@@ -60,7 +62,7 @@ class AuthentikPasskeyAuthManager(
         .apply {
             // The shared client's OutpostReauthInterceptor would call back into this manager; keep it out.
             interceptors().removeAll { it is TermixAuthInterceptor || it is OutpostReauthInterceptor }
-            addInterceptor(TermixAuthInterceptor(session))
+            addInterceptor(termixInterceptor)
         }
         .build()
 

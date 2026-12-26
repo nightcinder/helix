@@ -101,6 +101,10 @@ allows it:
   app-wide. All of Helix's own server traffic still uses `https://` and `wss://`, and off-LAN home traffic
   over `HELIX_TAILNET_HOME_HOST` rejects cleartext (`http://` / `ws://`).
 
+The Termix address must be `https://`, on the LAN too. The Servers page does not save an `http://` one, and Helix
+sends no request to an `http://` address that was saved or built in earlier: it says to use `https://`. Helix adds
+your Termix sign-in only to requests with the same scheme, host and port as that address.
+
 ## Release signing
 
 A release build is signed only when all four variables are set in the environment. Without them Gradle
