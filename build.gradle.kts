@@ -55,6 +55,18 @@ subprojects {
         testLogging {
             exceptionFormat = TestExceptionFormat.FULL
         }
+        // FULL leaves out suppressed exceptions, and that is where runTest puts what other coroutines threw.
+        addTestListener(object : TestListener {
+            override fun beforeSuite(suite: TestDescriptor) = Unit
+            override fun afterSuite(suite: TestDescriptor, result: TestResult) = Unit
+            override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+            override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) {
+                result.failures.map { it.details.stacktrace }.filter { "Suppressed:" in it }.forEach { trace ->
+                    val test = "${testDescriptor.className} > ${testDescriptor.name}"
+                    logger.lifecycle("$test failed with suppressed exceptions:\n$trace")
+                }
+            }
+        })
     }
 }
 
