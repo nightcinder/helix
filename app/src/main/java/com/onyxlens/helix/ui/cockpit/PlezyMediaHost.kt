@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -78,7 +79,7 @@ class PlezyMediaHost(
 
     @Composable
     override fun Content(state: EmbeddedMediaState, modifier: Modifier) {
-        val holder = remember { PlezyViewHolder(activity, lifecycle, onVideoStarted) }
+        val holder = rememberPlezyViewHolder(activity, lifecycle, onVideoStarted)
         DisposableEffect(holder) {
             holder.attach()
             onDispose { holder.release() }
@@ -88,6 +89,21 @@ class PlezyMediaHost(
             modifier = modifier.onFocusChanged { holder.setFocused(it.hasFocus) },
         )
     }
+}
+
+/**
+ * The views of one placement, built with the context of the window that shows them. Flutter draws at the density of its
+ * view's context, and the glasses Presentation is another display than the [activity]'s. Plezy's plugins stay attached
+ * to the [activity].
+ */
+@Composable
+internal fun rememberPlezyViewHolder(
+    activity: Activity,
+    lifecycle: Lifecycle,
+    onVideoStarted: () -> Unit,
+): PlezyViewHolder {
+    val viewContext = LocalContext.current
+    return remember { PlezyViewHolder(activity, viewContext, lifecycle, onVideoStarted) }
 }
 
 /** Process-wide cached FlutterEngine for Plezy plus the "video is up" flag the cockpit slot reads. */
@@ -181,6 +197,7 @@ object PlezyHostBridge {
 /** Owns the FlutterView and the FrameLayout it shares with Plezy's video SurfaceViews, for one placement. */
 internal class PlezyViewHolder(
     private val activity: Activity,
+    viewContext: Context,
     private val lifecycle: Lifecycle,
     onVideoStarted: () -> Unit,
 ) {
@@ -213,7 +230,7 @@ internal class PlezyViewHolder(
         backCallback.isEnabled = value && PlezyEngine.ownership.isOwner(token)
     }
 
-    private val flutterView = FlutterView(activity, FlutterTextureView(activity)).apply {
+    private val flutterView = FlutterView(viewContext, FlutterTextureView(viewContext)).apply {
         layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -222,7 +239,7 @@ internal class PlezyViewHolder(
 
     private val videoViews = PlezyVideoViews(flutterView, { PlezyEngine.ownership.isOwner(token) }, onVideoStarted)
 
-    val root: FrameLayout = FrameLayout(activity).apply {
+    val root: FrameLayout = FrameLayout(viewContext).apply {
         setTag(R.id.urxr_capture_surface_name, R.string.urxr_capture_plezy_layer)
         addView(flutterView)
         setOnHierarchyChangeListener(videoViews)

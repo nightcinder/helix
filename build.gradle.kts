@@ -1,4 +1,5 @@
 import dev.detekt.gradle.extensions.DetektExtension
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import java.io.File
 
 plugins {
@@ -44,6 +45,28 @@ if (System.getProperty("os.name").lowercase().contains("win") &&
     val localBase = File(System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir"), "helix-build")
     allprojects {
         layout.buildDirectory.set(File(localBase, if (path == ":") "root" else name))
+    }
+}
+
+// CI keeps no test report, so the console is all there is: print a failed test's message and stack trace in full.
+// Only failures are printed (Gradle's default events), so a green run gains no lines.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        testLogging {
+            exceptionFormat = TestExceptionFormat.FULL
+        }
+        // FULL leaves out suppressed exceptions, and that is where runTest puts what other coroutines threw.
+        addTestListener(object : TestListener {
+            override fun beforeSuite(suite: TestDescriptor) = Unit
+            override fun afterSuite(suite: TestDescriptor, result: TestResult) = Unit
+            override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+            override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) {
+                result.failures.map { it.details.stacktrace }.filter { "Suppressed:" in it }.forEach { trace ->
+                    val test = "${testDescriptor.className} > ${testDescriptor.name}"
+                    logger.lifecycle("$test failed with suppressed exceptions:\n$trace")
+                }
+            }
+        })
     }
 }
 
