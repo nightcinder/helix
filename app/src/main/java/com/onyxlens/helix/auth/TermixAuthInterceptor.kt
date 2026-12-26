@@ -30,7 +30,7 @@ class TermixAuthInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (!request.url.hasOriginOf(termixBaseUrl())) return chain.proceed(request)
-        if (!request.url.isHttps && !allowCleartext(request.url.host)) throw IOException(CLEARTEXT_REFUSED)
+        if (!request.url.isHttps && !allowCleartext(request.url.host)) throw CleartextRefusedException()
 
         val builder = request.newBuilder()
         session.jwt()?.let { builder.header("Authorization", "Bearer $it") }
@@ -57,6 +57,9 @@ class TermixAuthInterceptor(
             "Helix does not send your sign-in over http://. Change the Termix address to https://."
     }
 }
+
+/** Its own type, so that what the user reads stays these words and not the text for a failed connection. */
+internal class CleartextRefusedException : IOException(TermixAuthInterceptor.CLEARTEXT_REFUSED)
 
 internal fun String.toHostOrSelf(): String =
     runCatching { java.net.URI(this).host }.getOrNull() ?: this

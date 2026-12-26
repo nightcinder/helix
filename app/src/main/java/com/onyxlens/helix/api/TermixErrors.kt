@@ -1,5 +1,6 @@
 package com.onyxlens.helix.api
 
+import com.onyxlens.helix.auth.CleartextRefusedException
 import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import kotlinx.serialization.json.JsonElement
@@ -34,7 +35,7 @@ internal fun termixHttpError(status: Int, body: String): TermixApiException.Http
  * not one that is not known here.
  */
 internal fun termixNetworkMessage(e: Throwable): String = when (e) {
-    is HomeRouteUnavailableException -> e.message
+    is HomeRouteUnavailableException, is CleartextRefusedException -> e.message
     // A socket that times out, and OkHttp's limit for a whole call.
     is InterruptedIOException -> "Termix did not answer in time"
     is ConnectException, is NoRouteToHostException, is UnknownHostException -> "Could not reach Termix"
@@ -43,7 +44,11 @@ internal fun termixNetworkMessage(e: Throwable): String = when (e) {
 } ?: "The connection to Termix failed"
 
 internal fun termixNetworkError(e: IOException, neverSent: Boolean = false): TermixApiException.NetworkError =
-    TermixApiException.NetworkError(message = termixNetworkMessage(e), cause = e, neverSent = neverSent)
+    TermixApiException.NetworkError(
+        message = termixNetworkMessage(e),
+        cause = e,
+        neverSent = neverSent || e is CleartextRefusedException,
+    )
 
 /**
  * Whether an SSH connect that failed can have been a login on the host, which must not be repeated without the user.
