@@ -212,9 +212,6 @@ jobs:
           restore-keys: robolectric-
 
       - name: Run unit tests, lint and the debug build
-        env:
-          # Public PKCE client id (not a secret); blank => app shows "Spotify not configured".
-          HELIX_SPOTIFY_CLIENT_ID: ${{ vars.HELIX_SPOTIFY_CLIENT_ID }}
         run: |
           set -euo pipefail
           while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done

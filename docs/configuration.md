@@ -9,13 +9,21 @@ You can set them in two ways:
   Set the Tailscale streaming and home proxy hosts at build time.
 - **At build time:** set environment variables (or Gradle properties, `-PNAME=value` or
   `~/.gradle/gradle.properties`) when you build. They become the app's defaults. No deployment value lives in
-  the repo or in GitHub variables, so set them in your own shell for the build. For a local private
-  `arm64-v8a`-only APK sourced strictly from your process environment under bounded memory, run
+  the repo, and CI reads none from GitHub variables, so set them in your own shell for the build. For a local
+  private `arm64-v8a`-only APK sourced strictly from your process environment under bounded memory, run
   `tools/build-private-apk.sh` (see [README.md](../README.md#build)).
 
 A release build is run by hand on a build machine, not by CI: the release pipeline is parked. CI builds the
-debug variant only. The one build-time value it sets is `HELIX_SPOTIFY_CLIENT_ID`, from the repository
-variable `vars.HELIX_SPOTIFY_CLIENT_ID`.
+debug variant only, to check the code. It sets no build-time value and keeps no APK.
+
+So the Spotify client ID, `HELIX_SPOTIFY_CLIENT_ID`, comes from the build that you run by hand:
+
+- `tools/build-private-apk.sh` takes it from the environment of your shell, or from an earlier
+  `BuildConfig.java` that you pass with `--from-build-config`. It does not take it from a Gradle property. If
+  neither of the first two has it, the script still builds the APK. It gives no warning, only a length of 0 for
+  this value in its output.
+- `tools/build-debug-op.sh` takes it from the 1Password `Helix` environment, or from your shell when it is not
+  there. If neither has it, the script stops before the build.
 
 | Variable | Example | Used for |
 | --- | --- | --- |
