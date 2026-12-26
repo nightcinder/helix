@@ -2,11 +2,14 @@ package com.onyxlens.helix.spotify
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -296,11 +299,25 @@ class SpotifyOneSoundTest {
     fun aSkipThatSpotifyDoesNotShowYet_isPausedForTheVideo() = runTest {
         spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = false) }
         val vm = signedIn()
+        // An answer that is back before the video starts would rightly pause the video, so it is held until then.
+        val answer = CountDownLatch(1)
+        spotify.answers[SKIP] = {
+            answer.await(5, TimeUnit.SECONDS)
+            status(204)
+        }
         vm.skipNext()
         vm.pauseIfPlaying()
+        answer.countDown()
+        // The pause is the third call in a row, which can take a busy machine longer than the settle time.
+        awaitAsked(FakeSpotify.PAUSE)
         letAnswersArrive()
         assertEquals(1, spotify.timesAsked(FakeSpotify.PAUSE))
         assertEquals(emptyList<String>(), events.toList())
+    }
+
+    /** Waits for a request that has to come. [letAnswersArrive] is for those that must not. */
+    private suspend fun awaitAsked(key: String) = withContext(Dispatchers.Default) {
+        withTimeout(5_000) { while (spotify.timesAsked(key) == 0) delay(10) }
     }
 
     @Test
