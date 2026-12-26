@@ -714,7 +714,8 @@ class Vt100ScreenBuffer(
             val ch = raw[idx]
             when {
                 ch in '0'..'9' -> {
-                    value = value * DECIMAL_RADIX + (ch.code - '0'.code)
+                    // Capped here, so that no later sum with a cursor position or a count can overflow.
+                    value = (value * DECIMAL_RADIX + (ch.code - '0'.code)).coerceAtMost(MAX_CSI_VALUE)
                     hasDigits = true
                 }
                 ch == ';' -> {
@@ -1285,6 +1286,9 @@ class Vt100ScreenBuffer(
         const val DEC_MODE_BRACKETED_PASTE = 2004
         const val DECIMAL_RADIX = 10
         const val MAX_CSI_PARAMS = 16
+
+        /** The largest number a CSI parameter can hold, as in xterm. */
+        const val MAX_CSI_VALUE = 65535
         const val PRINTABLE_ASCII_START = 0x20
         const val PRINTABLE_ASCII_END = 0x7E
         const val UNICODE_REPLACEMENT_CHAR = '\uFFFD'
