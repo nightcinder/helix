@@ -25,6 +25,32 @@ class Vt100ScreenBufferTest {
         }
     }
 
+    /** A sum of the cursor position and an uncapped count wraps negative and then indexes outside the grid. */
+    @Test(timeout = 5_000)
+    fun hugeCursorCounts_clampToTheScreen() {
+        val esc = "\u001B"
+        // Int.MAX_VALUE, one above it (wraps in the parser) and a run of digits that wraps many times.
+        for (count in listOf("2147483647", "2147483648", "9".repeat(40))) {
+            val ends = mapOf(
+                "A" to (0 to 2), "B" to (3 to 2), "C" to (1 to 9), "D" to (1 to 0),
+                "E" to (3 to 0), "F" to (0 to 0), "G" to (1 to 9), "`" to (1 to 9), "d" to (3 to 2),
+                "H" to (3 to 2), "f" to (3 to 2),
+            )
+            for ((command, end) in ends) {
+                val buffer = Vt100ScreenBuffer(initialCols = 10, initialRows = 4)
+                buffer.write("$esc[2;3H$esc[$count$command")
+                val params = if (command == "H" || command == "f") end.first to 0 else end
+                assertEquals("$command $count", params, buffer.cursorRow to buffer.cursorCol)
+                // The next character is what indexes the grid.
+                buffer.write("x")
+            }
+            for (command in listOf("X", "@", "P", "L", "M", "J", "K", "r", "m")) {
+                val buffer = Vt100ScreenBuffer(initialCols = 10, initialRows = 4)
+                buffer.write("ab$esc[2;3H$esc[$count;$count$command" + "x")
+            }
+        }
+    }
+
     @Test
     fun plainText_and_controlCharacters_crLfBackspaceTab() {
         val buffer = Vt100ScreenBuffer(initialCols = 40, initialRows = 10)

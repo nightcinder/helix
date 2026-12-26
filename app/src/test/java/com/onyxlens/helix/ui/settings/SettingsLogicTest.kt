@@ -13,8 +13,13 @@ class SettingsLogicTest {
 
     @Test
     fun anAddress_isCheckedBeforeItIsSaved() {
-        for (good in listOf("https://termix.example.com", " http://192.0.2.4:8080/ ")) {
+        for (good in listOf("https://termix.example.com", " HTTPS://192.0.2.4:8443/ ")) {
             assertNull(good, addressProblem(SettingsField.TERMIX, good))
+        }
+        // The Termix sign-in never goes over cleartext, not on the LAN either. Other services may still use it.
+        for (cleartext in listOf("http://192.0.2.4:8080/", "http://localhost:8080")) {
+            assertEquals("Start with https://", addressProblem(SettingsField.TERMIX, cleartext))
+            assertNull(cleartext, addressProblem(SettingsField.PROMETHEUS, cleartext))
         }
         for (bad in listOf("termix.example.com", "ftp://termix.example.com", "https://", "https://a b")) {
             assertNotNull(bad, addressProblem(SettingsField.TERMIX, bad))

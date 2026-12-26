@@ -153,7 +153,9 @@ class AuthentikPasskeyAuthManagerTest {
         val jar = EncryptedCookieJar(store)
         val session = TermixSessionStore(store)
         val loopback = InetAddress.getByName("127.0.0.1")
-        val interceptor = TermixAuthInterceptor(session)
+        // The fake servers speak plain HTTP on this machine, under example.com names.
+        val fakeServers = { host: String -> host.endsWith("example.com") }
+        val interceptor = TermixAuthInterceptor(session, allowCleartext = fakeServers)
         val http = OkHttpClient.Builder()
             .cookieJar(jar)
             .dns(object : Dns {
@@ -166,7 +168,10 @@ class AuthentikPasskeyAuthManagerTest {
             requestedChallenge = req
             Result.success("""{"id":"cred","rawId":"cred","type":"public-key","response":{"signature":"sig"}}""")
         }
-        val manager = AuthentikPasskeyAuthManager(http, jar, session, requester, clock)
+        val manager = AuthentikPasskeyAuthManager(
+            http, jar, session, requester, clock,
+            termixInterceptor = TermixAuthInterceptor(session, allowCleartext = fakeServers),
+        )
         interceptor.listener = DataExpiredListener { onDataExpired(manager) }
         lastHttpClient = http
         return Triple(manager, jar, session)

@@ -47,6 +47,8 @@ internal fun addressProblem(field: SettingsField, text: String): String? {
         address.any { it.isWhitespace() } -> "An address has no spaces."
         "://" !in address -> "Start with https://"
         absoluteTermixBaseUrlOrNull(address) == null -> "Helix cannot open this address."
+        // Helix sends no sign-in over cleartext, see TermixAuthInterceptor.
+        field == SettingsField.TERMIX && !address.startsWith("https://", ignoreCase = true) -> "Start with https://"
         else -> null
     }
 }

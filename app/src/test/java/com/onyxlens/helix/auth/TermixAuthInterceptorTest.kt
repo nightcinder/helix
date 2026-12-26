@@ -31,8 +31,8 @@ class TermixAuthInterceptorTest {
     @After
     fun tearDown() = server.shutdown()
 
-    private fun client(host: String = server.hostName) = OkHttpClient.Builder()
-        .addInterceptor(TermixAuthInterceptor(session, { host }, { expired++ }))
+    private fun client(base: String = server.url("/").toString()) = OkHttpClient.Builder()
+        .addInterceptor(TermixAuthInterceptor(session, { base }, { expired++ }, allowCleartext = { true }))
         .build()
 
     @Test
@@ -59,8 +59,37 @@ class TermixAuthInterceptorTest {
     @Test
     fun otherHostsUntouched() {
         server.enqueue(MockResponse())
-        client(host = "termix.example.com").newCall(Request.Builder().url(server.url("/x")).build()).execute().close()
+        val get = Request.Builder().url(server.url("/x")).build()
+        client(base = "http://termix.example.com:${server.port}").newCall(get).execute().close()
         assertNull(server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
+    fun anotherSchemeOrPortGetsNoToken() {
+        val otherScheme = "https://${server.hostName}:${server.port}"
+        val otherPort = "http://${server.hostName}:${server.port + 1}"
+        for (base in listOf(otherScheme, otherPort, "")) {
+            server.enqueue(MockResponse())
+            val post = Request.Builder().url(server.url("/x")).post("{}".toRequestBody()).build()
+            client(base).newCall(post).execute().close()
+            val r = server.takeRequest()
+            assertNull(base, r.getHeader("Authorization"))
+            assertNull(base, r.getHeader("X-Electron-App"))
+        }
+    }
+
+    /** Refused on this machine and on the network alike, with a token and while signing in without one. */
+    @Test
+    fun cleartextTermixAddressGetsNoRequest() = runTest {
+        val base = server.url("/").toString()
+        val strict = OkHttpClient.Builder().addInterceptor(TermixAuthInterceptor(session, { base })).build()
+        for (token in listOf("jwt-123", "tmx_static_key")) {
+            session.saveTokens(AuthTokens(termixJwt = token))
+            val failure = runCatching { strict.newCall(Request.Builder().url("${base}x").build()).execute().close() }
+                .exceptionOrNull()
+            assertEquals(token, TermixAuthInterceptor.CLEARTEXT_REFUSED, failure?.message)
+        }
+        assertEquals(0, server.requestCount)
     }
 
     @Test
