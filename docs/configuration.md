@@ -103,7 +103,8 @@ allows it:
 
 The Termix address must be `https://`, on the LAN too. The Servers page does not save an `http://` one, and Helix
 sends no request to an `http://` address that was saved or built in earlier: it says to use `https://`. Helix adds
-your Termix sign-in only to requests with the same scheme, host and port as that address.
+the `Authorization` header only to requests with the same scheme, host and port as that address. Sign-in cookies
+follow cookie rules, which ignore the port.
 
 ## Release signing
 
