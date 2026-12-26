@@ -189,6 +189,11 @@ verification while redirecting only the TCP dial through the loopback relay; `ta
 holds the single off-LAN public-HTTPS fallback table (Termix and Authentik for now).
 `stream/StreamRoutes.kt` selects the route for pairing and native streaming. Media stays direct.
 
+The loopback relays serve only this app. `tsnet/owner.go` takes a TCP connection or a UDP sender only when its
+socket is one of the app process's own (read from `/proc/self/fd`), and logs a refusal otherwise. A client of a relay
+must therefore run in the app process and keep its socket open while it waits for data. Another process, such as
+`adb shell`, gets nothing. CI does not run the Go tests: run `go test ./...` in `tsnet/` after a change there.
+
 ### Check after an upgrade
 
 Follow the [off-LAN test steps](aura-test-runbook.md#g-off-lan-via-embedded-tailscale).

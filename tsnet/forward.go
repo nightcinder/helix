@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -20,6 +22,22 @@ type forwarder struct {
 	cancel context.CancelFunc
 	socket io.Closer
 	wg     sync.WaitGroup
+
+	refusedMu sync.Mutex
+	refusedAt time.Time
+}
+
+const refusalLogInterval = time.Minute
+
+// logRefusal records that another process tried the relay, at most once per interval.
+func (f *forwarder) logRefusal(proto string) {
+	f.refusedMu.Lock()
+	defer f.refusedMu.Unlock()
+	if time.Since(f.refusedAt) < refusalLogInterval {
+		return
+	}
+	f.refusedAt = time.Now()
+	log.Printf("helixtsnet: refused a %s peer that is not this app", proto)
 }
 
 func startForwarder(d relayDialer, proto, listen, remote string, idle time.Duration) (*forwarder, int, error) {
@@ -62,8 +80,31 @@ func (f *forwarder) serveTCP(d relayDialer, listener net.Listener, remote string
 		if err != nil {
 			return
 		}
+		if !ownTCPPeer(local) {
+			f.logRefusal("tcp")
+			local.Close()
+			continue
+		}
 		f.wg.Go(func() { f.copyTCP(d, local, remote) })
 	}
+}
+
+func ownTCPPeer(conn net.Conn) bool {
+	client, server := tcpAddrPort(conn.RemoteAddr()), tcpAddrPort(conn.LocalAddr())
+	if !client.IsValid() || !server.IsValid() {
+		return false
+	}
+	_, ok := findOwnSocket(syscall.SOCK_STREAM, client, server)
+	return ok
+}
+
+func tcpAddrPort(addr net.Addr) netip.AddrPort {
+	a, ok := addr.(*net.TCPAddr)
+	if !ok {
+		return netip.AddrPort{}
+	}
+	ip := a.AddrPort()
+	return netip.AddrPortFrom(ip.Addr().Unmap(), ip.Port())
 }
 
 func (f *forwarder) copyTCP(d relayDialer, local net.Conn, remote string) {
@@ -102,6 +143,7 @@ type udpFlow struct {
 	remote    net.Addr
 	remoteKey netip.AddrPort
 	last      time.Time
+	owner     ownSocket // the local socket this flow serves
 }
 
 type udpRelay struct {
@@ -128,11 +170,32 @@ func (f *forwarder) serveUDP(d relayDialer, listener *net.UDPConn, remote string
 	}
 }
 
+// openFlow returns client's flow while the socket it was opened for is still this app's.
+func (r *udpRelay) openFlow(client netip.AddrPort) *udpFlow {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if flow := r.flows[client]; flow != nil && flow.owner.open() {
+		flow.last = time.Now()
+		return flow
+	}
+	return nil
+}
+
 func (r *udpRelay) flow(d relayDialer, client netip.AddrPort, remote string) *udpFlow {
+	if flow := r.openFlow(client); flow != nil {
+		return flow
+	}
+	// A new source port, or one whose socket has closed: whoever sends from it now has to be this app.
+	// Looked up without the lock, which the replies of every other flow need.
+	owner, ok := findOwnSocket(syscall.SOCK_DGRAM, client, netip.AddrPort{})
+	if !ok {
+		r.forwarder.logRefusal("udp")
+		return nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if flow := r.flows[client]; flow != nil {
-		flow.last = time.Now()
+		flow.owner, flow.last = owner, time.Now()
 		return flow
 	}
 	ctx, cancel := context.WithTimeout(r.forwarder.ctx, 2*time.Second)
@@ -142,7 +205,7 @@ func (r *udpRelay) flow(d relayDialer, client netip.AddrPort, remote string) *ud
 		return nil
 	}
 	flow := &udpFlow{
-		packet: packet, remote: peer, remoteKey: udpAddrPort(peer), last: time.Now(),
+		packet: packet, remote: peer, remoteKey: udpAddrPort(peer), last: time.Now(), owner: owner,
 	}
 	r.flows[client] = flow
 	r.forwarder.wg.Go(func() { r.receive(client, flow) })
@@ -182,8 +245,15 @@ func (r *udpRelay) receive(client netip.AddrPort, flow *udpFlow) {
 		}
 		if udpAddrPort(sender) == flow.remoteKey {
 			r.mu.Lock()
-			flow.last = time.Now()
+			open := flow.owner.open()
+			if open {
+				flow.last = time.Now()
+			}
 			r.mu.Unlock()
+			// The port may belong to another app once our socket is closed.
+			if !open {
+				continue
+			}
 			if _, err := r.listener.WriteToUDPAddrPort(buf[:n], client); err != nil {
 				return
 			}
