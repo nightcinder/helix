@@ -20,8 +20,8 @@ So the Spotify client ID, `HELIX_SPOTIFY_CLIENT_ID`, comes from the build that y
 
 - `tools/build-private-apk.sh` takes it from the environment of your shell, or from an earlier
   `BuildConfig.java` that you pass with `--from-build-config`. It does not take it from a Gradle property.
-  If your shell and that file do not have it, the script still builds the APK. It gives no warning, only a
-  length of 0 for this value in its output.
+  If your shell and that file do not have it, but do have at least one other deployment value, the script
+  still builds the APK. It gives no warning, only a length of 0 for this value in its output.
 - `tools/build-debug-op.sh` takes it from the 1Password `Helix` environment, or from your shell when it is not
   there. If neither has it, the script stops before the build.
 
