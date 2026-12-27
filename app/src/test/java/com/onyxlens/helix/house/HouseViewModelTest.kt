@@ -410,4 +410,52 @@ class HouseViewModelTest {
         assertTrue(cancelled)
         assertTrue(model.pageCommandErrors.value.isEmpty())
     }
+
+    @Test
+    fun dispatchPageCommand_serializesPerPageInOrder_andDropCancelsQueued() = runTest(dispatcher) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val started = mutableListOf<String>()
+        val cancelled = mutableListOf<String>()
+        val stateFlow = MutableStateFlow<HouseState>(HouseState.Live(emptyList()))
+        val pageSource = object : HouseSource, HousePageSource {
+            override val state = stateFlow
+            override val pageVariables = kotlinx.coroutines.flow.emptyFlow<HousePageVariable>()
+            override suspend fun set(id: String, value: HouseValue) = Unit
+            override fun reconnect() = Unit
+            override suspend fun loadPage(id: String) = HousePageDocument(id, "", emptyMap())
+            override suspend fun sendPageCommand(id: String, command: String) {
+                started += command
+                try {
+                    gates[command]?.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelled += command
+                    throw e
+                }
+            }
+        }
+        val model = HouseViewModel(pageSource, MutableStateFlow(true), store)
+        val pickGate = CompletableDeferred<Unit>()
+        gates["UI_PICK"] = pickGate
+
+        model.dispatchPageCommand("vac", "UI_PICK")
+        model.dispatchPageCommand("vac", "UI_START")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(listOf("UI_PICK"), started)
+
+        pickGate.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("UI_PICK", "UI_START"), started)
+
+        val gateA = CompletableDeferred<Unit>()
+        gates["UI_A"] = gateA
+        model.dispatchPageCommand("vac", "UI_A")
+        model.dispatchPageCommand("vac", "UI_B")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(listOf("UI_PICK", "UI_START", "UI_A"), started)
+
+        stateFlow.value = HouseState.Unreachable()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("UI_A"), cancelled)
+        assertEquals(listOf("UI_PICK", "UI_START", "UI_A"), started)
+    }
 }

@@ -115,7 +115,7 @@ Cookies and headers:
 - `authentik_csrf`: set by the flow page and echoed in `X-authentik-CSRF` on every executor `POST`.
 - `authentik_proxy_*`: per-host forward-auth cookies for Termix and optional Prometheus and House, started at `/outpost.goauthentik.io/start` (`rd=/house` for House).
 
-When an outpost cookie expires, `auth/OutpostReauthInterceptor.kt` sees the redirect to Authentik and renews the outpost cookie for that host with the existing `authentik_session` (using per-host locks and exponential backoff on failures, cleared on network/tailnet changes, manual reconnect, and sign-in/sign-out), then retries the request. That is prompt-free only while the proxy providers use an implicit-consent authorization flow.
+When an outpost cookie expires, `auth/OutpostReauthInterceptor.kt` sees the redirect to Authentik and renews cookies with the existing `authentik_session` (a House bounce renews only the House outpost cookie; a Termix bounce runs `refreshOutpostCookies`), using per-host locks and exponential backoff on failures cleared on network/tailnet changes, manual reconnect, and sign-in/sign-out, then retries the request. That is prompt-free only while the proxy providers use an implicit-consent authorization flow.
 
 The server also needs the WebAuthn origin patch for native Android passkeys; see `docs/server-setup.md`, "Passkey origin patch".
 
@@ -251,6 +251,16 @@ Files: `house/BridgeHouseSource.kt`, `house/HouseViewModel.kt`, `ui/house/HouseP
 | `POST /house/pages/{id}/command` | Sends `{"command":...}`; must return JSON `{"ok":true}` |
 
 All HTTP calls require same-origin responses, `2xx`, `Content-Type: application/json`, and (for writes) `{"ok":true}`.
+
+Snapshot room and tile shape parsed by `BridgeHouseSource`:
+- Room: `id`, `name`, `wholeHouse` (bool), optional `note`, optional `control` (`{"type":"automatic"}` or `{"type":"held","by":...,"until":...}`), and `tiles` (unknown tile types are ignored).
+- Tiles:
+  - `level`: `id`, `name`, `percent` (0–100), `kind` (`warm_lamp`/`neutral_lamp`/`curtain`), `dimmable`, `answers`, optional `note`
+  - `stepper`: `id`, `name`, `number`, `min`, `max`, `step`, `unit`, optional `note`
+  - `door`: `id`, `name`, `kind` (`door`/`lock`), `shut`, `warning`, optional `note`
+  - `scene`: `id`, `name`, `options` (`[{"id":...,"name":...}]`), optional `activeId`
+  - `page`: `id`, `name`, `cameras` (string list), `hasWebPage` (bool), optional `note`
+  - `status`: `id`, `name`, `warning`
 
 Driver page WebView contract (`ui/house/HousePageWebView.kt`):
 - Prepends `<!DOCTYPE html>`, a strict CSP meta tag (`default-src 'none'; base-uri 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'`), and a `window.C4` shim (`sendCommand`, `subscribeToVariable`, no-op `subscribeToDataToUi`).

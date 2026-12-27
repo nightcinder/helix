@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What the House window shows and which room is open. [commands] and [lights] ask things of the house. */
 class HouseViewModel(
@@ -36,6 +39,7 @@ class HouseViewModel(
     val pageCommandErrors: StateFlow<Map<String, String>> = _pageCommandErrors.asStateFlow()
 
     private val pageWork = SupervisorJob(viewModelScope.coroutineContext[Job])
+    private val pageLocks = ConcurrentHashMap<String, Mutex>()
 
     val commands = HouseCommands(source, _uiState, viewModelScope)
     val lights = HouseLights(_uiState, commands)
@@ -99,20 +103,20 @@ class HouseViewModel(
         return pages.loadPage(id)
     }
 
-    /** Sends a driver page command under [pageWork] so Back keeps it running, while `drop()` cancels it. */
+    /** Sends a driver page command serialized per page under [pageWork] so Back keeps it running. */
     fun dispatchPageCommand(id: String, command: String) {
         val pages = pageSource ?: return
         if (_uiState.value.link != HouseLink.LIVE) return
         clearPageCommandError(id)
+        val pageLock = pageLocks.computeIfAbsent(id) { Mutex() }
         viewModelScope.launch(pageWork) {
-            try {
-                pages.sendPageCommand(id, command)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
+            pageLock.withLock {
                 coroutineContext.ensureActive()
-                if (_uiState.value.link == HouseLink.LIVE) {
-                    _pageCommandErrors.update { it + (id to (e.message ?: "Command didn't reach the house.")) }
+                if (_uiState.value.link != HouseLink.LIVE) return@withLock
+                val err = sendPageCommandOrError(pages, id, command)
+                coroutineContext.ensureActive()
+                if (err != null && _uiState.value.link == HouseLink.LIVE) {
+                    _pageCommandErrors.update { it + (id to err) }
                 }
             }
         }
@@ -136,4 +140,17 @@ class HouseViewModel(
                 HouseViewModel(source, signedIn, roomStore) as T
         }
     }
+}
+
+private suspend fun sendPageCommandOrError(
+    pages: HousePageSource,
+    id: String,
+    command: String,
+): String? = try {
+    pages.sendPageCommand(id, command)
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: IOException) {
+    e.message ?: "Command didn't reach the house."
 }

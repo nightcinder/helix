@@ -154,7 +154,8 @@ Set `HELIX_HOUSE_URL` at build time to connect Helix's House window to `c4-bridg
   refreshes at `/outpost.goauthentik.io/start?rd=https://<house-host>/house` complete without a browser prompt.
   Route `/outpost.goauthentik.io/` on the House hostname to the outpost before applying forward auth.
 - Restrict the House router to your LAN and Tailscale subnets (`100.64.0.0/10`); House has no public-HTTPS
-  fallback off-LAN and requires `HELIX_TAILNET_HOME_HOST`.
+  fallback when `HELIX_TAILNET_HOME_HOST` is set and the Tailscale node is unavailable (with
+  `HELIX_TAILNET_HOME_HOST` blank, House connects directly, for example over your own VPN).
 - Inject `c4-bridge`'s scoped `C4_BRIDGE_HELIX_TOKEN` at the reverse proxy (as `Authorization: Bearer <token>`).
   Helix never stores or sends that bridge token directly — authentication from the app is the Authentik
   passkey session cookie only.
