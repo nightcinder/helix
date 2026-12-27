@@ -57,7 +57,7 @@ internal fun HousePage(page: HouseTile.Page, house: HouseViewModel, onBack: () -
     PanelPage(page.name, onBack) {
         when {
             page.cameras.isNotEmpty() -> Cameras(page.cameras)
-            house.hasPageSource -> LiveDriverPage(page, house)
+            house.hasPageSource && page.hasWebPage -> LiveDriverPage(page, house)
             else -> HouseMessage("This page is not connected yet", "It opens here once this app can show it.")
         }
     }

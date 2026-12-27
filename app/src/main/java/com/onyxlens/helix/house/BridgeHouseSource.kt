@@ -23,9 +23,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
@@ -174,30 +171,33 @@ class BridgeHouseSource(
     }
 
     private fun handleMessage(text: String, gen: Long, gotLive: CompletableDeferred<Unit>) {
-        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-        when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+        val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return
+        when ((obj["type"] as? JsonPrimitive)?.contentOrNull) {
             "snapshot" -> {
-                val rooms = parseRooms(obj["rooms"]?.jsonArray ?: JsonArray(emptyList()))
-                val ts = obj["updatedAtMs"]?.jsonPrimitive?.longOrNull ?: clock()
-                val applied = synchronized(lock) {
-                    if (connGen == gen && isSignedIn) {
-                        lastUpdateMs = ts
-                        true
-                    } else {
-                        false
+                val roomsArr = obj["rooms"] as? JsonArray
+                if (roomsArr != null) {
+                    val rooms = parseRooms(roomsArr)
+                    val ts = (obj["updatedAtMs"] as? JsonPrimitive)?.longOrNull ?: clock()
+                    val applied = synchronized(lock) {
+                        if (connGen == gen && isSignedIn) {
+                            lastUpdateMs = ts
+                            true
+                        } else {
+                            false
+                        }
                     }
-                }
-                if (applied) {
-                    gotLive.complete(Unit)
-                    _state.value = HouseState.Live(rooms)
+                    if (applied) {
+                        gotLive.complete(Unit)
+                        _state.value = HouseState.Live(rooms)
+                    }
                 }
             }
             "unreachable" -> markUnreachable(gen)
             "page_var" -> {
-                val pageId = obj["pageId"]?.jsonPrimitive?.contentOrNull
-                val varName = obj["var"]?.jsonPrimitive?.contentOrNull
+                val pageId = (obj["pageId"] as? JsonPrimitive)?.contentOrNull
+                val varName = (obj["var"] as? JsonPrimitive)?.contentOrNull
                 if (pageId != null && varName != null) {
-                    val value = obj["value"]?.jsonPrimitive?.contentOrNull ?: ""
+                    val value = (obj["value"] as? JsonPrimitive)?.contentOrNull ?: ""
                     _pageVariables.tryEmit(HousePageVariable(pageId, varName, value))
                 }
             }
@@ -211,7 +211,7 @@ class BridgeHouseSource(
             .addPathSegment(id)
             .build()
         val body = encodeHouseValue(value).toString().toRequestBody(JSON_MEDIA_TYPE)
-        executeExpectOk(client, Request.Builder().url(url).post(body).build())
+        executeExpectOk(client, Request.Builder().url(url).post(body).build(), json, requireOk = true)
     }
 
     override suspend fun loadPage(id: String): HousePageDocument {
@@ -220,7 +220,7 @@ class BridgeHouseSource(
             .addPathSegments("house/pages")
             .addPathSegment(id)
             .build()
-        val text = executeExpectOk(client, Request.Builder().url(url).get().build())
+        val text = executeExpectOk(client, Request.Builder().url(url).get().build(), json, requireOk = false)
         return parsePageDocument(id, text, json)
     }
 
@@ -232,7 +232,7 @@ class BridgeHouseSource(
             .addPathSegment("command")
             .build()
         val payload = buildJsonObject { put("command", command) }.toString().toRequestBody(JSON_MEDIA_TYPE)
-        executeExpectOk(client, Request.Builder().url(url).post(payload).build())
+        executeExpectOk(client, Request.Builder().url(url).post(payload).build(), json, requireOk = true)
     }
 
     private fun requireBaseUrl(): HttpUrl =
@@ -279,45 +279,63 @@ private fun openWebSocket(
 )
 
 private fun parsePageDocument(fallbackId: String, text: String, json: Json): HousePageDocument {
-    val obj = runCatching { json.parseToJsonElement(text).jsonObject }
-        .getOrElse { throw IOException("Invalid house page response.", it) }
-    val html = obj["html"]?.jsonPrimitive?.contentOrNull
+    val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        ?: throw IOException("Invalid house page response.")
+    val html = (obj["html"] as? JsonPrimitive)?.contentOrNull
         ?: throw IOException("House page response missing html.")
-    val varsObj = obj["variables"]?.jsonObject
+    val varsObj = obj["variables"] as? JsonObject
     val vars = buildMap {
         varsObj?.forEach { (k, v) ->
             (v as? JsonPrimitive)?.contentOrNull?.let { put(k, it) }
         }
     }
-    return HousePageDocument(id = obj["id"]?.jsonPrimitive?.contentOrNull ?: fallbackId, html = html, variables = vars)
+    return HousePageDocument(
+        id = (obj["id"] as? JsonPrimitive)?.contentOrNull ?: fallbackId,
+        html = html,
+        variables = vars,
+    )
 }
 
-private suspend fun executeExpectOk(client: OkHttpClient, request: Request): String =
-    suspendCancellableCoroutine { cont ->
-        val call = client.newCall(request)
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(
-            object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
+private suspend fun executeExpectOk(
+    client: OkHttpClient,
+    request: Request,
+    json: Json,
+    requireOk: Boolean,
+): String = suspendCancellableCoroutine { cont ->
+    val call = client.newCall(request)
+    cont.invokeOnCancellation { call.cancel() }
+    call.enqueue(
+        object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use { resp ->
+                        val contentType = resp.header("Content-Type")?.lowercase().orEmpty()
+                        val text = resp.body.string()
+                        val err = when {
+                            resp.request.url.host != request.url.host ->
+                                "House bridge redirected unexpectedly to ${resp.request.url.host}"
+                            !resp.isSuccessful -> "House bridge returned HTTP ${resp.code}"
+                            !contentType.startsWith("application/json") -> "House bridge returned non-JSON response"
+                            requireOk && (
+                                (runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull())
+                                    ?.get("ok") as? JsonPrimitive
+                                )?.booleanOrNull != true -> "House bridge did not acknowledge command."
+                            else -> null
+                        }
+                        if (err != null) throw IOException(err)
+                        if (cont.isActive) cont.resume(text)
+                    }
+                } catch (e: IOException) {
                     if (cont.isActive) cont.resumeWithException(e)
                 }
-
-                override fun onResponse(call: Call, response: Response) {
-                    try {
-                        response.use { resp ->
-                            val text = resp.body.string()
-                            if (!resp.isSuccessful) {
-                                throw IOException("House bridge returned HTTP ${resp.code}")
-                            }
-                            if (cont.isActive) cont.resume(text)
-                        }
-                    } catch (e: IOException) {
-                        if (cont.isActive) cont.resumeWithException(e)
-                    }
-                }
-            },
-        )
-    }
+            }
+        },
+    )
+}
 
 private fun encodeHouseValue(value: HouseValue): JsonObject = when (value) {
     is HouseValue.Level -> buildJsonObject {
@@ -342,14 +360,14 @@ private fun encodeHouseValue(value: HouseValue): JsonObject = when (value) {
 
 private fun parseRooms(array: JsonArray): List<HouseRoom> = array.mapNotNull { elem ->
     val obj = elem as? JsonObject ?: return@mapNotNull null
-    val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+    val id = (obj["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+    val name = (obj["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
     val tiles = (obj["tiles"] as? JsonArray)?.mapNotNull(::parseTile).orEmpty()
     val ctrlObj = obj["control"] as? JsonObject
-    val control = when (ctrlObj?.get("type")?.jsonPrimitive?.contentOrNull) {
+    val control = when ((ctrlObj?.get("type") as? JsonPrimitive)?.contentOrNull) {
         "automatic" -> RoomControl.Automatic
-        "held" -> ctrlObj["by"]?.jsonPrimitive?.contentOrNull?.let { by ->
-            RoomControl.Held(by = by, until = ctrlObj["until"]?.jsonPrimitive?.contentOrNull)
+        "held" -> (ctrlObj["by"] as? JsonPrimitive)?.contentOrNull?.let { by ->
+            RoomControl.Held(by = by, until = (ctrlObj["until"] as? JsonPrimitive)?.contentOrNull)
         }
         else -> null
     }
@@ -357,20 +375,20 @@ private fun parseRooms(array: JsonArray): List<HouseRoom> = array.mapNotNull { e
         id = id,
         name = name,
         tiles = tiles,
-        note = obj["note"]?.jsonPrimitive?.contentOrNull,
+        note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
         control = control,
-        wholeHouse = obj["wholeHouse"]?.jsonPrimitive?.booleanOrNull ?: false,
+        wholeHouse = (obj["wholeHouse"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
 }
 
 private fun parseTile(elem: Any): HouseTile? {
     val obj = elem as? JsonObject
-    val id = obj?.get("id")?.jsonPrimitive?.contentOrNull
-    val name = obj?.get("name")?.jsonPrimitive?.contentOrNull
+    val id = (obj?.get("id") as? JsonPrimitive)?.contentOrNull
+    val name = (obj?.get("name") as? JsonPrimitive)?.contentOrNull
     return if (obj == null || id == null || name == null) {
         null
     } else {
-        when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+        when ((obj["type"] as? JsonPrimitive)?.contentOrNull) {
             "level" -> parseLevelTile(obj, id, name)
             "stepper" -> parseStepperTile(obj, id, name)
             "door" -> parseDoorTile(obj, id, name)
@@ -379,7 +397,7 @@ private fun parseTile(elem: Any): HouseTile? {
             "status" -> HouseTile.Status(
                 id = id,
                 name = name,
-                warning = obj["warning"]?.jsonPrimitive?.booleanOrNull ?: false,
+                warning = (obj["warning"] as? JsonPrimitive)?.booleanOrNull ?: false,
             )
             else -> null
         }
@@ -387,7 +405,7 @@ private fun parseTile(elem: Any): HouseTile? {
 }
 
 private fun parseLevelTile(obj: JsonObject, id: String, name: String): HouseTile.Level {
-    val kind = when (obj["kind"]?.jsonPrimitive?.contentOrNull) {
+    val kind = when ((obj["kind"] as? JsonPrimitive)?.contentOrNull) {
         "neutral_lamp" -> LevelKind.NEUTRAL_LAMP
         "curtain" -> LevelKind.CURTAIN
         else -> LevelKind.WARM_LAMP
@@ -395,56 +413,56 @@ private fun parseLevelTile(obj: JsonObject, id: String, name: String): HouseTile
     return HouseTile.Level(
         id = id,
         name = name,
-        percent = (obj["percent"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, MAX_LEVEL_PERCENT),
+        percent = ((obj["percent"] as? JsonPrimitive)?.intOrNull ?: 0).coerceIn(0, MAX_LEVEL_PERCENT),
         kind = kind,
-        dimmable = obj["dimmable"]?.jsonPrimitive?.booleanOrNull ?: true,
-        answers = obj["answers"]?.jsonPrimitive?.booleanOrNull ?: true,
-        note = obj["note"]?.jsonPrimitive?.contentOrNull,
+        dimmable = (obj["dimmable"] as? JsonPrimitive)?.booleanOrNull ?: true,
+        answers = (obj["answers"] as? JsonPrimitive)?.booleanOrNull ?: true,
+        note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
     )
 }
 
 private fun parseStepperTile(obj: JsonObject, id: String, name: String): HouseTile.Stepper? {
-    val min = obj["min"]?.jsonPrimitive?.intOrNull
-    val max = obj["max"]?.jsonPrimitive?.intOrNull
+    val min = (obj["min"] as? JsonPrimitive)?.intOrNull
+    val max = (obj["max"] as? JsonPrimitive)?.intOrNull
     return if (min == null || max == null || min > max) {
         null
     } else {
         HouseTile.Stepper(
             id = id,
             name = name,
-            number = (obj["number"]?.jsonPrimitive?.intOrNull ?: min).coerceIn(min, max),
+            number = ((obj["number"] as? JsonPrimitive)?.intOrNull ?: min).coerceIn(min, max),
             range = min..max,
-            step = (obj["step"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
-            unit = obj["unit"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-            note = obj["note"]?.jsonPrimitive?.contentOrNull,
+            step = ((obj["step"] as? JsonPrimitive)?.intOrNull ?: 1).coerceAtLeast(1),
+            unit = (obj["unit"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
         )
     }
 }
 
 private fun parseDoorTile(obj: JsonObject, id: String, name: String): HouseTile.Door {
-    val kind = if (obj["kind"]?.jsonPrimitive?.contentOrNull == "lock") DoorKind.LOCK else DoorKind.DOOR
+    val kind = if ((obj["kind"] as? JsonPrimitive)?.contentOrNull == "lock") DoorKind.LOCK else DoorKind.DOOR
     return HouseTile.Door(
         id = id,
         name = name,
         kind = kind,
-        shut = obj["shut"]?.jsonPrimitive?.booleanOrNull ?: false,
-        note = obj["note"]?.jsonPrimitive?.contentOrNull,
-        warning = obj["warning"]?.jsonPrimitive?.booleanOrNull ?: false,
+        shut = (obj["shut"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
+        warning = (obj["warning"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
 }
 
 private fun parseSceneTile(obj: JsonObject, id: String, name: String): HouseTile.Scene {
     val options = (obj["options"] as? JsonArray)?.mapNotNull { opt ->
         val o = opt as? JsonObject ?: return@mapNotNull null
-        val oid = o["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-        val oname = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val oid = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        val oname = (o["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
         SceneOption(oid, oname)
     }.orEmpty()
     return HouseTile.Scene(
         id = id,
         name = name,
         options = options,
-        activeId = obj["activeId"]?.jsonPrimitive?.contentOrNull,
+        activeId = (obj["activeId"] as? JsonPrimitive)?.contentOrNull,
     )
 }
 
@@ -455,7 +473,8 @@ private fun parsePageTile(obj: JsonObject, id: String, name: String): HouseTile.
     return HouseTile.Page(
         id = id,
         name = name,
-        note = obj["note"]?.jsonPrimitive?.contentOrNull,
+        note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
         cameras = cameras,
+        hasWebPage = (obj["hasWebPage"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
 }

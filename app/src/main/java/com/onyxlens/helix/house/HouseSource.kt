@@ -158,6 +158,7 @@ sealed interface HouseTile {
         override val name: String,
         val note: String? = null,
         val cameras: List<String> = emptyList(),
+        val hasWebPage: Boolean = false,
     ) : HouseTile {
         override val value: HouseValue? get() = null
     }

@@ -514,7 +514,7 @@ class AuthentikPasskeyAuthManager(
      */
     private suspend fun establishBestEffortMonitoringAuth(cfg: AuthentikConfig, force: Boolean) {
         establishBestEffortOutpost(cfg, cfg.prometheusBaseUrl, "Prometheus", force)
-        establishBestEffortOutpost(cfg, cfg.houseBaseUrl, "House", force)
+        establishBestEffortOutpost(cfg, cfg.houseBaseUrl, "House", force, rdPath = "/house")
 
         val grafanaBase = cfg.grafanaBaseUrl.trim().trimEnd('/')
         if (grafanaBase.isNotEmpty()) {
@@ -543,6 +543,7 @@ class AuthentikPasskeyAuthManager(
         rawBaseUrl: String,
         label: String,
         force: Boolean,
+        rdPath: String = "/",
     ) {
         val base = rawBaseUrl.trim().trimEnd('/')
         if (base.isEmpty()) return
@@ -553,7 +554,7 @@ class AuthentikPasskeyAuthManager(
             val hasCookie = cookieJar.findCookie(host, "authentik_proxy_") != null
             if (force || !hasCookie || clock() - last >= cfg.proxyRefreshIntervalMs) {
                 val start = (base + cfg.outpostStartPath).toHttpUrl().newBuilder()
-                    .addQueryParameter("rd", "$base/").build()
+                    .addQueryParameter("rd", "$base$rdPath").build()
                 followThroughAuthentik(cfg, start, http = monitoringAuthClient)
                 if (cookieJar.findCookie(host, "authentik_proxy_") != null) {
                     session.putMeta(metaKey, clock().toString())

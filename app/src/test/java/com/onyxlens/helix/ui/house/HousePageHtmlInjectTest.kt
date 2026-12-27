@@ -38,4 +38,25 @@ class HousePageHtmlInjectTest {
         assertEquals(expected, js)
         assertFalse(js.contains("</script>"))
     }
+
+    @Test
+    fun handleHouseWebMessage_validatesCommandsAndReplaysSubscriptions() {
+        val commands = mutableListOf<String>()
+        val replayed = mutableListOf<Pair<String, String>>()
+        val vars = mapOf("UI_STATE" to """{"seq":1}""")
+        val onCmd: (String) -> Unit = { commands += it }
+        val onReplay: (String, String) -> Unit = { k, v -> replayed += k to v }
+
+        handleHouseWebMessage("""{"op":"cmd","cmd":" UI_REFRESH "}""", vars, onCmd, onReplay)
+        handleHouseWebMessage("""{"op":"cmd","cmd":"   "}""", vars, onCmd, onReplay)
+        handleHouseWebMessage("""{"op":"cmd","cmd":"${"A".repeat(129)}"}""", vars, onCmd, onReplay)
+        handleHouseWebMessage("""{"op":"sub","name":"UI_STATE","on":true}""", vars, onCmd, onReplay)
+        handleHouseWebMessage("""{"op":"sub","name":"UI_STATE","on":false}""", vars, onCmd, onReplay)
+        handleHouseWebMessage("""{"op":"sub","name":"MISSING","on":true}""", vars, onCmd, onReplay)
+        handleHouseWebMessage("not-json", vars, onCmd, onReplay)
+        handleHouseWebMessage(null, vars, onCmd, onReplay)
+
+        assertEquals(listOf("UI_REFRESH"), commands)
+        assertEquals(listOf("UI_STATE" to """{"seq":1}"""), replayed)
+    }
 }

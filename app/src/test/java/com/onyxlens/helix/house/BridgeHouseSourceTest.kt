@@ -84,7 +84,8 @@ class BridgeHouseSourceTest {
                 {"type": "level", "id": "lamp", "name": "Lamp", "percent": $level, "kind": "warm_lamp", "dimmable": true, "answers": true},
                 {"type": "stepper", "id": "heat", "name": "Heat", "number": 68, "min": 55, "max": 85, "step": 1, "unit": "°"},
                 {"type": "door", "id": "door", "name": "Door", "kind": "lock", "shut": true, "warning": false},
-                {"type": "page", "id": "vac", "name": "Vacuum", "note": "Docked", "cameras": []},
+                {"type": "page", "id": "vac", "name": "Vacuum", "note": "Docked", "cameras": [], "hasWebPage": true},
+                {"type": "page", "id": "cam", "name": "Cameras", "cameras": []},
                 {"type": "future_widget", "id": "x", "name": "Ignored"}
               ]
             }
@@ -128,7 +129,11 @@ class BridgeHouseSourceTest {
         assertEquals(1, live1.rooms.size)
         val studio = live1.rooms.first()
         assertEquals(RoomControl.Held("switch", "11:00 PM"), studio.control)
-        assertEquals(4, studio.tiles.size) // unknown tile type skipped
+        assertEquals(5, studio.tiles.size) // unknown tile type skipped
+        val vacPage = studio.tiles.first { it.id == "vac" } as HouseTile.Page
+        val camPage = studio.tiles.first { it.id == "cam" } as HouseTile.Page
+        assertTrue(vacPage.hasWebPage)
+        assertTrue(!camPage.hasWebPage)
         assertEquals(HouseValue.Level(40), studio.tiles.first { it.id == "lamp" }.value)
 
         val started = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -200,21 +205,24 @@ class BridgeHouseSourceTest {
         val signedIn = MutableStateFlow(false)
         val source = makeSource(signedIn)
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+        fun okJson(body: String = """{"ok":true}""") =
+            MockResponse().setResponseCode(200).addHeader("Content-Type", "application/json").setBody(body)
+
+        server.enqueue(okJson())
         source.set("lamp", HouseValue.Level(65))
         val req1 = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("/house/tiles/lamp", req1.path)
         assertEquals("""{"type":"level","percent":65}""", req1.body.readUtf8())
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+        server.enqueue(okJson())
         source.set("heat", HouseValue.Number(70))
         assertEquals("""{"type":"number","number":70}""", server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+        server.enqueue(okJson())
         source.set("door", HouseValue.Shut(false))
         assertEquals("""{"type":"shut","shut":false}""", server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+        server.enqueue(okJson())
         source.set("studio", HouseValue.Automatic)
         assertEquals("""{"type":"automatic"}""", server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
 
@@ -223,18 +231,42 @@ class BridgeHouseSourceTest {
         assertEquals("/house/tiles/lamp", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
 
         server.enqueue(
-            MockResponse().setResponseCode(200)
-                .setBody("""{"id":"vac","html":"<html><head></head></html>","variables":{"UI_STATE":"{}"}}"""),
+            okJson("""{"id":"vac","html":"<html><head></head></html>","variables":{"UI_STATE":"{}"}}"""),
         )
         val doc = source.loadPage("vac")
         assertEquals("/house/pages/vac", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
         assertEquals(HousePageDocument("vac", "<html><head></head></html>", mapOf("UI_STATE" to "{}")), doc)
 
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+        server.enqueue(okJson())
         source.sendPageCommand("vac", "UI_REFRESH")
         val cmdReq = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("/house/pages/vac/command", cmdReq.path)
         assertEquals("""{"command":"UI_REFRESH"}""", cmdReq.body.readUtf8())
+
+        // Reject 200 OK HTML and 200 OK JSON without {"ok": true}
+        server.enqueue(
+            MockResponse().setResponseCode(200).addHeader("Content-Type", "text/html").setBody("<html>login</html>"),
+        )
+        assertTrue(runCatching { source.set("lamp", HouseValue.Level(20)) }.exceptionOrNull() is IOException)
+        server.enqueue(okJson("""{"ok":false}"""))
+        assertTrue(runCatching { source.sendPageCommand("vac", "UI_REFRESH") }.exceptionOrNull() is IOException)
+        server.enqueue(okJson("""{}"""))
+        assertTrue(runCatching { source.set("lamp", HouseValue.Level(20)) }.exceptionOrNull() is IOException)
         assertNull(source.state.value as? HouseState.Live)
+    }
+
+    @Test
+    fun malformedWsPayloads_doNotCrashSocketListener() = runBlocking {
+        server.enqueue(
+            wsResponse { ws ->
+                ws.send("""{"type":[]}""")
+                ws.send("""{"type":"snapshot","rooms":{}}""")
+                ws.send(snapshotJson(level = 33, updatedAtMs = 500L))
+            },
+        )
+        val signedIn = MutableStateFlow(true)
+        val source = makeSource(signedIn, delays = listOf(10_000L))
+        val live = withTimeout(5_000) { source.state.first { it is HouseState.Live } as HouseState.Live }
+        assertEquals(HouseValue.Level(33), live.rooms.first().tiles.first { it.id == "lamp" }.value)
     }
 }
