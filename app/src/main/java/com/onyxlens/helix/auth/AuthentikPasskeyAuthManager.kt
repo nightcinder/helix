@@ -513,27 +513,8 @@ class AuthentikPasskeyAuthManager(
      * sign-in when off-LAN (403/timeout), while preserving coroutine cancellation.
      */
     private suspend fun establishBestEffortMonitoringAuth(cfg: AuthentikConfig, force: Boolean) {
-        val promBase = cfg.prometheusBaseUrl.trim().trimEnd('/')
-        if (promBase.isNotEmpty()) {
-            try {
-                val host = promBase.toHostOrSelf()
-                val metaKey = "outpost_$host"
-                val last = session.getMeta(metaKey)?.toLongOrNull() ?: 0L
-                val hasCookie = cookieJar.findCookie(host, "authentik_proxy_") != null
-                if (force || !hasCookie || clock() - last >= cfg.proxyRefreshIntervalMs) {
-                    val start = (promBase + cfg.outpostStartPath).toHttpUrl().newBuilder()
-                        .addQueryParameter("rd", "$promBase/").build()
-                    followThroughAuthentik(cfg, start, http = monitoringAuthClient)
-                    if (cookieJar.findCookie(host, "authentik_proxy_") != null) {
-                        session.putMeta(metaKey, clock().toString())
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                debugLog("Best-effort Prometheus outpost skipped: ${e.message}")
-            }
-        }
+        establishBestEffortOutpost(cfg, cfg.prometheusBaseUrl, "Prometheus", force)
+        establishBestEffortOutpost(cfg, cfg.houseBaseUrl, "House", force)
 
         val grafanaBase = cfg.grafanaBaseUrl.trim().trimEnd('/')
         if (grafanaBase.isNotEmpty()) {
@@ -554,6 +535,34 @@ class AuthentikPasskeyAuthManager(
             } catch (e: Exception) {
                 debugLog("Best-effort Grafana OIDC skipped: ${e.message}")
             }
+        }
+    }
+
+    private suspend fun establishBestEffortOutpost(
+        cfg: AuthentikConfig,
+        rawBaseUrl: String,
+        label: String,
+        force: Boolean,
+    ) {
+        val base = rawBaseUrl.trim().trimEnd('/')
+        if (base.isEmpty()) return
+        try {
+            val host = base.toHostOrSelf()
+            val metaKey = "outpost_$host"
+            val last = session.getMeta(metaKey)?.toLongOrNull() ?: 0L
+            val hasCookie = cookieJar.findCookie(host, "authentik_proxy_") != null
+            if (force || !hasCookie || clock() - last >= cfg.proxyRefreshIntervalMs) {
+                val start = (base + cfg.outpostStartPath).toHttpUrl().newBuilder()
+                    .addQueryParameter("rd", "$base/").build()
+                followThroughAuthentik(cfg, start, http = monitoringAuthClient)
+                if (cookieJar.findCookie(host, "authentik_proxy_") != null) {
+                    session.putMeta(metaKey, clock().toString())
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            debugLog("Best-effort $label outpost skipped: ${e.message}")
         }
     }
 

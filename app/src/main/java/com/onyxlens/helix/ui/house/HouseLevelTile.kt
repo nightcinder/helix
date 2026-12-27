@@ -41,6 +41,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -231,7 +232,9 @@ private fun LevelBar(
             IconButton(
                 onClick = { if (!drag.dragged) onToggle() },
                 enabled = look.answers,
-                modifier = Modifier.size(DockTouchTarget),
+                modifier = Modifier
+                    .size(DockTouchTarget)
+                    .then(if (look.answers) Modifier else Modifier.clearAndSetSemantics {}),
             ) {
                 val tint = if (look.on) look.glow else helixItemColors(selected = false).secondary
                 Icon(look.icon, contentDescription = look.toggleLabel, tint = tint, modifier = Modifier.size(20.dp))

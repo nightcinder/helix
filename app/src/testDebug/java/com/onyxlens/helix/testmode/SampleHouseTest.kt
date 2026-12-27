@@ -88,6 +88,16 @@ class SampleHouseTest {
     }
 
     @Test
+    fun heatingStepperAndScene_areReported() = runTest(dispatcher) {
+        val house = house()
+        house.set("studio-heating", HouseValue.Number(23))
+        house.set("studio-scene", HouseValue.Choice("film"))
+        pass(SampleHouse.REPORT_MS + 1)
+        assertEquals(HouseValue.Number(23), house.tile("studio-heating").value)
+        assertEquals(HouseValue.Choice("film"), house.tile("studio-scene").value)
+    }
+
+    @Test
     fun theLateLamp_saysThatNothingChanged_andThenChangesAfterAll() = runTest(dispatcher) {
         val model = HouseViewModel(house(), flowOf(true), NoStore)
         runCurrent()

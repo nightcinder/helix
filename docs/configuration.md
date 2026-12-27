@@ -40,7 +40,7 @@ So the Spotify client ID, `HELIX_SPOTIFY_CLIENT_ID`, comes from the build that y
 | `HELIX_WOL_MAC` | `aa:bb:cc:dd:ee:ff` | MAC address for that host, if Termix has none. |
 | `HELIX_DIUN_HOST` | `server` | Termix host that runs the Diun container (its logs feed the alert inbox). Blank turns Diun alerts off. |
 | `HELIX_HOST_ALIASES` | see below | Matches Prometheus instances and alert labels to Termix hosts. |
-| `HELIX_HOUSE_URL` | `https://house.example.com` | Turns on House: a place in the dock, the tabs, the bottom bar and the tree. Helix does not connect to this address yet, so the window says that House is not connected. A blank value leaves House out of the app. |
+| `HELIX_HOUSE_URL` | `https://house.example.com` | Turns on House and connects it over HTTPS/WSS to your `c4-bridge` `/house` endpoints (rooms, device controls, and self-contained driver pages in a network-blocked WebView). Off-LAN traffic routes through `HELIX_TAILNET_HOME_HOST` (no public fallback). A blank value leaves House out of the app. |
 | `HELIX_SPOTIFY_CLIENT_ID` | | Your Spotify app's client ID (PKCE, no secret). Blank shows "Spotify not configured". |
 
 ## Host aliases

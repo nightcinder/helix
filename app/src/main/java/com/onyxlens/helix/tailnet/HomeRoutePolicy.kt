@@ -10,6 +10,7 @@ internal enum class HomeServiceFamily {
     AUTHENTIK,
     PROMETHEUS,
     GRAFANA,
+    HOUSE,
     OTHER,
 }
 
@@ -19,11 +20,13 @@ internal data class HomeServiceHosts(
     val authentikHost: String = "",
     val prometheusHost: String = "",
     val grafanaHost: String = "",
+    val houseHost: String = "",
 ) {
     private val normTermix = termixHost.normalizeHost()
     private val normAuthentik = authentikHost.normalizeHost()
     private val normPrometheus = prometheusHost.normalizeHost()
     private val normGrafana = grafanaHost.normalizeHost()
+    private val normHouse = houseHost.normalizeHost()
 
     /**
      * Classifies [hostname] into a home service family or [HomeServiceFamily.OTHER].
@@ -37,13 +40,14 @@ internal data class HomeServiceHosts(
             normAuthentik -> HomeServiceFamily.AUTHENTIK
             normPrometheus -> HomeServiceFamily.PROMETHEUS
             normGrafana -> HomeServiceFamily.GRAFANA
+            normHouse -> HomeServiceFamily.HOUSE
             else -> HomeServiceFamily.OTHER
         }
     }
 
     /** Distinct non-blank hostnames checked by LAN detection, in priority order. */
     fun candidateLanHosts(): List<String> =
-        listOf(normTermix, normPrometheus, normGrafana, normAuthentik)
+        listOf(normTermix, normPrometheus, normGrafana, normHouse, normAuthentik)
             .filter { it.isNotEmpty() }
             .distinct()
 
@@ -53,11 +57,13 @@ internal data class HomeServiceHosts(
             authentikUrl: String,
             prometheusUrl: String,
             grafanaUrl: String,
+            houseUrl: String = "",
         ): HomeServiceHosts = HomeServiceHosts(
             termixHost = NetworkLocationClassifier.hostOf(termixUrl),
             authentikHost = NetworkLocationClassifier.hostOf(authentikUrl),
             prometheusHost = NetworkLocationClassifier.hostOf(prometheusUrl),
             grafanaHost = NetworkLocationClassifier.hostOf(grafanaUrl),
+            houseHost = NetworkLocationClassifier.hostOf(houseUrl),
         )
 
         private fun String.normalizeHost(): String = trim().trimEnd('.').lowercase(Locale.US)

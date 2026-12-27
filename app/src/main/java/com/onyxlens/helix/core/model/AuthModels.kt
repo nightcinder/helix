@@ -14,6 +14,7 @@ data class AuthentikConfig(
     val proxyRefreshIntervalMs: Long = DEFAULT_PROXY_REFRESH_INTERVAL_MS,
     val prometheusBaseUrl: String = DEFAULT_PROMETHEUS_URL,
     val grafanaBaseUrl: String = DEFAULT_GRAFANA_URL,
+    val houseBaseUrl: String = DEFAULT_HOUSE_URL,
 ) {
     companion object {
         // Build-time defaults (HELIX_*_URL); blank until set here or on the sign-in screen.
@@ -21,6 +22,7 @@ data class AuthentikConfig(
         const val DEFAULT_TERMIX_URL = SiteConfig.TERMIX_URL
         const val DEFAULT_PROMETHEUS_URL = SiteConfig.PROMETHEUS_URL
         const val DEFAULT_GRAFANA_URL = SiteConfig.GRAFANA_URL
+        const val DEFAULT_HOUSE_URL = SiteConfig.HOUSE_URL
         const val DEFAULT_FLOW_SLUG = "passkey-only-authentication"
         const val DEFAULT_OIDC_CALLBACK_URI = "termix-mobile://oidc-callback"
         const val DEFAULT_OIDC_START_PATH = "/users/auth/oidc/start"

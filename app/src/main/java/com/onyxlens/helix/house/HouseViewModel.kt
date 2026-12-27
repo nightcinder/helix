@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -17,6 +19,9 @@ class HouseViewModel(
     signedIn: Flow<Boolean>,
     private val roomStore: HouseRoomStore,
 ) : ViewModel() {
+
+    private val pageSource: HousePageSource? get() = source as? HousePageSource
+    val hasPageSource: Boolean get() = pageSource != null
 
     private val _uiState = MutableStateFlow(HouseUiState())
     val uiState: StateFlow<HouseUiState> = _uiState.asStateFlow()
@@ -75,6 +80,19 @@ class HouseViewModel(
     fun reconnect() {
         if (_uiState.value.link == HouseLink.UNREACHABLE) source.reconnect()
     }
+
+    suspend fun loadPage(id: String): HousePageDocument {
+        val pages = pageSource ?: error("House pages are not supported by this source.")
+        return pages.loadPage(id)
+    }
+
+    suspend fun sendPageCommand(id: String, command: String) {
+        val pages = pageSource ?: error("House pages are not supported by this source.")
+        pages.sendPageCommand(id, command)
+    }
+
+    fun pageVariables(id: String): Flow<HousePageVariable> =
+        pageSource?.pageVariables?.filter { it.pageId == id } ?: emptyFlow()
 
     companion object {
         fun provideFactory(

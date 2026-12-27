@@ -39,6 +39,7 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.terminal.TerminalTransport
+import com.onyxlens.helix.house.BridgeHouseSource
 import com.onyxlens.helix.house.HouseSource
 import com.onyxlens.helix.monitoring.DiunLogAlertSource
 import com.onyxlens.helix.monitoring.GrafanaAlertsClient
@@ -80,6 +81,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool
@@ -193,7 +196,10 @@ class DefaultAppContainer(
     private val outpostReauthInterceptor: OutpostReauthInterceptor by lazy {
         OutpostReauthInterceptor(
             protectedHosts = {
-                setOfNotNull(sessionStore.config().termixBaseUrl.toHostOrSelf().takeIf { it.isNotBlank() })
+                setOfNotNull(
+                    sessionStore.config().termixBaseUrl.toHostOrSelf().takeIf { it.isNotBlank() },
+                    SiteConfig.HOUSE_URL.toHostOrSelf().takeIf { it.isNotBlank() },
+                )
             },
             authentikHost = { sessionStore.config().authentikBaseUrl.toHostOrSelf() },
             refreshOutposts = {
@@ -222,6 +228,7 @@ class DefaultAppContainer(
             authentikUrl = cfg.authentikBaseUrl,
             prometheusUrl = cfg.prometheusBaseUrl,
             grafanaUrl = cfg.grafanaBaseUrl,
+            houseUrl = SiteConfig.HOUSE_URL,
         )
     }
 
@@ -250,6 +257,9 @@ class DefaultAppContainer(
                 if (terminalTransportLazy.isInitialized()) {
                     terminalTransportLazy.value.onNetworkChanged()
                 }
+                if (bridgeHouseSourceLazy.isInitialized()) {
+                    bridgeHouseSourceLazy.value.onNetworkChanged()
+                }
             },
             onTailnetReadyOffLan = {
                 if (authentikPasskeyAuthManagerLazy.isInitialized()) {
@@ -257,6 +267,9 @@ class DefaultAppContainer(
                     if (authentikPasskeyAuthManagerLazy.value.sessionState.value.isAuthenticated) {
                         authentikPasskeyAuthManagerLazy.value.refreshOutpostCookies(force = false)
                     }
+                }
+                if (bridgeHouseSourceLazy.isInitialized()) {
+                    bridgeHouseSourceLazy.value.onNetworkChanged()
                 }
             },
         ).also { it.start() }
@@ -521,5 +534,15 @@ class DefaultAppContainer(
 
     override val houseEnabled: Boolean = SiteConfig.HOUSE_URL.isNotBlank()
 
-    override val houseSource: HouseSource? = null
+    private val bridgeHouseSourceLazy: Lazy<BridgeHouseSource> = lazy {
+        BridgeHouseSource(
+            baseUrl = SiteConfig.HOUSE_URL,
+            client = okHttpClient,
+            signedIn = authManager.sessionState.map { it.isAuthenticated }.distinctUntilChanged(),
+            scope = applicationScope,
+        )
+    }
+
+    override val houseSource: HouseSource?
+        get() = if (houseEnabled) bridgeHouseSourceLazy.value else null
 }

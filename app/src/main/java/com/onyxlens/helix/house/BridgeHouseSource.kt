@@ -1,0 +1,461 @@
+package com.onyxlens.helix.house
+
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+private const val WS_NORMAL_CLOSURE = 1000
+private const val PAGE_VAR_BUFFER = 64
+private const val MAX_LEVEL_PERCENT = 100
+
+/**
+ * Live [HouseSource] and [HousePageSource] backed by c4-bridge's `/house` endpoints.
+ *
+ * Enforces `https://` unless [allowCleartextForTests] is explicitly set for local loopback unit tests.
+ * Never keeps stale values as [HouseState.Live]: any socket drop or `unreachable` message immediately
+ * switches [state] to [HouseState.Unreachable] with the last known update timestamp.
+ */
+class BridgeHouseSource(
+    baseUrl: String,
+    private val client: OkHttpClient,
+    signedIn: Flow<Boolean>,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val reconnectDelaysMs: List<Long> = DEFAULT_RECONNECT_DELAYS_MS,
+    allowCleartextForTests: Boolean = false,
+) : HouseSource, HousePageSource {
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val baseHttpUrl: HttpUrl? = parseAllowedBaseUrl(baseUrl, allowCleartextForTests)
+
+    private val _state = MutableStateFlow<HouseState>(
+        if (baseHttpUrl == null) HouseState.Unreachable() else HouseState.Connecting,
+    )
+    override val state: StateFlow<HouseState> = _state.asStateFlow()
+
+    private val _pageVariables = MutableSharedFlow<HousePageVariable>(extraBufferCapacity = PAGE_VAR_BUFFER)
+    override val pageVariables: Flow<HousePageVariable> = _pageVariables.asSharedFlow()
+
+    private val lock = Any()
+    private var isSignedIn = false
+    private var connGen = 0L
+    private var activeWs: WebSocket? = null
+    private var loopJob: Job? = null
+    private var lastUpdateMs: Long? = null
+
+    init {
+        if (baseHttpUrl != null) {
+            scope.launch {
+                signedIn.distinctUntilChanged().collect(::onSignedInChanged)
+            }
+        }
+    }
+
+    private fun onSignedInChanged(signedIn: Boolean) {
+        synchronized(lock) {
+            isSignedIn = signedIn
+            if (!signedIn) {
+                stopLocked(clearLastUpdate = true)
+                _state.value = HouseState.Connecting
+            } else if (loopJob == null || loopJob?.isActive != true) {
+                startLoopLocked()
+            }
+        }
+    }
+
+    override fun reconnect() {
+        if (baseHttpUrl == null) return
+        synchronized(lock) {
+            if (!isSignedIn) return
+            stopLocked(clearLastUpdate = false)
+            _state.value = HouseState.Connecting
+            startLoopLocked()
+        }
+    }
+
+    /** Called when the active network or tailnet route changes so the socket reconnects immediately. */
+    fun onNetworkChanged() = reconnect()
+
+    private fun stopLocked(clearLastUpdate: Boolean) {
+        connGen++
+        loopJob?.cancel()
+        loopJob = null
+        activeWs?.cancel()
+        activeWs = null
+        if (clearLastUpdate) lastUpdateMs = null
+    }
+
+    private fun startLoopLocked() {
+        val base = baseHttpUrl ?: return
+        val loopGen = ++connGen
+        val wsUrl = base.newBuilder()
+            .addPathSegments("house/ws")
+            .build()
+        loopJob = scope.launch {
+            var attempt = 0
+            while (isActive) {
+                val gotLive = CompletableDeferred<Unit>()
+                val done = CompletableDeferred<Unit>()
+                val ws = openWebSocket(
+                    client = client,
+                    wsUrl = wsUrl,
+                    onMessage = { text ->
+                        if (synchronized(lock) { connGen == loopGen && isSignedIn }) {
+                            handleMessage(text, loopGen, gotLive)
+                        }
+                    },
+                    onDrop = {
+                        markUnreachable(loopGen)
+                        done.complete(Unit)
+                    },
+                )
+                synchronized(lock) {
+                    if (connGen != loopGen) {
+                        ws.cancel()
+                        return@launch
+                    }
+                    activeWs = ws
+                }
+                done.await()
+                if (!isActive || synchronized(lock) { connGen != loopGen }) return@launch
+                if (gotLive.isCompleted) attempt = 0
+                val delayMs = reconnectDelaysMs.getOrElse(attempt) { reconnectDelaysMs.last() }
+                attempt++
+                delay(delayMs)
+            }
+        }
+    }
+
+    private fun markUnreachable(gen: Long) {
+        val last = synchronized(lock) {
+            if (connGen != gen || !isSignedIn) return
+            lastUpdateMs
+        }
+        _state.value = HouseState.Unreachable(last)
+    }
+
+    private fun handleMessage(text: String, gen: Long, gotLive: CompletableDeferred<Unit>) {
+        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+            "snapshot" -> {
+                val rooms = parseRooms(obj["rooms"]?.jsonArray ?: JsonArray(emptyList()))
+                val ts = obj["updatedAtMs"]?.jsonPrimitive?.longOrNull ?: clock()
+                val applied = synchronized(lock) {
+                    if (connGen == gen && isSignedIn) {
+                        lastUpdateMs = ts
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (applied) {
+                    gotLive.complete(Unit)
+                    _state.value = HouseState.Live(rooms)
+                }
+            }
+            "unreachable" -> markUnreachable(gen)
+            "page_var" -> {
+                val pageId = obj["pageId"]?.jsonPrimitive?.contentOrNull
+                val varName = obj["var"]?.jsonPrimitive?.contentOrNull
+                if (pageId != null && varName != null) {
+                    val value = obj["value"]?.jsonPrimitive?.contentOrNull ?: ""
+                    _pageVariables.tryEmit(HousePageVariable(pageId, varName, value))
+                }
+            }
+        }
+    }
+
+    override suspend fun set(id: String, value: HouseValue) {
+        val base = requireBaseUrl()
+        val url = base.newBuilder()
+            .addPathSegments("house/tiles")
+            .addPathSegment(id)
+            .build()
+        val body = encodeHouseValue(value).toString().toRequestBody(JSON_MEDIA_TYPE)
+        executeExpectOk(client, Request.Builder().url(url).post(body).build())
+    }
+
+    override suspend fun loadPage(id: String): HousePageDocument {
+        val base = requireBaseUrl()
+        val url = base.newBuilder()
+            .addPathSegments("house/pages")
+            .addPathSegment(id)
+            .build()
+        val text = executeExpectOk(client, Request.Builder().url(url).get().build())
+        return parsePageDocument(id, text, json)
+    }
+
+    override suspend fun sendPageCommand(id: String, command: String) {
+        val base = requireBaseUrl()
+        val url = base.newBuilder()
+            .addPathSegments("house/pages")
+            .addPathSegment(id)
+            .addPathSegment("command")
+            .build()
+        val payload = buildJsonObject { put("command", command) }.toString().toRequestBody(JSON_MEDIA_TYPE)
+        executeExpectOk(client, Request.Builder().url(url).post(payload).build())
+    }
+
+    private fun requireBaseUrl(): HttpUrl =
+        baseHttpUrl ?: throw IOException("House URL is not configured or not HTTPS.")
+
+    companion object {
+        val DEFAULT_RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 5_000L, 10_000L, 30_000L)
+
+        internal fun parseAllowedBaseUrl(raw: String, allowCleartextForTests: Boolean): HttpUrl? {
+            val url = raw.trim().trimEnd('/').takeIf { it.isNotEmpty() }?.toHttpUrlOrNull()
+            return url?.takeIf {
+                it.scheme == "https" || (allowCleartextForTests && it.scheme == "http" && it.host in LOOPBACK_HOSTS)
+            }
+        }
+
+        private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost")
+    }
+}
+
+private fun openWebSocket(
+    client: OkHttpClient,
+    wsUrl: HttpUrl,
+    onMessage: (String) -> Unit,
+    onDrop: () -> Unit,
+): WebSocket = client.newWebSocket(
+    Request.Builder().url(wsUrl).build(),
+    object : WebSocketListener() {
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            onMessage(text)
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(WS_NORMAL_CLOSURE, null)
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            onDrop()
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            onDrop()
+        }
+    },
+)
+
+private fun parsePageDocument(fallbackId: String, text: String, json: Json): HousePageDocument {
+    val obj = runCatching { json.parseToJsonElement(text).jsonObject }
+        .getOrElse { throw IOException("Invalid house page response.", it) }
+    val html = obj["html"]?.jsonPrimitive?.contentOrNull
+        ?: throw IOException("House page response missing html.")
+    val varsObj = obj["variables"]?.jsonObject
+    val vars = buildMap {
+        varsObj?.forEach { (k, v) ->
+            (v as? JsonPrimitive)?.contentOrNull?.let { put(k, it) }
+        }
+    }
+    return HousePageDocument(id = obj["id"]?.jsonPrimitive?.contentOrNull ?: fallbackId, html = html, variables = vars)
+}
+
+private suspend fun executeExpectOk(client: OkHttpClient, request: Request): String =
+    suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        response.use { resp ->
+                            val text = resp.body.string()
+                            if (!resp.isSuccessful) {
+                                throw IOException("House bridge returned HTTP ${resp.code}")
+                            }
+                            if (cont.isActive) cont.resume(text)
+                        }
+                    } catch (e: IOException) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+                }
+            },
+        )
+    }
+
+private fun encodeHouseValue(value: HouseValue): JsonObject = when (value) {
+    is HouseValue.Level -> buildJsonObject {
+        put("type", "level")
+        put("percent", value.percent)
+    }
+    is HouseValue.Number -> buildJsonObject {
+        put("type", "number")
+        put("number", value.number)
+    }
+    is HouseValue.Shut -> buildJsonObject {
+        put("type", "shut")
+        put("shut", value.shut)
+    }
+    is HouseValue.Choice -> buildJsonObject {
+        put("type", "choice")
+        put("optionId", value.optionId)
+    }
+    HouseValue.Automatic -> buildJsonObject { put("type", "automatic") }
+    HouseValue.Held -> error("Cannot set a room to Held.")
+}
+
+private fun parseRooms(array: JsonArray): List<HouseRoom> = array.mapNotNull { elem ->
+    val obj = elem as? JsonObject ?: return@mapNotNull null
+    val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+    val tiles = (obj["tiles"] as? JsonArray)?.mapNotNull(::parseTile).orEmpty()
+    val ctrlObj = obj["control"] as? JsonObject
+    val control = when (ctrlObj?.get("type")?.jsonPrimitive?.contentOrNull) {
+        "automatic" -> RoomControl.Automatic
+        "held" -> ctrlObj["by"]?.jsonPrimitive?.contentOrNull?.let { by ->
+            RoomControl.Held(by = by, until = ctrlObj["until"]?.jsonPrimitive?.contentOrNull)
+        }
+        else -> null
+    }
+    HouseRoom(
+        id = id,
+        name = name,
+        tiles = tiles,
+        note = obj["note"]?.jsonPrimitive?.contentOrNull,
+        control = control,
+        wholeHouse = obj["wholeHouse"]?.jsonPrimitive?.booleanOrNull ?: false,
+    )
+}
+
+private fun parseTile(elem: Any): HouseTile? {
+    val obj = elem as? JsonObject
+    val id = obj?.get("id")?.jsonPrimitive?.contentOrNull
+    val name = obj?.get("name")?.jsonPrimitive?.contentOrNull
+    return if (obj == null || id == null || name == null) {
+        null
+    } else {
+        when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+            "level" -> parseLevelTile(obj, id, name)
+            "stepper" -> parseStepperTile(obj, id, name)
+            "door" -> parseDoorTile(obj, id, name)
+            "scene" -> parseSceneTile(obj, id, name)
+            "page" -> parsePageTile(obj, id, name)
+            "status" -> HouseTile.Status(
+                id = id,
+                name = name,
+                warning = obj["warning"]?.jsonPrimitive?.booleanOrNull ?: false,
+            )
+            else -> null
+        }
+    }
+}
+
+private fun parseLevelTile(obj: JsonObject, id: String, name: String): HouseTile.Level {
+    val kind = when (obj["kind"]?.jsonPrimitive?.contentOrNull) {
+        "neutral_lamp" -> LevelKind.NEUTRAL_LAMP
+        "curtain" -> LevelKind.CURTAIN
+        else -> LevelKind.WARM_LAMP
+    }
+    return HouseTile.Level(
+        id = id,
+        name = name,
+        percent = (obj["percent"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, MAX_LEVEL_PERCENT),
+        kind = kind,
+        dimmable = obj["dimmable"]?.jsonPrimitive?.booleanOrNull ?: true,
+        answers = obj["answers"]?.jsonPrimitive?.booleanOrNull ?: true,
+        note = obj["note"]?.jsonPrimitive?.contentOrNull,
+    )
+}
+
+private fun parseStepperTile(obj: JsonObject, id: String, name: String): HouseTile.Stepper? {
+    val min = obj["min"]?.jsonPrimitive?.intOrNull
+    val max = obj["max"]?.jsonPrimitive?.intOrNull
+    return if (min == null || max == null || min > max) {
+        null
+    } else {
+        HouseTile.Stepper(
+            id = id,
+            name = name,
+            number = (obj["number"]?.jsonPrimitive?.intOrNull ?: min).coerceIn(min, max),
+            range = min..max,
+            step = (obj["step"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
+            unit = obj["unit"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            note = obj["note"]?.jsonPrimitive?.contentOrNull,
+        )
+    }
+}
+
+private fun parseDoorTile(obj: JsonObject, id: String, name: String): HouseTile.Door {
+    val kind = if (obj["kind"]?.jsonPrimitive?.contentOrNull == "lock") DoorKind.LOCK else DoorKind.DOOR
+    return HouseTile.Door(
+        id = id,
+        name = name,
+        kind = kind,
+        shut = obj["shut"]?.jsonPrimitive?.booleanOrNull ?: false,
+        note = obj["note"]?.jsonPrimitive?.contentOrNull,
+        warning = obj["warning"]?.jsonPrimitive?.booleanOrNull ?: false,
+    )
+}
+
+private fun parseSceneTile(obj: JsonObject, id: String, name: String): HouseTile.Scene {
+    val options = (obj["options"] as? JsonArray)?.mapNotNull { opt ->
+        val o = opt as? JsonObject ?: return@mapNotNull null
+        val oid = o["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val oname = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        SceneOption(oid, oname)
+    }.orEmpty()
+    return HouseTile.Scene(
+        id = id,
+        name = name,
+        options = options,
+        activeId = obj["activeId"]?.jsonPrimitive?.contentOrNull,
+    )
+}
+
+private fun parsePageTile(obj: JsonObject, id: String, name: String): HouseTile.Page {
+    val cameras = (obj["cameras"] as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        .orEmpty()
+    return HouseTile.Page(
+        id = id,
+        name = name,
+        note = obj["note"]?.jsonPrimitive?.contentOrNull,
+        cameras = cameras,
+    )
+}
