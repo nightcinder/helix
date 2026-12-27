@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +34,8 @@ class HouseViewModel(
 
     private val _pageCommandErrors = MutableStateFlow<Map<String, String>>(emptyMap())
     val pageCommandErrors: StateFlow<Map<String, String>> = _pageCommandErrors.asStateFlow()
+
+    private val pageWork = SupervisorJob(viewModelScope.coroutineContext[Job])
 
     val commands = HouseCommands(source, _uiState, viewModelScope)
     val lights = HouseLights(_uiState, commands)
@@ -61,6 +67,7 @@ class HouseViewModel(
     /** Everything that was on screen or on its way ends here. Nothing of it is sent later. */
     private fun drop(link: HouseLink, lastUpdateMs: Long? = null) {
         commands.cancelAll()
+        pageWork.cancelChildren()
         _pageCommandErrors.value = emptyMap()
         _uiState.update { it.withoutHouse(link, lastUpdateMs) }
     }
@@ -92,17 +99,21 @@ class HouseViewModel(
         return pages.loadPage(id)
     }
 
-    /** Sends a driver page command in [viewModelScope] so pressing Back does not cancel an in-flight command. */
+    /** Sends a driver page command under [pageWork] so Back keeps it running, while `drop()` cancels it. */
     fun dispatchPageCommand(id: String, command: String) {
         val pages = pageSource ?: return
+        if (_uiState.value.link != HouseLink.LIVE) return
         clearPageCommandError(id)
-        viewModelScope.launch {
+        viewModelScope.launch(pageWork) {
             try {
                 pages.sendPageCommand(id, command)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                _pageCommandErrors.update { it + (id to (e.message ?: "Command didn't reach the house.")) }
+                coroutineContext.ensureActive()
+                if (_uiState.value.link == HouseLink.LIVE) {
+                    _pageCommandErrors.update { it + (id to (e.message ?: "Command didn't reach the house.")) }
+                }
             }
         }
     }

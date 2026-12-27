@@ -28,7 +28,8 @@ class HousePageHtmlInjectTest {
         val out = injectC4Shim(bare)
         assertTrue(out.startsWith("<!DOCTYPE html>\n"))
         assertTrue(out.contains("Content-Security-Policy"))
-        assertTrue(out.contains("RTCPeerConnection"))
+        assertTrue(out.contains("base-uri 'none'"))
+        assertFalse(out.contains("RTCPeerConnection"))
         assertTrue(out.contains("window.C4"))
         assertTrue(out.endsWith(bare))
     }

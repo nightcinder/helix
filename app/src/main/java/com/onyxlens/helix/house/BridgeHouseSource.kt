@@ -1,9 +1,11 @@
 package com.onyxlens.helix.house
 
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -59,6 +61,7 @@ class BridgeHouseSource(
     private val clock: () -> Long = System::currentTimeMillis,
     private val reconnectDelaysMs: List<Long> = DEFAULT_RECONNECT_DELAYS_MS,
     allowCleartextForTests: Boolean = false,
+    private val onManualReconnect: () -> Unit = {},
 ) : HouseSource, HousePageSource {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -69,7 +72,10 @@ class BridgeHouseSource(
     )
     override val state: StateFlow<HouseState> = _state.asStateFlow()
 
-    private val _pageVariables = MutableSharedFlow<HousePageVariable>(extraBufferCapacity = PAGE_VAR_BUFFER)
+    private val _pageVariables = MutableSharedFlow<HousePageVariable>(
+        extraBufferCapacity = PAGE_VAR_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     override val pageVariables: Flow<HousePageVariable> = _pageVariables.asSharedFlow()
 
     private val lock = Any()
@@ -103,6 +109,7 @@ class BridgeHouseSource(
         if (baseHttpUrl == null) return
         synchronized(lock) {
             if (!isSignedIn) return
+            onManualReconnect()
             stopLocked(clearLastUpdate = false)
             _state.value = HouseState.Connecting
             startLoopLocked()
@@ -152,10 +159,16 @@ class BridgeHouseSource(
                     }
                     activeWs = ws
                 }
-                done.await()
+                try {
+                    done.await()
+                } finally {
+                    ws.cancel()
+                }
                 if (!isActive || synchronized(lock) { connGen != loopGen }) return@launch
                 if (gotLive.isCompleted) attempt = 0
-                val delayMs = reconnectDelaysMs.getOrElse(attempt) { reconnectDelaysMs.last() }
+                val delayMs = reconnectDelaysMs.getOrElse(attempt) {
+                    reconnectDelaysMs.lastOrNull() ?: DEFAULT_RECONNECT_DELAYS_MS.first()
+                }
                 attempt++
                 delay(delayMs)
             }
@@ -163,11 +176,10 @@ class BridgeHouseSource(
     }
 
     private fun markUnreachable(gen: Long) {
-        val last = synchronized(lock) {
+        synchronized(lock) {
             if (connGen != gen || !isSignedIn) return
-            lastUpdateMs
+            _state.value = HouseState.Unreachable(lastUpdateMs)
         }
-        _state.value = HouseState.Unreachable(last)
     }
 
     private fun handleMessage(text: String, gen: Long, gotLive: CompletableDeferred<Unit>) {
@@ -181,6 +193,7 @@ class BridgeHouseSource(
                     val applied = synchronized(lock) {
                         if (connGen == gen && isSignedIn) {
                             lastUpdateMs = ts
+                            _state.value = HouseState.Live(rooms)
                             true
                         } else {
                             false
@@ -188,7 +201,6 @@ class BridgeHouseSource(
                     }
                     if (applied) {
                         gotLive.complete(Unit)
-                        _state.value = HouseState.Live(rooms)
                     }
                 }
             }
@@ -206,9 +218,10 @@ class BridgeHouseSource(
 
     override suspend fun set(id: String, value: HouseValue) {
         val base = requireBaseUrl()
+        val safeId = requireSafeSegment(id)
         val url = base.newBuilder()
             .addPathSegments("house/tiles")
-            .addPathSegment(id)
+            .addPathSegment(safeId)
             .build()
         val body = encodeHouseValue(value).toString().toRequestBody(JSON_MEDIA_TYPE)
         executeExpectOk(client, Request.Builder().url(url).post(body).build(), json, requireOk = true)
@@ -216,19 +229,21 @@ class BridgeHouseSource(
 
     override suspend fun loadPage(id: String): HousePageDocument {
         val base = requireBaseUrl()
+        val safeId = requireSafeSegment(id)
         val url = base.newBuilder()
             .addPathSegments("house/pages")
-            .addPathSegment(id)
+            .addPathSegment(safeId)
             .build()
         val text = executeExpectOk(client, Request.Builder().url(url).get().build(), json, requireOk = false)
-        return parsePageDocument(id, text, json)
+        return parsePageDocument(safeId, text, json)
     }
 
     override suspend fun sendPageCommand(id: String, command: String) {
         val base = requireBaseUrl()
+        val safeId = requireSafeSegment(id)
         val url = base.newBuilder()
             .addPathSegments("house/pages")
-            .addPathSegment(id)
+            .addPathSegment(safeId)
             .addPathSegment("command")
             .build()
         val payload = buildJsonObject { put("command", command) }.toString().toRequestBody(JSON_MEDIA_TYPE)
@@ -249,6 +264,13 @@ class BridgeHouseSource(
         }
 
         private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost")
+        private val DOT_SEGMENTS = setOf(".", "..")
+
+        private fun requireSafeSegment(id: String): String {
+            val bad = id.isBlank() || id in DOT_SEGMENTS || id.any { it == '/' || it == '\\' }
+            if (bad) throw IOException("Invalid house identifier.")
+            return id
+        }
     }
 }
 
@@ -310,13 +332,17 @@ private suspend fun executeExpectOk(
                 if (cont.isActive) cont.resumeWithException(e)
             }
 
+            @Suppress("TooGenericExceptionCaught") // Ensure suspendCancellableCoroutine never hangs on callback errors.
             override fun onResponse(call: Call, response: Response) {
                 try {
                     response.use { resp ->
-                        val contentType = resp.header("Content-Type")?.lowercase().orEmpty()
+                        val contentType = resp.header("Content-Type")?.lowercase(Locale.US).orEmpty()
                         val text = resp.body.string()
+                        val sameOrigin = resp.request.url.scheme == request.url.scheme &&
+                            resp.request.url.host.equals(request.url.host, ignoreCase = true) &&
+                            resp.request.url.port == request.url.port
                         val err = when {
-                            resp.request.url.host != request.url.host ->
+                            !sameOrigin ->
                                 "House bridge redirected unexpectedly to ${resp.request.url.host}"
                             !resp.isSuccessful -> "House bridge returned HTTP ${resp.code}"
                             !contentType.startsWith("application/json") -> "House bridge returned non-JSON response"
@@ -329,7 +355,7 @@ private suspend fun executeExpectOk(
                         if (err != null) throw IOException(err)
                         if (cont.isActive) cont.resume(text)
                     }
-                } catch (e: IOException) {
+                } catch (e: Exception) {
                     if (cont.isActive) cont.resumeWithException(e)
                 }
             }

@@ -62,11 +62,13 @@ class AuthentikPasskeyAuthManagerTest {
     private fun cfg(
         prometheusBaseUrl: String = "",
         grafanaBaseUrl: String = "",
+        houseBaseUrl: String = "",
     ) = AuthentikConfig(
         authentikBaseUrl = "http://authentik.example.com:${authentik.port}",
         termixBaseUrl = "http://termix.example.com:${termix.port}",
         prometheusBaseUrl = prometheusBaseUrl,
         grafanaBaseUrl = grafanaBaseUrl,
+        houseBaseUrl = houseBaseUrl,
     )
 
     @Before
@@ -569,6 +571,69 @@ class AuthentikPasskeyAuthManagerTest {
         } finally {
             prom.shutdown()
             grafana.shutdown()
+        }
+    }
+
+    @Test
+    fun refreshHouseOutpostCookie_checksStaleCookieAndSerializesWithSignOut() = runTest {
+        val house = MockWebServer()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val mode = java.util.concurrent.atomic.AtomicReference("initial")
+        val housePaths = mutableListOf<String>()
+        house.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                synchronized(housePaths) { housePaths += request.path.orEmpty() }
+                return when (mode.get()) {
+                    "initial" -> MockResponse().setResponseCode(302)
+                        .addHeader("Set-Cookie", "authentik_proxy_h1=old; Path=/; Max-Age=14400")
+                        .addHeader("Location", "/house")
+                    "stale_fail" -> MockResponse().setResponseCode(403)
+                    "rotated" -> MockResponse().setResponseCode(302)
+                        .addHeader("Set-Cookie", "authentik_proxy_h1=new; Path=/; Max-Age=14400")
+                        .addHeader("Location", "/house")
+                    "slow_signout" -> {
+                        entered.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                        MockResponse().setResponseCode(302)
+                            .addHeader("Set-Cookie", "authentik_proxy_h1=zombie; Path=/; Max-Age=14400")
+                            .addHeader("Location", "/house")
+                    }
+                    else -> MockResponse().setResponseCode(200).setBody("house-ok")
+                }
+            }
+        }
+        house.start()
+        try {
+            val (manager, jar, _) = newManager()
+            val houseCfg = cfg(houseBaseUrl = "http://house.example.com:${house.port}")
+            assertTrue(manager.signInWithPasskey(houseCfg).isSuccess)
+            assertEquals("old", jar.findCookie("house.example.com", "authentik_proxy_")?.value)
+            assertTrue(synchronized(housePaths) { housePaths.any { it.contains("rd=") && it.contains("%2Fhouse") } })
+
+            // When a stale cookie is still in the jar and refresh hits 403, force refresh must return false.
+            mode.set("stale_fail")
+            assertFalse(manager.refreshHouseOutpostCookie(force = true))
+
+            // When the proxy issues a fresh cookie, force refresh returns true.
+            mode.set("rotated")
+            assertTrue(manager.refreshHouseOutpostCookie(force = true))
+            assertEquals("new", jar.findCookie("house.example.com", "authentik_proxy_")?.value)
+
+            // signOut() waits for an in-flight House refresh so its Set-Cookie cannot survive sign-out.
+            mode.set("slow_signout")
+            val refreshJob = async(Dispatchers.IO) { manager.refreshHouseOutpostCookie(force = true) }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val signOutJob = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { manager.signOut() }
+            assertFalse(signOutJob.isCompleted)
+            release.countDown()
+            refreshJob.await()
+            signOutJob.join()
+            assertEquals(null, jar.findCookie("house.example.com", "authentik_proxy_"))
+            assertEquals(null, jar.findCookie("authentik.example.com", "authentik_session"))
+        } finally {
+            release.countDown()
+            house.shutdown()
         }
     }
 }

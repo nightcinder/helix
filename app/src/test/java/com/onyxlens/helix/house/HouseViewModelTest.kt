@@ -368,4 +368,46 @@ class HouseViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertNull(model.pageCommandErrors.value["vac"])
     }
+
+    @Test
+    fun drop_cancelsInFlightPageCommand_whileClosePageLetsItContinue() = runTest(dispatcher) {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var cancelled = false
+        val sent = mutableListOf<Pair<String, String>>()
+        val stateFlow = kotlinx.coroutines.flow.MutableStateFlow<HouseState>(HouseState.Live(emptyList()))
+        val pageSource = object : HouseSource, HousePageSource {
+            override val state = stateFlow
+            override val pageVariables = kotlinx.coroutines.flow.emptyFlow<HousePageVariable>()
+            override suspend fun set(id: String, value: HouseValue) = Unit
+            override fun reconnect() = Unit
+            override suspend fun loadPage(id: String) = HousePageDocument(id, "", emptyMap())
+            override suspend fun sendPageCommand(id: String, command: String) {
+                sent += id to command
+                started.complete(Unit)
+                try {
+                    gate.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelled = true
+                    throw e
+                }
+                throw java.io.IOException("Late failure")
+            }
+        }
+        val model = HouseViewModel(pageSource, kotlinx.coroutines.flow.MutableStateFlow(true), store)
+        model.openPage("vac")
+        model.dispatchPageCommand("vac", "UI_START")
+        dispatcher.scheduler.runCurrent()
+        assertTrue(started.isCompleted)
+
+        // Pressing Back / closePage lets the in-flight command continue.
+        model.closePage()
+        assertFalse(cancelled)
+
+        // House drop (Unreachable) cancels it and prevents late errors from entering the map.
+        stateFlow.value = HouseState.Unreachable()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(cancelled)
+        assertTrue(model.pageCommandErrors.value.isEmpty())
+    }
 }

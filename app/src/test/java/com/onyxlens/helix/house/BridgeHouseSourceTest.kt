@@ -269,4 +269,118 @@ class BridgeHouseSourceTest {
         val live = withTimeout(5_000) { source.state.first { it is HouseState.Live } as HouseState.Live }
         assertEquals(HouseValue.Level(33), live.rooms.first().tiles.first { it.id == "lamp" }.value)
     }
+
+    @Test
+    fun invalidPathSegments_areRejectedBeforeRequestingBridge() = runBlocking {
+        val source = makeSource(MutableStateFlow(false))
+        for (bad in listOf("", " ", ".", "..", "a/b", "a\\b")) {
+            assertTrue(runCatching { source.set(bad, HouseValue.Level(10)) }.exceptionOrNull() is IOException)
+            assertTrue(runCatching { source.loadPage(bad) }.exceptionOrNull() is IOException)
+            assertTrue(runCatching { source.sendPageCommand(bad, "UI_REFRESH") }.exceptionOrNull() is IOException)
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun pageVariablesBuffer_dropsOldestWhenFull() = runBlocking {
+        server.enqueue(
+            wsResponse { ws ->
+                repeat(70) { i ->
+                    ws.send("""{"type":"page_var","pageId":"vac","var":"SEQ","value":"$i"}""")
+                }
+                ws.send(snapshotJson(level = 77, updatedAtMs = 999L))
+            },
+        )
+        val signedIn = MutableStateFlow(true)
+        val source = makeSource(signedIn, delays = listOf(10_000L))
+        val liveSub = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val liveGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val liveReceived = CopyOnWriteArrayList<String>()
+        val liveCollector = launch {
+            val shared = source.pageVariables as SharedFlow<HousePageVariable>
+            shared.onSubscription { liveSub.complete(Unit) }.collect {
+                liveGate.await()
+                liveReceived += it.value
+            }
+        }
+        try {
+            withTimeout(5_000) { liveSub.await() }
+            // Wait until snapshot frame (sent after all 70 page_var frames) is processed.
+            val live = withTimeout(5_000) {
+                source.state.first { it is HouseState.Live } as HouseState.Live
+            }
+            assertEquals(HouseValue.Level(77), live.rooms.first().tiles.first { it.id == "lamp" }.value)
+            liveGate.complete(Unit)
+            // Item 0 resumes collect and pauses on liveGate; items 1..69 hit the 64-slot buffer (1..5 dropped).
+            val expected = listOf("0") + (6..69).map { it.toString() }
+            withTimeout(5_000) {
+                while (liveReceived.size < expected.size) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            assertEquals(expected, liveReceived.toList())
+        } finally {
+            liveGate.complete(Unit)
+            liveCollector.cancel()
+        }
+    }
+
+    @Test
+    fun scopeCancellation_closesActiveWebSocket() = runBlocking {
+        val openLatch = CountDownLatch(1)
+        val closedLatch = CountDownLatch(1)
+        server.enqueue(
+            MockResponse().withWebSocketUpgrade(
+                object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        serverSockets += webSocket
+                        openLatch.countDown()
+                    }
+
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(1000, null)
+                        closedLatch.countDown()
+                    }
+
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        closedLatch.countDown()
+                    }
+                },
+            ),
+        )
+        val localScope = CoroutineScope(SupervisorJob())
+        BridgeHouseSource(
+            baseUrl = server.url("/").toString(),
+            client = client,
+            signedIn = MutableStateFlow(true),
+            scope = localScope,
+            allowCleartextForTests = true,
+            reconnectDelaysMs = listOf(10_000L),
+        )
+        assertTrue(openLatch.await(5, TimeUnit.SECONDS))
+        localScope.cancel()
+        assertTrue(closedLatch.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun redirectToDifferentPort_isRejectedAsOriginMismatch() = runBlocking {
+        val other = MockWebServer()
+        other.start()
+        try {
+            other.enqueue(
+                MockResponse().setResponseCode(200)
+                    .addHeader("Content-Type", "application/json")
+                    .setBody("""{"ok":true}"""),
+            )
+            server.enqueue(
+                MockResponse().setResponseCode(302)
+                    .setHeader("Location", other.url("/house/tiles/lamp").toString()),
+            )
+            val source = makeSource(MutableStateFlow(false))
+            val res = runCatching { source.set("lamp", HouseValue.Level(20)) }
+            assertTrue(res.exceptionOrNull() is IOException)
+        } finally {
+            other.shutdown()
+        }
+    }
 }

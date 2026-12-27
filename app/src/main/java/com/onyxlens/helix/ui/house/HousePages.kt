@@ -28,10 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.house.HousePageDocument
+import com.onyxlens.helix.house.HousePageVariable
 import com.onyxlens.helix.house.HouseTile
 import com.onyxlens.helix.house.HouseViewModel
 import com.onyxlens.helix.ui.parts.PanelPage
@@ -41,14 +45,25 @@ import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 
 private const val CAMERAS_IN_A_ROW = 2
 private const val PICTURE_WIDTH = 16f
 private const val PICTURE_HEIGHT = 9f
+private const val PAGE_VAR_CHANNEL_CAPACITY = 64
 
 private sealed interface PageLoadState {
     data object Loading : PageLoadState
-    data class Loaded(val document: HousePageDocument) : PageLoadState
+    data class Loaded(
+        val document: HousePageDocument,
+        val variableUpdates: Flow<HousePageVariable>,
+    ) : PageLoadState
     data class Failed(val message: String) : PageLoadState
 }
 
@@ -64,21 +79,13 @@ internal fun HousePage(page: HouseTile.Page, house: HouseViewModel, onBack: () -
     }
 }
 
-@Suppress("TooGenericExceptionCaught") // Shows a clean Retry screen for any bridge fetch failure.
 @Composable
 private fun LiveDriverPage(page: HouseTile.Page, house: HouseViewModel) {
     var reloadTick by remember(page.id) { mutableIntStateOf(0) }
     var state by remember(page.id, reloadTick) { mutableStateOf<PageLoadState>(PageLoadState.Loading) }
 
     LaunchedEffect(page.id, reloadTick) {
-        state = PageLoadState.Loading
-        state = try {
-            PageLoadState.Loaded(house.loadPage(page.id))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            PageLoadState.Failed(e.message ?: "The house did not return this page.")
-        }
+        runLiveDriverPageLoader(page.id, house) { next -> state = next }
     }
 
     when (val current = state) {
@@ -89,40 +96,77 @@ private fun LiveDriverPage(page: HouseTile.Page, house: HouseViewModel) {
                 HelixButton("Retry", { reloadTick++ }, variant = HelixButtonVariant.Secondary)
             }
         is PageLoadState.Loaded -> {
-            val updates = remember(house, page.id) { house.pageVariables(page.id) }
             val cmdErrors by house.pageCommandErrors.collectAsStateWithLifecycle()
             val cmdError = cmdErrors[page.id]
             Column(modifier = Modifier.fillMaxSize()) {
                 if (cmdError != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            cmdError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.weight(1f),
-                        )
-                        HelixButton(
-                            "Dismiss",
-                            { house.clearPageCommandError(page.id) },
-                            variant = HelixButtonVariant.Secondary,
-                        )
-                    }
+                    PageCommandErrorBanner(cmdError) { house.clearPageCommandError(page.id) }
                 }
                 HousePageWebView(
                     document = current.document,
                     onCommand = { cmd -> house.dispatchPageCommand(page.id, cmd) },
-                    variableUpdates = updates,
+                    variableUpdates = current.variableUpdates,
                     onRendererGone = { state = PageLoadState.Failed("Page renderer stopped.") },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
         }
+    }
+}
+
+@Suppress("TooGenericExceptionCaught") // Shows a clean Retry screen for any bridge fetch failure.
+private suspend fun runLiveDriverPageLoader(
+    pageId: String,
+    house: HouseViewModel,
+    onState: (PageLoadState) -> Unit,
+) = kotlinx.coroutines.coroutineScope {
+    onState(PageLoadState.Loading)
+    val updatesChannel = Channel<HousePageVariable>(PAGE_VAR_CHANNEL_CAPACITY, BufferOverflow.DROP_OLDEST)
+    val preLoadVars = LinkedHashMap<String, String>()
+    var loaded = false
+    // Subscribe before loadPage so page_var frames arriving during the HTTP fetch are never dropped.
+    val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+        house.pageVariables(pageId).collect { update ->
+            if (!loaded) {
+                preLoadVars[update.name] = update.value
+            } else {
+                updatesChannel.trySend(update)
+            }
+        }
+    }
+    try {
+        val doc = house.loadPage(pageId)
+        val merged = if (preLoadVars.isEmpty()) doc else doc.copy(variables = doc.variables + preLoadVars)
+        loaded = true
+        onState(PageLoadState.Loaded(merged, updatesChannel.receiveAsFlow()))
+        awaitCancellation()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onState(PageLoadState.Failed(e.message ?: "The house did not return this page."))
+    } finally {
+        collector.cancel()
+        updatesChannel.close()
+    }
+}
+
+@Composable
+private fun PageCommandErrorBanner(message: String, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f),
+        )
+        HelixButton("Dismiss", onDismiss, variant = HelixButtonVariant.Secondary)
     }
 }
 

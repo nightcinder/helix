@@ -54,6 +54,7 @@ class AuthentikPasskeyAuthManager(
     private val clock: () -> Long = System::currentTimeMillis,
     // No DATA_EXPIRED listener: this manager is what the listener calls.
     termixInterceptor: TermixAuthInterceptor = TermixAuthInterceptor(session),
+    private val onSessionReset: () -> Unit = {},
 ) : AuthManager, TokenProvider {
 
     private val client: OkHttpClient = httpClient.newBuilder()
@@ -120,7 +121,7 @@ class AuthentikPasskeyAuthManager(
             establishOutposts(cfg, force = true)
             setPhase(AuthPhase.COMPLETING_TERMIX_OIDC)
             startOidcLocked(cfg)
-            verifyDekLocked()
+            verifyDekLocked().also { onSessionReset() }
         }
     }
 
@@ -144,18 +145,7 @@ class AuthentikPasskeyAuthManager(
         if (cookieJar.findCookie(cfg.authentikBaseUrl.toHostOrSelf(), "authentik_session") == null) {
             return@withLock false
         }
-        val host = houseBase.toHostOrSelf()
-        val metaKey = "outpost_$host"
-        val prevStamp = session.getMeta(metaKey)
-        if (force) session.putMeta(metaKey, "")
         establishBestEffortOutpost(cfg, houseBase, "House", force, rdPath = "/house")
-        val freshStamp = session.getMeta(metaKey)
-        val ok = cookieJar.findCookie(host, "authentik_proxy_") != null &&
-            (!force || !freshStamp.isNullOrEmpty())
-        if (!ok && force && !prevStamp.isNullOrEmpty()) {
-            session.putMeta(metaKey, prevStamp)
-        }
-        ok
     }
 
     override suspend fun checkDataStatus(): Result<DataStatus> = mutex.withLock {
@@ -189,11 +179,15 @@ class AuthentikPasskeyAuthManager(
     override suspend fun updateConfig(config: AuthentikConfig) = mutex.withLock { updateConfigLocked(config) }
 
     override suspend fun signOut() = mutex.withLock {
-        session.clearTokens()
-        cookieJar.clear()
-        recovery.forgetFailure()
-        _state.value = AuthSessionState(config = session.config())
-        refreshStatuses()
+        // Hold houseOutpostMutex inside mutex (strict lock order) so an in-flight House refresh cannot re-save cookies.
+        houseOutpostMutex.withLock {
+            session.clearTokens()
+            cookieJar.clear()
+            recovery.forgetFailure()
+            onSessionReset()
+            _state.value = AuthSessionState(config = session.config())
+            refreshStatuses()
+        }
     }
 
     // ---------------------------------------------------------------- TokenProvider
@@ -540,7 +534,7 @@ class AuthentikPasskeyAuthManager(
      */
     private suspend fun establishBestEffortMonitoringAuth(cfg: AuthentikConfig, force: Boolean) {
         establishBestEffortOutpost(cfg, cfg.prometheusBaseUrl, "Prometheus", force)
-        establishBestEffortOutpost(cfg, cfg.houseBaseUrl, "House", force, rdPath = "/house")
+        refreshHouseOutpostCookie(force)
 
         val grafanaBase = cfg.grafanaBaseUrl.trim().trimEnd('/')
         if (grafanaBase.isNotEmpty()) {
@@ -570,26 +564,30 @@ class AuthentikPasskeyAuthManager(
         label: String,
         force: Boolean,
         rdPath: String = "/",
-    ) {
+    ): Boolean {
         val base = rawBaseUrl.trim().trimEnd('/')
-        if (base.isEmpty()) return
-        try {
+        if (base.isEmpty()) return false
+        return try {
             val host = base.toHostOrSelf()
             val metaKey = "outpost_$host"
             val last = session.getMeta(metaKey)?.toLongOrNull() ?: 0L
-            val hasCookie = cookieJar.findCookie(host, "authentik_proxy_") != null
-            if (force || !hasCookie || clock() - last >= cfg.proxyRefreshIntervalMs) {
+            val prevCookie = cookieJar.findCookie(host, "authentik_proxy_")
+            val ok = if (!force && prevCookie != null && clock() - last < cfg.proxyRefreshIntervalMs) {
+                true
+            } else {
                 val start = (base + cfg.outpostStartPath).toHttpUrl().newBuilder()
                     .addQueryParameter("rd", "$base$rdPath").build()
-                followThroughAuthentik(cfg, start, http = monitoringAuthClient)
-                if (cookieJar.findCookie(host, "authentik_proxy_") != null) {
-                    session.putMeta(metaKey, clock().toString())
-                }
+                val result = followThroughAuthentik(cfg, start, http = monitoringAuthClient)
+                val afterCookie = cookieJar.findCookie(host, "authentik_proxy_")
+                isOutpostRefreshOk(host, force, prevCookie, afterCookie, result.code, result.finalUrl)
+                    .also { if (it) session.putMeta(metaKey, clock().toString()) }
             }
+            ok
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             debugLog("Best-effort $label outpost skipped: ${e.message}")
+            false
         }
     }
 
@@ -813,5 +811,30 @@ private class DataExpiredRecovery(
     private companion object {
         const val SUCCESS_MS = 5_000L
         const val FAILURE_MS = 60_000L
+    }
+}
+
+private const val HTTP_OK = 200
+private const val HTTP_REDIRECT_MAX = 399
+
+private fun isOutpostRefreshOk(
+    host: String,
+    force: Boolean,
+    prevCookie: okhttp3.Cookie?,
+    afterCookie: okhttp3.Cookie?,
+    resultCode: Int,
+    finalUrl: HttpUrl?,
+): Boolean = when {
+    afterCookie == null -> false
+    !force -> true
+    else -> {
+        val cookieChanged = prevCookie == null ||
+            afterCookie.value != prevCookie.value ||
+            afterCookie.expiresAt != prevCookie.expiresAt
+        val onHost = finalUrl != null && finalUrl.host.equals(host, ignoreCase = true)
+        val outsideOutpost = finalUrl?.encodedPath
+            ?.startsWith(OutpostReauthInterceptor.OUTPOST_PATH_PREFIX) == false
+        val landedClean = resultCode in HTTP_OK..HTTP_REDIRECT_MAX && onHost && outsideOutpost
+        cookieChanged || landedClean
     }
 }

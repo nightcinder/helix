@@ -34,7 +34,7 @@ So the Spotify client ID, `HELIX_SPOTIFY_CLIENT_ID`, comes from the build that y
 | `HELIX_JELLYFIN_URL` | `https://jellyfin.example.com` | Default Jellyfin server. |
 | `HELIX_STREAM_HOST` | `192.0.2.20` | Default Sunshine/Vibepollo host IP. Off-LAN streaming needs it too: it must be the address Termix has for the PC behind `HELIX_TAILNET_STREAM_HOST`. See "Cleartext" below. |
 | `HELIX_TAILNET_STREAM_HOST` | `host.example.ts.net` | Tailnet hostname of the Sunshine/Vibepollo host for off-LAN streaming. Helix can stream only from this one PC through Tailscale; other PCs need a direct way, such as your own VPN. A blank value disables the Tailscale streaming route. |
-| `HELIX_TAILNET_HOME_HOST` | `proxy.example.ts.net` | Tailnet hostname of the reverse proxy serving Termix, Authentik, Prometheus and Grafana on TCP :443 off-LAN. A blank value keeps direct/public HTTPS routing everywhere. |
+| `HELIX_TAILNET_HOME_HOST` | `proxy.example.ts.net` | Tailnet hostname of the reverse proxy serving Termix, Authentik, Prometheus, Grafana and House on TCP :443 off-LAN. A blank value keeps direct DNS/HTTPS routing everywhere (for example over your own VPN). |
 | `HELIX_STREAM_HOST_NAME` | `desktop` | Termix host name to highlight as the recommended stream target. |
 | `HELIX_WOL_HOST` | `workstation` | Termix host name for the quick Wake-on-LAN action. |
 | `HELIX_WOL_MAC` | `aa:bb:cc:dd:ee:ff` | MAC address for that host, if Termix has none. |
@@ -67,7 +67,7 @@ server=docker-host,nvidia-gpu-exporter,192.0.2.10;desktop=192.0.2.20;nas=esxi,vc
 
 ## LAN or WAN
 
-Helix resolves the configured home host names (Termix, Prometheus, Grafana, Authentik) through the active
+Helix resolves the configured home host names (Termix, Prometheus, Grafana, Authentik, House) through the active
 network's DNS. If any host answers with a private RFC 1918 address (10.0.0.0/8, 172.16.0.0/12 or
 192.168.0.0/16), Helix treats the network as LAN; otherwise (public IPs or NXDOMAIN when a public record is
 absent) as WAN. This works with split-horizon DNS or a VPN that pushes your home DNS, and keeps working if
@@ -75,12 +75,14 @@ the public Termix DNS record is removed.
 
 - **LAN:** all home services connect directly.
 - **Off-LAN with `HELIX_TAILNET_HOME_HOST` set:** Helix starts its embedded Tailscale node automatically
-  and routes Termix (REST, files, terminal WebSockets), Authentik API calls, Prometheus and Grafana through
-  tsnet to `<HELIX_TAILNET_HOME_HOST>:443`, keeping the original HTTPS/WSS URLs, Host headers, TLS SNI and
-  certificate verification. Media hosts (Jellyfin, YouTube, Spotify, SponsorBlock) always connect directly.
+  and routes Termix (REST, files, terminal WebSockets), Authentik API calls, Prometheus, Grafana and House
+  through tsnet to `<HELIX_TAILNET_HOME_HOST>:443`, keeping the original HTTPS/WSS URLs, Host headers, TLS SNI
+  and certificate verification. Media hosts (Jellyfin, YouTube, Spotify, SponsorBlock) always connect directly.
   If the Tailscale node is unavailable (not signed in or error), Termix and Authentik fall back to public
-  HTTPS while Prometheus and Grafana report an unavailable state with no crash.
-- **Off-LAN with `HELIX_TAILNET_HOME_HOST` blank:** keeps direct/public HTTPS behavior everywhere.
+  HTTPS while Prometheus, Grafana and House report an unavailable state with no crash (House never falls back
+  to public HTTPS).
+- **Off-LAN with `HELIX_TAILNET_HOME_HOST` blank:** keeps direct DNS/HTTPS routing everywhere (including
+  House, for example over your own VPN).
 - **Network changes:** switching Wi-Fi, cellular or VPN re-runs LAN detection, evicts pooled sockets,
   notifies tsnet, and reconnects active terminal sessions with fresh tickets.
 

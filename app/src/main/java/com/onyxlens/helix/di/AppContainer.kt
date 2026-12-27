@@ -87,6 +87,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -193,21 +194,23 @@ class DefaultAppContainer(
         )
     }
 
-    private val outpostReauthInterceptor: OutpostReauthInterceptor by lazy {
-        val houseHost = SiteConfig.HOUSE_URL.toHostOrSelf()
+    private val outpostReauthInterceptorLazy: Lazy<OutpostReauthInterceptor> = lazy {
+        val houseHost = SiteConfig.HOUSE_URL.toHostOrSelf().trim().lowercase(Locale.US)
         OutpostReauthInterceptor(
             protectedHosts = {
                 setOfNotNull(
-                    sessionStore.config().termixBaseUrl.toHostOrSelf().takeIf { it.isNotBlank() },
+                    sessionStore.config().termixBaseUrl.toHostOrSelf().trim().lowercase(Locale.US)
+                        .takeIf { it.isNotBlank() },
                     houseHost.takeIf { it.isNotBlank() },
                 )
             },
-            authentikHost = { sessionStore.config().authentikBaseUrl.toHostOrSelf() },
+            authentikHost = { sessionStore.config().authentikBaseUrl.toHostOrSelf().trim().lowercase(Locale.US) },
             refreshOutposts = {
                 runBlocking { authentikPasskeyAuthManager.refreshOutpostCookies(force = true).isSuccess }
             },
             refreshForHost = { host ->
-                if (houseHost.isNotBlank() && host == houseHost) {
+                val normalized = host.trim().lowercase(Locale.US)
+                if (houseHost.isNotBlank() && normalized == houseHost) {
                     runBlocking { authentikPasskeyAuthManager.refreshHouseOutpostCookie(force = true) }
                 } else {
                     runBlocking { authentikPasskeyAuthManager.refreshOutpostCookies(force = true).isSuccess }
@@ -215,6 +218,9 @@ class DefaultAppContainer(
             },
         )
     }
+
+    private val outpostReauthInterceptor: OutpostReauthInterceptor
+        get() = outpostReauthInterceptorLazy.value
 
     private val homeConnectionPool = ConnectionPool()
 
@@ -259,6 +265,9 @@ class DefaultAppContainer(
             scope = applicationScope,
             onEvictConnections = { homeConnectionPool.evictAll() },
             onReconnectTerminals = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff()
+                }
                 if (authentikPasskeyAuthManagerLazy.isInitialized()) {
                     authentikPasskeyAuthManagerLazy.value.clearRecoveryBackoff()
                 }
@@ -270,6 +279,9 @@ class DefaultAppContainer(
                 }
             },
             onTailnetReadyOffLan = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff()
+                }
                 if (authentikPasskeyAuthManagerLazy.isInitialized()) {
                     authentikPasskeyAuthManagerLazy.value.clearRecoveryBackoff()
                     if (authentikPasskeyAuthManagerLazy.value.sessionState.value.isAuthenticated) {
@@ -324,6 +336,11 @@ class DefaultAppContainer(
             cookieJar = cookieJar,
             session = sessionStore,
             passkeyRequester = passkeyRequester,
+            onSessionReset = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff()
+                }
+            },
         ).also { authMgr ->
             termixAuthInterceptor.listener = DataExpiredListener {
                 applicationScope.launch {
@@ -548,6 +565,11 @@ class DefaultAppContainer(
             client = okHttpClient,
             signedIn = authManager.sessionState.map { it.isAuthenticated }.distinctUntilChanged(),
             scope = applicationScope,
+            onManualReconnect = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff(SiteConfig.HOUSE_URL.toHostOrSelf())
+                }
+            },
         )
     }
 

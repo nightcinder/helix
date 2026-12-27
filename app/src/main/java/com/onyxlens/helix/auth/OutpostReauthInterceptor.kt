@@ -1,5 +1,8 @@
 package com.onyxlens.helix.auth
 
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -12,8 +15,8 @@ import okhttp3.Response
  * answers every request with a redirect to the outpost start page, which ends on an Authentik HTML page, so API
  * calls failed with a parse error until the user signed in again.
  *
- * Concurrent bounces for the same host wait on one lock and share a single refresh, with per-host reuse and
- * exponential backoff on failures so a broken provider never loops full sign-in across unrelated hosts.
+ * Concurrent bounces for the same host wait on that host's lock and share a single refresh, with per-host reuse and
+ * exponential backoff on failures so a broken provider never blocks or loops full sign-in across unrelated hosts.
  *
  * Only installed on the app's shared client. The auth manager builds its own client without it, so the refresh
  * requests never come back through here.
@@ -30,14 +33,18 @@ class OutpostReauthInterceptor(
     private val refreshForHost: ((String) -> Boolean)? = null,
 ) : Interceptor {
 
-    private data class HostRefreshState(
-        val lastAttemptAtMs: Long,
-        val lastOk: Boolean,
-        val consecutiveFailures: Int,
-    )
+    private class HostSlot {
+        val lock = Any()
+        val resetGen = AtomicLong(0L)
+        var lastAttemptAtMs = 0L
+        var lastOk = false
+        var consecutiveFailures = 0
+        var appliedGlobalGen = 0L
+        var appliedSlotGen = 0L
+    }
 
-    private val lock = Any()
-    private val hostStates = mutableMapOf<String, HostRefreshState>()
+    private val globalResetGen = AtomicLong(0L)
+    private val hostSlots = ConcurrentHashMap<String, HostSlot>()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -53,8 +60,20 @@ class OutpostReauthInterceptor(
         return chain.proceed(request)
     }
 
-    private fun isEligible(url: HttpUrl): Boolean =
-        url.host in protectedHosts() && !url.encodedPath.startsWith(OUTPOST_PATH_PREFIX)
+    /** Clears failure backoff (for all hosts when [host] is null, or just one host). */
+    fun clearBackoff(host: String? = null) {
+        if (host == null) {
+            globalResetGen.incrementAndGet()
+        } else {
+            hostSlots[normalizeHost(host)]?.resetGen?.incrementAndGet()
+        }
+    }
+
+    private fun isEligible(url: HttpUrl): Boolean {
+        val host = normalizeHost(url.host)
+        val allowed = protectedHosts().any { normalizeHost(it) == host }
+        return allowed && !url.encodedPath.startsWith(OUTPOST_PATH_PREFIX)
+    }
 
     /**
      * The proxy bounced the request to Authentik: a followed redirect that ended on the Authentik host or an
@@ -66,37 +85,62 @@ class OutpostReauthInterceptor(
         if (response.priorResponse != null && finalUrl.encodedPath.startsWith(OUTPOST_PATH_PREFIX)) return true
         if (response.code in 300..399) {
             val location = response.header("Location") ?: return false
-            val target = original.resolve(location) ?: return false
+            val target = finalUrl.resolve(location) ?: return false
             return isAuthUrl(target)
         }
         return false
     }
 
-    private fun isAuthUrl(url: HttpUrl): Boolean =
-        url.host == authentikHost() || url.encodedPath.startsWith(OUTPOST_PATH_PREFIX)
+    private fun isAuthUrl(url: HttpUrl): Boolean {
+        val authHost = normalizeHost(authentikHost())
+        return (authHost.isNotEmpty() && normalizeHost(url.host) == authHost) ||
+            url.encodedPath.startsWith(OUTPOST_PATH_PREFIX)
+    }
 
-    /** Single-flight per host: concurrent bounces share one refresh, with backoff on repeated failures. */
-    private fun refreshOnce(host: String): Boolean = synchronized(lock) {
-        val now = clock()
-        val prev = hostStates[host]
-        val cooldown = if (prev != null && !prev.lastOk) {
-            backoffFor(prev.consecutiveFailures)
-        } else {
-            REUSE_WINDOW_MS
+    /** Single-flight per host: concurrent bounces for one host share a refresh without blocking other hosts. */
+    private fun refreshOnce(rawHost: String): Boolean {
+        val host = normalizeHost(rawHost)
+        val slot = hostSlots.computeIfAbsent(host) { HostSlot() }
+        synchronized(slot.lock) {
+            val now = clock()
+            val startGlobal = globalResetGen.get()
+            val startSlot = slot.resetGen.get()
+            val cooldown = if (!slot.lastOk && slot.consecutiveFailures > 0) {
+                backoffFor(slot.consecutiveFailures)
+            } else {
+                REUSE_WINDOW_MS
+            }
+            val notReset = slot.appliedGlobalGen == startGlobal && slot.appliedSlotGen == startSlot
+            if (!notReset) {
+                slot.lastAttemptAtMs = 0L
+                slot.lastOk = false
+                slot.consecutiveFailures = 0
+            } else if (slot.lastAttemptAtMs != 0L && (now - slot.lastAttemptAtMs) in 0 until cooldown) {
+                return slot.lastOk
+            }
+            val ok = runCatching { refreshForHost?.invoke(host) ?: refreshOutposts() }.getOrDefault(false)
+            val resetDuringCall = globalResetGen.get() != startGlobal || slot.resetGen.get() != startSlot
+            if (!resetDuringCall) {
+                slot.lastAttemptAtMs = clock()
+                slot.lastOk = ok
+                slot.consecutiveFailures = if (ok) 0 else slot.consecutiveFailures + 1
+            } else {
+                slot.lastAttemptAtMs = 0L
+                slot.lastOk = false
+                slot.consecutiveFailures = 0
+            }
+            slot.appliedGlobalGen = startGlobal
+            slot.appliedSlotGen = startSlot
+            return ok
         }
-        if (prev != null && prev.lastAttemptAtMs != 0L && now - prev.lastAttemptAtMs < cooldown) {
-            return prev.lastOk
-        }
-        val ok = runCatching { refreshForHost?.invoke(host) ?: refreshOutposts() }.getOrDefault(false)
-        val failures = if (ok) 0 else (prev?.consecutiveFailures ?: 0) + 1
-        hostStates[host] = HostRefreshState(lastAttemptAtMs = clock(), lastOk = ok, consecutiveFailures = failures)
-        ok
     }
 
     private fun backoffFor(failures: Int): Long {
         val shift = (failures - 1).coerceIn(0, MAX_BACKOFF_SHIFT)
         return (REUSE_WINDOW_MS shl shift).coerceAtMost(MAX_FAILURE_BACKOFF_MS)
     }
+
+    private fun normalizeHost(raw: String): String = raw.trim().lowercase(Locale.US)
 
     companion object {
         const val OUTPOST_PATH_PREFIX = "/outpost.goauthentik.io/"
