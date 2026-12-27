@@ -158,6 +158,7 @@ class HousePanelTest {
         show()
         composeRule.onNodeWithText("No response").assertExists()
         composeRule.onNodeWithContentDescription("Ceiling").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Turn off Ceiling").assertDoesNotExist()
     }
 
     @Test

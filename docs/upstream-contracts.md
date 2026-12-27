@@ -113,9 +113,9 @@ Stage components handled (the `component` field of the executor response):
 Cookies and headers:
 - `authentik_session`: the long-lived sign-in.
 - `authentik_csrf`: set by the flow page and echoed in `X-authentik-CSRF` on every executor `POST`.
-- `authentik_proxy_*`: per-host forward-auth cookies for Termix and optional Prometheus, started at `/outpost.goauthentik.io/start`.
+- `authentik_proxy_*`: per-host forward-auth cookies for Termix and optional Prometheus and House, started at `/outpost.goauthentik.io/start` (`rd=/house` for House).
 
-When an outpost cookie expires, `auth/OutpostReauthInterceptor.kt` sees the redirect to Authentik and renews the outpost cookies with the existing `authentik_session`, then retries the request. That is prompt-free only while the proxy providers use an implicit-consent authorization flow.
+When an outpost cookie expires, `auth/OutpostReauthInterceptor.kt` sees the redirect to Authentik and renews cookies with the existing `authentik_session` (a House bounce renews only the House outpost cookie; a Termix bounce runs `refreshOutpostCookies`), using per-host locks and exponential backoff on failures cleared on network/tailnet changes, manual reconnect, and sign-in/sign-out, then retries the request. That is prompt-free only while the proxy providers use an implicit-consent authorization flow.
 
 The server also needs the WebAuthn origin patch for native Android passkeys; see `docs/server-setup.md`, "Passkey origin patch".
 
@@ -183,10 +183,10 @@ TLS rules (the reasons are in the comments in `NvHttp.kt`):
 `tsnet/node.go` starts one process-scoped embedded Tailscale node and exposes `NotifyNetworkChange()` for
 OS network transitions. `tailnet/TailnetNode.kt` forwards GameStream traffic from loopback to
 `HELIX_TAILNET_STREAM_HOST` and opens an ephemeral loopback TCP forward to `<HELIX_TAILNET_HOME_HOST>:443`
-for off-LAN home traffic (Termix REST/files/WSS, Authentik API, Prometheus, Grafana).
+for off-LAN home traffic (Termix REST/files/WSS, Authentik API, Prometheus, Grafana, House).
 `tailnet/HomeRoutingNetwork.kt` keeps the real HTTPS/WSS URLs, Host header, TLS SNI and certificate
 verification while redirecting only the TCP dial through the loopback relay; `tailnet/HomeRoutePolicy.kt`
-holds the single off-LAN public-HTTPS fallback table (Termix and Authentik for now).
+holds the single off-LAN public-HTTPS fallback table (Termix and Authentik for now; House has no public fallback).
 `stream/StreamRoutes.kt` selects the route for pairing and native streaming. Media stays direct.
 
 The loopback relays serve only this app. `tsnet/owner.go` takes a TCP connection or a UDP sender only when its
@@ -238,3 +238,31 @@ From `gradle/libs.versions.toml`:
 - Google updates `accounts.google.com` WebView detection (e.g., `X-Requested-With` header or UA checks), requiring sign-in UA/policy updates.
 - YouTube changes SPA navigation events or `<video>` element lifecycle, breaking `buildSponsorBlockBootstrapJs()` playback/skip hooks.
 - SponsorBlock API outage or `404` (treated gracefully as no segments for that video).
+
+## 7. House bridge (`c4-bridge` `/house`)
+
+Files: `house/BridgeHouseSource.kt`, `house/HouseViewModel.kt`, `ui/house/HousePages.kt`, `ui/house/HousePageWebView.kt`.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `WSS /house/ws` | Streams `{"type":"snapshot","updatedAtMs":...,"rooms":[...]}`, `{"type":"unreachable"}`, and `{"type":"page_var","pageId":...,"var":...,"value":...}` |
+| `POST /house/tiles/{id}` | Sends `{"type":"level","percent":N}`, `{"type":"number","number":N}`, `{"type":"shut","shut":bool}`, `{"type":"choice","optionId":...}`, or `{"type":"automatic"}`; must return JSON `{"ok":true}` |
+| `GET /house/pages/{id}` | Returns `{"id":...,"html":...,"variables":{...}}` for self-contained driver pages |
+| `POST /house/pages/{id}/command` | Sends `{"command":...}`; must return JSON `{"ok":true}` |
+
+All HTTP calls require same-origin responses, `2xx`, `Content-Type: application/json`, and (for writes) `{"ok":true}`.
+
+Snapshot room and tile shape parsed by `BridgeHouseSource`:
+- Room: `id`, `name`, `wholeHouse` (bool), optional `note`, optional `control` (`{"type":"automatic"}` or `{"type":"held","by":...,"until":...}`), and `tiles` (unknown tile types are ignored).
+- Tiles:
+  - `level`: `id`, `name`, `percent` (0–100), `kind` (`warm_lamp`/`neutral_lamp`/`curtain`), `dimmable`, `answers`, optional `note`
+  - `stepper`: `id`, `name`, `number`, `min`, `max`, `step`, `unit`, optional `note`
+  - `door`: `id`, `name`, `kind` (`door`/`lock`), `shut`, `warning`, optional `note`
+  - `scene`: `id`, `name`, `options` (`[{"id":...,"name":...}]`), optional `activeId`
+  - `page`: `id`, `name`, `cameras` (string list), `hasWebPage` (bool), optional `note`
+  - `status`: `id`, `name`, `warning`
+
+Driver page WebView contract (`ui/house/HousePageWebView.kt`):
+- Prepends `<!DOCTYPE html>`, a strict CSP meta tag (`default-src 'none'; base-uri 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'`), and a `window.C4` shim (`sendCommand`, `subscribeToVariable`, no-op `subscribeToDataToUi`).
+- Communicates over a `MessagePort` transferred to `https://helix-house.invalid/` (no `addJavascriptInterface`). Variable updates invoke `window.onVariable(name, value)`.
+- `shouldInterceptRequest` blocks everything except inline `data:` URIs. WebRTC is not blocked at the WebView/CSP engine level; this relies on driver HTML coming from authenticated, user-owned `c4-bridge`.

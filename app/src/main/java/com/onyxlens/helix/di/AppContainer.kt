@@ -39,6 +39,7 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.stream.ClipboardBridge
 import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.terminal.TerminalTransport
+import com.onyxlens.helix.house.BridgeHouseSource
 import com.onyxlens.helix.house.HouseSource
 import com.onyxlens.helix.monitoring.DiunLogAlertSource
 import com.onyxlens.helix.monitoring.GrafanaAlertsClient
@@ -80,10 +81,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -190,17 +194,33 @@ class DefaultAppContainer(
         )
     }
 
-    private val outpostReauthInterceptor: OutpostReauthInterceptor by lazy {
+    private val outpostReauthInterceptorLazy: Lazy<OutpostReauthInterceptor> = lazy {
+        val houseHost = SiteConfig.HOUSE_URL.toHostOrSelf().trim().lowercase(Locale.US)
         OutpostReauthInterceptor(
             protectedHosts = {
-                setOfNotNull(sessionStore.config().termixBaseUrl.toHostOrSelf().takeIf { it.isNotBlank() })
+                setOfNotNull(
+                    sessionStore.config().termixBaseUrl.toHostOrSelf().trim().lowercase(Locale.US)
+                        .takeIf { it.isNotBlank() },
+                    houseHost.takeIf { it.isNotBlank() },
+                )
             },
-            authentikHost = { sessionStore.config().authentikBaseUrl.toHostOrSelf() },
+            authentikHost = { sessionStore.config().authentikBaseUrl.toHostOrSelf().trim().lowercase(Locale.US) },
             refreshOutposts = {
                 runBlocking { authentikPasskeyAuthManager.refreshOutpostCookies(force = true).isSuccess }
             },
+            refreshForHost = { host ->
+                val normalized = host.trim().lowercase(Locale.US)
+                if (houseHost.isNotBlank() && normalized == houseHost) {
+                    runBlocking { authentikPasskeyAuthManager.refreshHouseOutpostCookie(force = true) }
+                } else {
+                    runBlocking { authentikPasskeyAuthManager.refreshOutpostCookies(force = true).isSuccess }
+                }
+            },
         )
     }
+
+    private val outpostReauthInterceptor: OutpostReauthInterceptor
+        get() = outpostReauthInterceptorLazy.value
 
     private val homeConnectionPool = ConnectionPool()
 
@@ -222,6 +242,7 @@ class DefaultAppContainer(
             authentikUrl = cfg.authentikBaseUrl,
             prometheusUrl = cfg.prometheusBaseUrl,
             grafanaUrl = cfg.grafanaBaseUrl,
+            houseUrl = SiteConfig.HOUSE_URL,
         )
     }
 
@@ -244,19 +265,31 @@ class DefaultAppContainer(
             scope = applicationScope,
             onEvictConnections = { homeConnectionPool.evictAll() },
             onReconnectTerminals = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff()
+                }
                 if (authentikPasskeyAuthManagerLazy.isInitialized()) {
                     authentikPasskeyAuthManagerLazy.value.clearRecoveryBackoff()
                 }
                 if (terminalTransportLazy.isInitialized()) {
                     terminalTransportLazy.value.onNetworkChanged()
                 }
+                if (bridgeHouseSourceLazy.isInitialized()) {
+                    bridgeHouseSourceLazy.value.onNetworkChanged()
+                }
             },
             onTailnetReadyOffLan = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff()
+                }
                 if (authentikPasskeyAuthManagerLazy.isInitialized()) {
                     authentikPasskeyAuthManagerLazy.value.clearRecoveryBackoff()
                     if (authentikPasskeyAuthManagerLazy.value.sessionState.value.isAuthenticated) {
                         authentikPasskeyAuthManagerLazy.value.refreshOutpostCookies(force = false)
                     }
+                }
+                if (bridgeHouseSourceLazy.isInitialized()) {
+                    bridgeHouseSourceLazy.value.onNetworkChanged()
                 }
             },
         ).also { it.start() }
@@ -303,6 +336,11 @@ class DefaultAppContainer(
             cookieJar = cookieJar,
             session = sessionStore,
             passkeyRequester = passkeyRequester,
+            onSessionReset = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff()
+                }
+            },
         ).also { authMgr ->
             termixAuthInterceptor.listener = DataExpiredListener {
                 applicationScope.launch {
@@ -521,5 +559,20 @@ class DefaultAppContainer(
 
     override val houseEnabled: Boolean = SiteConfig.HOUSE_URL.isNotBlank()
 
-    override val houseSource: HouseSource? = null
+    private val bridgeHouseSourceLazy: Lazy<BridgeHouseSource> = lazy {
+        BridgeHouseSource(
+            baseUrl = SiteConfig.HOUSE_URL,
+            client = okHttpClient,
+            signedIn = authManager.sessionState.map { it.isAuthenticated }.distinctUntilChanged(),
+            scope = applicationScope,
+            onManualReconnect = {
+                if (outpostReauthInterceptorLazy.isInitialized()) {
+                    outpostReauthInterceptorLazy.value.clearBackoff(SiteConfig.HOUSE_URL.toHostOrSelf())
+                }
+            },
+        )
+    }
+
+    override val houseSource: HouseSource?
+        get() = if (houseEnabled) bridgeHouseSourceLazy.value else null
 }

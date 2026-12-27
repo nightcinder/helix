@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -98,7 +102,7 @@ private fun HouseRooms(state: HouseUiState, house: HouseViewModel, everyRoom: Bo
     PanelPages(
         page = state.page,
         sameWhen = { it.id },
-        pageContent = { HousePage(it, onBack = house::closePage) },
+        pageContent = { HousePage(it, house = house, onBack = house::closePage) },
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val columns = ((maxWidth - RoomColumnGap) / (RoomColumnMinWidth + RoomColumnGap)).toInt()
@@ -133,29 +137,35 @@ private fun OneRoom(view: HouseView, roomOpen: Boolean) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { RoomContent(view, room) }
+            ) {
+                RoomContent(view, room)
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            }
         }
     }
 }
 
 @Composable
 private fun EveryRoom(view: HouseView, columns: Int) {
-    Row(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(RoomColumnGap),
-    ) {
-        houseColumns(view.state.rooms, columns).forEach { rooms ->
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RoomColumnGap)) {
-                rooms.forEach { room ->
-                    key(room.id) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) { RoomContent(view, room) }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(RoomColumnGap),
+        ) {
+            houseColumns(view.state.rooms, columns).forEach { rooms ->
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RoomColumnGap)) {
+                    rooms.forEach { room ->
+                        key(room.id) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) { RoomContent(view, room) }
+                        }
                     }
                 }
             }
         }
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
 

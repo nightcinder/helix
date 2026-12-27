@@ -64,6 +64,7 @@ class HomeRoutingPolicyAndNetworkTest {
         authentikUrl = "https://auth.example.com",
         prometheusUrl = "https://prometheus.example.com",
         grafanaUrl = "https://grafana.example.com",
+        houseUrl = "https://house.example.com",
     )
 
     private class FakeHomeTailnet(
@@ -100,6 +101,7 @@ class HomeRoutingPolicyAndNetworkTest {
             "auth.example.com",
             "prometheus.example.com",
             "grafana.example.com",
+            "house.example.com",
             "jellyfin.example.com",
             "www.youtube.com",
             "api.spotify.com",
@@ -125,6 +127,7 @@ class HomeRoutingPolicyAndNetworkTest {
             "auth.example.com",
             "prometheus.example.com",
             "grafana.example.com",
+            "house.example.com",
         )
         for (host in homeList) {
             assertEquals(
@@ -173,6 +176,7 @@ class HomeRoutingPolicyAndNetworkTest {
             assertEquals(ResolvedHomeRoute.PublicFallback, router.resolveForHost("auth.example.com"))
             assertEquals(ResolvedHomeRoute.Unavailable(reason), router.resolveForHost("prometheus.example.com"))
             assertEquals(ResolvedHomeRoute.Unavailable(reason), router.resolveForHost("grafana.example.com"))
+            assertEquals(ResolvedHomeRoute.Unavailable(reason), router.resolveForHost("house.example.com"))
             assertEquals(ResolvedHomeRoute.Direct, router.resolveForHost("jellyfin.example.com"))
         }
     }

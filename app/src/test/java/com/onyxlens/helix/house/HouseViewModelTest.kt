@@ -330,4 +330,168 @@ class HouseViewModelTest {
         assertEquals(1, house.reconnects)
         assertFalse(model.uiState.value.link == HouseLink.LIVE)
     }
+
+    @Test
+    fun dispatchPageCommand_reportsFailureAndClearsOnDismissOrClose() = runTest(dispatcher) {
+        val sent = mutableListOf<Pair<String, String>>()
+        var fail = true
+        val pageSource = object : HouseSource, HousePageSource {
+            override val state = kotlinx.coroutines.flow.MutableStateFlow<HouseState>(
+                HouseState.Live(emptyList()),
+            )
+            override val pageVariables = kotlinx.coroutines.flow.emptyFlow<HousePageVariable>()
+            override suspend fun set(id: String, value: HouseValue) = Unit
+            override fun reconnect() = Unit
+            override suspend fun loadPage(id: String) = HousePageDocument(id, "", emptyMap())
+            override suspend fun sendPageCommand(id: String, command: String) {
+                sent += id to command
+                if (fail) throw java.io.IOException("Bridge refused")
+            }
+        }
+        val model = HouseViewModel(pageSource, kotlinx.coroutines.flow.MutableStateFlow(true), store)
+        model.openPage("vac")
+        model.dispatchPageCommand("vac", "UI_START")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("vac" to "UI_START"), sent)
+        assertEquals("Bridge refused", model.pageCommandErrors.value["vac"])
+        model.clearPageCommandError("vac")
+        assertNull(model.pageCommandErrors.value["vac"])
+
+        model.dispatchPageCommand("vac", "UI_STOP")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("Bridge refused", model.pageCommandErrors.value["vac"])
+        model.closePage()
+        assertNull(model.pageCommandErrors.value["vac"])
+
+        fail = false
+        model.dispatchPageCommand("vac", "UI_DOCK")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertNull(model.pageCommandErrors.value["vac"])
+    }
+
+    @Test
+    fun drop_cancelsInFlightPageCommand_whileClosePageLetsItContinue() = runTest(dispatcher) {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var cancelled = false
+        val sent = mutableListOf<Pair<String, String>>()
+        val stateFlow = kotlinx.coroutines.flow.MutableStateFlow<HouseState>(HouseState.Live(emptyList()))
+        val pageSource = object : HouseSource, HousePageSource {
+            override val state = stateFlow
+            override val pageVariables = kotlinx.coroutines.flow.emptyFlow<HousePageVariable>()
+            override suspend fun set(id: String, value: HouseValue) = Unit
+            override fun reconnect() = Unit
+            override suspend fun loadPage(id: String) = HousePageDocument(id, "", emptyMap())
+            override suspend fun sendPageCommand(id: String, command: String) {
+                sent += id to command
+                started.complete(Unit)
+                try {
+                    gate.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelled = true
+                    throw e
+                }
+                throw java.io.IOException("Late failure")
+            }
+        }
+        val model = HouseViewModel(pageSource, kotlinx.coroutines.flow.MutableStateFlow(true), store)
+        model.openPage("vac")
+        model.dispatchPageCommand("vac", "UI_START")
+        dispatcher.scheduler.runCurrent()
+        assertTrue(started.isCompleted)
+
+        // Pressing Back / closePage lets the in-flight command continue.
+        model.closePage()
+        assertFalse(cancelled)
+
+        // House drop (Unreachable) cancels it and prevents late errors from entering the map.
+        stateFlow.value = HouseState.Unreachable()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(cancelled)
+        assertTrue(model.pageCommandErrors.value.isEmpty())
+    }
+
+    @Test
+    fun dispatchPageCommand_serializesPerPageInOrder_andDropCancelsQueued() = runTest(dispatcher) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val started = mutableListOf<String>()
+        val cancelled = mutableListOf<String>()
+        val stateFlow = MutableStateFlow<HouseState>(HouseState.Live(emptyList()))
+        val pageSource = object : HouseSource, HousePageSource {
+            override val state = stateFlow
+            override val pageVariables = kotlinx.coroutines.flow.emptyFlow<HousePageVariable>()
+            override suspend fun set(id: String, value: HouseValue) = Unit
+            override fun reconnect() = Unit
+            override suspend fun loadPage(id: String) = HousePageDocument(id, "", emptyMap())
+            override suspend fun sendPageCommand(id: String, command: String) {
+                started += command
+                try {
+                    gates[command]?.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelled += command
+                    throw e
+                }
+            }
+        }
+        val model = HouseViewModel(pageSource, MutableStateFlow(true), store)
+        val pickGate = CompletableDeferred<Unit>()
+        gates["UI_PICK"] = pickGate
+
+        model.dispatchPageCommand("vac", "UI_PICK")
+        model.dispatchPageCommand("vac", "UI_START")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(listOf("UI_PICK"), started)
+
+        pickGate.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("UI_PICK", "UI_START"), started)
+
+        val gateA = CompletableDeferred<Unit>()
+        gates["UI_A"] = gateA
+        model.dispatchPageCommand("vac", "UI_A")
+        model.dispatchPageCommand("vac", "UI_B")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(listOf("UI_PICK", "UI_START", "UI_A"), started)
+
+        stateFlow.value = HouseState.Unreachable()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("UI_A"), cancelled)
+        assertEquals(listOf("UI_PICK", "UI_START", "UI_A"), started)
+    }
+
+    @Test
+    fun dispatchPageCommand_dropsQueuedCommandsAfterFailure_butAllowsLaterCommands() = runTest(dispatcher) {
+        val pickGate = CompletableDeferred<Unit>()
+        val started = mutableListOf<String>()
+        val pageSource = object : HouseSource, HousePageSource {
+            override val state = MutableStateFlow<HouseState>(HouseState.Live(emptyList()))
+            override val pageVariables = kotlinx.coroutines.flow.emptyFlow<HousePageVariable>()
+            override suspend fun set(id: String, value: HouseValue) = Unit
+            override fun reconnect() = Unit
+            override suspend fun loadPage(id: String) = HousePageDocument(id, "", emptyMap())
+            override suspend fun sendPageCommand(id: String, command: String) {
+                started += command
+                if (command == "UI_PICK") {
+                    pickGate.await()
+                    throw java.io.IOException("Timeout")
+                }
+            }
+        }
+        val model = HouseViewModel(pageSource, MutableStateFlow(true), store)
+        model.dispatchPageCommand("vac", "UI_PICK")
+        model.dispatchPageCommand("vac", "UI_START")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(listOf("UI_PICK"), started)
+
+        pickGate.complete(Unit)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("UI_PICK"), started)
+        assertEquals("Timeout", model.pageCommandErrors.value["vac"])
+
+        // A command dispatched after the failure runs normally and clears the banner.
+        model.dispatchPageCommand("vac", "UI_RETRY")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("UI_PICK", "UI_RETRY"), started)
+        assertNull(model.pageCommandErrors.value["vac"])
+    }
 }

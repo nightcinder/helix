@@ -142,4 +142,239 @@ class OutpostReauthInterceptorTest {
         assertEquals(200 to "three", get())
         assertEquals(2, refreshes)
     }
+
+    @Test
+    fun perHostRefreshIsIsolatedAndBacksOffOnFailure() {
+        val serverB = MockWebServer()
+        serverB.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+        val urlA = server.url("/house").newBuilder().host("localhost").build()
+        val urlB = serverB.url("/api/hosts").newBuilder().host("127.0.0.1").build()
+        fun enqueueBounce(srv: MockWebServer, rd: String, okBody: String? = null) {
+            srv.enqueue(
+                MockResponse().setResponseCode(302)
+                    .setHeader("Location", "/outpost.goauthentik.io/start?rd=$rd"),
+            )
+            srv.enqueue(MockResponse().setResponseCode(200).setBody("<html>Authentik</html>"))
+            if (okBody != null) srv.enqueue(MockResponse().setResponseCode(200).setBody(okBody))
+        }
+        try {
+            val calls = mutableListOf<String>()
+            var resultA = false
+            val c = OkHttpClient.Builder().addInterceptor(
+                OutpostReauthInterceptor(
+                    protectedHosts = { setOf("localhost", "127.0.0.1") },
+                    authentikHost = { "auth.example.com" },
+                    refreshOutposts = { error("global refresh must not be called") },
+                    clock = { now },
+                    refreshForHost = { host ->
+                        calls += host
+                        if (host == "localhost") resultA else true
+                    },
+                ),
+            ).build()
+            fun fetch(url: okhttp3.HttpUrl) =
+                c.newCall(Request.Builder().url(url).build()).execute().use { it.body!!.string() }
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(listOf("localhost"), calls)
+            enqueueBounce(serverB, "b", "ok-b")
+            assertEquals("ok-b", fetch(urlB))
+            assertEquals(listOf("localhost", "127.0.0.1"), calls)
+            now += 15_000
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(2, calls.size)
+            now += 20_000
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(3, calls.size)
+            now += 40_000
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(3, calls.size)
+            resultA = true
+            now += 25_000
+            enqueueBounce(server, "a", "ok-a")
+            assertEquals("ok-a", fetch(urlA))
+            assertEquals(4, calls.size)
+        } finally {
+            serverB.shutdown()
+        }
+    }
+
+    @Test
+    fun slowRefreshOnOneHostDoesNotBlockAnotherHost() {
+        val serverB = MockWebServer()
+        serverB.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+        val urlA = server.url("/api/hosts").newBuilder().host("localhost").build()
+        val urlB = serverB.url("/house").newBuilder().host("127.0.0.1").build()
+        val enteredA = java.util.concurrent.CountDownLatch(1)
+        val releaseA = java.util.concurrent.CountDownLatch(1)
+        try {
+            server.enqueue(
+                MockResponse().setResponseCode(302)
+                    .setHeader("Location", "/outpost.goauthentik.io/start?rd=a"),
+            )
+            server.enqueue(MockResponse().setResponseCode(200).setBody("<html>Authentik</html>"))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("ok-a"))
+            serverB.enqueue(
+                MockResponse().setResponseCode(302)
+                    .setHeader("Location", "/outpost.goauthentik.io/start?rd=b"),
+            )
+            serverB.enqueue(MockResponse().setResponseCode(200).setBody("<html>Authentik</html>"))
+            serverB.enqueue(MockResponse().setResponseCode(200).setBody("ok-b"))
+
+            val c = OkHttpClient.Builder().addInterceptor(
+                OutpostReauthInterceptor(
+                    protectedHosts = { setOf("LOCALHOST", "127.0.0.1") },
+                    authentikHost = { "AUTH.EXAMPLE.COM" },
+                    refreshOutposts = { error("global refresh must not be called") },
+                    clock = { now },
+                    refreshForHost = { host ->
+                        if (host == "localhost") {
+                            enteredA.countDown()
+                            releaseA.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        }
+                        true
+                    },
+                ),
+            ).build()
+
+            var bodyA = ""
+            val threadA = Thread {
+                bodyA = c.newCall(Request.Builder().url(urlA).build()).execute().use { it.body!!.string() }
+            }
+            threadA.start()
+            org.junit.Assert.assertTrue(enteredA.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            // Host B must complete immediately while Host A is blocked in refresh.
+            val bodyB = c.newCall(Request.Builder().url(urlB).build()).execute().use { it.body!!.string() }
+            assertEquals("ok-b", bodyB)
+
+            releaseA.countDown()
+            threadA.join(5_000)
+            assertEquals("ok-a", bodyA)
+        } finally {
+            releaseA.countDown()
+            serverB.shutdown()
+        }
+    }
+
+    @Test
+    fun clearBackoffAndBackwardClockJumpAllowImmediateRetry() {
+        var calls = 0
+        var ok = false
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val interceptor = OutpostReauthInterceptor(
+            protectedHosts = { setOf(server.hostName) },
+            authentikHost = { "auth.example.com" },
+            refreshOutposts = {
+                calls++
+                if (calls == 2) {
+                    entered.countDown()
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                ok
+            },
+            clock = { now },
+        )
+        val c = OkHttpClient.Builder().addInterceptor(interceptor).build()
+        fun enqueueBounce(okBody: String? = null) {
+            server.enqueue(
+                MockResponse().setResponseCode(302)
+                    .setHeader("Location", "/outpost.goauthentik.io/start?rd=x"),
+            )
+            server.enqueue(MockResponse().setResponseCode(200).setBody("<html>Authentik</html>"))
+            if (okBody != null) server.enqueue(MockResponse().setResponseCode(200).setBody(okBody))
+        }
+        fun fetch() = c.newCall(Request.Builder().url(server.url("/house")).build()).execute()
+            .use { it.body!!.string() }
+
+        // First failure triggers backoff; clearBackoff allows immediate retry.
+        enqueueBounce()
+        fetch()
+        assertEquals(1, calls)
+        interceptor.clearBackoff(server.hostName)
+
+        // Second failure is in flight when clearBackoff fires: its failure must not reinstate backoff.
+        enqueueBounce()
+        val t = Thread { fetch() }
+        t.start()
+        org.junit.Assert.assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        interceptor.clearBackoff()
+        release.countDown()
+        t.join(5_000)
+        assertEquals(2, calls)
+
+        ok = true
+        enqueueBounce("recovered")
+        assertEquals("recovered", fetch())
+        assertEquals(3, calls)
+
+        // Backward clock jump must not freeze reuse/backoff window.
+        now -= 60_000
+        enqueueBounce("after-clock-jump")
+        assertEquals("after-clock-jump", fetch())
+        assertEquals(4, calls)
+    }
+
+    @Test
+    fun clearBackoffResetsFailureEscalationAndIsNotSwallowedBySuccess() {
+        var calls = 0
+        var ok = false
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val interceptor = OutpostReauthInterceptor(
+            protectedHosts = { setOf(server.hostName) },
+            authentikHost = { "auth.example.com" },
+            refreshOutposts = {
+                calls++
+                if (calls == 4) {
+                    entered.countDown()
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                ok
+            },
+            clock = { now },
+        )
+        val c = OkHttpClient.Builder().addInterceptor(interceptor).build()
+        fun enqueueBounce(okBody: String? = null) {
+            server.enqueue(
+                MockResponse().setResponseCode(302)
+                    .setHeader("Location", "/outpost.goauthentik.io/start?rd=x"),
+            )
+            server.enqueue(MockResponse().setResponseCode(200).setBody("<html>Authentik</html>"))
+            if (okBody != null) server.enqueue(MockResponse().setResponseCode(200).setBody(okBody))
+        }
+        fun fetch() = c.newCall(Request.Builder().url(server.url("/house")).build()).execute()
+            .use { it.body!!.string() }
+
+        // Escalate failure count twice (30s -> 60s backoff).
+        enqueueBounce(); fetch()
+        now += 30_000
+        enqueueBounce(); fetch()
+        assertEquals(2, calls)
+
+        // clearBackoff() must reset consecutiveFailures so the next failure uses 30s, not 120s.
+        interceptor.clearBackoff(server.hostName)
+        enqueueBounce(); fetch()
+        assertEquals(3, calls)
+        now += 30_000
+
+        // Concurrent clearBackoff() during a succeeding refresh must not be swallowed (e.g., signOut()).
+        ok = true
+        enqueueBounce("ok-during-reset")
+        val t = Thread { fetch() }
+        t.start()
+        org.junit.Assert.assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        interceptor.clearBackoff()
+        release.countDown()
+        t.join(5_000)
+        assertEquals(4, calls)
+
+        enqueueBounce("after-concurrent-reset")
+        assertEquals("after-concurrent-reset", fetch())
+        assertEquals(5, calls)
+    }
 }

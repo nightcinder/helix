@@ -4,7 +4,7 @@ Helix signs in like this:
 
 1. **Passkey** against an Authentik flow (native Android Credential Manager, no browser).
 2. **Proxy outposts:** with the Authentik session, Helix collects the `authentik_proxy_*` cookies for
-   Termix. Helix also tries to sign in to Prometheus and Grafana if you configure them.
+   Termix. Helix also tries to sign in to Prometheus, Grafana and House if you configure them.
 3. **Termix OIDC:** Helix starts Termix's OIDC login (`/users/auth/oidc/start`), Authentik completes it,
    and Termix returns its session token to `termix-mobile://oidc-callback`.
 4. **Termix data unlock** is checked before the terminal and file views open.
@@ -79,8 +79,8 @@ Each key you install with (debug, release) needs its own entry in both places.
 
 - Put **Termix** behind an Authentik **proxy provider** (forward auth with an outpost).
   Helix starts the outpost login at `/outpost.goauthentik.io/start`.
-- Prometheus and Grafana are optional. If used, put Prometheus behind a proxy provider and give Grafana a
-  generic OAuth (OIDC) login through Authentik.
+- Prometheus, Grafana and House are optional. If used, put Prometheus and House behind proxy providers and
+  give Grafana a generic OAuth (OIDC) login through Authentik.
 - Set the authorization flows of these providers to **implicit consent**, so Helix never stops on a consent
   page.
 - For a sign-in that lasts like other apps, give the passkey flow's User Login stage a long session
@@ -118,7 +118,7 @@ Hosts, Wake-on-LAN devices and Docker access all come from Termix, so add your h
 
 ## Off-LAN home access (embedded Tailscale)
 
-To send Termix, Authentik API calls, Prometheus and Grafana through Helix's embedded Tailscale node when
+To send Termix, Authentik API calls, Prometheus, Grafana and House through Helix's embedded Tailscale node when
 off-LAN:
 
 - Put the host running your reverse proxy (for example Traefik) on your tailnet and ensure TCP port 443
@@ -127,7 +127,7 @@ off-LAN:
   MagicDNS short name) at build time.
 - Helix keeps the real service hostnames, TLS SNI and certificate checks on the tailnet path, so your
   reverse proxy routes requests using the same host rules and TLS certificates as on the LAN.
-- If your reverse proxy restricts Prometheus and Grafana by client IP allowlist, include the Tailscale
+- If your reverse proxy restricts Prometheus, Grafana or House by client IP allowlist, include the Tailscale
   CGNAT range (`100.64.0.0/10`) alongside your LAN subnets so requests arriving from the tailnet node are
   accepted.
 - Keep Authentik publicly reachable. Android Credential Manager (`/.well-known/assetlinks.json`) and any
@@ -145,3 +145,17 @@ off-LAN:
 
 Use `HELIX_HOST_ALIASES` to tell Helix which Prometheus instances and alert labels belong to which Termix
 host.
+
+## House (optional)
+
+Set `HELIX_HOUSE_URL` at build time to connect Helix's House window to `c4-bridge` `/house` endpoints:
+
+- Put the House hostname behind an Authentik **proxy provider** with **implicit consent** so outpost cookie
+  refreshes at `/outpost.goauthentik.io/start?rd=https://<house-host>/house` complete without a browser prompt.
+  Route `/outpost.goauthentik.io/` on the House hostname to the outpost before applying forward auth.
+- Restrict the House router to your LAN and Tailscale subnets (`100.64.0.0/10`); House has no public-HTTPS
+  fallback when `HELIX_TAILNET_HOME_HOST` is set and the Tailscale node is unavailable (with
+  `HELIX_TAILNET_HOME_HOST` blank, House connects directly, for example over your own VPN).
+- Inject `c4-bridge`'s scoped `C4_BRIDGE_HELIX_TOKEN` at the reverse proxy (as `Authorization: Bearer <token>`).
+  Helix never stores or sends that bridge token directly — authentication from the app is the Authentik
+  passkey session cookie only.

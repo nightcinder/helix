@@ -1,13 +1,11 @@
 package com.onyxlens.helix.house
 
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * What the House window needs from a house, and all it knows about one: what is there, and "set this".
- *
- * This is not a contract with a server. Only the sample house of test mode implements it. The work that connects a
- * real house decides how that is done, and may change everything in this file.
  */
 interface HouseSource {
     /** The last thing the house itself said. Never a guess about what a command will do. */
@@ -21,6 +19,29 @@ interface HouseSource {
 
     /** Tries again after [HouseState.Unreachable]. */
     fun reconnect()
+}
+
+/** Self-contained driver HTML page and its initial Control4 variable snapshot. */
+@Immutable
+data class HousePageDocument(
+    val id: String,
+    val html: String,
+    val variables: Map<String, String>,
+)
+
+/** Live update for one variable on an open driver page. */
+@Immutable
+data class HousePageVariable(
+    val pageId: String,
+    val name: String,
+    val value: String,
+)
+
+/** Optional capability implemented by a [HouseSource] that serves driver web pages over the bridge. */
+interface HousePageSource {
+    suspend fun loadPage(id: String): HousePageDocument
+    suspend fun sendPageCommand(id: String, command: String)
+    val pageVariables: Flow<HousePageVariable>
 }
 
 sealed interface HouseState {
@@ -137,6 +158,7 @@ sealed interface HouseTile {
         override val name: String,
         val note: String? = null,
         val cameras: List<String> = emptyList(),
+        val hasWebPage: Boolean = false,
     ) : HouseTile {
         override val value: HouseValue? get() = null
     }
