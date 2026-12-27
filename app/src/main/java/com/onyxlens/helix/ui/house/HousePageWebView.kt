@@ -224,6 +224,10 @@ private fun createHouseWebViewHolder(
     val activePort = AtomicReference<WebMessagePort?>(null)
     val destroyed = AtomicBoolean(false)
     val wv = WebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
         setBackgroundColor(Color.TRANSPARENT)
         settings.apply {
             javaScriptEnabled = true

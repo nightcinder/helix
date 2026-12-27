@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -39,7 +40,7 @@ class HouseViewModel(
     val pageCommandErrors: StateFlow<Map<String, String>> = _pageCommandErrors.asStateFlow()
 
     private val pageWork = SupervisorJob(viewModelScope.coroutineContext[Job])
-    private val pageLocks = ConcurrentHashMap<String, Mutex>()
+    private val pageQueues = ConcurrentHashMap<String, PageCommandQueue>()
 
     val commands = HouseCommands(source, _uiState, viewModelScope)
     val lights = HouseLights(_uiState, commands)
@@ -108,14 +109,16 @@ class HouseViewModel(
         val pages = pageSource ?: return
         if (_uiState.value.link != HouseLink.LIVE) return
         clearPageCommandError(id)
-        val pageLock = pageLocks.computeIfAbsent(id) { Mutex() }
+        val queue = pageQueues.computeIfAbsent(id) { PageCommandQueue() }
+        val seenFailures = queue.failures.get()
         viewModelScope.launch(pageWork) {
-            pageLock.withLock {
+            queue.lock.withLock {
                 coroutineContext.ensureActive()
-                if (_uiState.value.link != HouseLink.LIVE) return@withLock
+                if (_uiState.value.link != HouseLink.LIVE || queue.failures.get() != seenFailures) return@withLock
                 val err = sendPageCommandOrError(pages, id, command)
                 coroutineContext.ensureActive()
                 if (err != null && _uiState.value.link == HouseLink.LIVE) {
+                    queue.failures.incrementAndGet()
                     _pageCommandErrors.update { it + (id to err) }
                 }
             }
@@ -141,6 +144,11 @@ class HouseViewModel(
         }
     }
 }
+
+private class PageCommandQueue(
+    val lock: Mutex = Mutex(),
+    val failures: AtomicLong = AtomicLong(0L),
+)
 
 private suspend fun sendPageCommandOrError(
     pages: HousePageSource,

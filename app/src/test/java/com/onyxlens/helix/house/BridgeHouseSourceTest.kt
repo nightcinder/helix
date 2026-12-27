@@ -383,4 +383,32 @@ class BridgeHouseSourceTest {
             other.shutdown()
         }
     }
+
+    @Test
+    fun missingTileState_dropsDoorAndStepper_andMarksLevelNotAnswering() = runBlocking {
+        val snapshot = """
+            {
+              "type": "snapshot",
+              "updatedAtMs": 123,
+              "rooms": [
+                {
+                  "id": "studio",
+                  "name": "Studio",
+                  "tiles": [
+                    {"type": "level", "id": "lamp", "name": "Lamp", "answers": true},
+                    {"type": "stepper", "id": "heat", "name": "Heat", "min": 55, "max": 85},
+                    {"type": "door", "id": "door", "name": "Door", "kind": "lock"}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        server.enqueue(wsResponse { ws -> ws.send(snapshot) })
+        val source = makeSource(MutableStateFlow(true), delays = listOf(10_000L))
+        val live = withTimeout(5_000) { source.state.first { it is HouseState.Live } as HouseState.Live }
+        val tiles = live.rooms.first().tiles
+        assertEquals(listOf("lamp"), tiles.map { it.id })
+        val lamp = tiles.first() as HouseTile.Level
+        assertTrue(!lamp.answers)
+    }
 }

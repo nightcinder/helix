@@ -436,13 +436,15 @@ private fun parseLevelTile(obj: JsonObject, id: String, name: String): HouseTile
         "curtain" -> LevelKind.CURTAIN
         else -> LevelKind.WARM_LAMP
     }
+    val rawPercent = (obj["percent"] as? JsonPrimitive)?.intOrNull
+    val reportedAnswers = (obj["answers"] as? JsonPrimitive)?.booleanOrNull ?: true
     return HouseTile.Level(
         id = id,
         name = name,
-        percent = ((obj["percent"] as? JsonPrimitive)?.intOrNull ?: 0).coerceIn(0, MAX_LEVEL_PERCENT),
+        percent = (rawPercent ?: 0).coerceIn(0, MAX_LEVEL_PERCENT),
         kind = kind,
         dimmable = (obj["dimmable"] as? JsonPrimitive)?.booleanOrNull ?: true,
-        answers = (obj["answers"] as? JsonPrimitive)?.booleanOrNull ?: true,
+        answers = rawPercent != null && reportedAnswers,
         note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
     )
 }
@@ -450,14 +452,16 @@ private fun parseLevelTile(obj: JsonObject, id: String, name: String): HouseTile
 private fun parseStepperTile(obj: JsonObject, id: String, name: String): HouseTile.Stepper? {
     val min = (obj["min"] as? JsonPrimitive)?.intOrNull
     val max = (obj["max"] as? JsonPrimitive)?.intOrNull
-    return if (min == null || max == null || min > max) {
+    val number = (obj["number"] as? JsonPrimitive)?.intOrNull
+    val range = if (min != null && max != null && min <= max) min..max else null
+    return if (range == null || number == null) {
         null
     } else {
         HouseTile.Stepper(
             id = id,
             name = name,
-            number = ((obj["number"] as? JsonPrimitive)?.intOrNull ?: min).coerceIn(min, max),
-            range = min..max,
+            number = number.coerceIn(range.first, range.last),
+            range = range,
             step = ((obj["step"] as? JsonPrimitive)?.intOrNull ?: 1).coerceAtLeast(1),
             unit = (obj["unit"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
@@ -465,13 +469,14 @@ private fun parseStepperTile(obj: JsonObject, id: String, name: String): HouseTi
     }
 }
 
-private fun parseDoorTile(obj: JsonObject, id: String, name: String): HouseTile.Door {
+private fun parseDoorTile(obj: JsonObject, id: String, name: String): HouseTile.Door? {
+    val shut = (obj["shut"] as? JsonPrimitive)?.booleanOrNull ?: return null
     val kind = if ((obj["kind"] as? JsonPrimitive)?.contentOrNull == "lock") DoorKind.LOCK else DoorKind.DOOR
     return HouseTile.Door(
         id = id,
         name = name,
         kind = kind,
-        shut = (obj["shut"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        shut = shut,
         note = (obj["note"] as? JsonPrimitive)?.contentOrNull,
         warning = (obj["warning"] as? JsonPrimitive)?.booleanOrNull ?: false,
     )
