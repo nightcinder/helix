@@ -75,6 +75,7 @@ class AuthentikPasskeyAuthManager(
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val mutex = Mutex()
+    private val houseOutpostMutex = Mutex()
     private val _state = MutableStateFlow(AuthSessionState())
     override val sessionState: StateFlow<AuthSessionState> = _state.asStateFlow()
 
@@ -130,6 +131,31 @@ class AuthentikPasskeyAuthManager(
             refreshStatuses()
             _state.value
         }
+    }
+
+    /**
+     * Refreshes only the House outpost cookie under its own mutex so Termix outages never block House
+     * and failures never re-emit app-wide [sessionState] or reload unrelated dashboard data.
+     */
+    suspend fun refreshHouseOutpostCookie(force: Boolean): Boolean = houseOutpostMutex.withLock {
+        val cfg = session.config()
+        val houseBase = cfg.houseBaseUrl.trim().trimEnd('/')
+        if (houseBase.isEmpty()) return@withLock false
+        if (cookieJar.findCookie(cfg.authentikBaseUrl.toHostOrSelf(), "authentik_session") == null) {
+            return@withLock false
+        }
+        val host = houseBase.toHostOrSelf()
+        val metaKey = "outpost_$host"
+        val prevStamp = session.getMeta(metaKey)
+        if (force) session.putMeta(metaKey, "")
+        establishBestEffortOutpost(cfg, houseBase, "House", force, rdPath = "/house")
+        val freshStamp = session.getMeta(metaKey)
+        val ok = cookieJar.findCookie(host, "authentik_proxy_") != null &&
+            (!force || !freshStamp.isNullOrEmpty())
+        if (!ok && force && !prevStamp.isNullOrEmpty()) {
+            session.putMeta(metaKey, prevStamp)
+        }
+        ok
     }
 
     override suspend fun checkDataStatus(): Result<DataStatus> = mutex.withLock {

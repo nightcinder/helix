@@ -194,16 +194,24 @@ class DefaultAppContainer(
     }
 
     private val outpostReauthInterceptor: OutpostReauthInterceptor by lazy {
+        val houseHost = SiteConfig.HOUSE_URL.toHostOrSelf()
         OutpostReauthInterceptor(
             protectedHosts = {
                 setOfNotNull(
                     sessionStore.config().termixBaseUrl.toHostOrSelf().takeIf { it.isNotBlank() },
-                    SiteConfig.HOUSE_URL.toHostOrSelf().takeIf { it.isNotBlank() },
+                    houseHost.takeIf { it.isNotBlank() },
                 )
             },
             authentikHost = { sessionStore.config().authentikBaseUrl.toHostOrSelf() },
             refreshOutposts = {
                 runBlocking { authentikPasskeyAuthManager.refreshOutpostCookies(force = true).isSuccess }
+            },
+            refreshForHost = { host ->
+                if (houseHost.isNotBlank() && host == houseHost) {
+                    runBlocking { authentikPasskeyAuthManager.refreshHouseOutpostCookie(force = true) }
+                } else {
+                    runBlocking { authentikPasskeyAuthManager.refreshOutpostCookies(force = true).isSuccess }
+                }
             },
         )
     }

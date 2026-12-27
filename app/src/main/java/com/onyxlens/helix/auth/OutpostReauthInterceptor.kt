@@ -7,33 +7,37 @@ import okhttp3.Response
 /**
  * Renews expired Authentik proxy-outpost cookies without user interaction and retries the request once.
  *
- * Termix sits behind Authentik forward auth. Its `authentik_proxy_*` cookies expire after a
+ * Protected hosts sit behind Authentik forward auth. Their `authentik_proxy_*` cookies expire after a
  * few hours, while the `authentik_session` cookie lasts much longer. Once the outpost cookie is gone, the proxy
  * answers every request with a redirect to the outpost start page, which ends on an Authentik HTML page, so API
- * calls failed with a parse error until the user signed in again. With a valid `authentik_session`,
- * [refreshOutposts] (`AuthManager.refreshOutpostCookies(force = true)`) issues new outpost cookies. That needs no
- * passkey prompt as long as the proxy providers use an implicit-consent authorization flow (docs/server-setup.md);
- * a provider whose authorization flow re-checks the passkey would show the Credential Manager prompt here.
+ * calls failed with a parse error until the user signed in again.
  *
- * Concurrent bounces wait on one lock and share a single refresh; a refresh already running in the auth manager
- * (for example the one on resume) is waited for by the auth manager's own lock.
+ * Concurrent bounces for the same host wait on one lock and share a single refresh, with per-host reuse and
+ * exponential backoff on failures so a broken provider never loops full sign-in across unrelated hosts.
  *
  * Only installed on the app's shared client. The auth manager builds its own client without it, so the refresh
  * requests never come back through here.
  */
 class OutpostReauthInterceptor(
-    /** Hosts behind Authentik forward auth (Termix). */
+    /** Hosts behind Authentik forward auth (Termix, House). */
     private val protectedHosts: () -> Set<String>,
     /** Authentik's own host. */
     private val authentikHost: () -> String,
     /** Blocking outpost-cookie refresh; true when new cookies were issued. */
     private val refreshOutposts: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Optional per-host refresh override so one host's bounce does not re-auth unrelated hosts. */
+    private val refreshForHost: ((String) -> Boolean)? = null,
 ) : Interceptor {
 
+    private data class HostRefreshState(
+        val lastAttemptAtMs: Long,
+        val lastOk: Boolean,
+        val consecutiveFailures: Int,
+    )
+
     private val lock = Any()
-    private var lastRefreshAtMs = 0L
-    private var lastRefreshOk = false
+    private val hostStates = mutableMapOf<String, HostRefreshState>()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -44,8 +48,8 @@ class OutpostReauthInterceptor(
         // A one-shot body (a stream) cannot be sent twice; let the caller see the failure.
         if (request.body?.isOneShot() == true) return response
 
+        if (!refreshOnce(request.url.host)) return response
         response.close()
-        refreshOnce()
         return chain.proceed(request)
     }
 
@@ -71,17 +75,33 @@ class OutpostReauthInterceptor(
     private fun isAuthUrl(url: HttpUrl): Boolean =
         url.host == authentikHost() || url.encodedPath.startsWith(OUTPOST_PATH_PREFIX)
 
-    /** Single-flight: concurrent bounces share one refresh, and a recent result is reused. */
-    private fun refreshOnce(): Boolean = synchronized(lock) {
+    /** Single-flight per host: concurrent bounces share one refresh, with backoff on repeated failures. */
+    private fun refreshOnce(host: String): Boolean = synchronized(lock) {
         val now = clock()
-        if (lastRefreshAtMs != 0L && now - lastRefreshAtMs < REUSE_WINDOW_MS) return lastRefreshOk
-        lastRefreshOk = runCatching { refreshOutposts() }.getOrDefault(false)
-        lastRefreshAtMs = clock()
-        lastRefreshOk
+        val prev = hostStates[host]
+        val cooldown = if (prev != null && !prev.lastOk) {
+            backoffFor(prev.consecutiveFailures)
+        } else {
+            REUSE_WINDOW_MS
+        }
+        if (prev != null && prev.lastAttemptAtMs != 0L && now - prev.lastAttemptAtMs < cooldown) {
+            return prev.lastOk
+        }
+        val ok = runCatching { refreshForHost?.invoke(host) ?: refreshOutposts() }.getOrDefault(false)
+        val failures = if (ok) 0 else (prev?.consecutiveFailures ?: 0) + 1
+        hostStates[host] = HostRefreshState(lastAttemptAtMs = clock(), lastOk = ok, consecutiveFailures = failures)
+        ok
+    }
+
+    private fun backoffFor(failures: Int): Long {
+        val shift = (failures - 1).coerceIn(0, MAX_BACKOFF_SHIFT)
+        return (REUSE_WINDOW_MS shl shift).coerceAtMost(MAX_FAILURE_BACKOFF_MS)
     }
 
     companion object {
         const val OUTPOST_PATH_PREFIX = "/outpost.goauthentik.io/"
         const val REUSE_WINDOW_MS = 30_000L
+        const val MAX_FAILURE_BACKOFF_MS = 300_000L
+        private const val MAX_BACKOFF_SHIFT = 4
     }
 }

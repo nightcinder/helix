@@ -3,6 +3,8 @@ package com.onyxlens.helix.house
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +28,9 @@ class HouseViewModel(
     private val _uiState = MutableStateFlow(HouseUiState())
     val uiState: StateFlow<HouseUiState> = _uiState.asStateFlow()
 
+    private val _pageCommandErrors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pageCommandErrors: StateFlow<Map<String, String>> = _pageCommandErrors.asStateFlow()
+
     val commands = HouseCommands(source, _uiState, viewModelScope)
     val lights = HouseLights(_uiState, commands)
 
@@ -35,23 +40,20 @@ class HouseViewModel(
             _uiState.update { if (it.pickedRoomId == null) it.copy(pickedRoomId = stored) else it }
         }
         viewModelScope.launch {
-            combine(signedIn, source.state) { isSignedIn, state -> state.takeIf { isSignedIn } }.collect(::onState)
-        }
-    }
-
-    /** Null: signed out. */
-    private fun onState(state: HouseState?) {
-        when (state) {
-            is HouseState.Live -> {
-                lights.remember(state.rooms)
-                _uiState.update { it.withReport(state.rooms) }
-            }
-            is HouseState.Unreachable -> drop(HouseLink.UNREACHABLE, state.lastUpdateMs)
-            HouseState.Connecting -> drop(HouseLink.CONNECTING)
-            null -> {
-                lights.forget()
-                drop(HouseLink.CONNECTING)
-                _uiState.update { it.copy(roomOpen = false) }
+            combine(signedIn, source.state) { isSignedIn, state -> state.takeIf { isSignedIn } }.collect { state ->
+                when (state) {
+                    is HouseState.Live -> {
+                        lights.remember(state.rooms)
+                        _uiState.update { it.withReport(state.rooms) }
+                    }
+                    is HouseState.Unreachable -> drop(HouseLink.UNREACHABLE, state.lastUpdateMs)
+                    HouseState.Connecting -> drop(HouseLink.CONNECTING)
+                    null -> {
+                        lights.forget()
+                        drop(HouseLink.CONNECTING)
+                        _uiState.update { it.copy(roomOpen = false) }
+                    }
+                }
             }
         }
     }
@@ -59,6 +61,7 @@ class HouseViewModel(
     /** Everything that was on screen or on its way ends here. Nothing of it is sent later. */
     private fun drop(link: HouseLink, lastUpdateMs: Long? = null) {
         commands.cancelAll()
+        _pageCommandErrors.value = emptyMap()
         _uiState.update { it.withoutHouse(link, lastUpdateMs) }
     }
 
@@ -75,7 +78,10 @@ class HouseViewModel(
 
     fun openPage(id: String) = _uiState.update { it.copy(pageId = id, askingId = null) }
 
-    fun closePage() = _uiState.update { it.copy(pageId = null) }
+    fun closePage() {
+        _uiState.value.pageId?.let(::clearPageCommandError)
+        _uiState.update { it.copy(pageId = null) }
+    }
 
     fun reconnect() {
         if (_uiState.value.link == HouseLink.UNREACHABLE) source.reconnect()
@@ -86,9 +92,23 @@ class HouseViewModel(
         return pages.loadPage(id)
     }
 
-    suspend fun sendPageCommand(id: String, command: String) {
-        val pages = pageSource ?: error("House pages are not supported by this source.")
-        pages.sendPageCommand(id, command)
+    /** Sends a driver page command in [viewModelScope] so pressing Back does not cancel an in-flight command. */
+    fun dispatchPageCommand(id: String, command: String) {
+        val pages = pageSource ?: return
+        clearPageCommandError(id)
+        viewModelScope.launch {
+            try {
+                pages.sendPageCommand(id, command)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                _pageCommandErrors.update { it + (id to (e.message ?: "Command didn't reach the house.")) }
+            }
+        }
+    }
+
+    fun clearPageCommandError(id: String) {
+        _pageCommandErrors.update { it - id }
     }
 
     fun pageVariables(id: String): Flow<HousePageVariable> =

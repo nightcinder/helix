@@ -142,4 +142,63 @@ class OutpostReauthInterceptorTest {
         assertEquals(200 to "three", get())
         assertEquals(2, refreshes)
     }
+
+    @Test
+    fun perHostRefreshIsIsolatedAndBacksOffOnFailure() {
+        val serverB = MockWebServer()
+        serverB.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+        val urlA = server.url("/house").newBuilder().host("localhost").build()
+        val urlB = serverB.url("/api/hosts").newBuilder().host("127.0.0.1").build()
+        fun enqueueBounce(srv: MockWebServer, rd: String, okBody: String? = null) {
+            srv.enqueue(
+                MockResponse().setResponseCode(302)
+                    .setHeader("Location", "/outpost.goauthentik.io/start?rd=$rd"),
+            )
+            srv.enqueue(MockResponse().setResponseCode(200).setBody("<html>Authentik</html>"))
+            if (okBody != null) srv.enqueue(MockResponse().setResponseCode(200).setBody(okBody))
+        }
+        try {
+            val calls = mutableListOf<String>()
+            var resultA = false
+            val c = OkHttpClient.Builder().addInterceptor(
+                OutpostReauthInterceptor(
+                    protectedHosts = { setOf("localhost", "127.0.0.1") },
+                    authentikHost = { "auth.example.com" },
+                    refreshOutposts = { error("global refresh must not be called") },
+                    clock = { now },
+                    refreshForHost = { host ->
+                        calls += host
+                        if (host == "localhost") resultA else true
+                    },
+                ),
+            ).build()
+            fun fetch(url: okhttp3.HttpUrl) =
+                c.newCall(Request.Builder().url(url).build()).execute().use { it.body!!.string() }
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(listOf("localhost"), calls)
+            enqueueBounce(serverB, "b", "ok-b")
+            assertEquals("ok-b", fetch(urlB))
+            assertEquals(listOf("localhost", "127.0.0.1"), calls)
+            now += 15_000
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(2, calls.size)
+            now += 20_000
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(3, calls.size)
+            now += 40_000
+            enqueueBounce(server, "a")
+            fetch(urlA)
+            assertEquals(3, calls.size)
+            resultA = true
+            now += 25_000
+            enqueueBounce(server, "a", "ok-a")
+            assertEquals("ok-a", fetch(urlA))
+            assertEquals(4, calls.size)
+        } finally {
+            serverB.shutdown()
+        }
+    }
 }

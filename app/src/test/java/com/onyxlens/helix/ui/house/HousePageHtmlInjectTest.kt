@@ -8,23 +8,27 @@ import org.junit.Test
 class HousePageHtmlInjectTest {
 
     @Test
-    fun injectC4Shim_insertsAfterLowerAndUpperHeadTags() {
-        val lower = "<!doctype html><html><head><title>Test</title></head><body></body></html>"
-        val outLower = injectC4Shim(lower)
-        assertTrue(outLower.indexOf("<head>") < outLower.indexOf("window.C4"))
-        assertTrue(outLower.indexOf("window.C4") < outLower.indexOf("<title>"))
+    fun injectC4Shim_prependsDoctypeCspAndShimEvenWithHeadInCommentOrUppercase() {
+        val commented = """<!-- <head> --><html><head><title>Test</title></head><body></body></html>"""
+        val outCommented = injectC4Shim(commented)
+        assertTrue(outCommented.startsWith("<!DOCTYPE html>\n"))
+        assertTrue(outCommented.contains("Content-Security-Policy"))
+        assertTrue(outCommented.indexOf("window.C4") < outCommented.indexOf("<!-- <head> -->"))
 
-        val upper = """<html><HEAD lang="en"><meta charset="utf-8"></HEAD><body></body></html>"""
-        val outUpper = injectC4Shim(upper)
-        assertTrue(outUpper.indexOf("""<HEAD lang="en">""") < outUpper.indexOf("window.C4"))
-        assertTrue(outUpper.indexOf("window.C4") < outUpper.indexOf("<meta"))
+        val withDoctype = """<!doctype html><html><HEAD lang="en"><meta charset="utf-8"></HEAD><body></body></html>"""
+        val outDoctype = injectC4Shim(withDoctype)
+        assertTrue(outDoctype.startsWith("<!DOCTYPE html>\n"))
+        assertFalse(outDoctype.contains("<!doctype html>"))
+        assertTrue(outDoctype.indexOf("window.C4") < outDoctype.indexOf("""<html>"""))
     }
 
     @Test
-    fun injectC4Shim_prependsWhenNoHeadTagPresent() {
+    fun injectC4Shim_prependsDoctypeCspAndShimWhenNoHeadTagPresent() {
         val bare = "<body><p>Hello</p></body>"
         val out = injectC4Shim(bare)
-        assertTrue(out.startsWith("<script>"))
+        assertTrue(out.startsWith("<!DOCTYPE html>\n"))
+        assertTrue(out.contains("Content-Security-Policy"))
+        assertTrue(out.contains("RTCPeerConnection"))
         assertTrue(out.contains("window.C4"))
         assertTrue(out.endsWith(bare))
     }

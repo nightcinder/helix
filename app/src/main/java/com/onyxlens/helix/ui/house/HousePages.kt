@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.house.HousePageDocument
 import com.onyxlens.helix.house.HouseTile
 import com.onyxlens.helix.house.HouseViewModel
@@ -89,12 +90,38 @@ private fun LiveDriverPage(page: HouseTile.Page, house: HouseViewModel) {
             }
         is PageLoadState.Loaded -> {
             val updates = remember(house, page.id) { house.pageVariables(page.id) }
-            HousePageWebView(
-                document = current.document,
-                onCommand = { cmd -> house.sendPageCommand(page.id, cmd) },
-                variableUpdates = updates,
-                modifier = Modifier.fillMaxSize(),
-            )
+            val cmdErrors by house.pageCommandErrors.collectAsStateWithLifecycle()
+            val cmdError = cmdErrors[page.id]
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (cmdError != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            cmdError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HelixButton(
+                            "Dismiss",
+                            { house.clearPageCommandError(page.id) },
+                            variant = HelixButtonVariant.Secondary,
+                        )
+                    }
+                }
+                HousePageWebView(
+                    document = current.document,
+                    onCommand = { cmd -> house.dispatchPageCommand(page.id, cmd) },
+                    variableUpdates = updates,
+                    onRendererGone = { state = PageLoadState.Failed("Page renderer stopped.") },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
         }
     }
 }

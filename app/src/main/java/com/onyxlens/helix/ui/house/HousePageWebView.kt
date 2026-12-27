@@ -6,6 +6,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebMessage
 import android.webkit.WebMessagePort
 import android.webkit.WebResourceRequest
@@ -18,7 +20,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,12 +27,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.onyxlens.helix.house.HousePageDocument
 import com.onyxlens.helix.house.HousePageVariable
 import java.io.ByteArrayInputStream
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -43,13 +42,22 @@ private const val CHANNEL_INIT_MSG = "__helixC4Init"
 private const val MAX_COMMAND_LENGTH = 128
 private const val MAX_QUEUED_MESSAGES = 64
 private const val HTTP_FORBIDDEN = 403
-private val HEAD_TAG_REGEX = Regex("<head(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+private val LEADING_DOCTYPE_REGEX = Regex("""^\uFEFF?\s*(<!doctype\s[^>]*>)?""", RegexOption.IGNORE_CASE)
 private val HOUSE_PAGE_URI = Uri.parse(HOUSE_PAGE_ORIGIN)
+
+private const val CSP_META =
+    """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; """ +
+        """script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; """ +
+        """form-action 'none'">"""
 
 private val C4_SHIM_SCRIPT = """
     <script>
     (function () {
       "use strict";
+      try {
+        window.RTCPeerConnection = undefined;
+        window.webkitRTCPeerConnection = undefined;
+      } catch (e) {}
       var port = null;
       var queue = [];
       function post(msg) {
@@ -85,15 +93,14 @@ private val C4_SHIM_SCRIPT = """
     </script>
 """.trimIndent()
 
-/** Injects the `window.C4` shim immediately after `<head>` (or at the start of [html] if absent). */
+/**
+ * Prepends `<!DOCTYPE html>`, a strict CSP meta tag, and the `window.C4` shim at the very start of [html]
+ * (stripping any leading BOM/whitespace/doctype so the document never enters quirks mode or misfires on a
+ * `<head>` string inside comments or scripts).
+ */
 internal fun injectC4Shim(html: String): String {
-    val match = HEAD_TAG_REGEX.find(html)
-    return if (match != null) {
-        val pos = match.range.last + 1
-        html.substring(0, pos) + "\n" + C4_SHIM_SCRIPT + "\n" + html.substring(pos)
-    } else {
-        C4_SHIM_SCRIPT + "\n" + html
-    }
+    val body = LEADING_DOCTYPE_REGEX.replaceFirst(html, "")
+    return listOf("<!DOCTYPE html>", CSP_META, C4_SHIM_SCRIPT, body).joinToString("\n")
 }
 
 /** Builds safe JavaScript to deliver a variable update to the driver page's `window.onVariable` handler. */
@@ -135,12 +142,76 @@ internal fun handleHouseWebMessage(
     }
 }
 
+private fun buildHouseWebViewClient(
+    wv: WebView,
+    latestVars: ConcurrentHashMap<String, String>,
+    activePort: AtomicReference<WebMessagePort?>,
+    destroyed: AtomicBoolean,
+    onCommand: (String) -> Unit,
+    onRendererGone: () -> Unit,
+): WebViewClient = object : WebViewClient() {
+    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+
+    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+        // Default-deny: allow only inline data: URIs (used for driver cover art).
+        if (request?.url?.scheme?.lowercase() == "data") {
+            null
+        } else {
+            WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                HTTP_FORBIDDEN,
+                "Forbidden",
+                emptyMap(),
+                ByteArrayInputStream(ByteArray(0)),
+            )
+        }
+
+    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+        activePort.getAndSet(null)?.close()
+        if (destroyed.compareAndSet(false, true)) {
+            (view?.parent as? ViewGroup)?.removeView(view)
+            view?.destroy()
+        }
+        wv.post(onRendererGone)
+        return true
+    }
+
+    override fun onPageFinished(view: WebView?, url: String?) {
+        if (view == null || destroyed.get()) return
+        val channel = view.createWebMessageChannel()
+        activePort.getAndSet(channel[0])?.close()
+        channel[0].setWebMessageCallback(
+            object : WebMessagePort.WebMessageCallback() {
+                override fun onMessage(port: WebMessagePort?, message: WebMessage?) {
+                    handleHouseWebMessage(
+                        raw = message?.data,
+                        latestVars = latestVars,
+                        onCommand = onCommand,
+                        onReplayVar = { name, value ->
+                            view.post {
+                                if (!destroyed.get()) {
+                                    view.evaluateJavascript(buildVarDispatchJs(name, value), null)
+                                }
+                            }
+                        },
+                    )
+                }
+            },
+        )
+        view.postWebMessage(WebMessage(CHANNEL_INIT_MSG, arrayOf(channel[1])), HOUSE_PAGE_URI)
+        latestVars.forEach { (name, value) -> view.evaluateJavascript(buildVarDispatchJs(name, value), null) }
+    }
+}
+
 private fun createHouseWebView(
     context: Context,
     html: String,
     latestVars: ConcurrentHashMap<String, String>,
     activePort: AtomicReference<WebMessagePort?>,
+    destroyed: AtomicBoolean,
     onCommand: (String) -> Unit,
+    onRendererGone: () -> Unit,
 ): WebView {
     val wv = WebView(context)
     wv.setBackgroundColor(Color.TRANSPARENT)
@@ -156,52 +227,7 @@ private fun createHouseWebView(
     webSettings.javaScriptCanOpenWindowsAutomatically = false
     webSettings.cacheMode = WebSettings.LOAD_NO_CACHE
     webSettings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-
-    wv.webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
-
-        override fun shouldInterceptRequest(
-            view: WebView?,
-            request: WebResourceRequest?,
-        ): WebResourceResponse? =
-            // Default-deny: allow only inline data: URIs (used for driver cover art).
-            if (request?.url?.scheme?.lowercase() == "data") {
-                null
-            } else {
-                WebResourceResponse(
-                    "text/plain",
-                    "utf-8",
-                    HTTP_FORBIDDEN,
-                    "Forbidden",
-                    emptyMap(),
-                    ByteArrayInputStream(ByteArray(0)),
-                )
-            }
-
-        override fun onPageFinished(view: WebView?, url: String?) {
-            if (view == null) return
-            val channel = view.createWebMessageChannel()
-            activePort.getAndSet(channel[0])?.close()
-            channel[0].setWebMessageCallback(
-                object : WebMessagePort.WebMessageCallback() {
-                    override fun onMessage(port: WebMessagePort?, message: WebMessage?) {
-                        handleHouseWebMessage(
-                            raw = message?.data,
-                            latestVars = latestVars,
-                            onCommand = onCommand,
-                            onReplayVar = { name, value ->
-                                view.post { view.evaluateJavascript(buildVarDispatchJs(name, value), null) }
-                            },
-                        )
-                    }
-                },
-            )
-            view.postWebMessage(WebMessage(CHANNEL_INIT_MSG, arrayOf(channel[1])), HOUSE_PAGE_URI)
-            latestVars.forEach { (name, value) ->
-                view.evaluateJavascript(buildVarDispatchJs(name, value), null)
-            }
-        }
-    }
+    wv.webViewClient = buildHouseWebViewClient(wv, latestVars, activePort, destroyed, onCommand, onRendererGone)
     wv.loadDataWithBaseURL(HOUSE_PAGE_ORIGIN, injectC4Shim(html), "text/html", "utf-8", null)
     return wv
 }
@@ -209,55 +235,54 @@ private fun createHouseWebView(
 /**
  * Locked-down WebView for self-contained Control4 driver HTML pages fetched over the authenticated bridge.
  *
- * All external network requests and navigations are blocked; only a `MessagePort` transferred to
- * [HOUSE_PAGE_ORIGIN] carries allowlisted driver commands and variable replays.
+ * A strict CSP meta tag and default-deny `shouldInterceptRequest` block HTTP/HTTPS/WebSocket/form/subresource loads.
+ * Only a `MessagePort` transferred to [HOUSE_PAGE_ORIGIN] carries allowlisted driver commands and variable replays.
+ * CSP `connect-src` does not govern WebRTC; `RTCPeerConnection` constructors are cleared best-effort in the shim.
  */
 @SuppressLint("SetJavaScriptEnabled") // Required by Control4 driver HTML pages; external access is blocked below.
 @Composable
 internal fun HousePageWebView(
     document: HousePageDocument,
-    onCommand: suspend (String) -> Unit,
+    onCommand: (String) -> Unit,
     variableUpdates: Flow<HousePageVariable>,
+    onRendererGone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val currentOnCommand by rememberUpdatedState(onCommand)
+    val currentOnRendererGone by rememberUpdatedState(onRendererGone)
     val latestVars = remember(document.id) { ConcurrentHashMap<String, String>(document.variables) }
     val activePort = remember(document.id) { AtomicReference<WebMessagePort?>(null) }
+    val destroyed = remember(document.id) { AtomicBoolean(false) }
     val webView = remember(context, document.id) {
         createHouseWebView(
             context = context,
             html = document.html,
             latestVars = latestVars,
             activePort = activePort,
-            onCommand = { cmd ->
-                scope.launch {
-                    try {
-                        currentOnCommand(cmd)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: IOException) {
-                        // Driver pages retry on user tap or refresh; never crash the WebView coroutine.
-                    }
-                }
-            },
+            destroyed = destroyed,
+            onCommand = { cmd -> currentOnCommand(cmd) },
+            onRendererGone = { currentOnRendererGone() },
         )
     }
 
     LaunchedEffect(webView, variableUpdates) {
         variableUpdates.collect { update ->
             latestVars[update.name] = update.value
-            webView.evaluateJavascript(buildVarDispatchJs(update.name, update.value), null)
+            if (!destroyed.get()) {
+                webView.evaluateJavascript(buildVarDispatchJs(update.name, update.value), null)
+            }
         }
     }
 
     DisposableEffect(webView) {
         onDispose {
             activePort.getAndSet(null)?.close()
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
-            webView.destroy()
+            if (destroyed.compareAndSet(false, true)) {
+                webView.stopLoading()
+                webView.loadUrl("about:blank")
+                webView.destroy()
+            }
         }
     }
 

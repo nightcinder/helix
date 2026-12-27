@@ -330,4 +330,42 @@ class HouseViewModelTest {
         assertEquals(1, house.reconnects)
         assertFalse(model.uiState.value.link == HouseLink.LIVE)
     }
+
+    @Test
+    fun dispatchPageCommand_reportsFailureAndClearsOnDismissOrClose() = runTest(dispatcher) {
+        val sent = mutableListOf<Pair<String, String>>()
+        var fail = true
+        val pageSource = object : HouseSource, HousePageSource {
+            override val state = kotlinx.coroutines.flow.MutableStateFlow<HouseState>(
+                HouseState.Live(emptyList()),
+            )
+            override val pageVariables = kotlinx.coroutines.flow.emptyFlow<HousePageVariable>()
+            override suspend fun set(id: String, value: HouseValue) = Unit
+            override fun reconnect() = Unit
+            override suspend fun loadPage(id: String) = HousePageDocument(id, "", emptyMap())
+            override suspend fun sendPageCommand(id: String, command: String) {
+                sent += id to command
+                if (fail) throw java.io.IOException("Bridge refused")
+            }
+        }
+        val model = HouseViewModel(pageSource, kotlinx.coroutines.flow.MutableStateFlow(true), store)
+        model.openPage("vac")
+        model.dispatchPageCommand("vac", "UI_START")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("vac" to "UI_START"), sent)
+        assertEquals("Bridge refused", model.pageCommandErrors.value["vac"])
+        model.clearPageCommandError("vac")
+        assertNull(model.pageCommandErrors.value["vac"])
+
+        model.dispatchPageCommand("vac", "UI_STOP")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("Bridge refused", model.pageCommandErrors.value["vac"])
+        model.closePage()
+        assertNull(model.pageCommandErrors.value["vac"])
+
+        fail = false
+        model.dispatchPageCommand("vac", "UI_DOCK")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertNull(model.pageCommandErrors.value["vac"])
+    }
 }
