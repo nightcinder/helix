@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -195,7 +196,9 @@ internal fun DesktopWebView(
         return
     }
     Box(modifier = modifier) {
-        AndroidView(factory = { holder.webView }, modifier = Modifier.fillMaxSize())
+        key(holder) {
+            AndroidView(factory = { holder.webView }, modifier = Modifier.fillMaxSize())
+        }
         if (!loaded) {
             Box(
                 modifier = Modifier.matchParentSize().background(HelixPanel),
