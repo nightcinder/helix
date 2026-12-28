@@ -57,6 +57,19 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
+  native-audio:
+    name: Native audio test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the helix_audio host test
+        run: bash tools/test-audio-native.sh
+
   # Detekt needs the tsnet AAR at Gradle configuration time, but no Flutter AARs or app native build.
   # Existing findings sit in config/detekt/baseline-<module>.xml, so only new findings fail the job.
   # Not a required check: the branch ruleset lists only "Build, Unit Tests & Lint".
