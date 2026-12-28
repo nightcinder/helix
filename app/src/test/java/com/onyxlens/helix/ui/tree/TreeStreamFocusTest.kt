@@ -200,6 +200,24 @@ class TreeStreamFocusTest {
     }
 
     @Test
+    fun closingATabAfterItsPcGotANewAddress_endsTheStream() {
+        homelab._hosts.value = listOf(desktop)
+        tree.openTab(desktop.streamTab())
+        val newIp = "192.0.2.21"
+        homelab._hosts.value = listOf(desktop.copy(ip = newIp))
+        streamClient._state.value = StreamConnectionState(
+            status = StreamConnectionStatus.Connected,
+            activeTransport = StreamTransportMode.DIRECT_UDP,
+            targetHostIp = newIp,
+            session = StreamConfig(hostIp = newIp, hostName = desktop.name, start = 7),
+        )
+        showTree()
+        composeRule.onNodeWithContentDescription("Close Stream · desktop").performClick()
+        composeRule.waitForIdle()
+        assertEquals("the same PC at its new address", 1, streamClient.disconnects)
+    }
+
+    @Test
     fun aPcThatTermixListsLater_isTheSamePcInItsTab() {
         homelab._hosts.value = listOf(desktop)
         val tab = core.copy(id = TermixHost.NOT_IN_TERMIX).streamTab()
