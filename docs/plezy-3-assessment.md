@@ -174,10 +174,11 @@ separately. Risk is the chance of breaking playback, sign-in or the build.
 | `H:…/ui/cockpit/EmbeddedMediaHost.kt`, `MediaChooserHost.kt` | 123 and 166 lines | Interface stays. Update comments and wiring | S | Low |
 | `H:app/src/main/AndroidManifest.xml` | No Plezy entries. Permissions and two providers merge in from `H:media-plezy/native/plezy_native/src/main/AndroidManifest.xml` | Declare what the new code needs here. Each permission or component needs a line in the PR | S | Medium |
 
-One behaviour to check early is plain HTTP. When `HELIX_STREAM_HOST` is set, Helix blocks cleartext for every other host
-(`H:app/build.gradle.kts`, `GenerateNetworkSecurityConfig`), while upstream allows it
+One behaviour to check early is plain HTTP. When `HELIX_STREAM_HOST` is set, Helix blocks cleartext for every host
+except that one and `127.0.0.1` (`H:app/build.gradle.kts`, `GenerateNetworkSecurityConfig`); `127.0.0.1` stays allowed
+for the in-app loopback desktop proxy, as described in `docs/configuration.md`. Upstream allows cleartext
 (`P:android/app/src/main/res/xml/network_security_config.xml`). 3.0 uses OkHttp, which follows that policy, so a media
-server on plain HTTP would be blocked in such a build. Allowing it needs a security note in the PR.
+server on plain HTTP on another host would be blocked in such a build. Allowing it needs a security note in the PR.
 
 ### Embedded module
 
