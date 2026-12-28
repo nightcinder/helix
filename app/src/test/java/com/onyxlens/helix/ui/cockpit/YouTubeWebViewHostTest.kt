@@ -1,8 +1,11 @@
 package com.onyxlens.helix.ui.cockpit
 
 import android.net.Uri
+import android.net.http.SslCertificate
+import android.net.http.SslError
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.RecordingSslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -21,9 +24,11 @@ import com.onyxlens.helix.media.youtube.SponsorBlockClient
 import com.onyxlens.helix.ui.theme.HelixTheme
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -162,6 +167,33 @@ class YouTubeWebViewHostTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+    }
+
+    @Suppress("DEPRECATION", "Deprecation")
+    @Test
+    fun anSslError_cancelsTheLoad_andShowsTheMessage() {
+        show()
+        val view = webView()
+        val handler = RecordingSslErrorHandler()
+        val certificate = SslCertificate(
+            "www.youtube.com",
+            "Unknown",
+            java.util.Date(1577836800000L),
+            java.util.Date(1893456000000L),
+        )
+        val error = SslError(SslError.SSL_UNTRUSTED, certificate)
+        composeRule.runOnUiThread {
+            shadowOf(view).webViewClient.onReceivedSslError(view, handler, error)
+        }
+        composeRule.waitForIdle()
+        assertTrue("the bad certificate is not proceeded past", handler.cancelled)
+        assertFalse(handler.proceeded)
+        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Reload YouTube").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
+        assertEquals(1, shadowOf(view).reloadInvocations)
     }
 
     @Test
