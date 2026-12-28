@@ -283,35 +283,39 @@ class BridgeHouseSourceTest {
 
     @Test
     fun pageVariablesBuffer_dropsOldestWhenFull() = runBlocking {
-        server.enqueue(
-            wsResponse { ws ->
-                repeat(70) { i ->
-                    ws.send("""{"type":"page_var","pageId":"vac","var":"SEQ","value":"$i"}""")
-                }
-                ws.send(snapshotJson(level = 77, updatedAtMs = 999L))
-            },
-        )
+        server.enqueue(wsResponse())
         val signedIn = MutableStateFlow(true)
         val source = makeSource(signedIn, delays = listOf(10_000L))
         val liveSub = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val firstReceived = kotlinx.coroutines.CompletableDeferred<Unit>()
         val liveGate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val liveReceived = CopyOnWriteArrayList<String>()
         val liveCollector = launch {
             val shared = source.pageVariables as SharedFlow<HousePageVariable>
             shared.onSubscription { liveSub.complete(Unit) }.collect {
-                liveGate.await()
                 liveReceived += it.value
+                if (it.value == "0") firstReceived.complete(Unit)
+                liveGate.await()
             }
         }
         try {
+            assertTrue(wsOpenLatches[0].await(5, TimeUnit.SECONDS))
+            val ws = serverSockets[0]
             withTimeout(5_000) { liveSub.await() }
-            // Wait until snapshot frame (sent after all 70 page_var frames) is processed.
+            ws.send("""{"type":"page_var","pageId":"vac","var":"SEQ","value":"0"}""")
+            withTimeout(5_000) { firstReceived.await() }
+            // Item 0 has been taken; the collector now pauses on liveGate. Items 1..69 hit the 64-slot buffer.
+            for (i in 1..69) {
+                ws.send("""{"type":"page_var","pageId":"vac","var":"SEQ","value":"$i"}""")
+            }
+            // Snapshot is sent after all page_var frames; waiting for Live ensures all of them were emitted.
+            ws.send(snapshotJson(level = 77, updatedAtMs = 999L))
             val live = withTimeout(5_000) {
                 source.state.first { it is HouseState.Live } as HouseState.Live
             }
             assertEquals(HouseValue.Level(77), live.rooms.first().tiles.first { it.id == "lamp" }.value)
             liveGate.complete(Unit)
-            // Item 0 resumes collect and pauses on liveGate; items 1..69 hit the 64-slot buffer (1..5 dropped).
+            // Items 1..5 are dropped, so the collector sees 0 followed by 6..69.
             val expected = listOf("0") + (6..69).map { it.toString() }
             withTimeout(5_000) {
                 while (liveReceived.size < expected.size) {
