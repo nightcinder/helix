@@ -127,7 +127,7 @@ enum class MediaSlotMode {
     /** C: small 16:9 video window with controls below. */
     VIDEO_MINI,
 
-    /** B: video takes the centre slot, the Moonlight stream moves to the small slot. */
+    /** B: enlarged video takes the centre slot, in front of the centre panel when a stream runs. */
     WATCHING,
 }
 
@@ -138,7 +138,5 @@ fun mediaSlotMode(hasVideo: Boolean, watching: Boolean): MediaSlotMode = when {
     else -> MediaSlotMode.VIDEO_MINI
 }
 
-/** Terminal and Workspace step aside while the video owns the centre slot (state B). */
-fun sidePanelVisible(requested: Boolean, mode: MediaSlotMode): Boolean =
-    requested && mode != MediaSlotMode.WATCHING
-
+/** Terminal and Workspace stay open or hidden by their own state, also while the video owns the centre slot. */
+fun sidePanelVisible(requested: Boolean): Boolean = requested

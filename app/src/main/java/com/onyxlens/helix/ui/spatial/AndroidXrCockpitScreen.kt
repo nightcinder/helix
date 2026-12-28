@@ -145,11 +145,11 @@ fun AndroidXrCockpitScreen(
 
     val streamSized by streamViewModel.uiState.collectSliceWithLifecycle { needsStreamSize(it.streamState) }
 
-    // Panels missing from the map are treated as visible. Terminal and Workspace step aside while watching.
+    // Panels missing from the map are treated as visible. Terminal and Workspace stay as the user left them.
     val centerVisible = spatialUiState.panels[SpatialPanelId.CENTER_DESKTOP]?.visible != false
     val leftRequested = spatialUiState.panels[SpatialPanelId.LEFT_TERMINAL]?.visible != false
     val rightRequested = spatialUiState.panels[SpatialPanelId.RIGHT_WORKSPACE]?.visible != false
-    val leftVisible = sidePanelVisible(leftRequested, mode)
+    val leftVisible = sidePanelVisible(leftRequested)
     // Media is off by default: missing from the map means hidden.
     val mediaVisible = spatialUiState.panels[SpatialPanelId.FLOATING_MEDIA]?.visible == true
     val mediaAvailable = mediaHost.isAvailable()
@@ -169,7 +169,7 @@ fun AndroidXrCockpitScreen(
     // Keep Orbiter subcomposition reading fresh nav state & callbacks (Orbiter lambdas can capture stale closures).
     val currentNav by rememberUpdatedState(nav)
     val currentOnNavChange by rememberUpdatedState(onNavChange)
-    val rightItems = RightWingItems({ currentNav }, rightRequested, mode, settings) { next, wingVisible ->
+    val rightItems = RightWingItems({ currentNav }, rightRequested, settings) { next, wingVisible ->
         spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, wingVisible)
         currentOnNavChange(next)
     }
