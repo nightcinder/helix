@@ -100,7 +100,7 @@ internal fun terminalLinePx(textPx: Float): Int = ceil(textPx * TERMINAL_LINE_HE
  * a keyboard slides in over many frames.
  */
 @Composable
-private fun rememberSizeTeller(textSp: Int, onResize: (Int, Int) -> Unit): Modifier {
+internal fun rememberSizeTeller(textSp: Int, onResize: (Int, Int) -> Unit): Modifier {
     val density = LocalDensity.current
     var grid by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var told by remember { mutableStateOf<Pair<Int, Int>?>(null) }
