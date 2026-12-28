@@ -1,7 +1,10 @@
 package com.onyxlens.helix.ui.cockpit
 
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +123,57 @@ class YouTubeWebViewHostTest {
         composeRule.runOnUiThread { host.pauseVideo() }
         composeRule.waitForIdle()
         assertEquals(true, shadowOf(view).wasOnPauseCalled())
+    }
+
+    private fun request(mainFrame: Boolean) = object : WebResourceRequest {
+        override fun getUrl(): Uri = Uri.parse("https://www.youtube.com/")
+        override fun isForMainFrame(): Boolean = mainFrame
+        override fun isRedirect(): Boolean = false
+        override fun hasGesture(): Boolean = false
+        override fun getMethod(): String = "GET"
+        override fun getRequestHeaders(): MutableMap<String, String> = mutableMapOf()
+    }
+
+    @Test
+    fun aMainFrameLoadFailure_showsTheMessage_andReloadStartsOver() {
+        show()
+        val view = webView()
+        composeRule.runOnUiThread {
+            shadowOf(view).webViewClient.onReceivedError(view, request(mainFrame = true), null)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Reload YouTube").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
+        assertEquals(1, shadowOf(view).reloadInvocations)
+    }
+
+    @Test
+    fun aMainFrameHttpError_showsTheMessage() {
+        show()
+        val view = webView()
+        val response = WebResourceResponse(
+            "text/html", "utf-8", 503, "Unavailable", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)),
+        )
+        composeRule.runOnUiThread {
+            shadowOf(view).webViewClient.onReceivedHttpError(view, request(mainFrame = true), response)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSubresourceFailure_keepsThePage() {
+        show()
+        val view = webView()
+        composeRule.runOnUiThread {
+            shadowOf(view).webViewClient.onReceivedError(view, request(mainFrame = false), null)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
+        assertSame(view, webView())
     }
 
     @Test
