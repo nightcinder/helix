@@ -164,19 +164,7 @@ class SftpApiClientTest {
     }
 
     @Test
-    fun transferToHost_opensDestinationSessionAndSendsVerifiedFields() = runTest {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "application/json")
-                .setBody("""{"id":2,"name":"backup","ip":"192.0.2.20","port":22,"username":"backup"}""")
-        )
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setHeader("Content-Type", "application/json")
-                .setBody("""{"status":"success","connectionLogs":[]}""")
-        )
+    fun transferToHost_sendsVerifiedFieldsWithGivenDestinationSession() = runTest {
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -187,49 +175,39 @@ class SftpApiClientTest {
         val transferred = client.transferToHost(
             sourceSessionId = "sftp_99",
             sourcePath = "/tmp/out.bin",
-            targetHostId = 2L,
+            destSessionId = "dest-session-7",
             targetPath = "/backup/out.bin",
         )
         assertTrue(transferred.success)
         assertEquals(2L, transferred.targetHostId)
 
-        val req1 = server.takeRequest()
-        assertEquals("GET", req1.method)
-        assertEquals("/host/db/host/2", req1.path)
-
-        val req2 = server.takeRequest()
-        assertEquals("POST", req2.method)
-        assertEquals("/plugin-api/file-manager/connect", req2.path)
-        val destSessionId = Json.parseToJsonElement(req2.body.readUtf8()).jsonObject
-            .getValue("sessionId").jsonPrimitive.content
-        assertTrue(destSessionId.isNotBlank())
-
-        val req3 = server.takeRequest()
-        assertEquals("POST", req3.method)
-        assertEquals("/plugin-api/file-manager/transferToHost", req3.path)
-        assertEquals("true", req3.getHeader("X-Electron-App"))
-        val transferBody = Json.parseToJsonElement(req3.body.readUtf8()).jsonObject
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/plugin-api/file-manager/transferToHost", req.path)
+        assertEquals("true", req.getHeader("X-Electron-App"))
+        val transferBody = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
         assertEquals("sftp_99", transferBody.getValue("sourceSessionId").jsonPrimitive.content)
         assertEquals(
             listOf("/tmp/out.bin"),
             transferBody.getValue("sourcePaths").jsonArray.map { it.jsonPrimitive.content },
         )
-        assertEquals(destSessionId, transferBody.getValue("destSessionId").jsonPrimitive.content)
+        assertEquals("dest-session-7", transferBody.getValue("destSessionId").jsonPrimitive.content)
         assertEquals("/backup/out.bin", transferBody.getValue("destPath").jsonPrimitive.content)
         assertFalse("sourcePath" in transferBody)
         assertFalse("targetHostId" in transferBody)
         assertFalse("targetPath" in transferBody)
+        assertEquals(1, server.requestCount)
     }
 
     @Test
-    fun transferToHost_whenTheDestinationHostCannotBeRead_failsBeforeTransfer() = runTest {
+    fun transferToHost_whenServerRefuses_fails() = runTest {
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"Host not found"}"""))
 
         val error = runCatching {
             client.transferToHost(
                 sourceSessionId = "sftp_99",
                 sourcePath = "/tmp/out.bin",
-                targetHostId = 2L,
+                destSessionId = "dest-session-7",
                 targetPath = "/backup/out.bin",
             )
         }.exceptionOrNull()

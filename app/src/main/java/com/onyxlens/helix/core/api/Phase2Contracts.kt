@@ -106,7 +106,7 @@ interface SftpApi {
     suspend fun transferToHost(
         sourceSessionId: String,
         sourcePath: String,
-        targetHostId: Long,
+        destSessionId: String,
         targetPath: String,
     ): SftpTransferResult
 }
