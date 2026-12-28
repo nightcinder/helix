@@ -35,6 +35,7 @@ import com.onyxlens.helix.core.auth.TokenProvider
 import com.onyxlens.helix.core.auth.WeakReferenceActivityProvider
 import com.onyxlens.helix.selkies.OkHttpSelkiesUpstream
 import com.onyxlens.helix.selkies.SelkiesLocalProxy
+import com.onyxlens.helix.selkies.SelkiesTimeouts
 import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -393,10 +394,7 @@ class DefaultAppContainer(
     }
 
     private val selkiesProxyClient: OkHttpClient by lazy {
-        okHttpClient.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
+        SelkiesTimeouts.proxyClient(okHttpClient)
     }
 
     override val desktopProxyFactory: DesktopProxyFactory = DesktopProxyFactory { token, onFailure ->

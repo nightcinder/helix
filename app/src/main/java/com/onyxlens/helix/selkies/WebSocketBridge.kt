@@ -22,6 +22,7 @@ internal class WebSocketBridge(
     private val input: InputStream,
     private val output: OutputStream,
     private val socket: Socket,
+    private val openTimeoutMs: Long = SelkiesTimeouts.WEBSOCKET_OPEN_MS,
 ) {
     private val writeLock = Any()
     private val clientClosed = AtomicBoolean(false)
@@ -85,7 +86,7 @@ internal class WebSocketBridge(
             return
         }
         upstreamSocket.set(upstreamOrNull)
-        val answered = opened.await(OPEN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        val answered = opened.await(openTimeoutMs, TimeUnit.MILLISECONDS)
         val failure = openFailure.get() ?: if (!answered) {
             DesktopFailure(DesktopFailure.Kind.UNREACHABLE, "The desktop did not answer.")
         } else {
@@ -207,7 +208,6 @@ internal class WebSocketBridge(
     }
 
     private companion object {
-        const val OPEN_TIMEOUT_MS = 20_000L
         const val MAX_CLIENT_MESSAGE = 8 * 1024 * 1024
         const val WEBSOCKET_NORMAL_CLOSE = 1000
     }

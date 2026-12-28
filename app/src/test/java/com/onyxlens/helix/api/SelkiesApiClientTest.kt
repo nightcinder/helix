@@ -158,4 +158,80 @@ class SelkiesApiClientTest {
         assertEquals("true", recorded.getHeader("X-Electron-App"))
         assertFalse(result.closed)
     }
+
+    @Test
+    fun launchOutlastsTheSharedClientReadTimeout() = runTest {
+        val base = shortTimeoutClient(50)
+        val slow = SelkiesApiClient(
+            base,
+            { server.url("/").toString() },
+            launchTimeoutMs = 1_000L,
+            closeTimeoutMs = 1_000L,
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeadersDelay(150, TimeUnit.MILLISECONDS)
+                .setBody("""{"token":"slow-token","directUrl":null,"managed":true}"""),
+        )
+        assertEquals("slow-token", slow.launch(12).token)
+    }
+
+    @Test
+    fun closeOutlastsTheSharedClientReadTimeout() = runTest {
+        val base = shortTimeoutClient(50)
+        val slow = SelkiesApiClient(
+            base,
+            { server.url("/").toString() },
+            launchTimeoutMs = 1_000L,
+            closeTimeoutMs = 1_000L,
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeadersDelay(150, TimeUnit.MILLISECONDS)
+                .setBody("""{"closed":true}"""),
+        )
+        assertTrue(slow.close("abc_DEF-123").closed)
+    }
+
+    @Test
+    fun launchNeverAnswers_endsAtItsOwnLimitWithSafeMessage() = runTest {
+        val limited = SelkiesApiClient(
+            OkHttpClient.Builder().build(),
+            { server.url("/").toString() },
+            launchTimeoutMs = 120L,
+            closeTimeoutMs = 1_000L,
+        )
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        try {
+            limited.launch(12)
+            throw AssertionError("expected NetworkError")
+        } catch (e: TermixApiException.NetworkError) {
+            assertEquals("Termix did not answer in time", e.message)
+            assertFalse(e.message.contains("127.0.0.1"))
+        }
+    }
+
+    @Test
+    fun closeNeverAnswers_endsAtItsOwnLimitWithSafeMessage() = runTest {
+        val limited = SelkiesApiClient(
+            OkHttpClient.Builder().build(),
+            { server.url("/").toString() },
+            launchTimeoutMs = 1_000L,
+            closeTimeoutMs = 120L,
+        )
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        try {
+            limited.close("abc_DEF-123")
+            throw AssertionError("expected NetworkError")
+        } catch (e: TermixApiException.NetworkError) {
+            assertEquals("Termix did not answer in time", e.message)
+        }
+    }
+
+    private fun shortTimeoutClient(millis: Long): OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(millis, TimeUnit.MILLISECONDS)
+            .readTimeout(millis, TimeUnit.MILLISECONDS)
+            .writeTimeout(millis, TimeUnit.MILLISECONDS)
+            .build()
 }
