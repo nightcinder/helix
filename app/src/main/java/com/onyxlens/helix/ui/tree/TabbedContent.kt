@@ -406,7 +406,13 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
                 ),
             )
         }
-        TabKind.SETTINGS -> SettingsPanel(env.dashboard, env.stream, env.settings, closable = false)
+        TabKind.SETTINGS -> SettingsPanel(
+            env.dashboard,
+            env.stream,
+            env.settings,
+            closable = false,
+            showProblem = false,
+        )
     }
 }
 

@@ -445,7 +445,7 @@ private fun CockpitPages(
         modifier = modifier,
         pageContent = { page ->
             when (page) {
-                CoverPage.SETTINGS -> SettingsPanel(dashboardViewModel, streamViewModel, settings)
+                CoverPage.SETTINGS -> SettingsPanel(dashboardViewModel, streamViewModel, settings, showProblem = false)
                 CoverPage.MEDIA -> {
                     val mediaHost = LocalEmbeddedMediaHost.current
                     // A video that was started in here does not go on after it is closed.

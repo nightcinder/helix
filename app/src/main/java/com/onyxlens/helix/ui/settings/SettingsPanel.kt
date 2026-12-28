@@ -29,6 +29,7 @@ fun SettingsPanel(
     state: SettingsState,
     modifier: Modifier = Modifier,
     closable: Boolean = true,
+    showProblem: Boolean = true,
 ) {
     val account by dashboardViewModel.uiState.collectSliceWithLifecycle { it.authState }
     val problem by dashboardViewModel.uiState.collectSliceWithLifecycle { it.errorMessage }
@@ -57,7 +58,7 @@ fun SettingsPanel(
             SettingsSection.ABOUT to "Version ${BuildConfig.VERSION_NAME}",
         ).map { (section, value) -> RailItem(section, section.label, value) },
         about = { it.about ?: stream.hostName?.takeIf { _ -> it == SettingsSection.STREAM }?.let { pc -> "For $pc" } },
-        problem = problem,
+        problem = problem.takeIf { showProblem },
         onDismissProblem = dashboardViewModel::clearError,
         onClose = if (closable) ({ state.leave() }) else null,
         modifier = modifier,

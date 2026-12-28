@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -21,15 +22,19 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.lifecycleScope
+import com.onyxlens.helix.core.auth.AuthManager
 import com.onyxlens.helix.core.model.AuthSessionState
+import com.onyxlens.helix.core.model.AuthentikConfig
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.StreamInputEvent
@@ -58,6 +63,7 @@ import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -80,6 +86,13 @@ class PagesOverTheCockpitTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val auth = FakeAuthManager().apply { _sessionState.value = AuthSessionState(isAuthenticated = true) }
+    private var saveFailure: Throwable? = null
+    private val authManager = object : AuthManager by auth {
+        override suspend fun updateConfig(config: AuthentikConfig) {
+            saveFailure?.let { throw it }
+            auth.updateConfig(config)
+        }
+    }
     private val client = FakeMoonlightStreamClient()
     private val core = TermixHost(id = 1L, name = "core", ip = "192.0.2.10")
     private val stream by lazy { StreamViewModel(client, FakeClipboardBridge()) }
@@ -100,6 +113,21 @@ class PagesOverTheCockpitTest {
         composeRule.waitForIdle()
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun aFailedSettingsSave_isShownOnce_inThePanelsHeader() {
+        show()
+        openSettings()
+        composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
+        composeRule
+            .onNodeWithContentDescription("Termix")
+            .performScrollTo()
+            .performTextReplacement("https://new.example.com")
+        saveFailure = IOException("disk full")
+        composeRule.onNodeWithText("Save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("The addresses are not saved. disk full").assertCountEquals(1)
     }
 
     @Test
@@ -323,7 +351,7 @@ class PagesOverTheCockpitTest {
         val repo = FakeWorkspaceTreeRepository()
         val displays = DisplayBackendDetector(FakeSpatialProbe(xrPresent = xrPresent))
         val dashboard = DashboardViewModel(
-            authManager = auth,
+            authManager = authManager,
             repository = FakeHomelabRepository().apply { _hosts.value = listOf(core) },
             displayBackendDetector = displays,
         )

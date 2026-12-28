@@ -103,7 +103,7 @@ class SettingsPagesTest {
     @After
     fun tearDown() = spotify.close()
 
-    private fun show(section: SettingsSection, width: Int = WIDE) {
+    private fun show(section: SettingsSection, width: Int = WIDE, showProblem: Boolean = true) {
         this.width = width
         state.open(section)
         val displays = DisplayBackendDetector(FakeSpatialProbe())
@@ -115,7 +115,7 @@ class SettingsPagesTest {
                     LocalCockpitLayoutManager provides layout,
                 ) {
                     val size = Modifier.size(this@SettingsPagesTest.width.dp, 680.dp)
-                    if (state.isOpen) SettingsPanel(dashboard, stream, state, size)
+                    if (state.isOpen) SettingsPanel(dashboard, stream, state, size, showProblem = showProblem)
                 }
             }
         }
@@ -271,6 +271,15 @@ class SettingsPagesTest {
         saveFailure = null
         press("Save")
         shows("Saved")
+        showsNot("The addresses are not saved. disk full")
+    }
+
+    @Test
+    fun inALayoutWithItsOwnBanner_theProblemIsNotRepeatedInTheSettings() {
+        saveFailure = IOException("disk full")
+        show(SettingsSection.SERVERS, showProblem = false)
+        field("Termix").performTextReplacement("https://slow.example.com")
+        press("Save")
         showsNot("The addresses are not saved. disk full")
     }
 
