@@ -1,7 +1,9 @@
 package com.onyxlens.helix.ui.spatial
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -9,6 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.core.model.StreamConnectionState
 import com.onyxlens.helix.core.model.StreamConnectionStatus
@@ -90,6 +95,46 @@ class UrxrSettingsColumnTest {
         assertEquals(false, media.playing)
     }
 
+    @Test
+    fun hidingMedia_pausesTheVideo() {
+        show()
+        media.playing = true
+        composeRule.waitForIdle()
+        assertTrue(media.playing)
+
+        composeRule.onNodeWithContentDescription("Workspace, hidden").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, media.playing)
+    }
+
+    @Test
+    fun aStreamThatStartsWhileMediaIsExpanded_givesTheCentreBack() {
+        show()
+        composeRule.onNodeWithText("Enlarge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-CENTER").assertExists()
+
+        client._state.value = StreamConnectionState(status = StreamConnectionStatus.Connecting)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-CENTER").assertDoesNotExist()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+    }
+
+    @Test
+    fun closingTheVideoPage_whileExpanded_givesTheCentreBack() {
+        show()
+        media.page = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Enlarge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-CENTER").assertExists()
+
+        media.page = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-CENTER").assertDoesNotExist()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+    }
+
     private fun show() {
         val repo = FakeWorkspaceTreeRepository()
         val buffers = TerminalBufferRegistry(composeRule.activity.lifecycleScope)
@@ -122,8 +167,10 @@ class UrxrSettingsColumnTest {
 
     private class VideoHost : EmbeddedMediaHost {
         var playing by mutableStateOf(false)
+        var page by mutableStateOf(false)
         override val id: String = "video"
         override val providesOwnVideoSurface: Boolean = true
+        override val pageOpen: Boolean get() = page
 
         @Composable
         override fun isAvailable(): Boolean = true
@@ -132,7 +179,14 @@ class UrxrSettingsColumnTest {
         override fun hasVideo(): Boolean = playing
 
         @Composable
-        override fun Content(state: EmbeddedMediaState, modifier: Modifier) = Box(modifier)
+        override fun Content(state: EmbeddedMediaState, modifier: Modifier) {
+            Box(modifier) {
+                Text("video-${state.placement}")
+                if (state.placement == com.onyxlens.helix.ui.cockpit.MediaPlacement.COMPACT) {
+                    Text("Enlarge", Modifier.clickable { state.onToggleExpand() })
+                }
+            }
+        }
 
         override fun pauseVideo() {
             playing = false
