@@ -44,4 +44,29 @@ class RailDotTest {
         assertEquals(plain.right - plain.left, dotted.right - dotted.left)
         assertEquals(plain.bottom - plain.top, dotted.bottom - dotted.top)
     }
+
+    @Test
+    fun aDot_leavesRoomAtTheEndForLongText() {
+        val longPlain = "p".repeat(200)
+        val longDotted = "d".repeat(200)
+        composeRule.setContent {
+            HelixTheme {
+                RailDetail(
+                    items = listOf(
+                        RailItem("a", longPlain, "one", dot = null),
+                        RailItem("b", longDotted, "two", dot = Color.Yellow),
+                    ),
+                    selected = null,
+                    onSelect = {},
+                    detailOpen = false,
+                    onDetailOpenChange = {},
+                    backLabel = "All",
+                ) {}
+            }
+        }
+        val plain = composeRule.onNodeWithText(longPlain, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val dotted = composeRule.onNodeWithText(longDotted, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        // The dotted row's text stops 12 dp earlier, clear of the 8 dp dot drawn 14..22 dp from the end.
+        assertEquals((plain.right - plain.left).value - 12f, (dotted.right - dotted.left).value, 1f)
+    }
 }

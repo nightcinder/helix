@@ -169,7 +169,7 @@ private fun <K : Any> RailRow(item: RailItem<K>, selected: Boolean, modifier: Mo
                 onClick = onClick,
             )
             .then(item.dot?.let { Modifier.railDot(it) } ?: Modifier)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, top = 8.dp, end = if (item.dot != null) 28.dp else 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
@@ -190,7 +190,7 @@ private fun <K : Any> RailRow(item: RailItem<K>, selected: Boolean, modifier: Mo
     }
 }
 
-/** 8 dp, 14 dp from the end, over the padding: it takes no room from the text. */
+/** 8 dp, 14 dp from the end, inside a wider end padding: it takes no room from the text and does not cover it. */
 private fun Modifier.railDot(color: Color): Modifier = drawBehind {
     drawCircle(color, radius = 4.dp.toPx(), center = Offset(size.width - 18.dp.toPx(), size.height / 2))
 }
