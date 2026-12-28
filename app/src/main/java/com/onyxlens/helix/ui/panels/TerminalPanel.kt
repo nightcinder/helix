@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,9 +60,7 @@ fun TerminalPanel(
 ) {
     val chrome by terminalViewModel.uiState.collectSliceWithLifecycle { it.toChromeState() }
     val activeTab = chrome.activeTab
-    var hostsAsked by rememberSaveable { mutableStateOf(false) }
-    // A session that comes to the front, from here or from Workspace, is what the user wants to see.
-    LaunchedEffect(activeTab?.id) { hostsAsked = false }
+    var hostsAsked by rememberHostsAsked(activeTab?.id)
     val snippetsOpen = nav.leftTab == LeftTab.SNIPPETS
     val hostsOpen = !snippetsOpen && (hostsAsked || activeTab == null)
     val showTerminal = { onNavChange(nav.selectLeftTab(LeftTab.TERMINAL)) }
@@ -114,6 +113,21 @@ fun TerminalPanel(
             else -> TerminalScreen(viewModel = terminalViewModel, modifier = body, showTabBar = false)
         }
     }
+}
+
+/** A session that comes to the front, from here or from Workspace, is what the user wants to see. */
+@Composable
+private fun rememberHostsAsked(activeTabId: String?): MutableState<Boolean> {
+    val hostsAsked = rememberSaveable { mutableStateOf(false) }
+    var shownTabId by rememberSaveable { mutableStateOf(activeTabId) }
+    // The first composition after a recreation keeps the host list that was opened with +.
+    LaunchedEffect(activeTabId) {
+        if (activeTabId != shownTabId) {
+            shownTabId = activeTabId
+            hostsAsked.value = false
+        }
+    }
+    return hostsAsked
 }
 
 /** [snippetsOpen] is null when this panel has no snippets. */
