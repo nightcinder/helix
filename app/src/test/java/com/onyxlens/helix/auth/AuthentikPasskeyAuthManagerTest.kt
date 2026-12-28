@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -403,9 +404,12 @@ class AuthentikPasskeyAuthManagerTest {
             val before = outpostStarts()
             val first = async(Dispatchers.IO) { manager.handleDataExpiredByHand() }
             assertTrue(entered.await(5, TimeUnit.SECONDS))
-            val second = async(Dispatchers.IO) { manager.handleDataExpiredByHand() }
-            val background = async(Dispatchers.IO) { manager.handleDataExpired() }
-            Thread.sleep(100)
+            val second = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                manager.handleDataExpiredByHand()
+            }
+            val background = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                manager.handleDataExpired()
+            }
             gate.countDown()
             assertTrue(first.await().isFailure)
             assertTrue(second.await().isFailure)
