@@ -79,4 +79,20 @@ class SpatialWingLayoutTest {
         assertFalse(large(StreamConnectionStatus.Disconnected))
         assertFalse(large(StreamConnectionStatus.Connected, StreamTransportMode.AUTO))
     }
+
+    @Test
+    fun theUrxrStreamColumnStaysWideDuringAReconnect() {
+        fun weight(status: StreamConnectionStatus, transport: StreamTransportMode = StreamTransportMode.DIRECT_UDP) =
+            urxrStreamColumnWeight(needsStreamSize(StreamConnectionState(status = status, activeTransport = transport)))
+        assertEquals(1.1f, weight(StreamConnectionStatus.Connecting), 0f)
+        assertEquals(1.8f, weight(StreamConnectionStatus.Connected), 0f)
+        assertEquals("a drop must not shrink the column twice", 1.8f, weight(StreamConnectionStatus.Reconnecting), 0f)
+        assertEquals(
+            "another window's reconnect is not ours",
+            1.1f,
+            weight(StreamConnectionStatus.Reconnecting, StreamTransportMode.AUTO),
+            0f,
+        )
+        assertEquals(1.1f, weight(StreamConnectionStatus.Disconnected), 0f)
+    }
 }

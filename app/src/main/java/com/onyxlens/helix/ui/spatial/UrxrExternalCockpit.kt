@@ -493,7 +493,7 @@ fun UrxrExternalCockpit(
                         Surface(
                             // Only the picture needs the room. Until then Workspace shows list and detail together.
                             modifier = Modifier
-                                .weight(if (streamSized) 1.8f else 1.1f)
+                                .weight(urxrStreamColumnWeight(streamSized))
                                 .fillMaxHeight()
                                 .graphicsLayer()
                                 .onGloballyPositioned { coords ->
