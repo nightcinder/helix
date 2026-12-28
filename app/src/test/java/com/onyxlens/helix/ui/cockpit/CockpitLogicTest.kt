@@ -101,9 +101,8 @@ class CockpitLogicTest {
         assertEquals(MediaSlotMode.MUSIC, mediaSlotMode(hasVideo = false, watching = false))
         assertEquals(MediaSlotMode.VIDEO_MINI, mediaSlotMode(hasVideo = true, watching = false))
         assertEquals(MediaSlotMode.WATCHING, mediaSlotMode(hasVideo = true, watching = true))
-        assertFalse(sidePanelVisible(true, MediaSlotMode.WATCHING))
-        assertTrue(sidePanelVisible(true, MediaSlotMode.VIDEO_MINI))
-        assertFalse(sidePanelVisible(false, MediaSlotMode.MUSIC))
+        assertTrue(sidePanelVisible(true))
+        assertFalse(sidePanelVisible(false))
     }
 
 }

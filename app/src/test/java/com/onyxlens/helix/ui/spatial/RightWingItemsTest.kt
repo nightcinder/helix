@@ -12,7 +12,6 @@ import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.core.spatial.SpatialPanelId
 import com.onyxlens.helix.ui.FakeSpatialProbe
 import com.onyxlens.helix.ui.cockpit.CockpitDock
-import com.onyxlens.helix.ui.cockpit.MediaSlotMode
 import com.onyxlens.helix.ui.panels.CockpitArea
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightTab
@@ -43,7 +42,6 @@ class RightWingItemsTest {
 
     private val spatial = SpatialViewModel(DisplayBackendDetector(FakeSpatialProbe(xrPresent = true)))
     private var nav by mutableStateOf(PanelNavState(area = CockpitArea.STREAM))
-    private var mode by mutableStateOf(MediaSlotMode.MUSIC)
     private val settings = SettingsState()
 
     private val wingWanted: Boolean
@@ -53,7 +51,7 @@ class RightWingItemsTest {
     fun showDock() = composeRule.setContent {
         val panels by spatial.uiState.collectAsState()
         val requested = panels.panels[SpatialPanelId.RIGHT_WORKSPACE]?.visible != false
-        val items = RightWingItems({ nav }, requested, mode, settings) { next, wingVisible ->
+        val items = RightWingItems({ nav }, requested, settings) { next, wingVisible ->
             spatial.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, wingVisible)
             nav = next
         }
@@ -123,16 +121,13 @@ class RightWingItemsTest {
     }
 
     @Test
-    fun aPressWhileWatching_choosesWhatStandsThereAfterwards() {
-        composeRule.runOnIdle { mode = MediaSlotMode.WATCHING }
-        assertLit()
+    fun anEnlargedVideoKeepsTheWingAsItWasLeft() {
+        assertLit("Workspace")
         press("House")
-        // The wing stays aside, and a second press does not hide what is not in view.
-        assertLit()
-        press("House")
-        assertTrue(wingWanted)
-        composeRule.runOnIdle { mode = MediaSlotMode.VIDEO_MINI }
         assertLit("House")
+        press("House")
+        assertLit()
+        assertFalse(wingWanted)
     }
 
     @Test
@@ -146,10 +141,9 @@ class RightWingItemsTest {
     }
 
     @Test
-    fun settings_openTheWingEvenWhileWatching_andADockPressClosesThem() {
-        composeRule.runOnIdle { mode = MediaSlotMode.WATCHING }
+    fun settings_openTheWingWhenItIsHidden_andADockPressClosesThem() {
         composeRule.runOnIdle { settings.open() }
-        val openItems = RightWingItems({ nav }, false, MediaSlotMode.WATCHING, settings) { _, _ -> }
+        val openItems = RightWingItems({ nav }, false, settings) { _, _ -> }
         assertTrue(openItems.wingVisible)
         assertLit()
 
