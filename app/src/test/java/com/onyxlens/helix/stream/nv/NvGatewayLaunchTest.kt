@@ -3,7 +3,7 @@ package com.onyxlens.helix.stream.nv
 import com.onyxlens.helix.auth.InMemoryCryptoStore
 import com.onyxlens.helix.core.model.AppDiscovery
 import com.onyxlens.helix.core.model.StreamConfig
-import com.onyxlens.helix.core.model.StreamFailure.NOT_READY
+import com.onyxlens.helix.core.model.StreamFailure.PAIRING_UNKNOWN
 import com.onyxlens.helix.core.model.StreamFailure.REFUSED
 import com.onyxlens.helix.stream.toFailure
 import java.io.IOException
@@ -131,7 +131,7 @@ class NvGatewayLaunchTest {
             { launch(host, StreamConfig()) },
             { gateway(host).discoverApps("192.0.2.20") },
         )
-        for (ask in asks) for ((https, failure) in listOf(true to REFUSED, false to NOT_READY)) {
+        for (ask in asks) for ((https, failure) in listOf(true to REFUSED, false to PAIRING_UNKNOWN)) {
             host.lastServerInfoViaHttps = https
             val error = runCatching { ask() }.exceptionOrNull() as IOException
             assertEquals("over HTTPS: $https", failure, error.toFailure(answered = true))

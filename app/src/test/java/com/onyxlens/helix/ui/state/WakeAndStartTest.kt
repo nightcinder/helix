@@ -192,6 +192,17 @@ class WakeAndStartTest {
     }
 
     @Test
+    fun aPairingThatCannotBeProven_isShownAfterTheFirstTry() = runTest {
+        client.takesStreams = { true }
+        client.endings += StreamFailure.PAIRING_UNKNOWN
+        wakeUp()
+        advanceUntilIdle()
+        assertEquals("shown after the first refused try", 1, client.connects)
+        assertNull(wake)
+        assertEquals(StreamFailure.PAIRING_UNKNOWN, viewModel.uiState.value.streamState.failure)
+    }
+
+    @Test
     fun aRefusalThatNoRetryCures_isNotRepeated() = runTest {
         client.takesStreams = { true }
         for (failure in listOf(StreamFailure.REFUSED, StreamFailure.PIN_REJECTED, StreamFailure.TAILSCALE_SIGN_IN)) {

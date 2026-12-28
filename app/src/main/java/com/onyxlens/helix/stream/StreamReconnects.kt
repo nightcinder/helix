@@ -31,6 +31,8 @@ internal object StreamReconnects {
         StreamFailure.LOST,
         StreamFailure.NO_ANSWER,
         StreamFailure.NOT_READY,
+        // The way to the PC changed; the next try over HTTPS can prove the pairing again.
+        StreamFailure.PAIRING_UNKNOWN,
         StreamFailure.ENGINE,
         StreamFailure.TAILSCALE,
         // Without Wi-Fi the device cannot tell that it is at home, so for a moment it looks like being away.

@@ -13,6 +13,7 @@ internal fun failureCopy(session: StreamConnectionState, name: String, app: Stri
         StreamFailure.NO_ANSWER -> noAnswer(name, host)
         StreamFailure.REFUSED -> FailureCopy("$name did not start ${session.targetApp ?: "the stream"}", reason)
         StreamFailure.NOT_READY -> FailureCopy("$name is not ready to stream", reason)
+        StreamFailure.PAIRING_UNKNOWN -> FailureCopy("$name did not accept the pairing", reason)
         StreamFailure.AWAY_FROM_HOME -> FailureCopy("$name cannot stream from here", reason)
         StreamFailure.TAILSCALE, StreamFailure.TAILSCALE_SIGN_IN -> FailureCopy("Tailscale is not ready", reason)
         StreamFailure.ENGINE ->

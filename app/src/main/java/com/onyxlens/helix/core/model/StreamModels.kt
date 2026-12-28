@@ -141,6 +141,9 @@ enum class StreamFailure {
     /** The PC answers, but it cannot stream yet; the error text is its reason. Typical just after it woke up. */
     NOT_READY,
 
+    /** The PC did not accept the pairing, and Helix cannot tell whether the pairing was removed there. */
+    PAIRING_UNKNOWN,
+
     /** The PC does not know this device, and pairing needs somebody at the PC. */
     NOT_PAIRED,
     PIN_REJECTED,

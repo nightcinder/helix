@@ -123,6 +123,7 @@ class StreamSessionTest {
             StreamFailure.LOST,
             StreamFailure.NO_ANSWER,
             StreamFailure.NOT_READY,
+            StreamFailure.PAIRING_UNKNOWN,
             StreamFailure.ENGINE,
             StreamFailure.TAILSCALE,
             StreamFailure.AWAY_FROM_HOME,
