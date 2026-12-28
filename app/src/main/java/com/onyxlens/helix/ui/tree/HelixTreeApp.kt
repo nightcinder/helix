@@ -538,14 +538,9 @@ fun HelixTreeApp(
     LaunchedEffect(desktopViewModel, dashboardUiState.hosts) {
         val activeId = desktopViewModel?.uiState?.value?.activeHostId ?: return@LaunchedEffect
         val host = dashboardUiState.hosts.firstOrNull { it.id == activeId } ?: return@LaunchedEffect
-        if (!host.offersDesktop) return@LaunchedEffect
         if (desktopViewModel.uiState.value.session(host.id) == null) return@LaunchedEffect
-        val existing = treeUiState.tabs.tabs.firstOrNull { it.kind == TabKind.DESKTOP && it.hostId == host.id }
-        if (existing == null) {
-            controller.select(contentTab(TabKind.DESKTOP, host.id, host.displayName))
-        } else if (treeUiState.tabs.activeId != existing.id) {
-            controller.select(existing)
-        }
+        val tab = desktopTabToSync(treeUiState.tabs, host, activeId) ?: return@LaunchedEffect
+        controller.select(tab)
     }
 
     // Honour the helix_panel_id intent extra once: "terminal" selects the first terminal tab,

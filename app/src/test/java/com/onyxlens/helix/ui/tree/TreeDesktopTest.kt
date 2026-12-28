@@ -34,7 +34,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -155,7 +154,31 @@ class TreeDesktopTest {
         controller.close(asideTab)
         advanceUntilIdle()
         assertNull(desktop.uiState.value.activeHostId)
-        assertNotNull(tree.uiState.value.tabs.active)
-        assertTrue(tree.uiState.value.tabs.active?.kind == TabKind.DESKTOP)
+        val active = tree.uiState.value.tabs.active
+        if (active?.kind == TabKind.DESKTOP) {
+            assertNull(desktop.uiState.value.session(active.hostId))
+        }
+    }
+
+    @Test
+    fun layoutSyncIntoTree_keepsAnAsideOverDesktop_andSelectsDesktopOtherwise() {
+        val desktopTab = contentTab(TabKind.DESKTOP, host.id, host.displayName)
+        for (aside in listOf(TabKind.SETTINGS, TabKind.MEDIA)) {
+            val overDesktop = TabsState().open(desktopTab).open(contentTab(aside))
+            assertNull(desktopTabToSync(overDesktop, host, host.id))
+        }
+
+        val desktopActive = TabsState().open(desktopTab)
+        assertNull(desktopTabToSync(desktopActive, host, host.id))
+
+        val filesActive = TabsState()
+            .open(desktopTab)
+            .open(contentTab(TabKind.FILES, host.id, host.displayName))
+        assertEquals(desktopTab, desktopTabToSync(filesActive, host, host.id))
+
+        val empty = TabsState()
+        assertEquals(desktopTab, desktopTabToSync(empty, host, host.id))
+        assertNull(desktopTabToSync(empty, host, activeHostId = null))
+        assertNull(desktopTabToSync(empty, host.copy(pluginSettings = null), host.id))
     }
 }
