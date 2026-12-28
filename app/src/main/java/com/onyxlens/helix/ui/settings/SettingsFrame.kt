@@ -39,7 +39,7 @@ import com.onyxlens.helix.ui.theme.HelixTextSecondary
  * The list of pages, the page that is picked, and the question before something typed is lost. [about] is the line
  * under the title of a page, [onClose] is null where Settings are a tab, which has its own way out. [problem] is why a
  * save or a refresh failed; it stands here wherever no outer banner is on screen: the glasses, the windows of their
- * own, and Tree Full Space with the Tree panel hidden.
+ * own, Tree Full Space with the Tree panel hidden, and the full-space centre panel while it is hidden.
  */
 @Composable
 internal fun SettingsFrame(

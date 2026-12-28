@@ -107,7 +107,10 @@ class TreeFullSpaceSettingsErrorTest {
                     treeViewModel = tree,
                     treeUiState = treeState,
                     monitoringViewModel = null,
-                    settingsProblemInBanner = treePanelShown,
+                    settingsProblemInBanner = treeProblemBannerOnScreen(
+                        inFullSpace = true,
+                        treeVisible = treePanelShown,
+                    ),
                 )
                 Column(Modifier.fillMaxSize()) {
                     if (treePanelShown) dashState.errorMessage?.let { Text(it) }
