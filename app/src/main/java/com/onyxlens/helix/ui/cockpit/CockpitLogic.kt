@@ -140,3 +140,11 @@ fun mediaSlotMode(hasVideo: Boolean, watching: Boolean): MediaSlotMode = when {
 
 /** Terminal and Workspace stay open or hidden by their own state, also while the video owns the centre slot. */
 fun sidePanelVisible(requested: Boolean): Boolean = requested
+
+/** On Aura the video holds the centre when the user enlarged it or it swapped in by itself during a stream. */
+fun videoInCentre(watching: Boolean, videoSwap: Boolean): Boolean = watching || videoSwap
+
+/** On Aura media offers Enlarge in the compact slot, and Shrink in the centre unless the video swapped in by itself. */
+fun mediaCanResize(placement: MediaPlacement, videoSwap: Boolean): Boolean =
+    placement == MediaPlacement.COMPACT || !videoSwap
+
