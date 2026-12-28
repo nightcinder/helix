@@ -127,7 +127,7 @@ enum class MediaSlotMode {
     /** C: small 16:9 video window with controls below. */
     VIDEO_MINI,
 
-    /** B: enlarged video takes the centre slot, in front of the centre panel when a stream runs. */
+    /** B: enlarged video takes the centre slot, replacing the centre panel while it holds it. */
     WATCHING,
 }
 
