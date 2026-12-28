@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -212,6 +213,27 @@ class TerminalPanelTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Search snippets").assertDoesNotExist()
         assertEquals(LeftTab.TERMINAL, nav.leftTab)
+    }
+
+    @Test
+    fun theHostListOpenedWithPlus_survivesRecreation() {
+        terminal.openHostSshTab(core)
+        val dashboard = DashboardViewModel(
+            authManager = FakeAuthManager(),
+            repository = homelab,
+            displayBackendDetector = DisplayBackendDetector(FakeSpatialProbe()),
+        )
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            HelixTheme { TerminalPanel(terminal, dashboard, nav, onNavChange = { nav = it }) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Open a session").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("New session").performClick()
+        composeRule.onNodeWithText("Open a session").assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Open a session").assertIsDisplayed()
     }
 
     @Test

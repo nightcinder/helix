@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
@@ -143,6 +145,29 @@ class TerminalScreenTest {
         assertTrue("nothing is sent by itself", transport.sent.isEmpty())
         click("Send")
         assertEquals(listOf(tab to "cd /tmp\nls\r"), transport.sent)
+    }
+
+    @Test
+    fun oneWriteFieldPerSession_aMovedCursorDoesNotFollowIntoAnotherTab() {
+        open(TerminalConnectionState.Connected)
+        val first = tab
+        val second = viewModel.openHostSshTab(TermixHost(id = 2L, name = "nas", ip = "192.0.2.20"))
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { viewModel.selectTab(first) }
+        composeRule.waitForIdle()
+        click("Write")
+        composeRule.runOnIdle {
+            viewModel.drafts.write(first, "abc")
+            viewModel.drafts.write(second, "abc")
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Command").performTextInputSelection(TextRange(0))
+
+        composeRule.runOnIdle { viewModel.selectTab(second) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Command").performTextInput("Z")
+        composeRule.waitForIdle()
+        assertEquals("abcZ", viewModel.drafts.textOf(second))
     }
 
     @Test
