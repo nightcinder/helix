@@ -51,6 +51,7 @@ class WakeWaitTest {
         Event("the start shows a PIN") { it.sessionIs(session(StreamConnectionStatus.Pairing)) } to
             "OVER OVER - OVER -",
         Event("the PC is not ready") { it.sessionIs(failed(StreamFailure.NOT_READY)) } to "- - - WAITING -",
+        Event("the pairing cannot be proven") { it.sessionIs(failed(StreamFailure.PAIRING_UNKNOWN)) } to "- - - OVER -",
         Event("the PC runs another app") { it.sessionIs(failed(StreamFailure.REFUSED)) } to "- - - OVER -",
         Event("Tailscale wants a sign-in") { it.sessionIs(failed(StreamFailure.TAILSCALE_SIGN_IN)) } to "- - - OVER -",
         Event("another window starts") { it.sessionIs(session(StreamConnectionStatus.Connecting, start = 8)) } to

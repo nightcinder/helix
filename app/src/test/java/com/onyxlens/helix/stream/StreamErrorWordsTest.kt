@@ -2,6 +2,7 @@ package com.onyxlens.helix.stream
 
 import com.onyxlens.helix.core.model.StreamFailure
 import com.onyxlens.helix.stream.nv.NvHttpException
+import com.onyxlens.helix.stream.nv.NvPairingUnknownException
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.IOException
@@ -38,6 +39,7 @@ class StreamErrorWordsTest {
             val otherPc = SSLHandshakeException("no match").apply { initCause(CertificateException("no match")) }
             assertEquals("trying again does not help", StreamFailure.REFUSED, otherPc.toFailure(answered))
             assertEquals(StreamFailure.REFUSED, NvHttpException("Host is busy").toFailure(answered))
+            assertEquals(StreamFailure.PAIRING_UNKNOWN, NvPairingUnknownException().toFailure(answered))
             assertEquals(StreamFailure.NOT_READY, NvHttpException("Host is busy", 503).toFailure(answered))
             val route = StreamRouteException(StreamFailure.TAILSCALE, "Tailscale is still starting.")
             assertEquals(StreamFailure.TAILSCALE, route.toFailure(answered))

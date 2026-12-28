@@ -33,7 +33,7 @@ private val SSLException.isAboutTheCertificate: Boolean
  */
 internal fun IOException.toFailure(answered: Boolean): StreamFailure = when {
     this is StreamRouteException -> failure
-    this is NvPairingUnknownException -> StreamFailure.NOT_READY
+    this is NvPairingUnknownException -> StreamFailure.PAIRING_UNKNOWN
     this is NvHttpException -> if (isServerTrouble) StreamFailure.NOT_READY else StreamFailure.REFUSED
     this is SSLException -> if (isAboutTheCertificate) StreamFailure.REFUSED else StreamFailure.NOT_READY
     answered -> StreamFailure.NOT_READY
