@@ -45,6 +45,8 @@ class FakeAuthManager : AuthManager, TokenProvider {
 
     override suspend fun handleDataExpired(): Result<AuthSessionState> = Result.success(_sessionState.value)
 
+    override suspend fun handleDataExpiredByHand(): Result<AuthSessionState> = Result.success(_sessionState.value)
+
     override suspend fun onOidcCallbackUri(callbackUri: String): Result<AuthSessionState> =
         Result.success(_sessionState.value)
 

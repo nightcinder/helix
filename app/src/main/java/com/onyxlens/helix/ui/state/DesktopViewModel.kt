@@ -124,7 +124,7 @@ class DesktopViewModel(
     fun signInAgain(hostId: Long) {
         val session = _uiState.value.sessions[hostId] ?: return
         runner.startAfterSignIn(hostId, session.hostName, session.tokenOrNull()) {
-            authManager.handleDataExpired().isSuccess
+            authManager.handleDataExpiredByHand().isSuccess
         }
     }
 

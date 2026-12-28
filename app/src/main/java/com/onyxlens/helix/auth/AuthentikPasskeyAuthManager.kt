@@ -154,6 +154,8 @@ class AuthentikPasskeyAuthManager(
 
     override suspend fun handleDataExpired(): Result<AuthSessionState> = recovery.run(byHand = false)
 
+    override suspend fun handleDataExpiredByHand(): Result<AuthSessionState> = recovery.run(byHand = true)
+
     /** Lets a recovery run again right away, because the network changed. */
     fun clearRecoveryBackoff() = recovery.forgetFailure()
 

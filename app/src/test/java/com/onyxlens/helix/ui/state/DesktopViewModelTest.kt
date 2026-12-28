@@ -132,13 +132,23 @@ class DesktopViewModelTest {
         api.failure = TermixApiException.Unauthorized()
         vm.open(host)
         advanceUntilIdle()
-        auth.handleDataExpiredFails = true
+        auth.handleDataExpiredByHandFails = true
         vm.signInAgain(4)
         advanceUntilIdle()
         val failed = vm.uiState.value.session(4) as DesktopSession.Failed
         assertEquals(DesktopFailure.Kind.SIGNED_OUT, failed.failure.kind)
         assertEquals("The sign-in did not unlock it. Try it again.", failed.failure.detail)
         assertEquals(listOf(4L), api.launches)
+        assertEquals(0, auth.handleDataExpiredCalls)
+        assertEquals(1, auth.handleDataExpiredByHandCalls)
+
+        // The next tap tries again rather than reusing the cached failure.
+        auth.handleDataExpiredByHandFails = false
+        api.failure = null
+        vm.signInAgain(4)
+        advanceUntilIdle()
+        assertEquals(2, auth.handleDataExpiredByHandCalls)
+        assertTrue(vm.uiState.value.session(4) is DesktopSession.Ready)
     }
 
     @Test
@@ -191,6 +201,28 @@ class DesktopViewModelTest {
         assertEquals(proxy.pageUrl, ready.pageUrl)
         assertEquals(1, api.launches.size)
         assertFalse(proxy.closed)
+    }
+
+    @Test
+    fun closeDuringASlowLaunch_cancelsTheCallAndLeavesNothingRunning() = runTest(dispatcher) {
+        val vm = DesktopViewModel(api, factory, auth, closeScope)
+        val gate = CompletableDeferred<Unit>()
+        api.gate = gate
+        vm.open(host)
+        advanceUntilIdle()
+        assertEquals(4L, vm.uiState.value.activeHostId)
+        assertTrue(vm.uiState.value.session(4) is DesktopSession.Launching)
+
+        vm.close(4)
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(4L), api.launches)
+        assertTrue(api.closes.isEmpty())
+        assertTrue(factory.proxies.isEmpty())
+        assertTrue(vm.uiState.value.sessions.isEmpty())
+        assertEquals(null, vm.uiState.value.activeHostId)
     }
 
     @Test

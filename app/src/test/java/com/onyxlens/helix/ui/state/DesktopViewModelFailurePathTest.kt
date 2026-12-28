@@ -74,6 +74,24 @@ class DesktopViewModelFailurePathTest {
     }
 
     @Test
+    fun signInAgain_triesAFreshByHandRecoveryNotTheBackgroundCache() = runTest(dispatcher) {
+        val vm = DesktopViewModel(api, factory, auth, closeScope)
+        api.failure = TermixApiException.Unauthorized()
+        vm.open(host)
+        advanceUntilIdle()
+        val failed = vm.uiState.value.session(4) as DesktopSession.Failed
+        assertEquals(DesktopFailure.Kind.SIGNED_OUT, failed.failure.kind)
+
+        api.failure = null
+        vm.signInAgain(4)
+        advanceUntilIdle()
+
+        assertEquals(0, auth.handleDataExpiredCalls)
+        assertEquals(1, auth.handleDataExpiredByHandCalls)
+        assertTrue(vm.uiState.value.session(4) is DesktopSession.Ready)
+    }
+
+    @Test
     fun pluginRefusal_mapsCodeToSafeWordsAndRetryCanTryAgain() = runTest(dispatcher) {
         val vm = DesktopViewModel(api, factory, auth, closeScope)
         api.failure = TermixApiException.HttpError(
