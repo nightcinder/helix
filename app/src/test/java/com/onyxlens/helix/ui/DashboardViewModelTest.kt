@@ -29,6 +29,7 @@ import com.onyxlens.helix.core.spatial.ExternalDisplayDescriptor
 import com.onyxlens.helix.core.spatial.UsbDeviceDescriptor
 import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.SnippetRun
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -349,6 +350,24 @@ class DashboardViewModelTest {
         assertEquals(Pair(101L, 10L), repository.executeSnippetCalledWith)
         assertNotNull(viewModel.uiState.value.lastSnippetOutput)
         assertEquals(true, viewModel.uiState.value.lastSnippetOutput?.success)
+    }
+
+    @Test
+    fun changingTheTermixAddress_forgetsASnippetRun() = runTest {
+        viewModel.signInWithPasskey()
+        advanceUntilIdle()
+        repository._hosts.value = listOf(TermixHost(id = 10L, name = "core", ip = "192.0.2.10"))
+        repository._snippets.value = listOf(TermixSnippet(id = 101L, name = "Check Uptime", command = "uptime"))
+        advanceUntilIdle()
+
+        viewModel.executeSnippet(101L, 10L)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.snippetRun is SnippetRun.Answered)
+
+        val moved = authManager.sessionState.value.config.copy(termixBaseUrl = "https://moved.example.com")
+        viewModel.updateAuthentikConfig(moved)
+        advanceUntilIdle()
+        assertEquals(SnippetRun.Idle, viewModel.uiState.value.snippetRun)
     }
 
     @Test
