@@ -765,9 +765,10 @@ private fun TreeBanners(
  * [header] receives a callback that switches to the detail pane, so top-bar tabs (Alerts, Settings,
  * Snippets) are visible on compact screens. On compact screens the open tabs also show as a switcher under the tree.
  */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun AdaptiveTreeLayout(
+internal fun AdaptiveTreeLayout(
     tabs: TabsState,
     onSelectTab: (ContentTab) -> Unit,
     header: @Composable (afterOpen: () -> Unit) -> Unit,
@@ -805,7 +806,14 @@ private fun AdaptiveTreeLayout(
             listPane = {
                 AnimatedPane {
                     Column(Modifier.fillMaxSize()) {
-                        treePane(Modifier.weight(1f).fillMaxWidth(), showDetail)
+                        treePane(
+                            Modifier.weight(1f).fillMaxWidth().onEveryPress {
+                                if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.List) {
+                                    scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.List) }
+                                }
+                            },
+                            showDetail,
+                        )
                         if (singlePane) {
                             OpenTabsStrip(
                                 tabs = tabs,

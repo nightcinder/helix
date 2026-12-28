@@ -2,6 +2,7 @@ package com.onyxlens.helix.ui.tree
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -74,6 +75,29 @@ class TabsStateTest {
         val s = TabsState().open(files)
         assertSame(s, s.select("nope"))
         assertSame(s, s.close("nope"))
+    }
+
+    @Test
+    fun streamTabsAreKeyedByHost_soTwoHostsAtOneAddressAndAddressChangesStayApart() {
+        val first = contentTab(TabKind.STREAM, hostId = 1, hostName = "core", address = "192.0.2.1")
+        val second = contentTab(TabKind.STREAM, hostId = 2, hostName = "desktop", address = "192.0.2.1")
+        val moved = contentTab(TabKind.STREAM, hostId = 1, hostName = "core", address = "192.0.2.9")
+        assertNotEquals(first.id, second.id)
+        val open = TabsState().open(first).open(second).open(moved)
+        assertEquals(listOf(first.id, second.id), open.tabs.map { it.id })
+        assertEquals("core", open.tabs[0].title.removePrefix("Stream · "))
+    }
+
+    @Test
+    fun unlistedStreamTab_isAdoptedByTheHostKeyedTabWhenTermixListsThePc() {
+        val unlisted = contentTab(TabKind.STREAM, hostId = null, hostName = "192.0.2.10", address = "192.0.2.10")
+        val listed = contentTab(TabKind.STREAM, hostId = 10, hostName = "core", address = "192.0.2.10")
+        assertNotEquals(unlisted.id, listed.id)
+        val opened = TabsState().open(files).open(unlisted)
+        val adopted = opened.open(listed)
+        assertEquals(listOf(files.id, listed.id), adopted.tabs.map { it.id })
+        assertEquals(listed.id, adopted.activeId)
+        assertEquals(10L, adopted.tabs.last().hostId)
     }
 
     @Test

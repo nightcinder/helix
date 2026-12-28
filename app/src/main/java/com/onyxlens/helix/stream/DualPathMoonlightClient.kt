@@ -15,7 +15,6 @@ import com.onyxlens.helix.core.stream.MoonlightStreamClient
 import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.stream.nv.NvCrypto
 import com.onyxlens.helix.stream.nv.NvGateway
-import com.onyxlens.helix.stream.nv.NvHttpException
 import com.onyxlens.helix.stream.nv.NvIdentityStore
 import com.onyxlens.helix.stream.nv.NvLaunch
 import com.onyxlens.helix.stream.nv.NvNothingRunsException
@@ -215,12 +214,9 @@ internal class DualPathMoonlightClient(
         }
     }
 
-    /** A PC that answers but does not say whether it knows this device: it is still starting, or it changed. */
-    private suspend fun checkPairing(gateway: NvGateway, host: String): PairingCheck = try {
+    /** A failed query keeps its own answer: the PC may have refused it, or still be starting. */
+    private suspend fun checkPairing(gateway: NvGateway, host: String): PairingCheck =
         gateway.checkPairing(host)
-    } catch (e: NvHttpException) {
-        throw StreamRouteException(StreamFailure.NOT_READY, e.message ?: "The host is not ready", cause = e)
-    }
 
     /** Runs PIN pairing. Returns true when paired; otherwise the UI state already reflects why not. */
     private suspend fun runPairing(gateway: NvGateway, host: String): Boolean {

@@ -14,6 +14,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -227,11 +229,13 @@ class SftpApiClient(
         targetHostId: Long,
         targetPath: String,
     ): SftpTransferResult {
+        // file-manager 1.5.0 takes the destination session id, a source path list and a destination path.
+        val destination = connect(targetHostId)
         val payload = buildJsonObject {
             put("sourceSessionId", sourceSessionId)
-            put("sourcePath", sourcePath)
-            put("targetHostId", targetHostId)
-            put("targetPath", targetPath)
+            put("sourcePaths", buildJsonArray { add(sourcePath) })
+            put("destSessionId", destination.sessionId)
+            put("destPath", targetPath)
         }
         val body = json.encodeToString(JsonObject.serializer(), payload).toRequestBody(mediaTypeJson)
         val request = newRequest("POST", "/plugin-api/file-manager/transferToHost", body = body)

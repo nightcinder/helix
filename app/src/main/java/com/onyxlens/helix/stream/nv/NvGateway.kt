@@ -72,12 +72,15 @@ internal class NvPairingUnknownException : IOException(
     "The PC did not accept the pairing. If this device was removed there, forget the pairing in Stream settings.",
 )
 
+/** The host answered over HTTPS that this device is no longer paired. Pairing it again is the fix. */
+internal class NvNotPairedException : IOException("Host no longer lists this client as paired")
+
 /** What a host says to a device that it knows. Throws when it does not know this one, or when that is not certain. */
 private suspend fun NvHostApi.pairedServerInfo(): NvServerInfo {
     val info = getServerInfo()
     if (info.isPaired) return info
     throw if (lastServerInfoViaHttps) {
-        NvHttpException("Host no longer lists this client as paired")
+        NvNotPairedException()
     } else {
         NvPairingUnknownException()
     }
