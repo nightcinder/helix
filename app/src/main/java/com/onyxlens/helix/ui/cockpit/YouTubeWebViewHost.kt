@@ -10,12 +10,18 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.net.http.SslError
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -89,7 +95,7 @@ class YouTubeWebViewHost(
     /** YouTube's own history has a page before this one. */
     private var canGoBack by mutableStateOf(false)
 
-    /** The page's process ended. Reload builds a new view. */
+    /** The page's process ended or a main-frame load failed. Reload tries again. */
     private var failed by mutableStateOf(false)
 
     private val lifecycleObserver = LifecycleEventObserver { _, event ->
@@ -148,8 +154,14 @@ class YouTubeWebViewHost(
             modifier = Modifier.heightIn(min = DockTouchTarget),
         )
         RowIcon(HelixIcons.Refresh, stringResource(R.string.media_reload_youtube)) {
-            if (failed) failed = false else webView?.reload()
+            if (failed) reloadAfterFailure() else webView?.reload()
         }
+    }
+
+    /** Clears the failure message, then reloads a live view or lets [Content] build a new one for a dead renderer. */
+    private fun reloadAfterFailure() {
+        failed = false
+        webView?.reload()
     }
 
     /** Releases the underlying `WebView` and cancels pending SponsorBlock fetches when the Activity is destroyed. */
@@ -192,12 +204,18 @@ class YouTubeWebViewHost(
         }
         if (failed) {
             Box(modifier = modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.media_youtube_stopped),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = HelixTextSecondary,
-                    textAlign = TextAlign.Center,
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.media_youtube_stopped),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HelixTextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    RowButton(stringResource(R.string.media_reload_youtube), of = null, onClick = ::reloadAfterFailure)
+                }
             }
             return
         }
@@ -284,9 +302,27 @@ class YouTubeWebViewHost(
         // A new page has no video until it says so.
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) = playback.stopped()
 
+        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+            if (request?.isForMainFrame == true) markFailed()
+        }
+
+        override fun onReceivedHttpError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            errorResponse: WebResourceResponse?,
+        ) {
+            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= HTTP_ERROR_MIN) markFailed()
+        }
+
+        override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+            // Never proceed past a bad certificate; show the failure so the panel is not left blank.
+            handler?.cancel()
+            markFailed()
+        }
+
         override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
-            if (destroyed) return
+            if (destroyed || failed) return
             // New page loads create a fresh JS context: reset video tracking, re-install bootstrap + toggle.
             videoLoadTracker.onPageFinished()
             view?.evaluateJavascript(buildSponsorBlockBootstrapJs(), null)
@@ -307,7 +343,15 @@ class YouTubeWebViewHost(
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
             if (!current) return
+            markFailed()
+        }
+    }
+
+    /** A main-frame load failed; show the message and Reload instead of a blank panel. */
+    private val markFailed: () -> Unit = {
+        if (!destroyed) {
             fetchJob?.cancel()
+            fetchJob = null
             playback.stopped()
             canGoBack = false
             failed = true
@@ -347,5 +391,6 @@ class YouTubeWebViewHost(
     companion object {
         private const val YOUTUBE_HOME_URL = "https://www.youtube.com"
         private const val JS_BRIDGE_NAME = "HelixYouTube"
+        private const val HTTP_ERROR_MIN = 400
     }
 }
