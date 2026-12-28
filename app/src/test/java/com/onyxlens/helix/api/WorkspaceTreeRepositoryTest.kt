@@ -632,7 +632,7 @@ class WorkspaceTreeRepositoryTest {
     fun copyingToAnotherHost_reconnects() = runTest(testDispatcher) {
         loseTheSessions()
         assertTrue(repository.transferSftpFileToHost(4L, "/srv/a", 5L, "/srv/a").isSuccess)
-        assertEquals(2, fakeSftpApi.connectCount)
+        assertEquals(3, fakeSftpApi.connectCount)
     }
 
     @Test
@@ -849,6 +849,8 @@ class WorkspaceTreeRepositoryTest {
 
     internal class FakeSftpApi : SftpApi {
         var connectCount = 0
+        var connectFailure: Throwable? = null
+        var transferCalls = 0
         var uniqueSessions = false
         /** While set, listings, reads and writes wait for it. */
         var gate: CompletableDeferred<Unit>? = null
@@ -861,6 +863,7 @@ class WorkspaceTreeRepositoryTest {
         override suspend fun connect(hostId: Long): SftpSession {
             val attempt = ++connectCount
             connectGate?.await()
+            connectFailure?.let { throw it }
             return SftpSession(
                 sessionId = if (uniqueSessions) "sftp-session-$hostId-$attempt" else "sftp-session-$hostId",
                 hostId = hostId,
@@ -923,15 +926,16 @@ class WorkspaceTreeRepositoryTest {
         override suspend fun transferToHost(
             sourceSessionId: String,
             sourcePath: String,
-            targetHostId: Long,
+            destSessionId: String,
             targetPath: String,
         ): SftpTransferResult {
+            transferCalls++
             checkSession(sourceSessionId)
+            checkSession(destSessionId)
             return SftpTransferResult(
                 success = true,
                 sourcePath = sourcePath,
                 targetPath = targetPath,
-                targetHostId = targetHostId,
                 bytesTransferred = 64L,
             )
         }

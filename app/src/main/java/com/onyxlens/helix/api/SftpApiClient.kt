@@ -226,15 +226,15 @@ class SftpApiClient(
     override suspend fun transferToHost(
         sourceSessionId: String,
         sourcePath: String,
-        targetHostId: Long,
+        destSessionId: String,
         targetPath: String,
     ): SftpTransferResult {
         // file-manager 1.5.0 takes the destination session id, a source path list and a destination path.
-        val destination = connect(targetHostId)
+        // The caller owns the destination session, so it can be cached per host and reused.
         val payload = buildJsonObject {
             put("sourceSessionId", sourceSessionId)
             put("sourcePaths", buildJsonArray { add(sourcePath) })
-            put("destSessionId", destination.sessionId)
+            put("destSessionId", destSessionId)
             put("destPath", targetPath)
         }
         val body = json.encodeToString(JsonObject.serializer(), payload).toRequestBody(mediaTypeJson)
@@ -243,7 +243,6 @@ class SftpApiClient(
         return result.copy(
             sourcePath = result.sourcePath.ifBlank { sourcePath },
             targetPath = result.targetPath.ifBlank { targetPath },
-            targetHostId = result.targetHostId ?: targetHostId,
         )
     }
 

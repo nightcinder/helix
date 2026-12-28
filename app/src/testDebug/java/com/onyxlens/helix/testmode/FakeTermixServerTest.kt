@@ -140,8 +140,9 @@ class FakeTermixServerTest {
     @Test
     fun ordinaryFileCalls_work() = runTest {
         val session = files.connect(1).sessionId
+        val destination = files.connect(2).sessionId
         assertTrue(files.writeFile(session, "/etc/motd", "Hello").success)
-        assertTrue(files.transferToHost(session, "/etc/motd", targetHostId = 2, targetPath = "/etc/motd").success)
+        assertTrue(files.transferToHost(session, "/etc/motd", destination, "/etc/motd").success)
     }
 
     @Test

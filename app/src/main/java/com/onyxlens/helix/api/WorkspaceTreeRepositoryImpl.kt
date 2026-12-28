@@ -386,16 +386,48 @@ class WorkspaceTreeRepositoryImpl(
     ): Result<SftpTransferResult> = withContext(ioDispatcher) {
         val startedAt = _workspaceClears.value
         try {
-            val result = withSftpSession(sourceHostId) { session ->
+            var source = ensureSftpSession(sourceHostId, startedAt)
+            var destination = if (targetHostId == sourceHostId) {
+                source
+            } else {
+                ensureSftpSession(targetHostId, startedAt)
+            }
+            val result = try {
                 sftpApi.transferToHost(
-                    sourceSessionId = session.sessionId,
+                    sourceSessionId = source.sessionId,
                     sourcePath = sourcePath,
-                    targetHostId = targetHostId,
+                    destSessionId = destination.sessionId,
+                    targetPath = targetPath,
+                )
+            } catch (t: TermixApiException) {
+                if (!t.isStaleSessionError()) throw t
+                val sourceStale = dropIfStale(sourceHostId, source, startedAt)
+                val destinationStale = if (targetHostId == sourceHostId) {
+                    sourceStale
+                } else {
+                    dropIfStale(targetHostId, destination, startedAt)
+                }
+                if (!sourceStale && !destinationStale) {
+                    dropSftpSession(sourceHostId, source, startedAt)
+                    if (targetHostId != sourceHostId) {
+                        dropSftpSession(targetHostId, destination, startedAt)
+                    }
+                }
+                source = ensureSftpSession(sourceHostId, startedAt)
+                destination = if (targetHostId == sourceHostId) {
+                    source
+                } else {
+                    ensureSftpSession(targetHostId, startedAt)
+                }
+                sftpApi.transferToHost(
+                    sourceSessionId = source.sessionId,
+                    sourcePath = sourcePath,
+                    destSessionId = destination.sessionId,
                     targetPath = targetPath,
                 )
             }
             publish(startedAt) { _lastError.value = null }
-            Result.success(result)
+            Result.success(result.copy(targetHostId = result.targetHostId ?: targetHostId))
         } catch (t: Throwable) {
             failure(startedAt, t)
         }
@@ -509,6 +541,28 @@ class WorkspaceTreeRepositoryImpl(
         val created = dockerApi.connectSsh(hostId).let { if (it.hostId == 0L) it.copy(hostId = hostId) else it }
         publish(startedAt) { _dockerSessionsByHost.update { it + (hostId to created) } }
         created
+    }
+
+    /** Only asks the server which transfer session is gone, after a transfer already failed as stale. */
+    private suspend fun dropIfStale(hostId: Long, session: SftpSession, startedAt: Int): Boolean {
+        val stale = try {
+            sftpApi.listFiles(session.sessionId, "/")
+            false
+        } catch (t: TermixApiException) {
+            t.isStaleSessionError()
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Exception) {
+            false
+        }
+        if (stale) dropSftpSession(hostId, session, startedAt)
+        return stale
+    }
+
+    private fun dropSftpSession(hostId: Long, session: SftpSession, startedAt: Int) {
+        publish(startedAt) {
+            _sftpSessionsByHost.update { if (it[hostId] == session) it - hostId else it }
+        }
     }
 
     private suspend fun ensureSftpSession(hostId: Long, startedAt: Int): SftpSession =
