@@ -266,3 +266,52 @@ Driver page WebView contract (`ui/house/HousePageWebView.kt`):
 - Prepends `<!DOCTYPE html>`, a strict CSP meta tag (`default-src 'none'; base-uri 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'`), and a `window.C4` shim (`sendCommand`, `subscribeToVariable`, no-op `subscribeToDataToUi`).
 - Communicates over a `MessagePort` transferred to `https://helix-house.invalid/` (no `addJavascriptInterface`). Variable updates invoke `window.onVariable(name, value)`.
 - `shouldInterceptRequest` blocks everything except inline `data:` URIs. WebRTC is not blocked at the WebView/CSP engine level; this relies on driver HTML coming from authenticated, user-owned `c4-bridge`.
+
+## 8. Termix Selkies desktop plugin (`/plugin-api/selkies/*`, `/plugin-ws/selkies/*`)
+
+Files: `api/SelkiesApiClient.kt`, `selkies/OkHttpSelkiesUpstream.kt`, `selkies/SelkiesLocalProxy.kt`,
+`selkies/SelkiesProxyRoutes.kt`, `selkies/WebSocketBridge.kt`, `ui/desktop/DesktopWebView.kt`,
+`ui/state/DesktopViewModel.kt`.
+
+### What Helix relies on
+
+- Termix host replies carry `pluginSettings.selkies.enableSelkies: true` only for hosts where the
+  Selkies plugin is active and its host switch is on. Helix shows the desktop entry only from that flag,
+  never from a host name or id.
+- `POST /plugin-api/selkies/launch/{hostId}` with `X-Electron-App: true` and a JSON body returns
+  `{"token":"...","directUrl":...,"managed":...}`. Helix uses only `token`; `directUrl` is never opened.
+- `POST /plugin-api/selkies/sessions/{token}/close` ends the caller's session and returns
+  `{"closed":bool}`. Unknown or expired tokens may answer `closed:false`.
+- The plugin page is served below `/plugin-api/selkies/s/{token}/` and its WebSockets are
+  `/plugin-ws/selkies/stream?t={token}&p=websockets|webrtc/signaling`; a token is scoped to its session.
+- Plugin errors are `{"error":"...","code":"..."}` with `code` values such as `not-enabled`,
+  `unauthorized`, `token-required`, `websocket-mode-inactive`, `not-selkies`, `disabled`,
+  `too-many-sessions` or `unreachable`.
+- Helix calls launch/close through its shared OkHttp client, so the existing Termix cookies, outpost
+  re-auth, Bearer JWT and tsnet off-LAN route apply. The WebView never sees those cookies or tokens:
+  it loads only `http://127.0.0.1:<port>/plugin-api/selkies/s/<token>/` served by the in-app loopback
+  proxy, which forwards HTTP and WebSocket frames through the same OkHttp client. The proxy refuses
+  paths outside that session tree and requires the session token on WebSocket paths.
+- The desktop WebView is locked down: JavaScript is on for Selkies, file/content access, DOM storage,
+  mixed content, popups, downloads and the JavaScript bridge are off, HTTP(S) resources and navigations
+  outside the loopback session path are refused, and navigation away from the session page is blocked.
+  WebSocket connections are not governed by resource interception; the plugin's shim rewrites the
+  Selkies socket to the loopback session path, and the proxy accepts only that path for this token.
+
+### How it breaks
+
+- A changed launch/close route or reply field stops session setup.
+- A changed plugin socket path, query parameter or session-scoped page path breaks the proxy and
+  WebSocket bridge.
+- A changed host `pluginSettings` shape hides the desktop entry.
+- An expired Termix sign-in or forward-auth redirect is reported as signed out so the existing
+  sign-in-again path runs; a route failure without an up tsnet tunnel shows the unreachable state.
+
+### Check after an upgrade
+
+1. Open a host where Termix reports Selkies enabled; the desktop entry appears, launches once, and
+   reattaches on layout switch in Panels and Tree.
+2. Confirm typing, pointer clicks and scrolling reach the desktop and Close ends the session.
+3. Turn off the plugin host switch; the entry disappears and no error is shown.
+4. Test signed out, host unreachable, page/socket failure and renderer death; each shows a retry or
+   reload message, never a blank view.
