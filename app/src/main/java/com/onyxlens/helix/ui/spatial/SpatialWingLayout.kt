@@ -45,3 +45,10 @@ internal fun widthBetweenWingsDp(centreWidthDp: Int): Int = maxOf(centreWidthDp,
 /** The panel is large while a stream runs. It stays large while one comes back, or it would jump twice for a drop. */
 internal fun needsStreamSize(state: StreamConnectionState): Boolean =
     isInAppStreaming(state) || (state.status == StreamConnectionStatus.Reconnecting && state.activeTransport.inApp)
+
+/** The URXR centre column stays large through a reconnect, so it does not jump twice for a drop. */
+internal fun urxrStreamColumnWeight(streamSized: Boolean): Float =
+    if (streamSized) STREAM_COLUMN_WEIGHT else IDLE_COLUMN_WEIGHT
+
+private const val STREAM_COLUMN_WEIGHT = 1.8f
+private const val IDLE_COLUMN_WEIGHT = 1.1f
