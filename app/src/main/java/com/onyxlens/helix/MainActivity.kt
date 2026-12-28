@@ -58,6 +58,7 @@ import com.onyxlens.helix.ui.spatial.UrxrCursorController
 import com.onyxlens.helix.ui.spatial.UrxrPresentationHostEffect
 import com.onyxlens.helix.ui.spatial.UrxrScreenshotController
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -82,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var streamViewModel: StreamViewModel
     private lateinit var spatialViewModel: SpatialViewModel
     private lateinit var treeViewModel: TreeViewModel
+    private lateinit var desktopViewModel: DesktopViewModel
     private lateinit var spotifyViewModel: SpotifyViewModel
 
     /** Null while nothing connects this app to a house. */
@@ -159,6 +161,13 @@ class MainActivity : ComponentActivity() {
             workspaceRepo = appContainer.workspaceTreeRepository,
         )
         treeViewModel = ViewModelProvider(this, treeFactory)[TreeViewModel::class.java]
+
+        val desktopFactory = DesktopViewModel.provideFactory(
+            api = appContainer.selkiesApi,
+            proxyFactory = appContainer.desktopProxyFactory,
+            authManager = appContainer.authManager,
+        )
+        desktopViewModel = ViewModelProvider(this, desktopFactory)[DesktopViewModel::class.java]
 
         val spotifyFactory = SpotifyViewModel.provideFactory(
             auth = appContainer.spotifyAuthService,
@@ -279,6 +288,7 @@ class MainActivity : ComponentActivity() {
                         cursorController = cursorController,
                         mediaChooserHost = mediaChooserHost,
                         spotifyViewModel = spotifyViewModel,
+                        desktopViewModel = desktopViewModel,
                     )
                     Box(Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
                         DashboardScreen(
@@ -289,6 +299,7 @@ class MainActivity : ComponentActivity() {
                             spatialViewModel = spatialViewModel,
                             monitoringViewModel = monitoringViewModel,
                             treeViewModel = treeViewModel,
+                            desktopViewModel = desktopViewModel,
                             initialDestination = initialDestination,
                             initialPanelId = initialPanelId,
                             onDetachWindow = { panelId -> launchDetachedPanelWindow(panelId) },

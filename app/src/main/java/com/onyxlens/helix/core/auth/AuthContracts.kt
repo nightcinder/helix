@@ -73,6 +73,9 @@ interface AuthManager {
 
     suspend fun handleDataExpired(): Result<AuthSessionState>
 
+    /** User-started recovery: ignores a cached failed attempt but still shares one in flight. */
+    suspend fun handleDataExpiredByHand(): Result<AuthSessionState> = handleDataExpired()
+
     suspend fun onOidcCallbackUri(callbackUri: String): Result<AuthSessionState>
 
     suspend fun updateConfig(config: AuthentikConfig)

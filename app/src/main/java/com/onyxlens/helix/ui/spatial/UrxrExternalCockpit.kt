@@ -121,6 +121,7 @@ import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamUiState
@@ -252,6 +253,7 @@ fun UrxrExternalCockpit(
     initialMediaOpen: Boolean = false,
     mediaHost: EmbeddedMediaHost = LocalEmbeddedMediaHost.current,
     cursorController: UrxrCursorController? = LocalUrxrCursorController.current,
+    desktopViewModel: DesktopViewModel? = null,
 ) {
     TrackRecomposition("UrxrExternalCockpit")
     var terminalRequested by remember(showTerminal) { mutableStateOf(showTerminal) }
@@ -508,6 +510,7 @@ fun UrxrExternalCockpit(
                                     streamViewModel = streamViewModel,
                                     dashboardViewModel = dashboardViewModel,
                                     monitoringViewModel = monitoringViewModel,
+                                    desktopViewModel = desktopViewModel,
                                 )
                             }
                         }
@@ -563,7 +566,21 @@ fun UrxrExternalCockpit(
                                         }
                                     },
                                     // The stream is in the next column, so picking the PC is enough.
-                                    stream = if (streamUnderWay) null else streamViewModel::selectHost,
+                                    stream = if (streamUnderWay) {
+                                        null
+                                    } else {
+                                        { host ->
+                                            desktopViewModel?.deactivate()
+                                            streamViewModel.selectHost(host)
+                                        }
+                                    },
+                                    openDesktop = desktopViewModel?.let { vm ->
+                                        { host ->
+                                            vm.open(host)
+                                            mediaOpen = false
+                                            mediaExpanded = false
+                                        }
+                                    },
                                 ),
                             )
                         }
@@ -627,6 +644,7 @@ fun UrxrExternalCockpit(
                                         streamViewModel = streamViewModel,
                                         dashboardViewModel = dashboardViewModel,
                                         monitoringViewModel = monitoringViewModel,
+                                        desktopViewModel = desktopViewModel,
                                     )
                                 }
                                 // While the video holds the centre by itself, clearing mediaExpanded would do
@@ -1134,6 +1152,7 @@ class UrxrCockpitPresentation(
     preferredRefreshRateHz: Float? = null,
     /** Belongs to the phone's window: this one is built again each time the glasses are plugged in. */
     private val settings: SettingsState = SettingsState(),
+    private val desktopViewModel: DesktopViewModel? = null,
 ) : Presentation(outerContext, display) {
 
     private var owner: UrxrPresentationOwner? = null
@@ -1216,6 +1235,7 @@ class UrxrCockpitPresentation(
                                     monitoringViewModel = monitoringViewModel,
                                     mediaHost = providedMediaHost,
                                     cursorController = cursorController,
+                                    desktopViewModel = desktopViewModel,
                                 )
                             }
                         }
@@ -1312,6 +1332,7 @@ fun UrxrPresentationHostEffect(
     cursorController: UrxrCursorController,
     mediaChooserHost: EmbeddedMediaHost,
     spotifyViewModel: SpotifyViewModel,
+    desktopViewModel: DesktopViewModel? = null,
 ) {
     // The glasses window is a composition of its own, so what the settings need is handed over.
     val layoutManager = LocalCockpitLayoutManager.current
@@ -1378,6 +1399,7 @@ fun UrxrPresentationHostEffect(
                 preferredDisplayModeId = preferredMode?.modeId,
                 preferredRefreshRateHz = preferredMode?.refreshRate,
                 settings = settings,
+                desktopViewModel = desktopViewModel,
             )
             presentation.setOnDismissListener {
                 if (activePresentation === presentation) setActivePresentation(null)

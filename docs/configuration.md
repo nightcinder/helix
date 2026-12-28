@@ -108,8 +108,8 @@ still uses the route everywhere. That route reaches only the PC set in `HELIX_ST
 GameStream pairing and server info use plain HTTP on port 47989. Android blocks plain HTTP unless the app
 allows it:
 
-- With `HELIX_STREAM_HOST` set, the build allows plain HTTP to that address. If you also set
-  `HELIX_TAILNET_STREAM_HOST`, it allows plain HTTP to the loopback address for Tailscale pairing.
+- With `HELIX_STREAM_HOST` set, the build allows plain HTTP to that address and to `127.0.0.1` (the embedded
+  Tailscale relays for pairing and the in-app loopback proxy that serves a Selkies desktop page).
 - Without it, the stream host is chosen at runtime and can be any address, so the build allows plain HTTP
   app-wide. All of Helix's own server traffic still uses `https://` and `wss://`, and off-LAN home traffic
   over `HELIX_TAILNET_HOME_HOST` rejects cleartext (`http://` / `ws://`).

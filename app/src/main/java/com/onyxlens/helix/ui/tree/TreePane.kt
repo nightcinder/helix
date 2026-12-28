@@ -83,6 +83,8 @@ fun TreePane(
     mediaSummary: String? = null,
     /** Null: this window has no Media. */
     onOpenMedia: (() -> Unit)? = null,
+    /** False in a window with no desktop viewer, so the menu has no action that does nothing. */
+    desktopAvailable: Boolean = true,
 ) {
     Surface(modifier) {
       Column(Modifier.fillMaxSize()) {
@@ -131,6 +133,7 @@ fun TreePane(
                         onTap = { onTap(row) },
                         onAction = { onAction(row.node, it) },
                         onRunSnippet = onRunSnippet,
+                        desktopAvailable = desktopAvailable,
                     )
                 }
             }
@@ -199,6 +202,7 @@ private fun TreeRowItem(
     onTap: () -> Unit,
     onAction: (NodeAction) -> Unit,
     onRunSnippet: ((Long, Long) -> Unit)?,
+    desktopAvailable: Boolean,
 ) {
     val node = row.node
     var pendingConfirm by remember { mutableStateOf<NodeAction?>(null) }
@@ -206,7 +210,7 @@ private fun TreeRowItem(
         if (needsConfirmation(node, action)) pendingConfirm = action else onAction(action)
     }
     Column {
-        TreeRowLine(row, loading, highlighted, snippets, onTap, triggerAction, onRunSnippet)
+        TreeRowLine(row, loading, highlighted, snippets, onTap, triggerAction, onRunSnippet, desktopAvailable)
         pendingConfirm?.let { action ->
             // Under the row that asked. The row keeps its place, so a second press lands on it, not on the answer.
             TreeQuestion(
@@ -232,6 +236,7 @@ private fun TreeRowLine(
     onTap: () -> Unit,
     triggerAction: (NodeAction) -> Unit,
     onRunSnippet: ((Long, Long) -> Unit)?,
+    desktopAvailable: Boolean,
 ) {
     val node = row.node
     Row(
@@ -270,6 +275,7 @@ private fun TreeRowLine(
             snippets = snippets,
             onTriggerAction = triggerAction,
             onRunSnippet = onRunSnippet,
+            desktopAvailable = desktopAvailable,
         )
     }
 }
@@ -412,6 +418,7 @@ private fun NodeOverflowMenu(
     snippets: List<TermixSnippet>,
     onTriggerAction: (NodeAction) -> Unit,
     onRunSnippet: ((Long, Long) -> Unit)?,
+    desktopAvailable: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     var snippetMode by remember { mutableStateOf(false) }
@@ -443,7 +450,7 @@ private fun NodeOverflowMenu(
                     )
                 }
             } else {
-                actionsFor(node).forEach { action ->
+                actionsFor(node, desktopAvailable).forEach { action ->
                     HelixMenuItem(
                         actionLabel(node, action),
                         onClick = {

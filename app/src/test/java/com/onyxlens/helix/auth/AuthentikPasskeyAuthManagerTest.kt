@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -368,6 +369,60 @@ class AuthentikPasskeyAuthManagerTest {
         // A second locked terminal shares that sign-in.
         assertTrue(manager.onDataExpired().isSuccess)
         assertEquals(1, oidcStarts() - afterFail)
+    }
+
+    @Test
+    fun byHandRecoveryBypassesFailedBackgroundCacheAndSharesInFlight() = runTest {
+        var now = 1_000_000L
+        val (manager, _, _) = newManager(clock = { now })
+        manager.updateConfig(cfg())
+        manager.signInWithPasskey()
+        dataStatusCode = 401
+        dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+
+        assertTrue(manager.handleDataExpired().isFailure)
+        val afterFail = oidcStarts()
+        now += 1_000
+
+        // Person taps "Sign in again" within 60 s of a failed background recovery.
+        dataStatusCode = 200
+        dataStatusBody = """{"unlocked":true}"""
+        assertTrue(manager.handleDataExpiredByHand().isSuccess)
+        assertEquals(1, oidcStarts() - afterFail)
+        assertTrue(manager.sessionState.value.isDekUnlocked)
+        now += 6_000
+
+        // Another tap during a running recovery shares that attempt, not a second one.
+        val entered = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        outpostEntered = entered
+        outpostGate = gate
+        try {
+            failTermixWithDisconnect = true
+            dataStatusCode = 401
+            dataStatusBody = """{"code":"DATA_EXPIRED"}"""
+            val before = outpostStarts()
+            val first = async(Dispatchers.IO) { manager.handleDataExpiredByHand() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val second = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                manager.handleDataExpiredByHand()
+            }
+            val background = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                manager.handleDataExpired()
+            }
+            gate.countDown()
+            assertTrue(first.await().isFailure)
+            assertTrue(second.await().isFailure)
+            assertTrue(background.await().isFailure)
+            assertEquals(1, outpostStarts() - before)
+        } finally {
+            failTermixWithDisconnect = false
+            dataStatusCode = 200
+            dataStatusBody = """{"unlocked":true}"""
+            gate.countDown()
+            outpostEntered = null
+            outpostGate = null
+        }
     }
 
     @Test

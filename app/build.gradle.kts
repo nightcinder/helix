@@ -49,6 +49,7 @@ if (!tsnetAar.isFile) {
 // GameStream pairing/serverinfo is plain HTTP on 47989, so the stream host needs a cleartext exception.
 // With HELIX_STREAM_HOST set, only that address gets it; without it the host is entered at runtime and can be
 // any LAN address, so cleartext is allowed app-wide (all Helix's own server traffic is https/wss regardless).
+// 127.0.0.1 is always allowed: the desktop viewer loads its session page from the app's own loopback proxy.
 abstract class GenerateNetworkSecurityConfig : DefaultTask() {
     @get:Input
     abstract val streamHost: Property<String>
@@ -89,7 +90,7 @@ abstract class GenerateNetworkSecurityConfig : DefaultTask() {
 
 val generateNetworkSecurityConfig = tasks.register<GenerateNetworkSecurityConfig>("generateNetworkSecurityConfig") {
     streamHost.set(siteValue("HELIX_STREAM_HOST"))
-    allowLoopback.set(siteValue("HELIX_TAILNET_STREAM_HOST").isNotBlank())
+    allowLoopback.set(true)
     outDir.set(layout.buildDirectory.dir("generated/helixSite/res"))
 }
 

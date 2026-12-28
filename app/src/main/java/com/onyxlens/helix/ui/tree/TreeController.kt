@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
@@ -18,6 +19,7 @@ class TreeController(
     private val terminal: TerminalViewModel,
     private val stream: StreamViewModel,
     private val dashboard: DashboardViewModel,
+    private val desktop: DesktopViewModel? = null,
 ) {
     /** Expand/collapse a row; expanding a host loads its Docker tree. */
     fun toggle(row: TreeRow) {
@@ -60,6 +62,11 @@ class TreeController(
             NodeAction.STREAM -> {
                 host ?: return false
                 return open(host.streamTab())
+            }
+            NodeAction.DESKTOP -> {
+                host?.takeIf { it.offersDesktop } ?: return false
+                desktop?.open(host) ?: return false
+                return open(contentTab(TabKind.DESKTOP, host.id, host.displayName))
             }
             NodeAction.LOGS -> {
                 val c = (node as? TreeNode.Container)?.container ?: return false
@@ -116,6 +123,7 @@ class TreeController(
 
     fun close(tab: ContentTab) {
         if (tab.kind == TabKind.TERMINAL) tab.terminalTabId?.let { terminal.closeTab(it) }
+        if (tab.kind == TabKind.DESKTOP) tab.hostId?.let { desktop?.close(it) }
         // Closing the stream tab ends the stream. There is no clean way to know whether a detached stream
         // window (another Activity with its own StreamViewModel) is showing the same session, so it is
         // stopped regardless; the detached window can reconnect. The stream of another PC has a tab of its own.
@@ -147,9 +155,11 @@ class TreeController(
     /** Opens/selects [tab] and syncs the per-kind ViewModel selection (terminal tab, stream host). */
     private fun activate(tab: ContentTab) {
         tree.openTab(tab)
+        if (tab.kind != TabKind.DESKTOP && !tab.kind.isAside) desktop?.deactivate()
         when (tab.kind) {
             TabKind.TERMINAL -> tab.terminalTabId?.let { terminal.selectTab(it) }
             TabKind.STREAM -> tab.streamPc(dashboard.uiState.value.hosts)?.let { stream.selectHost(it) }
+            TabKind.DESKTOP -> tab.hostId?.let { desktop?.activate(it) }
             else -> Unit
         }
     }

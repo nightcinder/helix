@@ -57,6 +57,10 @@ class FakeAuthManager : AuthManager {
     var oidcCallbackUriCalled: String? = null
     var signOutCalled = false
     var signOutGate: CompletableDeferred<Unit>? = null
+    var handleDataExpiredFails = false
+    var handleDataExpiredByHandFails = false
+    var handleDataExpiredCalls = 0
+    var handleDataExpiredByHandCalls = 0
 
     override suspend fun initialize() {}
 
@@ -81,6 +85,14 @@ class FakeAuthManager : AuthManager {
     }
 
     override suspend fun handleDataExpired(): Result<AuthSessionState> {
+        handleDataExpiredCalls++
+        if (handleDataExpiredFails) return Result.failure(IllegalStateException("sign-in failed"))
+        return Result.success(_sessionState.value)
+    }
+
+    override suspend fun handleDataExpiredByHand(): Result<AuthSessionState> {
+        handleDataExpiredByHandCalls++
+        if (handleDataExpiredByHandFails) return Result.failure(IllegalStateException("sign-in failed"))
         return Result.success(_sessionState.value)
     }
 

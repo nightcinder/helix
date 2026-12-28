@@ -174,6 +174,9 @@ private fun HostHeader(host: TermixHost, subtitle: String?, links: WorkspaceLink
         links.stream?.takeIf { canStreamFrom(host) }?.let {
             TileIconButton(HelixIcons.Screen, "Stream this PC") { it(host) }
         }
+        links.openDesktop?.takeIf { host.offersDesktop }?.let {
+            TileIconButton(HelixIcons.Desktop, "Open desktop") { it(host) }
+        }
         links.openTerminal?.takeIf { host.enableTerminal }?.let {
             TileIconButton(HelixIcons.Terminal, "Open a terminal here") { it(host) }
         }

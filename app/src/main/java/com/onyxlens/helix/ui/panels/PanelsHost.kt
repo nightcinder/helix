@@ -53,6 +53,7 @@ import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -96,6 +97,7 @@ fun HelixPanelsHost(
     monitoringViewModel: MonitoringViewModel? = null,
     /** Non-null only while URXR glasses are connected: opens the trackpad deck from the menu. */
     onOpenTrackpad: (() -> Unit)? = null,
+    desktopViewModel: DesktopViewModel? = null,
 ) {
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     // Single nav state for every layout so tabs survive Home Space <-> Full Space switches.
@@ -122,6 +124,7 @@ fun HelixPanelsHost(
             onDetachWindow = onDetachWindow,
             onRequestFullSpace = onRequestFullSpace,
             onRequestHomeSpace = onRequestHomeSpace,
+            desktopViewModel = desktopViewModel,
         )
         return
     }
@@ -237,6 +240,7 @@ fun HelixPanelsHost(
                 monitoringViewModel = monitoringViewModel,
                 modifier = m,
                 phone = phone,
+                desktopViewModel = desktopViewModel,
             )
         }
     }
@@ -272,7 +276,14 @@ fun HelixPanelsHost(
                     null
                 } else {
                     { host ->
+                        desktopViewModel?.deactivate()
                         streamViewModel.selectHost(host)
+                        nav = nav.selectArea(CockpitArea.STREAM)
+                    }
+                },
+                openDesktop = desktopViewModel?.let { vm ->
+                    { host ->
+                        vm.open(host)
                         nav = nav.selectArea(CockpitArea.STREAM)
                     }
                 },

@@ -19,6 +19,7 @@ enum class TabKind(val label: String) {
     SNIPPETS("Snippets"),
     HOUSE("House"),
     MEDIA("Media"),
+    DESKTOP("Desktop"),
     ;
 
     /** Global tabs are not bound to a tree node and exist at most once. */
@@ -161,6 +162,22 @@ data class TabsState(
         val aside = tabs.firstOrNull { it.id == id }?.kind?.isAside == true
         return copy(activeId = id, underId = if (aside) underId else id)
     }
+}
+
+/**
+ * The Tree desktop tab to select for Panels' active desktop, or null when Tree needs no change.
+ * An aside tab over this desktop keeps its place because the desktop is already selected underneath it.
+ */
+@Suppress("ReturnCount")
+internal fun desktopTabToSync(tabs: TabsState, host: TermixHost, activeHostId: Long?): ContentTab? {
+    if (activeHostId != host.id || !host.offersDesktop) return null
+    val existing = tabs.tabs.firstOrNull { it.kind == TabKind.DESKTOP && it.hostId == host.id }
+        ?: return contentTab(TabKind.DESKTOP, host.id, host.displayName)
+    if (tabs.activeId == existing.id) return null
+    val asideOverDesktop = tabs.active?.kind?.isAside == true &&
+        tabs.under?.kind == TabKind.DESKTOP &&
+        tabs.under?.hostId == host.id
+    return existing.takeUnless { asideOverDesktop }
 }
 
 /**

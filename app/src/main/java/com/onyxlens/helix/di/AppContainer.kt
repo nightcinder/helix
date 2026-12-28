@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import com.onyxlens.helix.api.DockerApiClient
 import com.onyxlens.helix.api.HomelabRepositoryImpl
+import com.onyxlens.helix.api.SelkiesApiClient
 import com.onyxlens.helix.api.SftpApiClient
 import com.onyxlens.helix.api.TermixApiClient
 import com.onyxlens.helix.api.WorkspaceTreeRepositoryImpl
@@ -23,6 +24,8 @@ import com.onyxlens.helix.clipboard.AndroidClipboardAdapter
 import com.onyxlens.helix.clipboard.UnifiedClipboardBridge
 import com.onyxlens.helix.core.api.DockerApi
 import com.onyxlens.helix.core.api.HomelabRepository
+import com.onyxlens.helix.core.api.DesktopProxyFactory
+import com.onyxlens.helix.core.api.SelkiesApi
 import com.onyxlens.helix.core.api.SftpApi
 import com.onyxlens.helix.core.api.TermixApi
 import com.onyxlens.helix.core.api.WorkspaceTreeRepository
@@ -30,6 +33,9 @@ import com.onyxlens.helix.core.auth.ActivityProvider
 import com.onyxlens.helix.core.auth.AuthManager
 import com.onyxlens.helix.core.auth.TokenProvider
 import com.onyxlens.helix.core.auth.WeakReferenceActivityProvider
+import com.onyxlens.helix.selkies.OkHttpSelkiesUpstream
+import com.onyxlens.helix.selkies.SelkiesLocalProxy
+import com.onyxlens.helix.selkies.SelkiesTimeouts
 import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.StreamConfig
 import com.onyxlens.helix.core.model.StreamTransportMode
@@ -98,6 +104,8 @@ interface AppContainer {
     val authManager: AuthManager
     val tokenProvider: TokenProvider
     val termixApi: TermixApi
+    val selkiesApi: SelkiesApi
+    val desktopProxyFactory: DesktopProxyFactory
     val homelabRepository: HomelabRepository
     val displayBackendDetector: DisplayBackendDetector
 
@@ -374,6 +382,30 @@ class DefaultAppContainer(
 
     override val homelabRepository: HomelabRepository by lazy {
         HomelabRepositoryImpl(api = termixApi)
+    }
+
+    override val selkiesApi: SelkiesApi by lazy {
+        SelkiesApiClient(
+            client = okHttpClient,
+            baseUrlProvider = {
+                sessionStore.config().termixBaseUrl
+            },
+        )
+    }
+
+    private val selkiesProxyClient: OkHttpClient by lazy {
+        SelkiesTimeouts.proxyClient(okHttpClient)
+    }
+
+    override val desktopProxyFactory: DesktopProxyFactory = DesktopProxyFactory { token, onFailure ->
+        val upstream = OkHttpSelkiesUpstream(
+            client = selkiesProxyClient,
+            baseUrlProvider = {
+                sessionStore.config().termixBaseUrl
+            },
+            isAuthHost = { host -> host.equals(currentHomeServiceHosts().authentikHost, ignoreCase = true) },
+        )
+        SelkiesLocalProxy(token, upstream, onFailure)
     }
 
     // Phase 2 components wiring

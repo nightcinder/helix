@@ -59,6 +59,18 @@ object HomelabDefaults {
     }
 }
 
+/** The host-scope settings that Termix attaches to a host reply for active plugins. */
+@Serializable
+data class HostPluginSettings(
+    val selkies: SelkiesHostSettings? = null,
+)
+
+/** Plugin-Selkies host settings; [enableSelkies] is the plugin's own host switch. */
+@Serializable
+data class SelkiesHostSettings(
+    val enableSelkies: Boolean = false,
+)
+
 @Immutable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -84,7 +96,13 @@ data class TermixHost(
     val macAddress: String? = null,
     val status: HostStatus = HostStatus.UNKNOWN,
     val homelabProfile: HomelabHostProfile? = null,
+    /** Termix reports which hosts have the Selkies desktop plugin turned on; old Termix/plugin absent = null. */
+    val pluginSettings: HostPluginSettings? = null,
 ) {
+    /** True only when Termix's host reply says this host offers a Selkies desktop. */
+    val offersDesktop: Boolean
+        get() = pluginSettings?.selkies?.enableSelkies == true
+
     val displayName: String
         get() = name.ifBlank { hostname?.takeIf { it.isNotBlank() } ?: ip.ifBlank { "Host #$id" } }
 

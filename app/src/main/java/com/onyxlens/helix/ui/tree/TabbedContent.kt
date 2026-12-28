@@ -80,8 +80,10 @@ import com.onyxlens.helix.ui.settings.CanOpenSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
+import com.onyxlens.helix.ui.desktop.DesktopTabContent
 import com.onyxlens.helix.ui.settings.settingsShowsProblemInline
 import com.onyxlens.helix.ui.state.DashboardUiState
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.FileEdit
 import com.onyxlens.helix.ui.state.MonitoringUiState
@@ -120,6 +122,7 @@ class TabEnv(
     val onOpenSettings: (SettingsSection) -> Unit = {},
     /** Whether this layout draws its own banner for a failed Settings save or refresh. */
     val settingsProblemInBanner: Boolean = true,
+    val desktop: DesktopViewModel? = null,
 )
 
 enum class TabPivotAction(val label: String) {
@@ -143,6 +146,7 @@ fun TabKind.icon(): ImageVector = when (this) {
     TabKind.SNIPPETS -> HelixIcons.Code
     TabKind.HOUSE -> HelixIcons.House
     TabKind.MEDIA -> HelixIcons.Media
+    TabKind.DESKTOP -> HelixIcons.Desktop
 }
 
 /**
@@ -394,6 +398,7 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
         TabKind.ALERTS -> AlertsTabContent(env)
         TabKind.SNIPPETS -> SnippetsTabContent(env)
         TabKind.HOUSE -> HousePanel()
+        TabKind.DESKTOP -> DesktopTabContent(tab, env)
         TabKind.MEDIA -> {
             val mediaHost = LocalEmbeddedMediaHost.current
             DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
