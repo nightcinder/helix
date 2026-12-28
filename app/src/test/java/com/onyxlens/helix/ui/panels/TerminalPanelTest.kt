@@ -179,6 +179,22 @@ class TerminalPanelTest {
     }
 
     @Test
+    fun aHostWhoseTerminalIsOff_isHiddenFromTheList() {
+        homelab._hosts.value = listOf(core, nas.copy(enableTerminal = false))
+        show()
+        composeRule.onNodeWithText("core").assertExists()
+        composeRule.onNodeWithText("nas").assertDoesNotExist()
+    }
+
+    @Test
+    fun whenEveryHostHasItsTerminalOff_itSaysSo() {
+        homelab._hosts.value = listOf(core.copy(enableTerminal = false), nas.copy(enableTerminal = false))
+        show()
+        composeRule.onNodeWithText("The terminal is turned off for every host in Termix").assertIsDisplayed()
+        composeRule.onNodeWithText("No hosts from Termix").assertDoesNotExist()
+    }
+
+    @Test
     fun aHostWithoutAWayToWakeIt_hasNoWakeButton() {
         homelab._hosts.value = listOf(core, nas.copy(macAddress = null))
         show()
