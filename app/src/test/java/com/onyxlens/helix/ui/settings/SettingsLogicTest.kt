@@ -2,6 +2,7 @@ package com.onyxlens.helix.ui.settings
 
 import com.onyxlens.helix.core.model.AuthentikConfig
 import com.onyxlens.helix.spotify.SpotifyAuthState
+import com.onyxlens.helix.tailnet.HomeRelayFailure
 import com.onyxlens.helix.tailnet.TailnetStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -71,5 +72,9 @@ class SettingsLogicTest {
         assertEquals("Needs a sign-in", tailscaleWord(TailnetStatus(state = "NeedsLogin")))
         assertEquals("Not connected", tailscaleWord(TailnetStatus(state = "NeedsMachineAuth")))
         assertEquals("Not available", tailscaleWord(TailnetStatus(error = IOException("x"))))
+        assertEquals(
+            "Signed in, but the home server does not answer",
+            tailscaleWord(TailnetStatus(state = "Running", homeFailure = HomeRelayFailure.TIMED_OUT)),
+        )
     }
 }

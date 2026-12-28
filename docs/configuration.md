@@ -78,9 +78,20 @@ the public Termix DNS record is removed.
   and routes Termix (REST, files, terminal WebSockets), Authentik API calls, Prometheus, Grafana and House
   through tsnet to `<HELIX_TAILNET_HOME_HOST>:443`, keeping the original HTTPS/WSS URLs, Host headers, TLS SNI
   and certificate verification. Media hosts (Jellyfin, YouTube, Spotify, SponsorBlock) always connect directly.
-  If the Tailscale node is unavailable (not signed in or error), Termix and Authentik fall back to public
-  HTTPS while Prometheus, Grafana and House report an unavailable state with no crash (House never falls back
-  to public HTTPS).
+  Before the first home request uses tsnet, Helix checks that the home host accepts a TCP connection on :443
+  through the node. The check takes at most 5 s, and simultaneous callers share one check.
+  If the check does not answer (timed out, name not found, connection refused or another error), or the
+  Tailscale node is unavailable (not signed in or error), Termix and Authentik fall back to public HTTPS while
+  Prometheus, Grafana and House report an unavailable state with a clear message and no address (House never
+  falls back to public HTTPS, and Prometheus, Grafana and House have no public route). After a failed check no
+  new check runs for 30 s, except at once after a network change or when the node becomes Running again.
+  After 30 s a check runs again without the user doing anything; new connections go back to tsnet when it
+  succeeds, and connections that are already open stay where they are. After a good check, a later failed
+  relay dial counts as a failed check. A request is never sent twice by this fallback: the route is chosen
+  before the request is sent. On a failed check the Tailscale line in Settings says that Helix is signed in
+  but the home server does not answer, and logcat names the reason class (refused peer, name not found,
+  timed out, connection refused, other) without an address or host name. A peer that is not this app is
+  refused, logged at most once a minute, and does not mark the home host as failed.
 - **Off-LAN with `HELIX_TAILNET_HOME_HOST` blank:** keeps direct DNS/HTTPS routing everywhere (including
   House, for example over your own VPN).
 - **Network changes:** switching Wi-Fi, cellular or VPN re-runs LAN detection, evicts pooled sockets,

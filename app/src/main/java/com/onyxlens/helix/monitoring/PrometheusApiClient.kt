@@ -5,6 +5,7 @@ import com.onyxlens.helix.core.model.AlertSource
 import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.MonitoringSourceException
 import com.onyxlens.helix.core.model.PrometheusHostMetrics
+import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -403,9 +404,14 @@ class PrometheusApiClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
+            val message = if (e is HomeRouteUnavailableException && !e.message.isNullOrBlank()) {
+                e.message ?: "Prometheus did not answer"
+            } else {
+                "Prometheus network error: ${e.message ?: e.javaClass.simpleName}"
+            }
             throw MonitoringSourceException(
                 source = AlertSource.PROMETHEUS,
-                message = "Prometheus network error: ${e.message ?: e.javaClass.simpleName}",
+                message = message,
                 cause = e,
             )
         }

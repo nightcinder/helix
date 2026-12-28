@@ -9,60 +9,23 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeNetworkLifecycleTest {
 
-    private class FakeBackend(
-        var reportedState: String = "Running",
-        var reportedLoginUrl: String = "",
-        var failStart: Boolean = false,
-    ) : TailnetBackend {
-        val starts = AtomicInteger(0)
-        val stops = AtomicInteger(0)
-        val networkNotifications = AtomicInteger(0)
-        val openedForwards = mutableListOf<Triple<String, String, Int>>()
-        val stoppedForwards = mutableListOf<Pair<String, Int>>()
-        private val nextPort = AtomicInteger(45_000)
-
-        override fun start(stateDir: String, hostname: String) {
-            starts.incrementAndGet()
-            if (failStart) throw IOException("node start boom")
-        }
-
-        override fun state(): String = reportedState
-
-        override fun loginUrl(): String = reportedLoginUrl
-
-        override fun forward(protocol: String, localPort: Int, remoteHost: String, remotePort: Int): Int {
-            val assigned = if (localPort == 0) nextPort.incrementAndGet() else localPort
-            openedForwards += Triple(protocol, remoteHost, remotePort)
-            return assigned
-        }
-
-        override fun stopForward(protocol: String, port: Int) {
-            stoppedForwards += protocol to port
-        }
-
-        override fun notifyNetworkChange() {
-            networkNotifications.incrementAndGet()
-        }
-
-        override fun stop() {
-            stops.incrementAndGet()
-        }
-    }
-
     @Test
     fun appStartOffLan_startsTsnetAndOpensHomeForwardAutomatically() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val backend = FakeBackend(reportedState = "Running")
+        val backend = FakeTailnetBackend(reportedState = "Running")
         val node = TailnetNode(
             host = "pc.example.ts.net",
             homeHost = "proxy.example.ts.net",
@@ -104,7 +67,7 @@ class HomeNetworkLifecycleTest {
     @Test
     fun blankHomeHost_doesNotStartTsnetOffLan() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val backend = FakeBackend(reportedState = "Running")
+        val backend = FakeTailnetBackend(reportedState = "Running")
         val node = TailnetNode(
             host = "pc.example.ts.net",
             homeHost = "",
@@ -142,7 +105,7 @@ class HomeNetworkLifecycleTest {
     @Test
     fun networkChanges_rerunLanDetection_evictConnections_rebindHomeForward_andReconnectTerminals() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val backend = FakeBackend(reportedState = "Running")
+        val backend = FakeTailnetBackend(reportedState = "Running")
         val node = TailnetNode(
             host = "pc.example.ts.net",
             homeHost = "proxy.example.ts.net",
@@ -210,7 +173,7 @@ class HomeNetworkLifecycleTest {
     @Test
     fun tailnetNeedsLoginAndNodeError_reportClearUnavailableReasonsWithoutBlocking() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val loginBackend = FakeBackend(
+        val loginBackend = FakeTailnetBackend(
             reportedState = "NeedsLogin",
             reportedLoginUrl = "https://login.tailscale.example/a/123",
         )
@@ -230,7 +193,7 @@ class HomeNetworkLifecycleTest {
             loginNode.awaitHomeForwardPort(timeoutMs = 0L),
         )
 
-        val errBackend = FakeBackend(failStart = true)
+        val errBackend = FakeTailnetBackend(failStart = true)
         val errNode = TailnetNode(
             host = "",
             homeHost = "proxy.example.ts.net",
@@ -250,7 +213,7 @@ class HomeNetworkLifecycleTest {
     @Test
     fun coldStartFailure_retriesAfterCooldown_andIsNotBlockedUntilNetworkEvent() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val backend = FakeBackend(failStart = true)
+        val backend = FakeTailnetBackend(failStart = true)
         var nowMs = 0L
         val node = TailnetNode(
             host = "",
@@ -288,7 +251,7 @@ class HomeNetworkLifecycleTest {
     @Test
     fun foregroundRefresh_retriesFailedNodeStart_afterCooldown() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val backend = FakeBackend(failStart = true)
+        val backend = FakeTailnetBackend(failStart = true)
         var nowMs = 0L
         val node = TailnetNode(
             host = "",
@@ -327,5 +290,362 @@ class HomeNetworkLifecycleTest {
         testScheduler.runCurrent()
         assertEquals(2, backend.starts.get())
         assertEquals("Running", node.state.value.state)
+    }
+
+    @Test
+    fun homeCheckFailure_reportsReason_blocksFor30s_andRechecksWithoutARequest() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        backend.checkBehavior = { call -> if (call == 1) "timed_out" else "" }
+        val node = TailnetNode(
+            host = "pc.example.ts.net",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+            homeRecheckCooldownMs = 30_000L,
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+
+        val first = node.awaitHomeForwardPort(timeoutMs = 0L)
+        assertTrue(first is HomeForwardResolution.Unavailable)
+        val firstMessage = (first as HomeForwardResolution.Unavailable).reason
+        assertTrue(firstMessage.contains("Tailscale is signed in", ignoreCase = true))
+        assertTrue(firstMessage.contains("timed out", ignoreCase = true))
+        assertFalse(firstMessage.contains("proxy.example.ts.net"))
+        assertFalse(firstMessage.contains("192.0.2"))
+        assertEquals(HomeRelayFailure.TIMED_OUT, node.state.value.homeFailure)
+        assertEquals(1, backend.checkCalls.get())
+        assertEquals(listOf("proxy.example.ts.net" to 443), backend.checkedHosts.toList())
+
+        // Inside the 30 s cooldown no new check runs.
+        testScheduler.advanceTimeBy(29_000L)
+        testScheduler.runCurrent()
+        val again = node.awaitHomeForwardPort(timeoutMs = 0L)
+        assertTrue(again is HomeForwardResolution.Unavailable)
+        assertEquals(1, backend.checkCalls.get())
+
+        // After 30 s a background check runs without a request and clears the failure.
+        testScheduler.advanceTimeBy(1_000L)
+        testScheduler.runCurrent()
+        assertEquals(2, backend.checkCalls.get())
+        assertNull(node.state.value.homeFailure)
+        assertTrue(node.awaitHomeForwardPort(timeoutMs = 0L) is HomeForwardResolution.Ready)
+        assertEquals(2, backend.checkCalls.get())
+    }
+
+    @Test
+    fun homeCheckNameNotFound_reportsNameNotFoundWithoutAddress() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        backend.checkBehavior = { "name_not_found" }
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+
+        val result = node.awaitHomeForwardPort(timeoutMs = 0L)
+        assertTrue(result is HomeForwardResolution.Unavailable)
+        val message = (result as HomeForwardResolution.Unavailable).reason
+        assertTrue(message.contains("name not found", ignoreCase = true))
+        assertFalse(message.contains("proxy.example.ts.net"))
+        assertFalse(message.contains("192.0.2"))
+        assertEquals(HomeRelayFailure.NAME_NOT_FOUND, node.state.value.homeFailure)
+    }
+
+    @Test
+    fun homeCheck_connectionRefusedAndOther_reachTheRightReasonClass() = runTest {
+        for ((key, expected) in listOf(
+            "connection_refused" to HomeRelayFailure.CONNECTION_REFUSED,
+            "other" to HomeRelayFailure.OTHER,
+            "something_new" to HomeRelayFailure.OTHER,
+        )) {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeTailnetBackend(reportedState = "Running")
+            backend.checkBehavior = { key }
+            val node = TailnetNode(
+                host = "",
+                homeHost = "proxy.example.ts.net",
+                stateDir = File("."),
+                scope = backgroundScope,
+                backend = backend,
+                ioDispatcher = dispatcher,
+                pollIntervalMs = 10_000L,
+                clockMs = { testScheduler.currentTime },
+            )
+            node.ensureStarted()
+            testScheduler.runCurrent()
+            val result = node.awaitHomeForwardPort(timeoutMs = 0L)
+            assertTrue("$key: $result", result is HomeForwardResolution.Unavailable)
+            assertEquals(expected, node.state.value.homeFailure)
+            assertTrue((result as HomeForwardResolution.Unavailable).reason.contains(expected.words, ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun nodeStopsOrNeedsLoginDuringCheck_presentsNodeUnavailable_notHomeFailure() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        backend.checkBehavior = {
+            backend.reportedState = "NeedsLogin"
+            backend.reportedLoginUrl = "https://login.example.com/a/1"
+            "timed_out"
+        }
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+
+        assertEquals(
+            HomeForwardResolution.Unavailable(TailnetNode.NEEDS_LOGIN_MESSAGE),
+            node.awaitHomeForwardPort(timeoutMs = 0L),
+        )
+        assertNull(node.state.value.homeFailure)
+        assertEquals(1, backend.checkCalls.get())
+
+        // The present sign-in path is used and no home recheck is scheduled.
+        testScheduler.advanceTimeBy(40_000L)
+        testScheduler.runCurrent()
+        assertEquals("NeedsLogin", node.state.value.state)
+        assertEquals("https://login.example.com/a/1", node.state.value.loginUrl)
+        assertEquals(1, backend.checkCalls.get())
+    }
+
+    @Test
+    fun networkChangeDuringCheck_discardsOldResult_andRunsNewCheckOnNewRelay() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        backend.checkBehavior = { call ->
+            if (call == 1) {
+                started.countDown()
+                assertTrue("check was not released", release.await(5, TimeUnit.SECONDS))
+                "name_not_found"
+            } else {
+                ""
+            }
+        }
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+
+        val result = AtomicReference<HomeForwardResolution>()
+        val worker = Thread { result.set(node.awaitHomeForwardPort(timeoutMs = 0L)) }.apply { start() }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        val firstPort = requireNotNull(node.currentHomeForwardPort)
+        node.onNetworkChanged()
+        release.countDown()
+        worker.join(5_000)
+        assertFalse(worker.isAlive)
+
+        assertTrue("old result must be thrown away: ${result.get()}", result.get() is HomeForwardResolution.Ready)
+        assertEquals(2, backend.checkCalls.get())
+        assertTrue(backend.stoppedForwards.contains("tcp" to firstPort))
+        val secondPort = requireNotNull(node.currentHomeForwardPort)
+        assertTrue(secondPort != firstPort)
+        assertNull(node.state.value.homeFailure)
+    }
+
+    @Test
+    fun simultaneousCallers_shareOneCheck() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        backend.checkBehavior = {
+            started.countDown()
+            assertTrue(release.await(5, TimeUnit.SECONDS))
+            ""
+        }
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+
+        val results = listOf(
+            AtomicReference<HomeForwardResolution>(),
+            AtomicReference<HomeForwardResolution>(),
+        )
+        val callers = results.map { ref ->
+            Thread { ref.set(node.awaitHomeForwardPort(timeoutMs = 0L)) }.apply { start() }
+        }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (callers.none { it.state == Thread.State.WAITING || it.state == Thread.State.TIMED_WAITING } &&
+            System.nanoTime() < deadline
+        ) {
+            Thread.sleep(10)
+        }
+        assertEquals(1, backend.checkCalls.get())
+        release.countDown()
+        callers.forEach { it.join(5_000) }
+        callers.forEach { assertFalse(it.isAlive) }
+        assertEquals(1, backend.checkCalls.get())
+        results.forEach { assertTrue(it.get() is HomeForwardResolution.Ready) }
+    }
+
+    @Test
+    fun failedRelayDialAfterGoodCheck_marksFailed_andRechecksAfter30s() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+            homeRecheckCooldownMs = 30_000L,
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+        val ready = node.awaitHomeForwardPort(timeoutMs = 0L)
+        assertTrue(ready is HomeForwardResolution.Ready)
+        val port = (ready as HomeForwardResolution.Ready).localPort
+        assertNull(node.state.value.homeFailure)
+
+        // The host answers the check, then a relay dial fails.
+        backend.recordDialFailure("tcp", port, "connection_refused")
+        val afterFailure = node.awaitHomeForwardPort(timeoutMs = 0L)
+        assertTrue(afterFailure is HomeForwardResolution.Unavailable)
+        val failureReason = (afterFailure as HomeForwardResolution.Unavailable).reason
+        assertTrue(failureReason.contains("connection refused", ignoreCase = true))
+        assertEquals(HomeRelayFailure.CONNECTION_REFUSED, node.state.value.homeFailure)
+        assertEquals(1, backend.checkCalls.get())
+
+        // Within 30 s the failure is used at once without a new check.
+        assertTrue(node.awaitHomeForwardPort(timeoutMs = 0L) is HomeForwardResolution.Unavailable)
+        assertEquals(1, backend.checkCalls.get())
+
+        // After 30 s the host is back and new connections use tsnet again.
+        testScheduler.advanceTimeBy(30_000L)
+        testScheduler.runCurrent()
+        assertEquals(2, backend.checkCalls.get())
+        assertNull(node.state.value.homeFailure)
+        assertTrue(node.awaitHomeForwardPort(timeoutMs = 0L) is HomeForwardResolution.Ready)
+    }
+
+    @Test
+    fun noteHomeRelayFailure_marksFailedOnce_andRefusedPeerDoesNot() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+        val ready = node.awaitHomeForwardPort(timeoutMs = 0L) as HomeForwardResolution.Ready
+
+        // A refused peer (another app) is not a dial failure, so nothing changes.
+        assertNull(node.noteHomeRelayFailure())
+        assertNull(node.state.value.homeFailure)
+
+        backend.recordDialFailure("tcp", ready.localPort, "timed_out")
+        val message = node.noteHomeRelayFailure()
+        assertNotNull(message)
+        assertTrue(message!!.contains("timed out", ignoreCase = true))
+        assertEquals(HomeRelayFailure.TIMED_OUT, node.state.value.homeFailure)
+        // The same failure is not reported twice.
+        assertNull(node.noteHomeRelayFailure())
+    }
+
+    @Test
+    fun networkChange_andNodeRunningAgain_clearFailedCheckAndCheckAtOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeTailnetBackend(reportedState = "Running")
+        backend.checkBehavior = { call -> if (call == 1) "timed_out" else "" }
+        val node = TailnetNode(
+            host = "",
+            homeHost = "proxy.example.ts.net",
+            stateDir = File("."),
+            scope = backgroundScope,
+            backend = backend,
+            ioDispatcher = dispatcher,
+            pollIntervalMs = 10_000L,
+            clockMs = { testScheduler.currentTime },
+            homeRecheckCooldownMs = 30_000L,
+        )
+        node.ensureStarted()
+        testScheduler.runCurrent()
+        assertTrue(node.awaitHomeForwardPort(timeoutMs = 0L) is HomeForwardResolution.Unavailable)
+        assertEquals(1, backend.checkCalls.get())
+
+        // A network change clears the failed state and allows an immediate check.
+        node.onNetworkChanged()
+        assertNull(node.state.value.homeFailure)
+        val afterNetwork = node.awaitHomeForwardPort(timeoutMs = 0L)
+        assertTrue(afterNetwork is HomeForwardResolution.Ready)
+        assertEquals(2, backend.checkCalls.get())
+
+        // Fail again, then make the node stop and become Running again before the 30 s cooldown.
+        backend.checkBehavior = { "timed_out" }
+        node.onNetworkChanged()
+        assertTrue(node.awaitHomeForwardPort(timeoutMs = 0L) is HomeForwardResolution.Unavailable)
+        assertEquals(3, backend.checkCalls.get())
+        backend.reportedState = "NeedsLogin"
+        testScheduler.advanceTimeBy(10_000L)
+        testScheduler.runCurrent()
+        assertEquals("NeedsLogin", node.state.value.state)
+        backend.reportedState = "Running"
+        backend.checkBehavior = { "" }
+        testScheduler.advanceTimeBy(10_000L)
+        testScheduler.runCurrent()
+        assertEquals("Running", node.state.value.state)
+        val recovered = node.awaitHomeForwardPort(timeoutMs = 0L)
+        assertTrue(recovered is HomeForwardResolution.Ready)
+        assertEquals(4, backend.checkCalls.get())
+        assertNull(node.state.value.homeFailure)
+    }
+
+    @Test
+    fun homeCheckTimeoutConstant_isFiveSeconds() {
+        assertEquals(5_000L, TailnetNode.HOME_CHECK_TIMEOUT_MS)
     }
 }

@@ -4,6 +4,7 @@ import com.onyxlens.helix.ui.panels.NetworkLocation
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.net.InetAddress
@@ -13,7 +14,7 @@ import java.net.SocketAddress
 import javax.net.SocketFactory
 
 /** Helix refuses, or cannot make, a connection to a home service. The user reads the message: no address in it. */
-internal class HomeRouteUnavailableException(message: String) : IOException(message)
+internal class HomeRouteUnavailableException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
  * In-process loopback sentinel handed from [HomeRoutingDns] to [HomeRoutingSocketFactory].
@@ -23,7 +24,7 @@ internal class HomeRouteUnavailableException(message: String) : IOException(mess
  * underlying TCP `connect()` is redirected to the embedded tsnet loopback relay (`127.0.0.1:<port>`).
  */
 internal object TsnetSentinel {
-    // 127.0.0.254 inside loopback; never placed on the wire because HomeRoutingSocketFactory rewrites it.
+    // 127.0.0.254 inside loopback; HomeRoutingSocketFactory rewrites it before connect.
     private const val LOOPBACK_FIRST = 127
     private const val SENTINEL_LAST = 254
     private val BYTES = byteArrayOf(LOOPBACK_FIRST.toByte(), 0, 0, SENTINEL_LAST.toByte())
@@ -82,6 +83,17 @@ internal class HomeRouteRouter(
 
     fun currentTsnetPort(): Int? = tailnet.currentHomeForwardPort
 
+    /** When a home request fails, tells whether a new relay dial failure explains it. */
+    fun noteHomeRequestFailure(hostname: String): String? =
+        if (hostsProvider().classify(hostname) == HomeServiceFamily.OTHER ||
+            !tailnet.hasHomeHost ||
+            resolveCurrentLocation() == NetworkLocation.LAN
+        ) {
+            null
+        } else {
+            tailnet.noteHomeRelayFailure()
+        }
+
     /** Rejects cleartext (`http://` / `ws://`) for off-LAN home traffic whenever tsnet home routing is configured. */
     fun rejectCleartextIfOffLanHome(url: HttpUrl) {
         val isOffLanHomeCleartext = !url.isHttps &&
@@ -114,7 +126,22 @@ internal class HomeRoutingInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         router.rejectCleartextIfOffLanHome(request.url)
-        return chain.proceed(request)
+        return proceedWithHomeReason(chain, request)
+    }
+
+    private fun proceedWithHomeReason(chain: Interceptor.Chain, request: Request): Response {
+        val failure = try {
+            return chain.proceed(request)
+        } catch (e: IOException) {
+            e
+        }
+        val reason = if (failure is HomeRouteUnavailableException) {
+            null
+        } else {
+            router.noteHomeRequestFailure(request.url.host)
+        }
+        if (reason != null) throw HomeRouteUnavailableException(reason, failure)
+        throw failure
     }
 }
 
@@ -175,12 +202,24 @@ internal class HomeRoutingSocketFactory(
         override fun connect(endpoint: SocketAddress?, timeout: Int) {
             val inet = endpoint as? InetSocketAddress
             if (inet != null && TsnetSentinel.isSentinel(inet.address)) {
+                // Read the live relay at connect time: a relay cleared by a network change fails here
+                // with Helix's own words, and the next try resolves a fresh route.
                 val port = tsnetPortProvider()
-                    ?: throw HomeRouteUnavailableException("Embedded Tailscale home relay is unavailable.")
-                super.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), timeout)
+                    ?: throw HomeRouteUnavailableException(RELAY_UNAVAILABLE_MESSAGE)
+                try {
+                    // The Go listener is tcp4 on 127.0.0.1; use IPv4 loopback explicitly on every platform.
+                    super.connect(InetSocketAddress(IPV4_LOOPBACK, port), timeout)
+                } catch (e: IOException) {
+                    throw HomeRouteUnavailableException(RELAY_UNAVAILABLE_MESSAGE, e)
+                }
             } else {
                 super.connect(endpoint, timeout)
             }
         }
+    }
+
+    companion object {
+        private const val RELAY_UNAVAILABLE_MESSAGE = "Embedded Tailscale home relay is unavailable."
+        private val IPV4_LOOPBACK: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
     }
 }

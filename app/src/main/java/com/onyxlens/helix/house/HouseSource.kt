@@ -47,8 +47,8 @@ interface HousePageSource {
 sealed interface HouseState {
     data object Connecting : HouseState
 
-    /** [lastUpdateMs] is when the house last said something, if that is known. */
-    data class Unreachable(val lastUpdateMs: Long? = null) : HouseState
+    /** [lastUpdateMs] is when the house last said something, if that is known. [reason] is Helix's own words. */
+    data class Unreachable(val lastUpdateMs: Long? = null, val reason: String? = null) : HouseState
 
     data class Live(val rooms: List<HouseRoom>) : HouseState
 }
