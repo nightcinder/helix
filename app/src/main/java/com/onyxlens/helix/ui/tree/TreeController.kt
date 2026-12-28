@@ -155,6 +155,7 @@ class TreeController(
     /** Opens/selects [tab] and syncs the per-kind ViewModel selection (terminal tab, stream host). */
     private fun activate(tab: ContentTab) {
         tree.openTab(tab)
+        if (tab.kind != TabKind.DESKTOP) desktop?.deactivate()
         when (tab.kind) {
             TabKind.TERMINAL -> tab.terminalTabId?.let { terminal.selectTab(it) }
             TabKind.STREAM -> tab.streamPc(dashboard.uiState.value.hosts)?.let { stream.selectHost(it) }

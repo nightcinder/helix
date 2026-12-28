@@ -164,13 +164,13 @@ enum class NodeAction(val label: String) {
 fun isStreamHost(host: TermixHost): Boolean =
     SiteConfig.isRecommendedStreamHost(host.name, host.displayName)
 
-fun actionsFor(node: TreeNode): List<NodeAction> = when (node) {
+fun actionsFor(node: TreeNode, desktopAvailable: Boolean = true): List<NodeAction> = when (node) {
     is TreeNode.Host -> buildList {
         add(NodeAction.TERMINAL)
         add(NodeAction.FILES)
         add(NodeAction.METRICS)
         add(NodeAction.STREAM)
-        if (node.host.offersDesktop) add(NodeAction.DESKTOP)
+        if (desktopAvailable && node.host.offersDesktop) add(NodeAction.DESKTOP)
         if (node.offersWake) add(NodeAction.WAKE)
         add(NodeAction.REFRESH)
     }

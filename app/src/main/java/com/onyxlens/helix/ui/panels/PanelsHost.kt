@@ -276,6 +276,7 @@ fun HelixPanelsHost(
                     null
                 } else {
                     { host ->
+                        desktopViewModel?.deactivate()
                         streamViewModel.selectHost(host)
                         nav = nav.selectArea(CockpitArea.STREAM)
                     }

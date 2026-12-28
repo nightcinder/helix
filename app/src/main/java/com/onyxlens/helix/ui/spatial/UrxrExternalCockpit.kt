@@ -566,7 +566,14 @@ fun UrxrExternalCockpit(
                                         }
                                     },
                                     // The stream is in the next column, so picking the PC is enough.
-                                    stream = if (streamUnderWay) null else streamViewModel::selectHost,
+                                    stream = if (streamUnderWay) {
+                                        null
+                                    } else {
+                                        { host ->
+                                            desktopViewModel?.deactivate()
+                                            streamViewModel.selectHost(host)
+                                        }
+                                    },
                                     openDesktop = desktopViewModel?.let { vm ->
                                         { host ->
                                             vm.open(host)

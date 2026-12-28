@@ -190,6 +190,7 @@ internal class SelkiesLocalProxy(
             "accept-encoding",
             "cookie",
             "authorization",
+            "referer",
             "sec-websocket-key",
             "sec-websocket-version",
             "sec-websocket-extensions",

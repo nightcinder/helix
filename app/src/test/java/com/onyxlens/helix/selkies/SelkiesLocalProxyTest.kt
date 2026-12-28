@@ -41,6 +41,7 @@ class SelkiesLocalProxyTest {
                     socket,
                     "GET /plugin-api/selkies/s/$token/index?x=1 HTTP/1.1\r\n" +
                         "Host: 127.0.0.1:${proxy.port}\r\nOrigin: null\r\nCookie: a=b\r\n" +
+                        "Referer: http://127.0.0.1:${proxy.port}/plugin-api/selkies/s/$token/\r\n" +
                         "Authorization: Bearer secret\r\n\r\n",
                 )
                 assertTrue(response.startsWith("HTTP/1.1 200 OK"))
@@ -55,6 +56,7 @@ class SelkiesLocalProxyTest {
             assertEquals("null", headers["origin"])
             assertFalse(headers.containsKey("cookie"))
             assertFalse(headers.containsKey("authorization"))
+            assertFalse(headers.containsKey("referer"))
             assertTrue(failures.isEmpty())
         } finally {
             proxy.close()

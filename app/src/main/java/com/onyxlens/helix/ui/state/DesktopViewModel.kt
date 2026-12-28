@@ -59,6 +59,11 @@ class DesktopViewModel(
         }
     }
 
+    /** The desktop leaves the Panels main area without ending its session; Open desktop reattaches it. */
+    fun deactivate() {
+        _uiState.update { it.copy(activeHostId = null) }
+    }
+
     /** Renderer of the WebView died; keep the session/token and show Reload. */
     fun rendererDied(hostId: Long, token: String) {
         val ready = _uiState.value.sessions[hostId] as? DesktopSession.Ready ?: return

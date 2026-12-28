@@ -66,6 +66,26 @@ class DesktopViewModelTest {
     }
 
     @Test
+    fun deactivateHidesWithoutClosingAndOpenReattachesTheSameSession() = runTest(dispatcher) {
+        val vm = DesktopViewModel(api, factory, auth, closeScope)
+        vm.open(host)
+        advanceUntilIdle()
+        val proxy = factory.proxies.single()
+        vm.deactivate()
+        assertEquals(null, vm.uiState.value.activeHostId)
+        assertTrue(vm.uiState.value.session(4) is DesktopSession.Ready)
+        assertFalse(proxy.closed)
+        vm.activate(4)
+        assertEquals(4L, vm.uiState.value.activeHostId)
+        vm.deactivate()
+        vm.open(host)
+        advanceUntilIdle()
+        assertEquals(4L, vm.uiState.value.activeHostId)
+        assertEquals(listOf(4L), api.launches)
+        assertEquals(1, factory.proxies.size)
+    }
+
+    @Test
     fun hostWithoutDesktopOffer_isIgnored() = runTest(dispatcher) {
         val vm = DesktopViewModel(api, factory, auth, closeScope)
         vm.open(plainHost)

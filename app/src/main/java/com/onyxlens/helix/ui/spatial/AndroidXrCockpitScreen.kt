@@ -400,6 +400,7 @@ fun AndroidXrCockpitScreen(
                                 null
                             } else {
                                 { host ->
+                                    desktopViewModel?.deactivate()
                                     spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
                                     streamViewModel.selectHost(host)
                                 }
