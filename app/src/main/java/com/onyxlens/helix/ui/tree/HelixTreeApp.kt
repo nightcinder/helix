@@ -132,6 +132,13 @@ private const val FULL_SPACE_CENTER_HEIGHT_DP = 780
 private const val FULL_SPACE_TREE_WIDTH_DP = 420
 private val FULL_SPACE_SURFACE_COLOR = HelixPanel
 
+/**
+ * Whether the Tree layout draws its own banner for a failed Settings save or refresh. Outside Full Space the banner
+ * is always above the layout; in Full Space it lives in the Tree panel, so hiding the Tree leaves Settings to show it.
+ */
+internal fun treeProblemBannerOnScreen(inFullSpace: Boolean, treeVisible: Boolean): Boolean =
+    !inFullSpace || treeVisible
+
 /** Everything the tree + tab panes need, built once so every host window (main, detached) wires it the same way. */
 class TreeWiring(
     val controller: TreeController,
@@ -161,6 +168,7 @@ fun rememberTreeWiring(
     onToggleStreamPopOut: (() -> Unit)? = null,
     monitoringUiState: MonitoringUiState = MonitoringUiState(),
     onEnsureTabsVisible: (() -> Unit)? = null,
+    settingsProblemInBanner: Boolean = true,
 ): TreeWiring {
     val controller = remember(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel) {
         TreeController(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel)
@@ -240,6 +248,7 @@ fun rememberTreeWiring(
         },
         settings = settings,
         onOpenSettings = openSettings,
+        settingsProblemInBanner = settingsProblemInBanner,
     )
     val preferredStreamHost = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
         ?: dashboardUiState.hosts.firstOrNull()
@@ -515,6 +524,7 @@ fun HelixTreeApp(
         } else {
             null
         },
+        settingsProblemInBanner = treeProblemBannerOnScreen(inFullSpace, treeUiState.treeVisible),
     )
     val controller = wiring.controller
 

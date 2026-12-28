@@ -126,6 +126,22 @@ class TreeAsideTest {
     }
 
     @Test
+    fun aFailedSettingsSave_withTheTreeStateHiddenOutsideFullSpace_isStillShownOnceByItsBanner() {
+        tree.toggleTreeVisible()
+        show()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
+        composeRule
+            .onNodeWithContentDescription("Termix")
+            .performScrollTo()
+            .performTextReplacement("https://new.example.com")
+        saveFailure = IOException("disk full")
+        composeRule.onNodeWithText("Save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("The addresses are not saved. disk full").assertCountEquals(1)
+    }
+
+    @Test
     fun theMediaRow_opensMedia_andItsButtonTheMediaSettings() {
         show()
         composeRule.onNodeWithText("Media").performClick()

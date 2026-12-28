@@ -24,6 +24,9 @@ enum class SettingsField(val label: String, val required: Boolean = false) {
     SPOTIFY_ID("Spotify client ID"),
 }
 
+/** A failed save or refresh stands in the Settings page only where no outer banner is on screen. */
+internal fun settingsShowsProblemInline(bannerOnScreen: Boolean): Boolean = !bannerOnScreen
+
 internal fun serverAddresses(config: AuthentikConfig): Map<SettingsField, String> = mapOf(
     SettingsField.TERMIX to config.termixBaseUrl,
     SettingsField.AUTHENTIK to config.authentikBaseUrl,

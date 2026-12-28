@@ -76,6 +76,7 @@ import com.onyxlens.helix.ui.settings.CanOpenSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
+import com.onyxlens.helix.ui.settings.settingsShowsProblemInline
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
@@ -363,7 +364,14 @@ fun AndroidXrCockpitScreen(
                 PageOver(
                     page = if (settings.isOpen) settings else null,
                     sameWhen = { it },
-                    pageContent = { SettingsPanel(dashboardViewModel, streamViewModel, it, showProblem = false) },
+                    pageContent = {
+                        SettingsPanel(
+                            dashboardViewModel,
+                            streamViewModel,
+                            it,
+                            showProblem = settingsShowsProblemInline(centerVisible),
+                        )
+                    },
                 ) {
                     if (currentNav.rightWing == RightWing.HOUSE) HousePanel() else RightWingPanel(
                         nav = currentNav,
