@@ -5,8 +5,10 @@ import com.onyxlens.helix.spotify.SpotifyAuthState
 import com.onyxlens.helix.tailnet.HomeRelayFailure
 import com.onyxlens.helix.tailnet.TailnetStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
@@ -31,6 +33,12 @@ class SettingsLogicTest {
         }
         assertNotNull("Helix does not work without it", addressProblem(SettingsField.AUTHENTIK, "  "))
         assertNull("optional", addressProblem(SettingsField.GRAFANA, "  "))
+    }
+
+    @Test
+    fun theSettingsPageShowsItsOwnProblemOnlyWhenNoBannerIsOnScreen() {
+        assertTrue(settingsShowsProblemInline(bannerOnScreen = false))
+        assertFalse(settingsShowsProblemInline(bannerOnScreen = true))
     }
 
     @Test

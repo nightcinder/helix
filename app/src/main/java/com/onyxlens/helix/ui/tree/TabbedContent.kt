@@ -80,6 +80,7 @@ import com.onyxlens.helix.ui.settings.CanOpenSettings
 import com.onyxlens.helix.ui.settings.SettingsPanel
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
+import com.onyxlens.helix.ui.settings.settingsShowsProblemInline
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.FileEdit
@@ -117,6 +118,8 @@ class TabEnv(
     val onShowStream: (TermixHost) -> Unit,
     val settings: SettingsState = SettingsState(),
     val onOpenSettings: (SettingsSection) -> Unit = {},
+    /** Whether this layout draws its own banner for a failed Settings save or refresh. */
+    val settingsProblemInBanner: Boolean = true,
 )
 
 enum class TabPivotAction(val label: String) {
@@ -411,7 +414,7 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
             env.stream,
             env.settings,
             closable = false,
-            showProblem = false,
+            showProblem = settingsShowsProblemInline(env.settingsProblemInBanner),
         )
     }
 }
