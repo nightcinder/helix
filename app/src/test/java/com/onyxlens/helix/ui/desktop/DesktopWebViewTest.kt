@@ -56,6 +56,7 @@ class DesktopWebViewTest {
         visible: () -> Boolean = { true },
         lifecycleOwner: LifecycleOwner? = null,
         onRetry: () -> Unit = {},
+        onPageFailed: (Long, String) -> Unit = { _, _ -> },
     ) {
         composeRule.setContent {
             val content: @androidx.compose.runtime.Composable () -> Unit = {
@@ -68,7 +69,7 @@ class DesktopWebViewTest {
                             onReload = {},
                             onSignInAgain = {},
                             onRendererGone = { _, _ -> },
-                            onPageFailed = { _, _ -> },
+                            onPageFailed = onPageFailed,
                         )
                     }
                 }
@@ -199,6 +200,24 @@ class DesktopWebViewTest {
         composeRule.onNodeWithText("The desktop page did not load.").assertExists()
         composeRule.onNode(hasText("Retry") and hasClickAction()).performClick()
         assertEquals(1, retries)
+    }
+
+    @Test
+    fun newSessionWithUnusablePage_destroysOldWebViewAndReportsTheFailure() {
+        val session = mutableStateOf<DesktopSession>(readyA)
+        val failures = mutableListOf<Pair<Long, String>>()
+        show(session, onPageFailed = { host, token -> failures += host to token })
+        val old = webViews().single()
+
+        composeRule.runOnIdle {
+            session.value = readyB.copy(pageUrl = "https://example.com/not-loopback")
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(webViews().isEmpty())
+        assertTrue(shadowOf(old).wasDestroyCalled())
+        assertEquals(listOf(readyB.hostId to readyB.token), failures)
+        composeRule.onNodeWithText("The desktop page could not be opened.").assertExists()
     }
 
     private class TestLifecycleOwner : LifecycleOwner {
