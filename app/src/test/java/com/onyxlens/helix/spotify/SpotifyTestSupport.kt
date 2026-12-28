@@ -89,6 +89,9 @@ private const val NO_CONTENT = 204
 internal class FakeSpotify : Dispatcher() {
     /** By "GET /v1/me/playlists". */
     val answers = ConcurrentHashMap<String, () -> MockResponse>()
+
+    /** Like [answers], for a reply that depends on the request (for example its bearer token). */
+    val requestAnswers = ConcurrentHashMap<String, (RecordedRequest) -> MockResponse>()
     val asked = CopyOnWriteArrayList<String>()
 
     fun timesAsked(key: String): Int = asked.count { it == key }
@@ -97,17 +100,18 @@ internal class FakeSpotify : Dispatcher() {
         val path = request.requestUrl?.encodedPath.orEmpty()
         val key = "${request.method} $path"
         asked += key
-        answers[key]?.let { return it() }
-        return when {
-            path == TOKEN -> MockResponse().setBody(tokenJson("a"))
-            request.method != "GET" || key == PLAYING -> MockResponse().setResponseCode(NO_CONTENT)
-            key == QUEUE -> MockResponse().setBody("""{"currently_playing":null,"queue":[]}""")
-            path.endsWith("/contains") -> {
-                val uris = request.requestUrl?.queryParameter("uris").orEmpty().split(",")
-                MockResponse().setBody(uris.joinToString(",", "[", "]") { "false" })
+        return requestAnswers[key]?.invoke(request)
+            ?: answers[key]?.invoke()
+            ?: when {
+                path == TOKEN -> MockResponse().setBody(tokenJson("a"))
+                request.method != "GET" || key == PLAYING -> MockResponse().setResponseCode(NO_CONTENT)
+                key == QUEUE -> MockResponse().setBody("""{"currently_playing":null,"queue":[]}""")
+                path.endsWith("/contains") -> {
+                    val uris = request.requestUrl?.queryParameter("uris").orEmpty().split(",")
+                    MockResponse().setBody(uris.joinToString(",", "[", "]") { "false" })
+                }
+                else -> MockResponse().setBody("""{"items":[]}""")
             }
-            else -> MockResponse().setBody("""{"items":[]}""")
-        }
     }
 
     companion object {
