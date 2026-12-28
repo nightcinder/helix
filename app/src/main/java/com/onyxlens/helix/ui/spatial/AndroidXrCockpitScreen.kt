@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,8 +51,10 @@ import com.onyxlens.helix.ui.cockpit.mediaSlotLayout
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.mediaAfterPress
+import com.onyxlens.helix.ui.cockpit.mediaCanResize
 import com.onyxlens.helix.ui.cockpit.mediaSlotMode
 import com.onyxlens.helix.ui.cockpit.sidePanelVisible
+import com.onyxlens.helix.ui.cockpit.videoInCentre
 import com.onyxlens.helix.ui.house.HousePanel
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.panels.CenterPanel
@@ -132,15 +135,18 @@ fun AndroidXrCockpitScreen(
     val mediaHost = LocalEmbeddedMediaHost.current
     val hasVideo = mediaHost.hasVideo()
 
-    // State B ("Watching") is entered with Enlarge and left with Shrink, with the video page, or when a stream starts.
+    // State B ("Watching") is entered with Enlarge, when a stream runs and the video starts by itself, and left with
+    // Shrink, with the video page, or when a stream starts under an enlarged video.
     var watching by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(streamUnderWay) { if (streamUnderWay) watching = false }
+    val swap = remember { UrxrVideoSwap() }
+    val videoSwap = swap.next(videoPlaying = hasVideo, streamUnderWay = streamUnderWay)
     val pageOpen = mediaHost.pageOpen
     LaunchedEffect(pageOpen) { if (!pageOpen) watching = false }
     // The video stops with the screen it is on, also when Full Space is left.
     DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
     // At once, not after the effect above: a frame without the small panel would end the video that moves into it.
-    val enlarged = watching && !streamUnderWay
+    val enlarged = videoInCentre(watching, videoSwap)
     val mode = mediaSlotMode(hasVideo = hasVideo, watching = enlarged)
 
     val streamSized by streamViewModel.uiState.collectSliceWithLifecycle { needsStreamSize(it.streamState) }
@@ -181,8 +187,8 @@ fun AndroidXrCockpitScreen(
             hasVideo = hasVideo,
             canPlayVideo = true,
             pageInCentre = placement == MediaPlacement.COMPACT && enlarged,
-            // While a stream runs, the centre stays with it.
-            canResize = placement == MediaPlacement.CENTER || !streamUnderWay,
+            // Nothing gives the centre back while the video swapped in by itself during a stream.
+            canResize = mediaCanResize(placement, videoSwap),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
             onToggleExpand = { watching = placement == MediaPlacement.COMPACT },
         )
