@@ -124,9 +124,13 @@ class SpotifyAuthMatrixTest {
         assertEquals(SpotifyCallbackResult.SignedIn, env.signInVia())
         spotify.asked.clear()
 
-        val apiCalls = AtomicInteger(0)
-        spotify.answers[FakeSpotify.PLAYLISTS] = {
-            if (apiCalls.getAndIncrement() < 2) status(401) else MockResponse().setBody("""{"items":[]}""")
+        spotify.requestAnswers[FakeSpotify.PLAYLISTS] = { request ->
+            // Only the old access token is refused, so a call that starts after the refresh still succeeds.
+            if (request.getHeader("Authorization") == "Bearer access-1") {
+                status(401)
+            } else {
+                MockResponse().setBody("""{"items":[]}""")
+            }
         }
         spotify.answers[TOKEN_KEY] = {
             MockResponse()
