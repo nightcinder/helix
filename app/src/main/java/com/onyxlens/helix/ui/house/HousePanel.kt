@@ -80,7 +80,7 @@ fun HousePanel(modifier: Modifier = Modifier, everyRoom: Boolean = false) {
         when {
             state.link == HouseLink.CONNECTING ->
                 HouseMessage("Connecting to the house", "The rooms show up here once it answers.")
-            state.link == HouseLink.UNREACHABLE -> HouseUnreachable(state.lastUpdateMs, house::reconnect)
+            state.link == HouseLink.UNREACHABLE -> HouseUnreachable(state.lastUpdateMs, state.reason, house::reconnect)
             state.rooms.isEmpty() -> HouseMessage("No rooms", "The house answers, but it has no rooms to show.")
             else -> HouseRooms(state, house, everyRoom)
         }
@@ -89,10 +89,11 @@ fun HousePanel(modifier: Modifier = Modifier, everyRoom: Boolean = false) {
 
 /** Takes the place of everything: a value from before is not what the house is now. */
 @Composable
-private fun HouseUnreachable(lastUpdateMs: Long?, onRetry: () -> Unit) {
+private fun HouseUnreachable(lastUpdateMs: Long?, reason: String?, onRetry: () -> Unit) {
     val context = LocalContext.current
-    val detail = lastUpdateMs?.let { "Last update ${DateFormat.getTimeFormat(context).format(Date(it))}." }
-    HouseMessage("Can't reach the house", detail ?: "Nothing can be shown or changed until it answers.") {
+    val lastUpdate = lastUpdateMs?.let { "Last update ${DateFormat.getTimeFormat(context).format(Date(it))}." }
+    val detail = reason?.takeIf { it.isNotBlank() } ?: lastUpdate ?: "Nothing can be shown or changed until it answers."
+    HouseMessage("Can't reach the house", detail) {
         HelixButton("Retry", onRetry, variant = HelixButtonVariant.Secondary)
     }
 }

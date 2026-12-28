@@ -8,6 +8,8 @@ enum class HouseLink { CONNECTING, LIVE, UNREACHABLE }
 data class HouseUiState(
     val link: HouseLink = HouseLink.CONNECTING,
     val lastUpdateMs: Long? = null,
+    /** Helix's own words for why the house is unreachable, without an address. */
+    val reason: String? = null,
     /** As the house last reported it. Empty unless [link] is live, so old values cannot be shown as if they were. */
     val rooms: List<HouseRoom> = emptyList(),
     val pickedRoomId: String? = null,
@@ -52,6 +54,7 @@ internal fun HouseUiState.withReport(next: List<HouseRoom>): HouseUiState {
     return copy(
         link = HouseLink.LIVE,
         lastUpdateMs = null,
+        reason = null,
         rooms = next,
         pageId = pageId?.takeIf { next.tile(it) is HouseTile.Page },
         things = things.mapValues { (id, thing) -> values[id]?.let { thing.heard(it) } ?: thing.silent() } +
@@ -89,9 +92,14 @@ internal fun HouseUiState.withForgotten(id: String, attempt: Long): HouseUiState
 internal fun HouseUiState.leftRoom(): HouseUiState = copy(pageId = null, askingId = null)
 
 /** The house is gone, or the user is. Nothing of before counts any more. */
-internal fun HouseUiState.withoutHouse(link: HouseLink, lastUpdateMs: Long?): HouseUiState = leftRoom().copy(
+internal fun HouseUiState.withoutHouse(
+    link: HouseLink,
+    lastUpdateMs: Long?,
+    reason: String? = null,
+): HouseUiState = leftRoom().copy(
     link = link,
     lastUpdateMs = lastUpdateMs,
+    reason = reason,
     rooms = emptyList(),
     things = emptyMap(),
     balances = emptyMap(),

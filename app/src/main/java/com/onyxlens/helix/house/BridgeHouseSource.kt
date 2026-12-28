@@ -1,5 +1,6 @@
 package com.onyxlens.helix.house
 
+import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
@@ -147,8 +148,9 @@ class BridgeHouseSource(
                             handleMessage(text, loopGen, gotLive)
                         }
                     },
-                    onDrop = {
-                        markUnreachable(loopGen)
+                    onDrop = { error ->
+                        val reason = (error as? HomeRouteUnavailableException)?.message?.takeIf { it.isNotBlank() }
+                        markUnreachable(loopGen, reason)
                         done.complete(Unit)
                     },
                 )
@@ -175,10 +177,10 @@ class BridgeHouseSource(
         }
     }
 
-    private fun markUnreachable(gen: Long) {
+    private fun markUnreachable(gen: Long, reason: String? = null) {
         synchronized(lock) {
             if (connGen != gen || !isSignedIn) return
-            _state.value = HouseState.Unreachable(lastUpdateMs)
+            _state.value = HouseState.Unreachable(lastUpdateMs, reason)
         }
     }
 
@@ -278,7 +280,7 @@ private fun openWebSocket(
     client: OkHttpClient,
     wsUrl: HttpUrl,
     onMessage: (String) -> Unit,
-    onDrop: () -> Unit,
+    onDrop: (Throwable?) -> Unit,
 ): WebSocket = client.newWebSocket(
     Request.Builder().url(wsUrl).build(),
     object : WebSocketListener() {
@@ -291,11 +293,11 @@ private fun openWebSocket(
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            onDrop()
+            onDrop(null)
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            onDrop()
+            onDrop(t)
         }
     },
 )

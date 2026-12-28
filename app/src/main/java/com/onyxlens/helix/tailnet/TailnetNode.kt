@@ -20,15 +20,40 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.Locale
 
 internal const val LOOPBACK = "127.0.0.1"
 internal const val TAILNET_UNAVAILABLE = "Off-LAN access is unavailable. This build has no Tailscale host configured."
+
+/** Reason classes for a failed home relay check or dial. They name no address or host. */
+enum class HomeRelayFailure(val key: String, val words: String) {
+    REFUSED_PEER("refused_peer", "refused a peer that is not this app"),
+    NAME_NOT_FOUND("name_not_found", "name not found"),
+    TIMED_OUT("timed_out", "timed out"),
+    CONNECTION_REFUSED("connection_refused", "connection refused"),
+    OTHER("other", "other error"),
+    ;
+
+    companion object {
+        fun fromKey(key: String): HomeRelayFailure? {
+            val normalized = key.trim().lowercase(Locale.US)
+            if (normalized.isEmpty()) return null
+            return entries.firstOrNull { it.key == normalized } ?: OTHER
+        }
+    }
+}
+
+/** What the person reads when the home host answered no TCP connection through the node. */
+internal fun homeUnavailableMessage(reason: HomeRelayFailure): String =
+    "Tailscale is signed in, but the home server does not answer (${reason.words})."
 
 data class TailnetStatus(
     val state: String = "Stopped",
     val loginUrl: String = "",
     val error: IOException? = null,
     val loginRequests: Int = 0,
+    /** Set when the node is signed in but the home host did not answer its check or a relay dial. */
+    val homeFailure: HomeRelayFailure? = null,
 )
 
 internal interface TailnetAccess {
@@ -51,6 +76,12 @@ internal interface HomeTailnetAccess {
     fun ensureStarted(retryOnError: Boolean = false)
     fun awaitHomeForwardPort(timeoutMs: Long = TailnetNode.HOME_WAIT_TIMEOUT_MS): HomeForwardResolution
     fun onNetworkChanged()
+
+    /**
+     * If the home relay recorded a new dial failure, marks the home check failed and returns the
+     * message for the person. Null when there is no new relay dial failure.
+     */
+    fun noteHomeRelayFailure(): String? = null
 }
 
 /** Thin wrapper around gomobile-generated [Helixtsnet] so [TailnetNode] is unit-testable on the JVM. */
@@ -62,6 +93,9 @@ internal interface TailnetBackend {
     fun stopForward(protocol: String, port: Int)
     fun notifyNetworkChange()
     fun stop()
+    fun checkHome(remoteHost: String, remotePort: Int): String
+    fun forwardDialFailure(protocol: String, port: Int): String
+    fun forwardDialFailureCount(protocol: String, port: Int): Long
 }
 
 internal object HelixtsnetBackend : TailnetBackend {
@@ -73,6 +107,12 @@ internal object HelixtsnetBackend : TailnetBackend {
     override fun stopForward(protocol: String, port: Int) = Helixtsnet.stopForward(protocol, port.toLong())
     override fun notifyNetworkChange() = Helixtsnet.notifyNetworkChange()
     override fun stop() = Helixtsnet.stop()
+    override fun checkHome(remoteHost: String, remotePort: Int): String =
+        Helixtsnet.checkHome(remoteHost, remotePort.toLong())
+    override fun forwardDialFailure(protocol: String, port: Int): String =
+        Helixtsnet.forwardDialFailure(protocol, port.toLong())
+    override fun forwardDialFailureCount(protocol: String, port: Int): Long =
+        Helixtsnet.forwardDialFailureCount(protocol, port.toLong())
 }
 
 /**
@@ -91,6 +131,7 @@ internal class TailnetNode(
     private val pollIntervalMs: Long = POLL_INTERVAL_MS,
     private val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MS },
     private val startRetryCooldownMs: Long = START_RETRY_COOLDOWN_MS,
+    private val homeRecheckCooldownMs: Long = HOME_RECHECK_COOLDOWN_MS,
 ) : TailnetAccess, HomeTailnetAccess {
     private val streamLock = Mutex()
     private val startLock = Any()
@@ -108,6 +149,19 @@ internal class TailnetNode(
     @Volatile
     private var lastStartFailureMs: Long = 0L
 
+    private val homeReachability = HomeReachability(
+        homeHost = homeHost,
+        homePort = homePort,
+        backend = backend,
+        status = status,
+        scope = scope,
+        ioDispatcher = ioDispatcher,
+        clockMs = clockMs,
+        recheckCooldownMs = homeRecheckCooldownMs,
+        openForward = { openOrReuseHomeForward() },
+        currentPort = { homeForwardPort },
+    )
+
     override val currentHomeForwardPort: Int?
         get() = homeForwardPort
 
@@ -116,6 +170,7 @@ internal class TailnetNode(
      * stream start) retries at once. Other callers (foreground refresh, home requests) retry only after
      * [startRetryCooldownMs], so a permanent start error cannot turn polling callers into a retry storm.
      */
+    @Suppress("TooGenericExceptionCaught") // Gomobile maps Go errors to Exception.
     override fun ensureStarted(retryOnError: Boolean) {
         if (host.isBlank() && homeHost.isBlank()) return
         synchronized(startLock) {
@@ -124,7 +179,20 @@ internal class TailnetNode(
             if (monitor?.isActive != true && !blockedByError) {
                 status.value = TailnetStatus(state = "Starting")
                 monitor = scope.launch(ioDispatcher) {
-                    if (startNode()) monitorNode()
+                    val failure = try {
+                        backend.start(stateDir.path, "helix-android")
+                        null
+                    } catch (e: Exception) {
+                        IOException("Could not start the embedded Tailscale node.", e)
+                    } catch (e: LinkageError) {
+                        IOException("This device could not load the embedded Tailscale node.", e)
+                    }
+                    if (failure == null) {
+                        monitorNode()
+                    } else {
+                        lastStartFailureMs = clockMs()
+                        status.value = TailnetStatus(error = failure)
+                    }
                 }
             }
         }
@@ -157,7 +225,7 @@ internal class TailnetNode(
         val readyState = resolveHomeNodeState(effectiveTimeoutMs)
         return when {
             readyState == null -> HomeForwardResolution.Unavailable(STARTING_TIMEOUT_MESSAGE)
-            readyState.state == "Running" -> openOrReuseHomeForward()
+            readyState.state == "Running" -> homeReachability.awaitReady()
             readyState.state == "NeedsLogin" || readyState.loginUrl.isNotBlank() ->
                 HomeForwardResolution.Unavailable(NEEDS_LOGIN_MESSAGE)
             readyState.error != null ->
@@ -210,39 +278,39 @@ internal class TailnetNode(
     override fun onNetworkChanged() {
         runCatching { backend.notifyNetworkChange() }
         synchronized(homeForwardLock) {
-            val port = homeForwardPort ?: return
+            val port = homeForwardPort
             homeForwardPort = null
-            runCatching { backend.stopForward("tcp", port) }
+            if (port != null) {
+                runCatching { backend.stopForward("tcp", port) }
+            }
         }
+        homeReachability.reset()
     }
 
-    // Gomobile exposes errors returned by Go as java.lang.Exception.
-    @Suppress("TooGenericExceptionCaught")
-    private fun startNode(): Boolean {
-        val failure = try {
-            backend.start(stateDir.path, "helix-android")
-            return true
-        } catch (e: Exception) {
-            IOException("Could not start the embedded Tailscale node.", e)
-        } catch (e: LinkageError) {
-            IOException("This device could not load the embedded Tailscale node.", e)
-        }
-        lastStartFailureMs = clockMs()
-        status.value = TailnetStatus(error = failure)
-        return false
-    }
+    override fun noteHomeRelayFailure(): String? = homeReachability.noteRelayFailure()
 
     private suspend fun monitorNode() {
         try {
             while (true) {
                 val current = backend.state()
                 val login = if (current == "NeedsLogin") backend.loginUrl() else ""
-                status.update { it.copy(state = current, loginUrl = login) }
+                val previous = status.value.state
+                if (previous != current) {
+                    homeReachability.reset()
+                }
+                status.update {
+                    it.copy(
+                        state = current,
+                        loginUrl = login,
+                        homeFailure = if (current == "Running") it.homeFailure else null,
+                    )
+                }
                 delay(pollIntervalMs)
             }
         } finally {
             backend.stop()
             pairingReady = false
+            homeReachability.reset()
             synchronized(homeForwardLock) {
                 homeForwardPort = null
             }
@@ -282,6 +350,8 @@ internal class TailnetNode(
         const val POLL_INTERVAL_MS = 1_000L
         const val START_TIMEOUT_MS = 12_000L
         const val HOME_WAIT_TIMEOUT_MS = 3_500L
+        const val HOME_CHECK_TIMEOUT_MS = 5_000L
+        const val HOME_RECHECK_COOLDOWN_MS = 30_000L
         const val NEEDS_LOGIN_MESSAGE = "Sign in to Tailscale to access monitoring off-LAN."
         const val STARTING_TIMEOUT_MESSAGE = "Tailscale is still starting. Retry shortly to load off-LAN monitoring."
         const val NODE_ERROR_MESSAGE = "Embedded Tailscale node is unavailable."

@@ -4,6 +4,7 @@ import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
 import com.onyxlens.helix.core.model.MonitoringAlert
 import com.onyxlens.helix.core.model.MonitoringSourceException
+import com.onyxlens.helix.tailnet.HomeRouteUnavailableException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -100,9 +101,14 @@ class GrafanaAlertsClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
+            val message = if (e is HomeRouteUnavailableException && !e.message.isNullOrBlank()) {
+                e.message ?: "Grafana did not answer"
+            } else {
+                "Grafana network error: ${e.message ?: e.javaClass.simpleName}"
+            }
             throw MonitoringSourceException(
                 source = AlertSource.GRAFANA,
-                message = "Grafana network error: ${e.message ?: e.javaClass.simpleName}",
+                message = message,
                 cause = e,
             )
         }

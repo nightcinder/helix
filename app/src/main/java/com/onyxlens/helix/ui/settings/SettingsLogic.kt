@@ -88,6 +88,7 @@ internal fun spotifyAccount(auth: SpotifyAuthState): SpotifyAccount = when (auth
 internal fun tailscaleWord(status: TailnetStatus): String = when {
     status.error != null -> "Not available"
     status.loginUrl.isNotBlank() || status.state == "NeedsLogin" -> "Needs a sign-in"
+    status.state == "Running" && status.homeFailure != null -> "Signed in, but the home server does not answer"
     status.state == "Running" -> "Connected"
     status.state == "Starting" -> "Starting"
     status.state == "Stopped" -> "Off"

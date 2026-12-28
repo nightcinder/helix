@@ -2,11 +2,14 @@ package helixtsnet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/netip"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -25,9 +28,142 @@ type forwarder struct {
 
 	refusedMu sync.Mutex
 	refusedAt time.Time
+
+	dialMu          sync.Mutex
+	dialFailures    int64
+	lastDialFailure string
 }
 
-const refusalLogInterval = time.Minute
+const (
+	refusalLogInterval = time.Minute
+	homeCheckTimeout   = 5 * time.Second
+	relayDialTimeout   = 10 * time.Second
+)
+
+// Reason classes reported to Kotlin and written to logcat without an address or host name.
+const (
+	RelayFailureRefusedPeer       = "refused_peer"
+	RelayFailureNameNotFound      = "name_not_found"
+	RelayFailureTimedOut          = "timed_out"
+	RelayFailureConnectionRefused = "connection_refused"
+	RelayFailureOther             = "other"
+)
+
+func classifyDialFailure(ctx context.Context, err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return RelayFailureTimedOut
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return RelayFailureTimedOut
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		if dnsErr.IsNotFound {
+			return RelayFailureNameNotFound
+		}
+		if dnsErr.IsTimeout {
+			return RelayFailureTimedOut
+		}
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return RelayFailureConnectionRefused
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "no such host"),
+		strings.Contains(msg, "name not found"),
+		strings.Contains(msg, "nxdomain"),
+		strings.Contains(msg, "not found in magicdns"):
+		return RelayFailureNameNotFound
+	case strings.Contains(msg, "timed out"),
+		strings.Contains(msg, "timeout"),
+		strings.Contains(msg, "deadline exceeded"):
+		return RelayFailureTimedOut
+	case strings.Contains(msg, "connection refused"),
+		strings.Contains(msg, "econnrefused"):
+		return RelayFailureConnectionRefused
+	default:
+		return RelayFailureOther
+	}
+}
+
+func (f *forwarder) recordDialFailure(reason string) {
+	f.dialMu.Lock()
+	f.dialFailures++
+	f.lastDialFailure = reason
+	f.dialMu.Unlock()
+}
+
+func (f *forwarder) dialFailureStatus() (string, int64) {
+	f.dialMu.Lock()
+	defer f.dialMu.Unlock()
+	return f.lastDialFailure, f.dialFailures
+}
+
+// CheckHome checks that remoteHost:remotePort accepts a TCP connection through the embedded node.
+// It returns "" when it does, otherwise one of the RelayFailure reason classes. It takes at most 5 s.
+func CheckHome(remoteHost string, remotePort int) string {
+	active.Lock()
+	srv, cli := active.server, active.client
+	active.Unlock()
+	if srv == nil {
+		return RelayFailureOther
+	}
+	d := tailnetDialer{server: srv, client: cli}
+	return checkHomeWith(homeCheckTimeout, d, remoteHost, remotePort)
+}
+
+func checkHomeWith(timeout time.Duration, d relayDialer, remoteHost string, remotePort int) string {
+	if remoteHost == "" || remotePort < 1 || remotePort > 65535 {
+		return RelayFailureOther
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	reason := dialReason(ctx, d, net.JoinHostPort(remoteHost, strconv.Itoa(remotePort)))
+	if reason != "" {
+		log.Printf("helixtsnet: home relay check failed: %s", reason)
+	}
+	return reason
+}
+
+func dialReason(ctx context.Context, d relayDialer, remote string) string {
+	conn, err := d.dial(ctx, remote)
+	if err == nil {
+		conn.Close()
+		return ""
+	}
+	return classifyDialFailure(ctx, err)
+}
+
+// ForwardDialFailure returns the last dial failure reason class for the relay on protocol/port, or "".
+func ForwardDialFailure(protocol string, port int) string {
+	f := forwarderFor(protocol, port)
+	if f == nil {
+		return ""
+	}
+	reason, _ := f.dialFailureStatus()
+	return reason
+}
+
+// ForwardDialFailureCount returns how many dial failures the relay on protocol/port has recorded.
+func ForwardDialFailureCount(protocol string, port int) int64 {
+	f := forwarderFor(protocol, port)
+	if f == nil {
+		return 0
+	}
+	_, count := f.dialFailureStatus()
+	return count
+}
+
+func forwarderFor(protocol string, port int) *forwarder {
+	active.Lock()
+	defer active.Unlock()
+	return active.forwards[relayKey{protocol, port}]
+}
 
 // logRefusal records that another process tried the relay, at most once per interval.
 func (f *forwarder) logRefusal(proto string) {
@@ -37,7 +173,7 @@ func (f *forwarder) logRefusal(proto string) {
 		return
 	}
 	f.refusedAt = time.Now()
-	log.Printf("helixtsnet: refused a %s peer that is not this app", proto)
+	log.Printf("helixtsnet: refused a %s peer that is not this app: %s", proto, RelayFailureRefusedPeer)
 }
 
 func startForwarder(d relayDialer, proto, listen, remote string, idle time.Duration) (*forwarder, int, error) {
@@ -109,12 +245,18 @@ func tcpAddrPort(addr net.Addr) netip.AddrPort {
 
 func (f *forwarder) copyTCP(d relayDialer, local net.Conn, remote string) {
 	defer local.Close()
-	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(f.ctx, relayDialTimeout)
 	peer, err := d.dial(ctx, remote)
-	cancel()
 	if err != nil {
+		reason := classifyDialFailure(ctx, err)
+		cancel()
+		if f.ctx.Err() == nil {
+			f.recordDialFailure(reason)
+			log.Printf("helixtsnet: relay dial failed: %s", reason)
+		}
 		return
 	}
+	cancel()
 	defer peer.Close()
 	closeOnStop := context.AfterFunc(f.ctx, func() {
 		local.Close()

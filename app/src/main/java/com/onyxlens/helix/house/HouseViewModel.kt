@@ -57,7 +57,7 @@ class HouseViewModel(
                         lights.remember(state.rooms)
                         _uiState.update { it.withReport(state.rooms) }
                     }
-                    is HouseState.Unreachable -> drop(HouseLink.UNREACHABLE, state.lastUpdateMs)
+                    is HouseState.Unreachable -> drop(HouseLink.UNREACHABLE, state.lastUpdateMs, state.reason)
                     HouseState.Connecting -> drop(HouseLink.CONNECTING)
                     null -> {
                         lights.forget()
@@ -70,11 +70,11 @@ class HouseViewModel(
     }
 
     /** Everything that was on screen or on its way ends here. Nothing of it is sent later. */
-    private fun drop(link: HouseLink, lastUpdateMs: Long? = null) {
+    private fun drop(link: HouseLink, lastUpdateMs: Long? = null, reason: String? = null) {
         commands.cancelAll()
         pageWork.cancelChildren()
         _pageCommandErrors.value = emptyMap()
-        _uiState.update { it.withoutHouse(link, lastUpdateMs) }
+        _uiState.update { it.withoutHouse(link, lastUpdateMs, reason) }
     }
 
     fun selectRoom(id: String) {
