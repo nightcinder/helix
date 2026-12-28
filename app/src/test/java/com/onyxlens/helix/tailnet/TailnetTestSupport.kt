@@ -11,7 +11,9 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.io.BufferedReader
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.math.BigInteger
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -114,6 +116,7 @@ internal class TlsEchoServer(bundle: CertBundle) : AutoCloseable {
     val port: Int = serverSocket.localPort
     val requestsServed = AtomicInteger(0)
     val lastSni = AtomicReference<String?>(null)
+    val lastHost = AtomicReference<String?>(null)
     @Volatile
     private var closed = false
 
@@ -153,6 +156,7 @@ internal class TlsEchoServer(bundle: CertBundle) : AutoCloseable {
                         }
                     }
                 requestsServed.incrementAndGet()
+                lastHost.set(headers["host"])
                 val wsKey = headers["sec-websocket-key"]
                 val out = s.outputStream
                 if (wsKey != null && requestLine.startsWith("GET ")) {
@@ -168,9 +172,8 @@ internal class TlsEchoServer(bundle: CertBundle) : AutoCloseable {
                     ).joinToString("\r\n", postfix = "\r\n\r\n")
                     out.write(upgrade.toByteArray())
                     out.flush()
-                    // Hold open briefly until client closes.
-                    s.soTimeout = 1_000
-                    runCatching { s.inputStream.read() }
+                    s.soTimeout = 5_000
+                    serveWebSocket(s.inputStream, out)
                 } else {
                     val body = "sni=$sni host=${headers["host"]}".toByteArray()
                     val resp = listOf(
@@ -186,6 +189,65 @@ internal class TlsEchoServer(bundle: CertBundle) : AutoCloseable {
                 // Handshake rejection (expected in wrong-cert test) or client close.
             }
         }
+    }
+
+    private fun serveWebSocket(input: InputStream, out: OutputStream) {
+        var open = true
+        while (open) {
+            val b0 = readFrameByte(input)
+            val b1 = readFrameByte(input)
+            val opcode = b0 and 0x0f
+            val masked = (b1 and 0x80) != 0
+            val payload = readPayload(input, b1 and 0x7f, masked)
+            when (opcode) {
+                0x8 -> { // close: echo the close frame so the client completes the closing handshake
+                    val reply = if (payload.size in 2..125) payload else byteArrayOf(0x03, 0xe8.toByte())
+                    writeFrame(out, 0x88, reply)
+                    open = false
+                }
+                0x9 -> writeFrame(out, 0x8a, payload) // ping: answer with pong
+            }
+        }
+    }
+
+    private fun readPayload(input: InputStream, shortLength: Int, masked: Boolean): ByteArray {
+        val length = when (shortLength) {
+            126 -> (readFrameByte(input) shl 8) or readFrameByte(input)
+            127 -> {
+                var value = 0L
+                repeat(8) { value = (value shl 8) or readFrameByte(input).toLong() }
+                if (value < 0 || value > 1 shl 20) throw IOException("WebSocket frame too large.")
+                value.toInt()
+            }
+            else -> shortLength
+        }
+        val mask = if (masked) ByteArray(4) { readFrameByte(input).toByte() } else null
+        val payload = ByteArray(length)
+        var read = 0
+        while (read < payload.size) {
+            val n = input.read(payload, read, payload.size - read)
+            if (n == -1) throw IOException("Unexpected end of WebSocket frame.")
+            read += n
+        }
+        if (mask != null) {
+            for (i in payload.indices) {
+                payload[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
+            }
+        }
+        return payload
+    }
+
+    private fun writeFrame(out: OutputStream, opcode: Int, payload: ByteArray) {
+        out.write(opcode)
+        out.write(payload.size)
+        out.write(payload)
+        out.flush()
+    }
+
+    private fun readFrameByte(input: InputStream): Int {
+        val b = input.read()
+        if (b == -1) throw IOException("Unexpected end of WebSocket frame.")
+        return b
     }
 
     override fun close() {

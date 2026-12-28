@@ -287,6 +287,7 @@ class HomeRoutingPolicyAndNetworkTest {
             assertEquals(0, directFallback.requestsServed.get())
 
             val wsOpened = CountDownLatch(1)
+            val wsClosed = CountDownLatch(1)
             val wsFailure = AtomicReference<Throwable?>(null)
             val wsUrl = "wss://termix.example.com:${directFallback.port}/plugin-ws/ssh-terminal/terminal"
             val ws = client.newWebSocket(
@@ -297,15 +298,22 @@ class HomeRoutingPolicyAndNetworkTest {
                         webSocket.close(1000, "done")
                     }
 
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        wsClosed.countDown()
+                    }
+
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                         wsFailure.set(t)
                         wsOpened.countDown()
+                        wsClosed.countDown()
                     }
                 },
             )
             assertTrue("WSS handshake timed out", wsOpened.await(5, TimeUnit.SECONDS))
+            assertTrue("WSS close timed out", wsClosed.await(5, TimeUnit.SECONDS))
             assertEquals("WSS failed: ${wsFailure.get()}", null, wsFailure.get())
             assertEquals("termix.example.com", goodBackend.lastSni.get())
+            assertEquals("termix.example.com:${directFallback.port}", goodBackend.lastHost.get())
             assertEquals(5, tcpRelay.acceptedConnections.get())
             ws.cancel()
         } finally {
