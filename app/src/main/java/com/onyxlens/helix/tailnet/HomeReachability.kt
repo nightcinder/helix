@@ -81,14 +81,14 @@ internal class HomeReachability(
             dialFailuresSeen = 0L
             val old = flight
             flight = null
+            synchronized(recheckLock) {
+                recheckJob?.cancel()
+                recheckJob = null
+            }
+            status.update { if (it.homeFailure != null) it.copy(homeFailure = null) else it }
             old
         }
         stale?.done?.countDown()
-        synchronized(recheckLock) {
-            recheckJob?.cancel()
-            recheckJob = null
-        }
-        status.update { if (it.homeFailure != null) it.copy(homeFailure = null) else it }
     }
 
     /** Marks the check failed when Go recorded a new relay dial failure after a good check. */
@@ -96,6 +96,7 @@ internal class HomeReachability(
         val port = currentPort() ?: return null
         val count = dialFailureCount(backend, port)
         var publish: HomeRelayFailure? = null
+        var publishGeneration = 0L
         val message = synchronized(lock) {
             val activePort = checkedPort
             val wrongPort = activePort != null && activePort != port
@@ -109,10 +110,11 @@ internal class HomeReachability(
                 }
                 state = CheckState.Failed(found)
                 publish = found
+                publishGeneration = generation
                 homeUnavailableMessage(found)
             }
         }
-        publish?.let(::publishHomeFailure)
+        publish?.let { publishHomeFailure(publishGeneration, it) }
         return message
     }
 
@@ -127,6 +129,7 @@ internal class HomeReachability(
 
     private fun decide(port: Int, failureCount: Long, force: Boolean): Plan {
         var failedNow: HomeRelayFailure? = null
+        var failedGeneration = 0L
         var staleFlight: Flight? = null
         val plan = synchronized(lock) {
             if (checkedPort != port) {
@@ -149,6 +152,7 @@ internal class HomeReachability(
                         state = CheckState.Failed(reason)
                         failedAtMs = now
                         failedNow = reason
+                        failedGeneration = generation
                         Plan.Done(HomeForwardResolution.Unavailable(homeUnavailableMessage(reason)))
                     }
                 }
@@ -178,7 +182,7 @@ internal class HomeReachability(
             }
         }
         staleFlight?.done?.countDown()
-        failedNow?.let(::publishHomeFailure)
+        failedNow?.let { publishHomeFailure(failedGeneration, it) }
         return plan
     }
 
@@ -208,18 +212,14 @@ internal class HomeReachability(
         checked.done.countDown()
         return when {
             !applied -> null
-            result is CheckResult.Ok -> {
-                synchronized(recheckLock) {
-                    recheckJob?.cancel()
-                    recheckJob = null
+            result is CheckResult.Ok ->
+                if (!clearHomeFailure(checked.generation)) null else HomeForwardResolution.Ready(port)
+            result is CheckResult.Failed ->
+                if (!publishHomeFailure(checked.generation, result.reason)) {
+                    null
+                } else {
+                    HomeForwardResolution.Unavailable(homeUnavailableMessage(result.reason))
                 }
-                status.update { it.copy(homeFailure = null) }
-                HomeForwardResolution.Ready(port)
-            }
-            result is CheckResult.Failed -> {
-                publishHomeFailure(result.reason)
-                HomeForwardResolution.Unavailable(homeUnavailableMessage(result.reason))
-            }
             else -> HomeForwardResolution.Unavailable((result as CheckResult.NodeUnavailable).reason)
         }
     }
@@ -273,16 +273,38 @@ internal class HomeReachability(
         }
     }
 
-    private fun publishHomeFailure(reason: HomeRelayFailure) {
-        Log.w(TAG, "Home relay failure: ${reason.words}")
-        status.update { it.copy(homeFailure = reason) }
-        synchronized(recheckLock) {
-            recheckJob?.cancel()
-            recheckJob = scope.launch(ioDispatcher) {
-                delay(recheckCooldownMs)
-                recheckHomeHost()
+    /**
+     * Publishes a failure and schedules its recheck only while [generationAt] is still current. Returns false when
+     * a reset or port change came first. The generation check and the publish share [lock], so a reset cannot slip
+     * between them and leave a stale failure or recheck behind.
+     */
+    private fun publishHomeFailure(generationAt: Long, reason: HomeRelayFailure): Boolean {
+        synchronized(lock) {
+            if (generation != generationAt) return false
+            Log.w(TAG, "Home relay failure: ${reason.words}")
+            status.update { it.copy(homeFailure = reason) }
+            synchronized(recheckLock) {
+                recheckJob?.cancel()
+                recheckJob = scope.launch(ioDispatcher) {
+                    delay(recheckCooldownMs)
+                    recheckHomeHost()
+                }
             }
         }
+        return true
+    }
+
+    /** Clears the published failure only while [generationAt] is still current and reachable. */
+    private fun clearHomeFailure(generationAt: Long): Boolean {
+        synchronized(lock) {
+            if (generation != generationAt || state != CheckState.Reachable) return false
+            synchronized(recheckLock) {
+                recheckJob?.cancel()
+                recheckJob = null
+            }
+            status.update { it.copy(homeFailure = null) }
+        }
+        return true
     }
 
     private fun recheckHomeHost() {

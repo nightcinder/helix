@@ -17,8 +17,12 @@ import com.onyxlens.helix.core.model.TermixApiException
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolDevice
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -26,10 +30,12 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MonitoringRepositoryImplTest {
     init {
@@ -201,6 +207,36 @@ class MonitoringRepositoryImplTest {
         older.await()
         assertEquals(newer, repo.snapshot.value)
         assertEquals(false, repo.isLoading.value)
+    }
+
+    @Test
+    fun refreshWaitingForTheIoDispatcher_atSignOut_publishesNothing() = runTest {
+        val pending = CompletableDeferred<Runnable>()
+        val firstDispatch = AtomicBoolean(true)
+        val holding = object : CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                if (firstDispatch.getAndSet(false)) {
+                    pending.complete(block)
+                } else {
+                    Dispatchers.Default.dispatch(context, block)
+                }
+            }
+        }
+        val repo = MonitoringRepositoryImpl(
+            prometheusClient = PrometheusApiClient(OkHttpClient(), { "" }),
+            grafanaClient = GrafanaAlertsClient(OkHttpClient(), { " " }),
+            diunSource = DiunLogAlertSource(StubDiunDockerApi(""), diunHostName = ""),
+            ioDispatcher = holding,
+        )
+        val refresh = async(start = CoroutineStart.UNDISPATCHED) { repo.refresh(emptyList()) }
+        val runIo = pending.await()
+        repo.clearData()
+        runIo.run()
+        refresh.join()
+
+        assertTrue(refresh.isCancelled)
+        assertFalse(repo.snapshot.value.sourcesNotSetUp.isNotEmpty())
+        assertEquals(MonitoringSnapshot(), repo.snapshot.value)
     }
 
     @Test

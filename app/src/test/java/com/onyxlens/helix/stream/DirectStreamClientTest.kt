@@ -10,6 +10,7 @@ import com.onyxlens.helix.core.model.StreamTransportMode
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.stream.PcAnswer
 import com.onyxlens.helix.stream.nv.NvHttpException
+import com.onyxlens.helix.stream.nv.NvPairingUnknownException
 import com.onyxlens.helix.stream.nv.PairResult
 import com.onyxlens.helix.stream.nv.PairingCheck
 import com.onyxlens.helix.tailnet.HomeForwardResolution
@@ -461,10 +462,16 @@ class DirectStreamClientTest {
             h.client.connect(h.config)
             assertEquals(StreamFailure.NOT_READY, failure())
             h.gateway.launchError = null
-            h.gateway.checkError = NvHttpException("Host did not accept the paired certificate over HTTPS")
+            h.gateway.checkError = NvPairingUnknownException()
             h.client.connect(h.config)
-            assertEquals("the pairing is still there", StreamFailure.NOT_READY, failure())
+            assertEquals("a pairing that cannot be proven", StreamFailure.PAIRING_UNKNOWN, failure())
             assertNull(h.gateway.pairedPin)
+            h.gateway.checkError = NvHttpException("Host is busy")
+            h.client.connect(h.config)
+            assertEquals("a refusal is not 'not ready'", StreamFailure.REFUSED, failure())
+            h.gateway.checkError = NvHttpException("Host is restarting", statusCode = 503)
+            h.client.connect(h.config)
+            assertEquals(StreamFailure.NOT_READY, failure())
             h.gateway.checkError = null
             h.gateway.pairing = PairingCheck.NotPaired
             val pairings = mapOf(

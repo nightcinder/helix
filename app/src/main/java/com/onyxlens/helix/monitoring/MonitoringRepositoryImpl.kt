@@ -13,6 +13,7 @@ import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolDevice
 import com.onyxlens.helix.core.monitoring.MonitoringRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -194,6 +195,7 @@ class MonitoringRepositoryImpl(
     private val diunSource: DiunLogAlertSource,
     private val tcpReachabilityProbe: suspend (host: String, port: Int, timeoutMs: Int) -> Boolean = ::defaultTcpProbe,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : MonitoringRepository {
 
     private val _snapshot = MutableStateFlow(MonitoringSnapshot())
@@ -209,11 +211,16 @@ class MonitoringRepositoryImpl(
     /** The check that the snapshot is from. Only touched inside [fence]. */
     private var checkShown = 0L
 
+    /** Runs [block] on [ioDispatcher] with the [ClearFence] mark taken before the switch, so a sign-out fences it. */
+    private suspend fun <T> withFence(block: suspend (Int) -> T): T {
+        val startedAt = fence.mark()
+        return withContext(ioDispatcher) { block(startedAt) }
+    }
+
     override suspend fun refresh(
         hosts: List<TermixHost>,
         wolDevices: List<WolDevice>,
-    ): Result<MonitoringSnapshot> = withContext(Dispatchers.IO) {
-        val startedAt = fence.mark()
+    ): Result<MonitoringSnapshot> = withFence { startedAt ->
         val check = checksStarted.incrementAndGet()
         countRunning(1)
         try {

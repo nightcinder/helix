@@ -57,8 +57,8 @@ fun contentTab(
     val id = when {
         kind == TabKind.TERMINAL -> "term:${terminalTabId.orEmpty()}"
         kind.isGlobal -> kind.name.lowercase()
-        // By address, which stays the same when Termix lists the PC later.
-        kind == TabKind.STREAM -> "stream:${address ?: hostId ?: "-"}"
+        // By host, so an address change keeps the tab; a PC Termix does not list yet uses its address.
+        kind == TabKind.STREAM -> "stream:${hostId ?: address ?: "-"}"
         else -> listOf(kind.name.lowercase(), hostId?.toString() ?: "-", containerId ?: "-").joinToString(":")
     }
     val subject = containerName?.takeIf { it.isNotBlank() } ?: hostName.takeIf { it.isNotBlank() }
@@ -142,9 +142,29 @@ data class TabsState(
 
     /** The same without selecting it, unless it is the only one. */
     fun add(tab: ContentTab): TabsState {
+        adoptWhenListed(tab)?.let { return it }
         val known = tabs.any { it.id == tab.id }
         val next = if (known) tabs.map { if (it.id == tab.id && it.hostId == null) tab else it } else tabs + tab
         return copy(tabs = next).let { if (activeId == null) it.activate(tab.id) else it }
+    }
+
+    /** An address-keyed tab of a PC that Termix did not list yet becomes the host-keyed tab once it is listed. */
+    private fun adoptWhenListed(tab: ContentTab): TabsState? {
+        val unlisted = tab
+            .takeIf { it.kind == TabKind.STREAM && it.hostId != null && it.address != null }
+            ?.let { listed ->
+                tabs.firstOrNull { it.kind == TabKind.STREAM && it.hostId == null && it.address == listed.address }
+            } ?: return null
+        val next = if (tabs.any { it.id == tab.id }) {
+            tabs.filterNot { it.id == unlisted.id }
+        } else {
+            tabs.map { if (it.id == unlisted.id) tab else it }
+        }
+        return copy(
+            tabs = next,
+            activeId = if (activeId == unlisted.id) tab.id else activeId,
+            underId = if (underId == unlisted.id) tab.id else underId,
+        )
     }
 
     fun select(id: String): TabsState = if (tabs.any { it.id == id }) activate(id) else this

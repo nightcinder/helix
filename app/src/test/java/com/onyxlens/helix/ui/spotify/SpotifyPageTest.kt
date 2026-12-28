@@ -412,6 +412,11 @@ class SpotifyPageTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         assertEquals(0, polls(20))
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        assertEquals(1, polls(2))
+        waitFor { rig.asked.count { it.endsWith("currently-playing") } >= 1 }
+        repeat(2) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            Thread.sleep(POLL_ANSWER_MS)
+        }
+        assertEquals(1, rig.asked.count { it.endsWith("currently-playing") })
     }
 }

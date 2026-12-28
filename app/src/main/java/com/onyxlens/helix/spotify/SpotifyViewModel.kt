@@ -277,7 +277,10 @@ class SpotifyViewModel(
         watchers++
         localPlayer.start()
         if (pollJob?.isActive == true) return
+        pollPace.askSoon()
         pollJob = viewModelScope.launch {
+            localPlayer.refresh()
+            if (_uiState.value.isSignedIn && pollPace.tick() && nowPlayingJob?.isActive != true) readNowPlaying()
             while (isActive) {
                 delay(PROGRESS_TICK_MS)
                 localPlayer.refresh()

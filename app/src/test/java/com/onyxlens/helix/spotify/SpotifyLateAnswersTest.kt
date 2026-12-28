@@ -2,6 +2,7 @@ package com.onyxlens.helix.spotify
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -27,6 +28,7 @@ class SpotifyLateAnswersTest {
     private lateinit var server: MockWebServer
     private val models = mutableListOf<SpotifyViewModel>()
     private val song = SpotifyTrack("t1", "Song", "Artist", "spotify:track:t1")
+    private lateinit var main: TestDispatcher
 
     @Before
     fun setUp() {
@@ -34,7 +36,8 @@ class SpotifyLateAnswersTest {
             it.dispatcher = spotify
             it.start()
         }
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        main = UnconfinedTestDispatcher()
+        Dispatchers.setMain(main)
     }
 
     @After
@@ -61,6 +64,32 @@ class SpotifyLateAnswersTest {
 
     private fun queueOf(id: String) =
         MockResponse().setBody("""{"currently_playing":null,"queue":[${trackJson(id)}]}""")
+
+    @Test
+    fun comingBackToThePanel_readsTheSongAtOnce() = runTest {
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = true) }
+        val vm = signedIn()
+        vm.start()
+        vm.await { it.nowPlaying?.track?.name == "Song t1" }
+        vm.stop()
+        letAnswersArrive(100)
+        spotify.asked.clear()
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("t2", playing = false) }
+
+        vm.start()
+        try {
+            // Drive only work due now: the 1 s tick delay must not advance for the read to count as immediate.
+            val deadline = System.currentTimeMillis() + 1_000
+            while (vm.uiState.value.nowPlaying?.track?.name != "Song t2" && System.currentTimeMillis() < deadline) {
+                main.scheduler.runCurrent()
+                Thread.sleep(10)
+            }
+            assertEquals("Song t2", vm.uiState.value.nowPlaying?.track?.name)
+            assertEquals(false, vm.uiState.value.nowPlaying?.isPlaying)
+        } finally {
+            vm.stop()
+        }
+    }
 
     @Test
     fun pressesOnPlay_goBackAndForth_beforeSpotifySaysSo() = runTest {
