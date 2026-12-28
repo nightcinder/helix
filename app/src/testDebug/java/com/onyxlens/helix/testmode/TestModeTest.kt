@@ -83,6 +83,17 @@ class TestModeTest {
     }
 
     @Test
+    fun testMode_usesTheSampleHouse() {
+        val base = Proxy.newProxyInstance(
+            AppContainer::class.java.classLoader,
+            arrayOf(AppContainer::class.java),
+        ) { _, _, _ -> null } as AppContainer
+        val container = TestAppContainer(base, Application(), null)
+        assertTrue(container.houseEnabled)
+        assertTrue(container.houseSource is SampleHouse)
+    }
+
+    @Test
     fun wrap_withoutALaunchIntentReturnsTheBaseContainer() {
         val base = Proxy.newProxyInstance(
             AppContainer::class.java.classLoader,
