@@ -68,6 +68,8 @@ class WorkspaceLinks(
     val openTerminal: ((TermixHost) -> Unit)? = null,
     /** Null while a stream runs too: picking another PC then would only relabel the picture. */
     val stream: ((TermixHost) -> Unit)? = null,
+    /** Null where this window has no desktop viewer or Termix did not report Selkies on the host. */
+    val openDesktop: ((TermixHost) -> Unit)? = null,
 )
 
 /**

@@ -341,6 +341,11 @@ private fun InlineRowQuickActions(
                 ) {
                     onTriggerAction(NodeAction.STREAM)
                 }
+                if (node.host.offersDesktop) {
+                    QuickActionIcon(HelixIcons.Desktop, "Open desktop", HelixTextStrong) {
+                        onTriggerAction(NodeAction.DESKTOP)
+                    }
+                }
                 QuickActionIcon(HelixIcons.Folder, "Files (SFTP)", HelixTextStrong) {
                     onTriggerAction(NodeAction.FILES)
                 }

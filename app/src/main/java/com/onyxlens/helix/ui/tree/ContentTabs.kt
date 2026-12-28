@@ -19,6 +19,7 @@ enum class TabKind(val label: String) {
     SNIPPETS("Snippets"),
     HOUSE("House"),
     MEDIA("Media"),
+    DESKTOP("Desktop"),
     ;
 
     /** Global tabs are not bound to a tree node and exist at most once. */

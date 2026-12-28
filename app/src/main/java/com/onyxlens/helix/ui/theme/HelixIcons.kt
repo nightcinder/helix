@@ -67,6 +67,7 @@ object HelixIcons {
     val Close by outline("Close", "M6 6l12 12M18 6L6 18")
     val Code by outline("Code", "M8 7l-5 5 5 5M16 7l5 5-5 5")
     val Cube by outline("Cube", "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9")
+    val Desktop by outline("Desktop", "M4 5h16v11H4zM10 20h4M12 16v4")
     val Curtain by outline("Curtain", "M3 4h18M5 4v16c3-3 5-8 5-16M19 4v16c-3-3-5-8-5-16")
     val Disc by outline("Disc", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z")
     val Enlarge by outline("Enlarge", "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7")

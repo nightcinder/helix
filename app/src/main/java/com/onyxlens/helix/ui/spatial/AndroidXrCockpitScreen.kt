@@ -78,6 +78,7 @@ import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.settings.settingsShowsProblemInline
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -115,6 +116,7 @@ fun AndroidXrCockpitScreen(
     onRequestHomeSpace: () -> Unit = { spatialViewModel.setHomeSpace() },
     monitoringViewModel: MonitoringViewModel? = null,
     modifier: Modifier = Modifier,
+    desktopViewModel: DesktopViewModel? = null,
 ) {
     // Full Space only. Home Space (single tabbed panel) is rendered by HelixPanelsHost.
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
@@ -266,6 +268,7 @@ fun AndroidXrCockpitScreen(
                                 dashboardViewModel = dashboardViewModel,
                                 modifier = Modifier.fillMaxSize(),
                                 monitoringViewModel = monitoringViewModel,
+                                desktopViewModel = desktopViewModel,
                             )
                         }
                     }
@@ -399,6 +402,12 @@ fun AndroidXrCockpitScreen(
                                 { host ->
                                     spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
                                     streamViewModel.selectHost(host)
+                                }
+                            },
+                            openDesktop = desktopViewModel?.let { vm ->
+                                { host ->
+                                    vm.open(host)
+                                    spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
                                 }
                             },
                         ),

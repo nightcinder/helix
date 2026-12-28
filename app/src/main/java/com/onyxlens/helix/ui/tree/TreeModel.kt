@@ -150,6 +150,7 @@ enum class NodeAction(val label: String) {
     LOGS("Open logs"),
     STREAM("Stream desktop"),
     METRICS("Info & metrics"),
+    DESKTOP("Open desktop"),
     WAKE("Wake on LAN"),
     START("Start"),
     UP("Up (start stack)"),
@@ -169,6 +170,7 @@ fun actionsFor(node: TreeNode): List<NodeAction> = when (node) {
         add(NodeAction.FILES)
         add(NodeAction.METRICS)
         add(NodeAction.STREAM)
+        if (node.host.offersDesktop) add(NodeAction.DESKTOP)
         if (node.offersWake) add(NodeAction.WAKE)
         add(NodeAction.REFRESH)
     }

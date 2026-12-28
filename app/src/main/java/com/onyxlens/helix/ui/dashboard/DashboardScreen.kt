@@ -44,6 +44,7 @@ import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.settings.LocalWindowSettings
 import com.onyxlens.helix.ui.settings.rememberWindowSettings
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
 import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
@@ -94,6 +95,7 @@ fun DashboardScreen(
     spatialViewModel: SpatialViewModel? = null,
     monitoringViewModel: MonitoringViewModel? = null,
     treeViewModel: TreeViewModel? = null,
+    desktopViewModel: DesktopViewModel? = null,
     initialDestination: DashboardDestination = DashboardDestination.HOSTS,
     initialPanelId: String? = null,
     onDetachWindow: (String) -> Unit = {},
@@ -190,6 +192,7 @@ fun DashboardScreen(
                     initialPanelId = initialPanelId,
                     monitoringViewModel = monitoringViewModel,
                     onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
+                    desktopViewModel = desktopViewModel,
                 )
             } else {
                 HelixPanelsHost(
@@ -204,6 +207,7 @@ fun DashboardScreen(
                     onRequestFullSpace = onRequestFullSpace,
                     onRequestHomeSpace = onRequestHomeSpace,
                     onOpenTrackpad = if (glasses) ({ activeSpatialVm.setTrackpadDismissed(null) }) else null,
+                    desktopViewModel = desktopViewModel,
                 )
             }
         }

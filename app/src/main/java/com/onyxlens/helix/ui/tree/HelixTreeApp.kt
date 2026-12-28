@@ -111,6 +111,7 @@ import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.spotify.spotifyLine
 import com.onyxlens.helix.ui.state.DashboardUiState
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
@@ -169,9 +170,10 @@ fun rememberTreeWiring(
     monitoringUiState: MonitoringUiState = MonitoringUiState(),
     onEnsureTabsVisible: (() -> Unit)? = null,
     settingsProblemInBanner: Boolean = true,
+    desktopViewModel: DesktopViewModel? = null,
 ): TreeWiring {
-    val controller = remember(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel) {
-        TreeController(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel)
+    val controller = remember(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel, desktopViewModel) {
+        TreeController(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel, desktopViewModel)
     }
     val settings = rememberSettingsState()
     val showSettings = {
@@ -249,6 +251,7 @@ fun rememberTreeWiring(
         settings = settings,
         onOpenSettings = openSettings,
         settingsProblemInBanner = settingsProblemInBanner,
+        desktop = desktopViewModel,
     )
     val preferredStreamHost = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
         ?: dashboardUiState.hosts.firstOrNull()
@@ -445,6 +448,7 @@ fun HelixTreeApp(
     modifier: Modifier = Modifier,
     initialPanelId: String? = null,
     onOpenTrackpad: (() -> Unit)? = null,
+    desktopViewModel: DesktopViewModel? = null,
 ) {
     val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val spatialUiState by spatialViewModel.uiState.collectAsStateWithLifecycle()
@@ -525,8 +529,19 @@ fun HelixTreeApp(
             null
         },
         settingsProblemInBanner = treeProblemBannerOnScreen(inFullSpace, treeUiState.treeVisible),
+        desktopViewModel = desktopViewModel,
     )
     val controller = wiring.controller
+
+    // A desktop opened in Panels is reattached here once as its own tab; never launched again.
+    LaunchedEffect(desktopViewModel, dashboardUiState.hosts) {
+        val activeId = desktopViewModel?.uiState?.value?.activeHostId ?: return@LaunchedEffect
+        val host = dashboardUiState.hosts.firstOrNull { it.id == activeId } ?: return@LaunchedEffect
+        if (!host.offersDesktop) return@LaunchedEffect
+        if (desktopViewModel.uiState.value.session(host.id) == null) return@LaunchedEffect
+        val existing = treeUiState.tabs.tabs.firstOrNull { it.kind == TabKind.DESKTOP && it.hostId == host.id }
+        if (existing == null) controller.select(contentTab(TabKind.DESKTOP, host.id, host.displayName))
+    }
 
     // Honour the helix_panel_id intent extra once: "terminal" selects the first terminal tab,
     // "stream" opens the stream tab (HELIX_STREAM_HOST_NAME preferred); "workspace" is the tree itself.
