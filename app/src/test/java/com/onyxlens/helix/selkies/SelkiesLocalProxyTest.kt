@@ -196,6 +196,28 @@ class SelkiesLocalProxyTest {
     }
 
     @Test
+    fun malformedWebSocketQuery_isRefusedWithAResponseAndNothingThrows() {
+        val upstream = FakeSelkiesUpstream()
+        val failures = CopyOnWriteArrayList<DesktopFailure>()
+        val proxy = SelkiesLocalProxy(token, upstream, { failures += it })
+        try {
+            Socket("127.0.0.1", proxy.port).use { socket ->
+                socket.soTimeout = 3000
+                val response = httpRequest(
+                    socket,
+                    "GET /plugin-ws/selkies/stream?t=% HTTP/1.1\r\n" +
+                        "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGVzdA==\r\n\r\n",
+                )
+                assertTrue(response.startsWith("HTTP/1.1 403 Forbidden"))
+            }
+            assertTrue(upstream.requests.isEmpty())
+            assertTrue(failures.isEmpty())
+        } finally {
+            proxy.close()
+        }
+    }
+
+    @Test
     fun websocketOpenFailure_returns401AndReportsSignedOut() {
         val upstream = FakeSelkiesUpstream()
         upstream.webSocket = { _, _, listener ->

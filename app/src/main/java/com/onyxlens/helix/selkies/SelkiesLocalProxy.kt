@@ -14,9 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Loopback-only proxy for one Selkies session. A WebView can only load the session page from
- * `http://127.0.0.1:<port>/plugin-api/selkies/s/<token>/`; every HTTP call and WebSocket upgrade below that path
- * goes through [upstream], so the existing Termix sign-in, outpost re-auth, TLS checks and tsnet route apply.
- * Requests outside this session's paths are refused and never reach Termix.
+ * `http://127.0.0.1:<port>/plugin-api/selkies/s/<token>/`; HTTP calls below that path and WebSocket upgrades on
+ * `/plugin-ws/selkies/stream?t=<token>&p=...` go through [upstream], so the existing Termix sign-in, outpost
+ * re-auth, TLS checks and tsnet route apply. Requests outside this session's paths are refused and never reach Termix.
  */
 internal class SelkiesLocalProxy(
     override val token: String,

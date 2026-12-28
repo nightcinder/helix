@@ -30,7 +30,7 @@ internal object SelkiesProxyRoutes {
         if (!isSafeTarget(target)) return false
         val path = target.substringBefore('?')
         if (path != WS_PATH) return false
-        val params = parseQuery(target.substringAfter('?', ""))
+        val params = parseQuery(target.substringAfter('?', "")) ?: return false
         if (params["t"] != token) return false
         return params["p"] in SOCKET_PATHS
     }
@@ -52,15 +52,18 @@ internal object SelkiesProxyRoutes {
         return parts.lastOrNull() != "." && parts.lastOrNull() != ".."
     }
 
-    private fun parseQuery(query: String): Map<String, String> {
+    @Suppress("ReturnCount")
+    private fun parseQuery(query: String): Map<String, String>? {
         if (query.isEmpty()) return emptyMap()
         val result = LinkedHashMap<String, String>()
         for (pair in query.split('&')) {
-            val name = pair.substringBefore('=')
-            val value = pair.substringAfter('=', "")
-            val key = URLDecoder.decode(name, StandardCharsets.UTF_8.name())
-            result[key] = URLDecoder.decode(value, StandardCharsets.UTF_8.name())
+            val key = decodeQueryPart(pair.substringBefore('=')) ?: return null
+            val value = decodeQueryPart(pair.substringAfter('=', "")) ?: return null
+            result[key] = value
         }
         return result
     }
+
+    private fun decodeQueryPart(value: String): String? =
+        runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrNull()
 }

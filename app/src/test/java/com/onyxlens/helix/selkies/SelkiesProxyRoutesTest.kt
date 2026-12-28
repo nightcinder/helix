@@ -42,6 +42,17 @@ class SelkiesProxyRoutesTest {
     }
 
     @Test
+    fun malformedPercentEscapes_areRefusedWithoutThrowing() {
+        assertFalse(SelkiesProxyRoutes.isAllowedWebSocketTarget(token, "/plugin-ws/selkies/stream?t=%"))
+        assertFalse(
+            SelkiesProxyRoutes.isAllowedWebSocketTarget(token, "/plugin-ws/selkies/stream?t=$token&p=%"),
+        )
+        assertFalse(
+            SelkiesProxyRoutes.isAllowedWebSocketTarget(token, "/plugin-ws/selkies/stream?t=$token&p=websockets&x=%ZZ"),
+        )
+    }
+
+    @Test
     fun unsafeTargets_areRejected() {
         assertFalse(SelkiesProxyRoutes.isSafeTarget("/plugin-ws/selkies/stream\r\nInjected: x"))
         assertFalse(SelkiesProxyRoutes.isSafeTarget("//evil.example/plugin-ws/selkies/stream"))

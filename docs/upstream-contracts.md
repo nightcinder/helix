@@ -283,7 +283,7 @@ Files: `api/SelkiesApiClient.kt`, `selkies/OkHttpSelkiesUpstream.kt`, `selkies/S
 - `POST /plugin-api/selkies/sessions/{token}/close` ends the caller's session and returns
   `{"closed":bool}`. Unknown or expired tokens may answer `closed:false`.
 - The plugin page is served below `/plugin-api/selkies/s/{token}/` and its WebSockets are
-  `/plugin-ws/selkies/stream?t={token}&p=websockets|webrtc/signaling`; a token is scoped to its session.
+  `/plugin-ws/selkies/stream?t=<token>&p=websockets|webrtc/signaling`; a token is scoped to its session.
 - Plugin errors are `{"error":"...","code":"..."}` with `code` values such as `not-enabled`,
   `unauthorized`, `token-required`, `websocket-mode-inactive`, `not-selkies`, `disabled`,
   `too-many-sessions` or `unreachable`.
@@ -296,7 +296,8 @@ Files: `api/SelkiesApiClient.kt`, `selkies/OkHttpSelkiesUpstream.kt`, `selkies/S
   mixed content, popups, downloads and the JavaScript bridge are off, HTTP(S) resources and navigations
   outside the loopback session path are refused, and navigation away from the session page is blocked.
   WebSocket connections are not governed by resource interception; the plugin's shim rewrites the
-  Selkies socket to the loopback session path, and the proxy accepts only that path for this token.
+  Selkies socket from `api/...` to the loopback path `/plugin-ws/selkies/stream?t=<token>&p=...`, and the
+  proxy accepts only that path for this token.
 
 ### How it breaks
 
