@@ -70,6 +70,26 @@ jobs:
       - name: Run the helix_audio host test
         run: bash tools/test-audio-native.sh
 
+  tsnet-tests:
+    name: tsnet Go tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tsnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tsnet/go.mod
+          cache: false
+      - name: Run the tsnet Go tests
+        run: go test ./...
+
   # Detekt needs the tsnet AAR at Gradle configuration time, but no Flutter AARs or app native build.
   # Existing findings sit in config/detekt/baseline-<module>.xml, so only new findings fail the job.
   # Not a required check: the branch ruleset lists only "Build, Unit Tests & Lint".
@@ -227,6 +247,7 @@ jobs:
       - name: Run unit tests, lint and the debug build
         run: |
           set -euo pipefail
+          touch "$RUNNER_TEMP/robolectric-before"
           while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
           df -h /
           # --parallel lets the three CMake builds (app, plezy_native, libass) and the Kotlin/lint tasks of
@@ -238,6 +259,19 @@ jobs:
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
             -Pkotlin.daemon.jvmargs=-Xmx3g \
             testDebugUnitTest lintDebug assembleDebug
+
+      # A new Robolectric or test SDK downloads another Android jar next to the restored ones. Keep only the jars
+      # downloaded during this run when that happened, so old jars (about 145 MB each) leave the cache entry.
+      - name: Prune old Android jars of Robolectric
+        run: |
+          set -euo pipefail
+          root="$HOME/.m2/repository/org/robolectric"
+          marker="$RUNNER_TEMP/robolectric-before"
+          if [ -d "$root" ] && find "$root" -name '*.jar' -newer "$marker" -print -quit | grep -q .; then
+            find "$root" -type f -name '*.jar' ! -newer "$marker" -delete
+            find "$root" -type f \( -name '*.sha512' -o -name '*.pom' \) ! -newer "$marker" -delete
+            find "$root" -mindepth 1 -type d -empty -delete
+          fi
 
       # There are none when the tests came out of the build cache and nothing was restored.
       - name: Name the Android jars of Robolectric
