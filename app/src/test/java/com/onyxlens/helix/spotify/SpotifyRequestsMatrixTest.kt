@@ -201,6 +201,28 @@ class SpotifyRequestsMatrixTest {
     }
 
     @Test
+    fun failedSeek_withAPollOnItsWay_revertsAndTheLatePollDoesNotOverwrite() = runTest {
+        spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = true, progressMs = 10_000) }
+        val vm = signedIn()
+        assertEquals(10_000L, vm.uiState.value.nowPlaying?.progressMs)
+
+        spotify.answers[FakeSpotify.PLAYING] = {
+            playingJson("t1", playing = true, progressMs = 11_000)
+                .setHeadersDelay(LATE_MS, TimeUnit.MILLISECONDS)
+        }
+        spotify.asked.clear()
+        vm.loadBrowse()
+        while (FakeSpotify.PLAYING !in spotify.asked) letAnswersArrive(5)
+
+        spotify.answers[SEEK_KEY] = { status(403) }
+        vm.seekTo(90_000)
+        vm.await { it.message != null }
+        assertEquals("the origin is back", 10_000L, vm.uiState.value.nowPlaying?.progressMs)
+        letAnswersArrive(800)
+        assertEquals("the late poll leaves the position alone", 10_000L, vm.uiState.value.nowPlaying?.progressMs)
+    }
+
+    @Test
     fun failedSeek_revertsOptimisticProgress() = runTest {
         spotify.answers[FakeSpotify.PLAYING] = { playingJson("t1", playing = true, progressMs = 10_000) }
         val vm = signedIn()
