@@ -136,6 +136,18 @@ class PagesOverTheCockpitTest {
     }
 
     @Test
+    fun inHomeSpace_hidingMedia_stopsTheVideo() {
+        show(xrPresent = true)
+        composeRule.onNodeWithContentDescription("Media, hidden").performClick()
+        composeRule.onNodeWithText("Plezy").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("plezy content").assertExists()
+        composeRule.onNodeWithContentDescription("Media, shown").performClick()
+        composeRule.waitForIdle()
+        assertTrue("closing the Home Space media page stops the video", plezy.pauses > 0)
+    }
+
+    @Test
     fun leavingMedia_pausesOpenVideo() {
         show()
         item("Media").performClick()
@@ -307,9 +319,9 @@ class PagesOverTheCockpitTest {
         else -> null
     }
 
-    private fun show() {
+    private fun show(xrPresent: Boolean = false) {
         val repo = FakeWorkspaceTreeRepository()
-        val displays = DisplayBackendDetector(FakeSpatialProbe())
+        val displays = DisplayBackendDetector(FakeSpatialProbe(xrPresent = xrPresent))
         val dashboard = DashboardViewModel(
             authManager = auth,
             repository = FakeHomelabRepository().apply { _hosts.value = listOf(core) },
@@ -318,7 +330,7 @@ class PagesOverTheCockpitTest {
         val buffers = TerminalBufferRegistry(composeRule.activity.lifecycleScope)
         val terminal = TerminalViewModel(FakeTerminalTransport(), repo, buffers)
         val workspace = WorkspaceViewModel(repo)
-        val spatial = SpatialViewModel(displays)
+        val spatial = SpatialViewModel(displays).apply { detectDisplayBackend() }
         val media = MediaChooserHost(plezy = plezy, helix = spotify)
         composeRule.setContent {
             HelixTheme {
