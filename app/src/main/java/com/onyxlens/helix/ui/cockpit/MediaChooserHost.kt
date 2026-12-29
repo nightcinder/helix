@@ -58,6 +58,18 @@ class MediaChooserHost(
             page = next
         }
 
+    /** The sources this build has, in the order the Media rail lists them. */
+    fun availableSources(): List<MediaChoice> = buildList {
+        add(MediaChoice.PLEZY)
+        if (youtube != null) add(MediaChoice.YOUTUBE)
+        add(MediaChoice.SPOTIFY)
+    }
+
+    /** Opens the Media tab at [source]: video pages open over the rail, Spotify returns to the rail. */
+    fun openSource(source: MediaChoice) {
+        if (source == MediaChoice.SPOTIFY) choice = null else choice = source
+    }
+
     private val open: EmbeddedMediaHost?
         get() = when (page) {
             MediaChoice.YOUTUBE -> youtube

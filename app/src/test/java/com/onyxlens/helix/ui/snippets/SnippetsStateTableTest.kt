@@ -4,6 +4,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -297,7 +300,10 @@ class SnippetsStateTableTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.onNode(hasText("nas") and isSelectable()).performClick()
+            composeRule.onNode(
+                hasText("nas") and isSelectable() and
+                    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox),
+            ).performClick()
             composeRule.onAllNodesWithText("Run")[0].performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Disk space finished on nas").assertIsDisplayed()

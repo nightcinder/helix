@@ -51,6 +51,8 @@ data class TreeUiState(
     val sftpEntriesByHost: Map<Long, List<SftpEntry>> = emptyMap(),
     val fileEdit: FileEdit? = null,
     val streamPoppedOut: Boolean = false,
+    /** Home Space/desktop: the stream was opened in its own detached window through onDetachWindow. */
+    val streamDetached: Boolean = false,
     val treeVisible: Boolean = true,
     val tabsVisible: Boolean = true,
     val message: String? = null,
@@ -61,6 +63,19 @@ data class TreeUiState(
      */
     val streamFocusPending: Boolean = true,
 )
+
+/**
+ * Signals the main Tree window when a detached Home Space stream window closes, so the stream tab stops
+ * showing "in its own window" and returns to the shared stream.
+ */
+object DetachedStreamWindow {
+    private val _closed = MutableStateFlow(0)
+    val closed: StateFlow<Int> = _closed.asStateFlow()
+
+    fun closed() {
+        _closed.update { it + 1 }
+    }
+}
 
 /**
  * State for the concept-A cockpit: expanded tree nodes, per-host Docker/SFTP data (straight from
@@ -101,6 +116,13 @@ class TreeViewModel(
             workspaceRepo.lastError.collect { error ->
                 // Per-action messages wrap this same error; mergeMessage keeps only one of them.
                 userFacingErrorMessage(error)?.let { postMessage(it) }
+            }
+        }
+        viewModelScope.launch {
+            DetachedStreamWindow.closed.drop(1).collect {
+                _uiState.update { state ->
+                    if (state.streamDetached) state.copy(streamDetached = false) else state
+                }
             }
         }
     }
@@ -175,6 +197,7 @@ class TreeViewModel(
                 tabs = it.tabs.close(id),
                 logsByTab = it.logsByTab - id,
                 streamPoppedOut = if (id.startsWith("stream:")) false else it.streamPoppedOut,
+                streamDetached = if (id.startsWith("stream:")) false else it.streamDetached,
             )
         }
     }
@@ -232,6 +255,16 @@ class TreeViewModel(
 
     fun setStreamPoppedOut(poppedOut: Boolean) {
         _uiState.update { it.copy(streamPoppedOut = poppedOut) }
+    }
+
+    fun setStreamDetached(detached: Boolean) {
+        _uiState.update { it.copy(streamDetached = detached) }
+    }
+
+    /** Sign-out closes every Tree tab and panel: the next sign-in starts clean. */
+    fun clearForSignOut() {
+        seenTerminalIds = emptySet()
+        _uiState.value = TreeUiState()
     }
 
     fun toggleTreeVisible() {

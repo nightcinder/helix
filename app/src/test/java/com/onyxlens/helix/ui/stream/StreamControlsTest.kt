@@ -55,11 +55,11 @@ class StreamControlsTest {
     @Test
     fun keysMenuHasTheFourEntriesInOrder() {
         assertEquals(
-            listOf("Win", "Alt+Tab", "Ctrl+Shift+Esc", "Keyboard"),
+            listOf("Keyboard", "Windows key", "Alt + Tab", "Ctrl + Shift + Esc"),
             keysMenuEntries(keyboardShown = false).map { it.label },
         )
-        assertEquals("Hide keyboard", keysMenuEntries(keyboardShown = true).last().label)
-        assertEquals(KeysAction.KEYBOARD, keysMenuEntries(false).last().action)
+        assertEquals("Hide keyboard", keysMenuEntries(keyboardShown = true).first().label)
+        assertEquals(KeysAction.KEYBOARD, keysMenuEntries(false).first().action)
     }
 
     @Test
@@ -75,11 +75,11 @@ class StreamControlsTest {
             clipboardStatusLine(ClipboardSyncState(lastError = "Local clipboard is empty", lastSyncEpochMs = 5L)),
         )
         assertEquals(
-            ClipboardStatusLine("Copied from PC", false),
+            ClipboardStatusLine("Copied from PC just now", false),
             clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.HOST_REMOTE, lastSyncEpochMs = 5L)),
         )
         assertEquals(
-            ClipboardStatusLine("Sent to PC", false),
+            ClipboardStatusLine("Sent to PC just now", false),
             clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.ANDROID, lastSyncEpochMs = 5L)),
         )
     }

@@ -76,10 +76,10 @@ class PhoneStreamControlsTest {
         show()
         composeRule.onNodeWithText("Keys").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Alt+Tab").assertExists()
+        composeRule.onNodeWithText("Alt + Tab").assertExists()
         composeRule.onNodeWithText("Hide keyboard").assertDoesNotExist()
         composeRule.onNodeWithText("Keyboard").assertExists()
-        composeRule.onNodeWithText("Win").performClick()
+        composeRule.onNodeWithText("Windows key").performClick()
         composeRule.waitForIdle()
         assertTrue(client.lastSentInput != null)
     }

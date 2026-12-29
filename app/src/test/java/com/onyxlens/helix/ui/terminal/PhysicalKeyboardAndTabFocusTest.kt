@@ -235,7 +235,7 @@ class PhysicalKeyboardAndTabFocusTest {
         }
         val (first, second) = openConnectedPair(transport, deps.terminal)
 
-        composeRule.onNodeWithText("Terminal · core").tapTab()
+        terminalTab("core").tapTab()
         transport.sent.clear()
         typeLettersLs()
         assertEquals(listOf(first to "l", first to "s"), transport.sent.toList())
@@ -244,7 +244,7 @@ class PhysicalKeyboardAndTabFocusTest {
         sendAllPhysicalKeys()
         assertEquals(physicalKeySequences.map { first to it }, transport.sent.toList())
 
-        composeRule.onNodeWithText("Terminal · nas").tapTab()
+        terminalTab("nas").tapTab()
         transport.sent.clear()
         typeLettersLs()
         assertEquals(listOf(second to "l", second to "s"), transport.sent.toList())

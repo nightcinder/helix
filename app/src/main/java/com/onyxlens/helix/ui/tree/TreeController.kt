@@ -3,6 +3,7 @@ package com.onyxlens.helix.ui.tree
 import com.onyxlens.helix.core.model.DockerContainerAction
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.TermixHost
+import com.onyxlens.helix.ui.cockpit.MediaChoice
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
@@ -20,18 +21,51 @@ class TreeController(
     private val stream: StreamViewModel,
     private val dashboard: DashboardViewModel,
     private val desktop: DesktopViewModel? = null,
+    /** Opens the House tab at the room whose row was tapped. */
+    private val onOpenHouseRoom: ((String) -> Unit)? = null,
+    /** Opens the Media tab at the source whose row was tapped. */
+    private val onOpenMediaSource: ((MediaChoice) -> Unit)? = null,
 ) {
     /** Expand/collapse a row; expanding a host loads its Docker tree. */
     fun toggle(row: TreeRow) {
         val node = row.node
-        if (node is TreeNode.Host) tree.expandHost(node.key, node.hostId) else tree.toggleExpanded(node.key)
+        if (node is TreeNode.Host) {
+            tree.expandHost(node.key, node.hostId)
+        } else if (node !is TreeNode.Room && node !is TreeNode.MediaSource) {
+            tree.toggleExpanded(node.key)
+        }
     }
 
-    /** Row tap: containers open their logs, hosts and stacks expand. Returns true if a tab was opened. */
+    /** Row tap: containers open their logs, rooms/media open their place, hosts and stacks expand. */
     fun tap(row: TreeRow): Boolean {
-        if (row.node is TreeNode.Container) return perform(row.node, NodeAction.LOGS)
-        toggle(row)
-        return false
+        val node = row.node
+        return when (node) {
+            is TreeNode.Container -> perform(node, NodeAction.LOGS)
+            is TreeNode.Room -> {
+                onOpenHouseRoom?.invoke(node.roomId)
+                openGlobal(TabKind.HOUSE)
+            }
+            is TreeNode.MediaSource -> {
+                onOpenMediaSource?.invoke(node.choice)
+                openGlobal(TabKind.MEDIA)
+            }
+            is TreeNode.House -> if (node.roomCount > 0) {
+                toggle(row)
+                false
+            } else {
+                openGlobal(TabKind.HOUSE)
+            }
+            is TreeNode.Media -> if (node.sourceCount > 0) {
+                toggle(row)
+                false
+            } else {
+                openGlobal(TabKind.MEDIA)
+            }
+            else -> {
+                toggle(row)
+                false
+            }
+        }
     }
 
     /** Runs an overflow-menu action. Returns true when it opened or selected a content tab. */
@@ -90,7 +124,7 @@ class TreeController(
             NodeAction.PULL -> (node as? TreeNode.Stack)?.let {
                 tree.stackAction(it.hostId, it.name, DockerStackAction.PULL)
             }
-            NodeAction.REFRESH -> tree.loadHost(node.hostId)
+            NodeAction.REFRESH -> if (node.hostId != NO_HOST_ID) tree.loadHost(node.hostId)
         }
         return false
     }

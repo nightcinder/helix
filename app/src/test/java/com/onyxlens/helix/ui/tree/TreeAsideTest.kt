@@ -14,9 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -96,8 +94,7 @@ class TreeAsideTest {
     @Test
     fun theTopBar_opensTheSettings_inATab() {
         show()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
-        composeRule.waitForIdle()
+        openFromMenu("Settings")
         assertEquals(TabKind.SETTINGS, activeKind())
         // A dialog would be a second root. The tab has the way out, so the page needs none.
         composeRule.onNode(isRoot()).assertExists()
@@ -112,7 +109,7 @@ class TreeAsideTest {
     @Test
     fun aFailedSettingsSave_isShownOnce_andTheTreeBannerKeepsIt() {
         show()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
+        openFromMenu("Settings")
         composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
         composeRule
             .onNodeWithContentDescription("Termix")
@@ -129,7 +126,7 @@ class TreeAsideTest {
     fun aFailedSettingsSave_withTheTreeStateHiddenOutsideFullSpace_isStillShownOnceByItsBanner() {
         tree.toggleTreeVisible()
         show()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
+        openFromMenu("Settings")
         composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
         composeRule
             .onNodeWithContentDescription("Termix")
@@ -146,13 +143,15 @@ class TreeAsideTest {
         show()
         composeRule.onNodeWithText("Media").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Spotify").performClick()
+        composeRule.waitForIdle()
         assertEquals(TabKind.MEDIA, activeKind())
-        composeRule.onNodeWithText("Plezy").assertExists()
+        composeRule.onAllNodesWithText("Plezy")[0].assertExists()
 
         composeRule.onNodeWithText("Media settings").performClick()
         composeRule.waitForIdle()
         assertEquals(TabKind.SETTINGS, activeKind())
-        composeRule.onNodeWithText("Plezy").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Plezy").assertCountEquals(1)
     }
 
     @Test
@@ -169,8 +168,7 @@ class TreeAsideTest {
         val picture = picture()
         assertNotNull(picture)
 
-        composeRule.onNodeWithContentDescription("Settings").performClick()
-        composeRule.waitForIdle()
+        openFromMenu("Settings")
         assertSame(picture, picture())
         client.lastSentInput = null
         composeRule.onRoot().performKeyInput { pressKey(Key.A) }
@@ -197,12 +195,13 @@ class TreeAsideTest {
             tree.openTab(contentTab(TabKind.STREAM, hostId = desktop.id, hostName = "desktop"))
             tree.openTab(contentTab(TabKind.FILES, hostId = desktop.id, hostName = "desktop"))
         }
-        composeRule.onNodeWithContentDescription("Settings").performClick()
+        openFromMenu("Settings")
         composeRule.onNodeWithContentDescription("Close Settings").performClick()
         composeRule.waitForIdle()
         assertEquals(TabKind.FILES, activeKind())
-        // Android gives them to the first thing in the window, which is the filter over the hosts.
-        composeRule.onNode(isFocused()).assert(hasSetTextAction())
+        // The stream in the background gets no keys while Files is in front.
+        composeRule.onRoot().performKeyInput { pressKey(Key.A) }
+        assertNull("the stream in the background gets no keys", client.lastSentInput)
     }
 
     @Test
@@ -210,7 +209,7 @@ class TreeAsideTest {
         show()
         val metrics = (1L..12L).map { contentTab(TabKind.METRICS, hostId = it, hostName = "machine $it") }
         composeRule.runOnUiThread { metrics.forEach(tree::openTab) }
-        composeRule.onNodeWithContentDescription("Settings").performClick()
+        openFromMenu("Settings")
         composeRule.onNodeWithContentDescription("Close Settings").assertIsDisplayed()
 
         composeRule.runOnUiThread { tree.openTab(metrics.first()) }
@@ -221,7 +220,7 @@ class TreeAsideTest {
     @Test
     fun closingSettingsTabWithUnsavedText_asksFirst_andStreamSettingsOpensStreamPage() {
         show()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
+        openFromMenu("Settings")
         composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
         composeRule.onNodeWithContentDescription("Termix").performTextReplacement("https://typed.example.com")
         composeRule.waitForIdle()
@@ -264,6 +263,12 @@ class TreeAsideTest {
         is SurfaceView -> view
         is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it)) }
         else -> null
+    }
+
+    private fun openFromMenu(label: String) {
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText(label).performClick()
+        composeRule.waitForIdle()
     }
 
     private fun show() {

@@ -3,35 +3,25 @@ package com.onyxlens.helix.ui.tree
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
@@ -43,44 +33,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.onyxlens.helix.ui.parts.onEveryPress
-import com.onyxlens.helix.ui.snippets.snippetResultTitle
-import com.onyxlens.helix.ui.theme.CornerLarge
-import com.onyxlens.helix.ui.theme.CornerMedium
-import com.onyxlens.helix.ui.theme.CornerSmall
-import com.onyxlens.helix.ui.theme.HelixAction
-import com.onyxlens.helix.ui.theme.HelixControl
-import com.onyxlens.helix.ui.theme.HelixEdge
-import com.onyxlens.helix.ui.theme.HelixError
-import com.onyxlens.helix.ui.theme.HelixHealthy
-import com.onyxlens.helix.ui.theme.HelixIcons
-import com.onyxlens.helix.ui.theme.HelixOnAction
-import com.onyxlens.helix.ui.theme.HelixPanel
-import com.onyxlens.helix.ui.theme.HelixText
-import com.onyxlens.helix.ui.theme.HelixTextStrong
-import com.onyxlens.helix.ui.theme.HelixWarning
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.xr.compose.platform.LocalSpatialCapabilities
-import androidx.xr.compose.spatial.Orbiter
-import androidx.xr.compose.spatial.OrbiterDefaults
-import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.spatial.Subspace
 import androidx.xr.compose.subspace.SpatialPanel
 import androidx.xr.compose.subspace.layout.SubspaceModifier
@@ -91,45 +52,76 @@ import androidx.xr.compose.subspace.layout.resizable
 import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
 import com.onyxlens.helix.DetachedPanelActivity
+import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.SnippetExecutionResult
-import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolWakeResult
-import com.onyxlens.helix.core.spatial.WorkspaceDisplayBackend
+import com.onyxlens.helix.house.HouseLink
 import com.onyxlens.helix.ui.auth.AuthScreen
+import com.onyxlens.helix.ui.cockpit.HelixMediaHost
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
-import com.onyxlens.helix.ui.dashboard.DisplayBackendPill
+import com.onyxlens.helix.ui.cockpit.MediaChoice
+import com.onyxlens.helix.ui.cockpit.MediaChooserHost
 import com.onyxlens.helix.ui.house.LocalHouse
-import com.onyxlens.helix.ui.house.LocalHouseEnabled
+import com.onyxlens.helix.ui.house.roomSummary
 import com.onyxlens.helix.ui.house.wholeHouseLights
-import com.onyxlens.helix.ui.monitoring.AlertCountBadge
+import com.onyxlens.helix.ui.parts.HelixMenuHost
+import com.onyxlens.helix.ui.parts.onEveryPress
 import com.onyxlens.helix.ui.resolveHostStatus
 import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.rememberSettingsState
+import com.onyxlens.helix.ui.snippets.snippetResultTitle
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
 import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.spotify.spotifyLine
 import com.onyxlens.helix.ui.state.DashboardUiState
-import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SnippetRun
 import com.onyxlens.helix.ui.state.SpatialViewModel
-import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.StreamViewportState
+import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.stream.LaunchHosts
 import com.onyxlens.helix.ui.stream.isStreamUnderWay
+import com.onyxlens.helix.ui.stream.rememberLaunchHosts
 import com.onyxlens.helix.ui.stream.settingsInUse
+import com.onyxlens.helix.ui.theme.CornerLarge
+import com.onyxlens.helix.ui.theme.CornerMedium
+import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.HelixError
+import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixWarning
+import com.onyxlens.helix.ui.workspace.hostSummary
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-private const val TREE_WIDTH_DP = 320
+private const val TREE_WIDTH_DP = 400
+private const val HOME_SPACE_GAP_DP = 24
 private const val FULL_SPACE_DEFAULT_CENTER_WIDTH_DP = 1280
 private const val FULL_SPACE_CENTER_HEIGHT_DP = 780
 private const val FULL_SPACE_TREE_WIDTH_DP = 420
+private const val FULL_SPACE_POPPED_STREAM_HEIGHT_DP = 560
+private const val FULL_SPACE_POPPED_STREAM_Y_DP = 620
+private const val FULL_SPACE_SMALL_PANEL_WIDTH_DP = 720
+private const val FULL_SPACE_SMALL_PANEL_HEIGHT_DP = 96
+private const val FULL_SPACE_PANEL_PADDING_DP = 8
+private const val PANEL_DEPTH_Z_DP = 60
+private const val POPPED_DEPTH_Z_DP = 40
+private const val TREE_YAW_DEGREES = 14f
+private const val STREAM_MIN_WIDTH_DP = 1120
+private const val STREAM_MAX_WIDTH_DP = 1680
 private val FULL_SPACE_SURFACE_COLOR = HelixPanel
 
 /**
@@ -149,6 +141,10 @@ class TreeWiring(
     val openSettings: (SettingsSection?) -> Unit,
     /** A question is waiting on the tab in front. */
     val asks: Boolean,
+    /** The PCs from the launch screen, with the shared host status. */
+    val launchHosts: LaunchHosts,
+    /** Ends the stream and the signed-in Tree state, then signs out. */
+    val signOut: () -> Unit,
 )
 
 /**
@@ -171,8 +167,22 @@ fun rememberTreeWiring(
     settingsProblemInBanner: Boolean = true,
     desktopViewModel: DesktopViewModel? = null,
 ): TreeWiring {
-    val controller = remember(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel, desktopViewModel) {
-        TreeController(treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel, desktopViewModel)
+    val houseViewModel = LocalHouse.current
+    val mediaHost = LocalEmbeddedMediaHost.current
+    val audioHost = mediaHost as? MediaChooserHost
+    val controller = remember(
+        treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel, desktopViewModel,
+        houseViewModel, mediaHost,
+    ) {
+        TreeController(
+            treeViewModel,
+            terminalViewModel,
+            streamViewModel,
+            dashboardViewModel,
+            desktopViewModel,
+            onOpenHouseRoom = { roomId -> houseViewModel?.selectRoom(roomId) },
+            onOpenMediaSource = { source -> audioHost?.openSource(source) },
+        )
     }
     val settings = rememberSettingsState()
     val showSettings = {
@@ -199,36 +209,103 @@ fun rememberTreeWiring(
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val terminalIds = terminalTabs.map { it.id }
     LaunchedEffect(terminalIds) { treeViewModel.syncTerminalTabs(terminalTabs) }
+    val streamUnderWay by remember(streamViewModel) {
+        streamViewModel.uiState.map { isStreamUnderWay(it.streamState) }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
 
     val health = dashboardUiState.healthSummary
     val hostUpByKey = monitoringUiState.snapshot.hostUpByKey
+    val houseState = houseViewModel?.uiState?.collectSliceWithLifecycle { it }?.value
+    val houseBranch = remember(houseViewModel, houseState) {
+        val state = houseState
+        val summary = when {
+            houseViewModel == null || state == null -> "not connected"
+            state.link == HouseLink.CONNECTING -> "Connecting"
+            state.link == HouseLink.UNREACHABLE -> state.reason?.takeIf { it.isNotBlank() }?.let { "Unreachable: $it" }
+                ?: "Unreachable"
+            state.rooms.isEmpty() -> "No rooms"
+            else -> state.wholeHouseLights() ?: "No lights"
+        }
+        val rooms = if (state?.link == HouseLink.LIVE) {
+            state.rooms.map { room ->
+                TreeHouseRoom(room.id, room.name, state.roomSummary(room).text)
+            }
+        } else {
+            emptyList()
+        }
+        TreeHouseBranch(summary, rooms)
+    }
+    val spotifyViewModel = LocalSpotifyViewModel.current
+    val song = spotifyViewModel?.uiState?.collectSliceWithLifecycle(selector = ::spotifyLine)?.value
+    val mediaAvailable = mediaHost.isAvailable()
+    val mediaBranch = remember(mediaHost, mediaAvailable, spotifyViewModel, song) {
+        val line = song ?: spotifyLine(null)
+        val sources = when (mediaHost) {
+            is MediaChooserHost -> mediaHost.availableSources().map { choice ->
+                TreeMediaSource(
+                    choice = choice,
+                    name = mediaSourceName(choice),
+                    summary = if (choice == MediaChoice.SPOTIFY) line else mediaSourceLine(choice),
+                )
+            }
+            is HelixMediaHost -> if (spotifyViewModel != null) {
+                listOf(TreeMediaSource(MediaChoice.SPOTIFY, mediaSourceName(MediaChoice.SPOTIFY), line))
+            } else {
+                emptyList()
+            }
+            else -> emptyList()
+        }
+        TreeMediaBranch(summary = if (mediaAvailable) line else "unavailable", sources = sources)
+    }
     val rows = remember(
         dashboardUiState.hosts,
         treeUiState.stacksByHost,
         treeUiState.containersByHost,
         treeUiState.expanded,
+        treeUiState.loadingHosts,
         treeUiState.hostFilter,
+        dashboardUiState.liveMetrics,
         health,
         hostUpByKey,
         dashboardUiState.wolDevices,
+        houseBranch,
+        mediaBranch,
     ) {
-        flattenTree(
+        treeRows(
             hosts = dashboardUiState.hosts,
             stacksByHost = treeUiState.stacksByHost,
             containersByHost = treeUiState.containersByHost,
             expanded = treeUiState.expanded,
+            query = treeUiState.hostFilter,
             hostStatus = { host ->
                 resolveHostStatus(host = host, health = health, hostUpByKey = hostUpByKey)
             },
-            query = treeUiState.hostFilter,
+            hostMetrics = { hostId -> dashboardUiState.liveMetrics[hostId] },
+            loadingHosts = treeUiState.loadingHosts,
+            house = houseBranch,
+            media = mediaBranch,
         ).withWakeFor(dashboardUiState.wolDevices)
     }
     val activeTab = effectiveTabs.active
-    val highlight = remember(activeTab) {
-        setOfNotNull(
-            activeTab?.containerId?.let { cid -> activeTab.hostId?.let { containerKey(it, cid) } },
-            activeTab?.takeIf { it.containerId == null }?.hostId?.let { hostKey(it) },
-        )
+    val activeMediaChoice = audioHost?.choice
+    val highlight = remember(activeTab, activeMediaChoice, houseState) {
+        buildSet {
+            activeTab?.containerId?.let { cid ->
+                activeTab.hostId?.let { add(containerKey(it, cid)) }
+            }
+            activeTab?.takeIf { it.containerId == null }?.hostId?.let { add(hostKey(it)) }
+            if (activeTab?.kind == TabKind.HOUSE) {
+                val pickedRoom = houseState?.pickedRoomId
+                if (pickedRoom != null) add("$HOUSE_KEY:$pickedRoom") else add(HOUSE_KEY)
+            }
+            if (activeTab?.kind == TabKind.MEDIA) {
+                if (activeMediaChoice != null) {
+                    add("$MEDIA_KEY:${activeMediaChoice.name}")
+                } else {
+                    add(MEDIA_KEY)
+                }
+            }
+        }
     }
     val env = TabEnv(
         tree = treeViewModel,
@@ -252,47 +329,34 @@ fun rememberTreeWiring(
         settingsProblemInBanner = settingsProblemInBanner,
         desktop = desktopViewModel,
     )
-    val preferredStreamHost = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
-        ?: dashboardUiState.hosts.firstOrNull()
-    val houseEnabled = LocalHouseEnabled.current
-    val houseSummary = LocalHouse.current?.uiState?.collectSliceWithLifecycle { it.wholeHouseLights() }?.value
-    val mediaAvailable = LocalEmbeddedMediaHost.current.isAvailable()
-    val song = LocalSpotifyViewModel.current?.uiState?.collectSliceWithLifecycle(selector = ::spotifyLine)?.value
     val treePane: @Composable (Modifier, () -> Unit) -> Unit = { mod, afterOpen ->
         TreePane(
             rows = rows,
             loadingHosts = treeUiState.loadingHosts,
             snippets = dashboardUiState.snippets,
             highlightKeys = highlight,
-            onTap = { if (controller.tap(it)) afterOpen() },
-            onAction = { node, action -> if (controller.perform(node, action)) afterOpen() },
+            onTap = { row ->
+                val opened = controller.tap(row)
+                if (opened) {
+                    onEnsureTabsVisible?.invoke()
+                    afterOpen()
+                }
+            },
+            onAction = { node, action ->
+                if (controller.perform(node, action)) {
+                    onEnsureTabsVisible?.invoke()
+                    afterOpen()
+                }
+            },
             onRunSnippet = if (dashboardUiState.snippetRun is SnippetRun.Running) null else controller::runSnippet,
             modifier = mod,
             filter = treeUiState.hostFilter,
             onFilterChange = treeViewModel::setHostFilter,
             desktopAvailable = desktopViewModel != null,
             houseSelected = activeTab?.kind == TabKind.HOUSE,
-            houseSummary = houseSummary,
-            onOpenHouse = if (houseEnabled) {
-                {
-                    controller.openGlobal(TabKind.HOUSE)
-                    onEnsureTabsVisible?.invoke()
-                    afterOpen()
-                }
-            } else {
-                null
-            },
             mediaSelected = activeTab?.kind == TabKind.MEDIA,
-            mediaSummary = song,
-            onOpenMedia = if (mediaAvailable) {
-                {
-                    controller.openGlobal(TabKind.MEDIA)
-                    onEnsureTabsVisible?.invoke()
-                    afterOpen()
-                }
-            } else {
-                null
-            },
+            hostsLoading = dashboardUiState.isLoading,
+            hostError = dashboardUiState.errorMessage,
         )
     }
     val tabsPane: @Composable (Modifier, (() -> Unit)?) -> Unit = { mod, onBack ->
@@ -304,6 +368,9 @@ fun rememberTreeWiring(
             modifier = mod,
             alertCount = monitoringUiState.activeAlertCount,
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
+            streamPoppedOut = treeUiState.streamPoppedOut || treeUiState.streamDetached,
+            canPopOutStream = !streamUnderWay,
+            onToggleStreamPopOut = onToggleStreamPopOut,
             onPivot = { tab, pivot ->
                 val hostId = tab.hostId ?: return@TabbedContent
                 val host = dashboardUiState.hosts.firstOrNull { it.id == hostId }
@@ -343,97 +410,41 @@ fun rememberTreeWiring(
                     }
                 }
             },
-            emptyContent = {
-                TreeEmptyLaunchSurface(
-                    preferredStreamHost = preferredStreamHost,
-                    hosts = dashboardUiState.hosts,
-                    onStreamHost = { host ->
-                        controller.perform(TreeNode.Host(host, host.status), NodeAction.STREAM)
-                        onEnsureTabsVisible?.invoke()
-                    },
-                    onOpenTerminal = { host ->
-                        if (controller.openTerminal(host)) onEnsureTabsVisible?.invoke()
-                    },
-                    onOpenAlerts = {
-                        if (controller.openGlobal(TabKind.ALERTS)) onEnsureTabsVisible?.invoke()
-                    },
-                    onOpenSnippets = { controller.openGlobal(TabKind.SNIPPETS) },
-                )
-            },
         ) { tab -> TabPages(tab, effectiveTabs.under, env) }
     }
-    return TreeWiring(controller, env, treePane, tabsPane, openSettings, settings.question != null)
+    val launchHosts = rememberLaunchHosts(
+        streamViewModel = streamViewModel,
+        dashboardViewModel = dashboardViewModel,
+        monitoringViewModel = monitoringViewModel,
+        pickHere = false,
+    )
+    val signOut: () -> Unit = {
+        streamViewModel.disconnect()
+        treeViewModel.clearForSignOut()
+        dashboardViewModel.signOut()
+    }
+    return TreeWiring(
+        controller, env, treePane, tabsPane, openSettings, settings.question != null, launchHosts, signOut,
+    )
 }
 
-@Composable
-private fun TreeEmptyLaunchSurface(
-    preferredStreamHost: TermixHost?,
-    hosts: List<TermixHost>,
-    onStreamHost: (TermixHost) -> Unit,
-    onOpenTerminal: (TermixHost) -> Unit,
-    onOpenAlerts: () -> Unit,
-    onOpenSnippets: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(HelixIcons.Screen, contentDescription = null, tint = HelixTextStrong, modifier = Modifier.size(44.dp))
-        Text(
-            text = "Moonlight Desktop & Workspace",
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = "Launch your desktop stream or jump straight into SSH, Docker, or SFTP from the tree.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (preferredStreamHost != null) {
-            Button(
-                onClick = { onStreamHost(preferredStreamHost) },
-                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
-                shape = RoundedCornerShape(CornerMedium),
-            ) {
-                Icon(HelixIcons.Screen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Stream Desktop (${preferredStreamHost.displayName})", fontWeight = FontWeight.SemiBold)
-            }
-        }
-        val sshHosts = hosts.filter { it.enableTerminal }.take(4)
-        if (sshHosts.isNotEmpty()) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                sshHosts.forEach { host ->
-                    OutlinedButton(onClick = { onOpenTerminal(host) }) {
-                        Icon(HelixIcons.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("  SSH ${host.displayName}")
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onOpenAlerts) {
-                Icon(HelixIcons.Bell, contentDescription = null, modifier = Modifier.size(16.dp))
-                Text("  Alerts")
-            }
-            TextButton(onClick = onOpenSnippets) {
-                Icon(HelixIcons.Code, contentDescription = null, modifier = Modifier.size(16.dp))
-                Text("  Snippets")
-            }
-        }
-    }
+private fun mediaSourceName(choice: MediaChoice): String = when (choice) {
+    MediaChoice.PLEZY -> "Plezy"
+    MediaChoice.YOUTUBE -> "YouTube"
+    MediaChoice.SPOTIFY -> "Spotify"
+}
+
+private fun mediaSourceLine(choice: MediaChoice): String = when (choice) {
+    MediaChoice.PLEZY -> "Movies and shows"
+    MediaChoice.YOUTUBE -> "Videos"
+    MediaChoice.SPOTIFY -> ""
 }
 
 /**
  * Concept A root: sign-in gate, then the connection tree plus tabbed content in one of three layouts
  * (phone/tablet list-detail, XR Home Space split panel, XR Full Space spatial panels).
  */
+@Suppress("FunctionNaming", "CyclomaticComplexMethod", "LongMethod") // Compose UI conventions; one layout root.
 @Composable
 fun HelixTreeApp(
     dashboardViewModel: DashboardViewModel,
@@ -518,7 +529,11 @@ fun HelixTreeApp(
         onToggleStreamPopOut = if (inFullSpace) {
             { treeViewModel.setStreamPoppedOut(!treeUiState.streamPoppedOut) }
         } else {
-            null
+            {
+                val next = !treeUiState.streamDetached
+                treeViewModel.setStreamDetached(next)
+                if (next) onDetachWindow(DetachedPanelActivity.PANEL_STREAM)
+            }
         },
         monitoringViewModel = monitoringViewModel,
         monitoringUiState = monitoringUiState,
@@ -563,48 +578,72 @@ fun HelixTreeApp(
         }
     }
 
-    val topBar: @Composable (() -> Unit, @Composable RowScope.() -> Unit) -> Unit = { afterOpen, trailing ->
-        HelixTopBar(
-            backend = dashboardUiState.displayBackend,
-            loading = dashboardUiState.isLoading || monitoringUiState.isLoading,
+    val preferredStreamHost = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
+        ?: dashboardUiState.hosts.firstOrNull()
+    val pickerHost = streamViewport.selectedHost ?: preferredStreamHost
+    val pickerStatus = pickerHost?.let { host ->
+        resolveHostStatus(
+            host = host,
+            health = dashboardUiState.healthSummary,
+            hostUpByKey = monitoringUiState.snapshot.hostUpByKey,
+        )
+    }
+    val pickerMetrics = pickerHost?.let { dashboardUiState.liveMetrics[it.id] }
+    val pickerState = pickerHost?.let {
+        hostSummary(pickerStatus ?: HostStatus.UNKNOWN, pickerMetrics?.cpuPercent, pickerMetrics?.diskPercent)
+    }
+    val topBar: @Composable (Modifier, () -> Unit) -> Unit = { barModifier, afterOpen ->
+        TreeTopBar(
+            hostName = pickerHost?.displayName,
+            hostState = pickerState,
+            hostOptions = wiring.launchHosts.hosts,
+            hostSummary = { entry ->
+                val metrics = dashboardUiState.liveMetrics[entry.host.id]
+                hostSummary(entry.status, metrics?.cpuPercent, metrics?.diskPercent)
+            },
+            hostsLoading = wiring.launchHosts.loading,
+            hostsFailed = wiring.launchHosts.failed,
+            selectedHost = pickerHost,
+            onPickHost = streamViewModel::selectHost,
+            onRefreshHosts = { dashboardViewModel.refreshHomelabData() },
             alertCount = monitoringUiState.activeAlertCount,
-            hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
-            onRefresh = { dashboardViewModel.refreshHomelabData() },
             onAlerts = {
                 if (controller.openGlobal(TabKind.ALERTS)) {
-                    if (inFullSpace) {
-                        treeViewModel.setTabsVisible(true)
-                    }
+                    if (inFullSpace) treeViewModel.setTabsVisible(true)
                     afterOpen()
                 }
             },
+            inFullSpace = inFullSpace,
+            treeVisible = treeUiState.treeVisible,
+            tabsVisible = treeUiState.tabsVisible,
+            canDetach = !inFullSpace,
+            canUseTrackpad = spatialUiState.isUrxrGlasses,
+            onRefresh = { dashboardViewModel.refreshHomelabData() },
             onSnippets = {
                 if (controller.openGlobal(TabKind.SNIPPETS)) {
-                    if (inFullSpace) {
-                        treeViewModel.setTabsVisible(true)
-                    }
+                    if (inFullSpace) treeViewModel.setTabsVisible(true)
                     afterOpen()
                 }
+            },
+            onSwitchSpace = { if (inFullSpace) onRequestHomeSpace() else onRequestFullSpace() },
+            onRecenter = { spatialViewModel.recenter3Dof() },
+            onTrackpad = {
+                onOpenTrackpad?.invoke() ?: spatialViewModel.setTrackpadDismissed(null)
+            },
+            onToggleTree = treeViewModel::toggleTreeVisible,
+            onToggleTabs = treeViewModel::toggleTabsVisible,
+            onDetach = { panelId ->
+                if (panelId == DetachedPanelActivity.PANEL_STREAM && !inFullSpace) {
+                    treeViewModel.setStreamDetached(true)
+                }
+                onDetachWindow(panelId)
             },
             onSettings = {
                 wiring.openSettings(null)
                 afterOpen()
             },
-            trailing = {
-                if (spatialUiState.isUrxrGlasses) {
-                    IconButton(
-                        onClick = { onOpenTrackpad?.invoke() ?: spatialViewModel.setTrackpadDismissed(null) },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            HelixIcons.Trackpad,
-                            contentDescription = "Trackpad deck",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                trailing()
-            },
+            onSignOut = wiring.signOut,
+            modifier = barModifier,
         )
     }
     val banners: @Composable () -> Unit = {
@@ -613,32 +652,15 @@ fun HelixTreeApp(
 
     when {
         inFullSpace -> FullSpaceLayout(
-            spatialViewModel = spatialViewModel,
             streamViewport = streamViewport,
             treeViewModel = treeViewModel,
             treeState = treeUiState,
             effectiveTabs = effectiveTabs,
             env = wiring.env,
-            alertCount = monitoringUiState.activeAlertCount,
-            hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
-            onOpenAlerts = {
-                if (controller.openGlobal(TabKind.ALERTS)) treeViewModel.setTabsVisible(true)
-            },
-            onOpenStream = {
-                val host = dashboardUiState.hosts.firstOrNull { isStreamHost(it) }
-                    ?: dashboardUiState.hosts.firstOrNull()
-                if (host != null) {
-                    controller.perform(TreeNode.Host(host, host.status), NodeAction.STREAM)
-                    treeViewModel.setTabsVisible(true)
-                }
-            },
-            onOpenSettings = { wiring.openSettings(null) },
-            topBar = { topBar({}, it) },
+            topBar = { barModifier -> topBar(barModifier) {} },
             banners = banners,
             treePane = wiring.treePane,
             tabsPane = wiring.tabsPane,
-            onRequestHomeSpace = onRequestHomeSpace,
-            onRecenter = { spatialViewModel.recenter3Dof() },
         )
         // A Home Space panel resized to phone width cannot fit the fixed tree column plus tabs: use the
         // phone layout there (single pane with back navigation); widen the panel to get detach/Full Space back.
@@ -646,44 +668,32 @@ fun HelixTreeApp(
             modifier = modifier,
             tabs = effectiveTabs,
             onSelectTab = controller::select,
-            header = { afterOpen -> topBar(afterOpen) {} },
+            header = { afterOpen -> topBar(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), afterOpen) },
             banners = banners,
             treePane = wiring.treePane,
             tabsPane = wiring.tabsPane,
             asks = wiring.asks,
             alertCount = monitoringUiState.activeAlertCount,
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
+            treeVisible = treeUiState.treeVisible,
         )
         spatialUiState.isAndroidXr -> Column(modifier.fillMaxSize()) {
-            topBar({}) {
-                DetachButton("Terminal") { onDetachWindow(DetachedPanelActivity.PANEL_TERMINAL) }
-                DetachButton("Tree") { onDetachWindow(DetachedPanelActivity.PANEL_WORKSPACE) }
-                DetachButton("Stream") { onDetachWindow(DetachedPanelActivity.PANEL_STREAM) }
-                Button(
-                    onClick = onRequestFullSpace,
-                    colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
-                    shape = RoundedCornerShape(CornerSmall),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.height(30.dp),
-                ) {
-                    Icon(HelixIcons.FullSpace, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Text(" Full Space", fontSize = 14.sp)
-                }
-            }
+            topBar(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {}
             banners()
-            HomeSpaceLayout(wiring.treePane, wiring.tabsPane)
+            HomeSpaceLayout(treeUiState.treeVisible, wiring.treePane, wiring.tabsPane)
         }
         else -> AdaptiveTreeLayout(
             modifier = modifier,
             tabs = effectiveTabs,
             onSelectTab = controller::select,
-            header = { afterOpen -> topBar(afterOpen) {} },
+            header = { afterOpen -> topBar(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), afterOpen) },
             banners = banners,
             treePane = wiring.treePane,
             tabsPane = wiring.tabsPane,
             asks = wiring.asks,
             alertCount = monitoringUiState.activeAlertCount,
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
+            treeVisible = treeUiState.treeVisible,
         )
     }
 }
@@ -763,7 +773,7 @@ private fun TreeBanners(
  * [header] receives a callback that switches to the detail pane, so top-bar tabs (Alerts, Settings,
  * Snippets) are visible on compact screens. On compact screens the open tabs also show as a switcher under the tree.
  */
-@Suppress("FunctionNaming") // Compose UI conventions.
+@Suppress("FunctionNaming", "LongMethod") // Compose UI conventions; one list-detail scaffold.
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 internal fun AdaptiveTreeLayout(
@@ -778,6 +788,8 @@ internal fun AdaptiveTreeLayout(
     modifier: Modifier = Modifier,
     alertCount: Int = 0,
     hasCriticalAlerts: Boolean = false,
+    /** False hides the tree list and gives the tab content the whole window. */
+    treeVisible: Boolean = true,
 ) {
     val navigator = rememberListDetailPaneScaffoldNavigator<Nothing>()
     val scope = rememberCoroutineScope()
@@ -797,60 +809,77 @@ internal fun AdaptiveTreeLayout(
     Column(modifier.fillMaxSize()) {
         header(showDetail)
         banners()
-        ListDetailPaneScaffold(
-            modifier = Modifier.weight(1f),
-            directive = navigator.scaffoldDirective,
-            value = navigator.scaffoldValue,
-            listPane = {
-                AnimatedPane {
-                    Column(Modifier.fillMaxSize()) {
-                        treePane(
-                            Modifier.weight(1f).fillMaxWidth().onEveryPress {
-                                if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.List) {
-                                    scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.List) }
-                                }
-                            },
-                            showDetail,
-                        )
-                        if (singlePane) {
-                            OpenTabsStrip(
-                                tabs = tabs,
-                                onSelect = onSelectTab,
-                                onOpen = showDetail,
-                                alertCount = alertCount,
-                                hasCriticalAlerts = hasCriticalAlerts,
+        if (!treeVisible) {
+            tabsPane(Modifier.weight(1f).fillMaxSize(), null)
+        } else {
+            ListDetailPaneScaffold(
+                modifier = Modifier.weight(1f),
+                directive = navigator.scaffoldDirective,
+                value = navigator.scaffoldValue,
+                listPane = {
+                    AnimatedPane {
+                        Column(Modifier.fillMaxSize()) {
+                            treePane(
+                                Modifier.weight(1f).fillMaxWidth().onEveryPress {
+                                    if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.List) {
+                                        scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.List) }
+                                    }
+                                },
+                                showDetail,
                             )
+                            if (singlePane) {
+                                OpenTabsStrip(
+                                    tabs = tabs,
+                                    onSelect = onSelectTab,
+                                    onOpen = showDetail,
+                                    alertCount = alertCount,
+                                    hasCriticalAlerts = hasCriticalAlerts,
+                                )
+                            }
                         }
                     }
-                }
-            },
-            detailPane = {
-                AnimatedPane {
-                    tabsPane(
-                        Modifier.fillMaxSize().onEveryPress {
-                            if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.Detail) showDetail()
-                        },
-                        if (singlePane) {
-                            { scope.launch { navigator.navigateBack() } }
-                        } else {
-                            null
-                        },
-                    )
-                }
-            },
-        )
+                },
+                detailPane = {
+                    AnimatedPane {
+                        tabsPane(
+                            Modifier.fillMaxSize().onEveryPress {
+                                if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.Detail) {
+                                    showDetail()
+                                }
+                            },
+                            if (singlePane) {
+                                { scope.launch { navigator.navigateBack() } }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                },
+            )
+        }
     }
 }
 
-/** 2. Android XR Home Space: one panel, tree on the left, tab content on the right. */
+/**
+ * 2. Android XR Home Space: one panel, tree on the left, tab content on the right; hiding the tree gives
+ * all width to the tabs.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 private fun HomeSpaceLayout(
+    treeVisible: Boolean,
     treePane: @Composable (Modifier, () -> Unit) -> Unit,
     tabsPane: @Composable (Modifier, (() -> Unit)?) -> Unit,
 ) {
-    Row(Modifier.fillMaxSize()) {
+    if (!treeVisible) {
+        tabsPane(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), null)
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(HOME_SPACE_GAP_DP.dp),
+    ) {
         treePane(Modifier.width(TREE_WIDTH_DP.dp).fillMaxHeight()) {}
-        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
         tabsPane(Modifier.weight(1f).fillMaxHeight(), null)
     }
 }
@@ -859,34 +888,27 @@ private fun HomeSpaceLayout(
  * 3. Android XR Full Space: tree in a left SpatialPanel, tabbed content in a large center SpatialPanel,
  * an optional floating media SpatialPanel and a pop-out stream panel sized from the stream resolution.
  * Panel visibility reuses [SpatialPanelId]: LEFT_TERMINAL = tree, CENTER_DESKTOP = tabs, FLOATING_MEDIA = media.
- * Session/permission gating lives in XrSessionController and is untouched.
+ * Every panel has its own HelixMenuHost, so menus draw inside that panel on the glasses.
  */
+@Suppress("FunctionNaming", "LongMethod") // Compose UI conventions; the spatial panels share one layout.
 @Composable
 private fun FullSpaceLayout(
-    spatialViewModel: SpatialViewModel,
     streamViewport: StreamViewportState,
     treeViewModel: TreeViewModel,
     treeState: TreeUiState,
     effectiveTabs: TabsState,
     env: TabEnv,
-    alertCount: Int,
-    hasCriticalAlerts: Boolean,
-    onOpenStream: () -> Unit,
-    onOpenAlerts: () -> Unit,
-    onOpenSettings: () -> Unit,
-    topBar: @Composable (@Composable RowScope.() -> Unit) -> Unit,
+    topBar: @Composable (Modifier) -> Unit,
     banners: @Composable () -> Unit,
     treePane: @Composable (Modifier, () -> Unit) -> Unit,
     tabsPane: @Composable (Modifier, (() -> Unit)?) -> Unit,
-    onRequestHomeSpace: () -> Unit,
-    onRecenter: () -> Unit,
 ) {
     val resolution = streamViewport.streamState.settingsInUse(streamViewport.config).resolution
     val streamWidthDp = resolution.spatialPanelWidthDp(
         videoHeightDp = FULL_SPACE_CENTER_HEIGHT_DP,
         chromeHorizontalDp = 0,
-        minWidthDp = 1120,
-        maxWidthDp = 1680,
+        minWidthDp = STREAM_MIN_WIDTH_DP,
+        maxWidthDp = STREAM_MAX_WIDTH_DP,
     )
     val isActivelyStreaming = isStreamUnderWay(streamViewport.streamState)
 
@@ -900,63 +922,28 @@ private fun FullSpaceLayout(
         gapDp = 20,
     )
 
-    // Capture fresh state & callbacks for Orbiter subcomposition (Orbiter lambdas can capture stale closures).
-    val currentTreeVisible by rememberUpdatedState(treeVisible)
-    val currentTabsVisible by rememberUpdatedState(tabsVisible)
-    val currentStreamPoppedOut by rememberUpdatedState(treeState.streamPoppedOut)
-    val currentCanPopOutStream by rememberUpdatedState(
-        effectiveTabs.active?.kind == TabKind.STREAM || treeState.streamPoppedOut,
-    )
-    val currentOnOpenStream by rememberUpdatedState(onOpenStream)
-    val currentOnOpenAlerts by rememberUpdatedState(onOpenAlerts)
-    val currentOnOpenSettings by rememberUpdatedState(onOpenSettings)
-    val currentOnRequestHomeSpace by rememberUpdatedState(onRequestHomeSpace)
-    val currentOnRecenter by rememberUpdatedState(onRecenter)
-
-    val controls: @Composable () -> Unit = {
-        FullSpaceControls(
-            treeVisible = currentTreeVisible,
-            tabsVisible = currentTabsVisible,
-            canPopOutStream = currentCanPopOutStream,
-            streamPoppedOut = currentStreamPoppedOut,
-            alertCount = alertCount,
-            hasCriticalAlerts = hasCriticalAlerts,
-            onOpenStream = { currentOnOpenStream() },
-            onOpenAlerts = { currentOnOpenAlerts() },
-            onOpenSettings = { currentOnOpenSettings() },
-            onToggleStreamPopOut = { treeViewModel.setStreamPoppedOut(!currentStreamPoppedOut) },
-            onToggleTree = { treeViewModel.toggleTreeVisible() },
-            onToggleTabs = { treeViewModel.toggleTabsVisible() },
-            onRequestHomeSpace = { currentOnRequestHomeSpace() },
-            onRecenter = { currentOnRecenter() },
-        )
-    }
-    val controlsOrbiter: @Composable () -> Unit = {
-        Orbiter(position = OrbiterPosition.TopCenter(), shape = OrbiterDefaults.Shape) { controls() }
-    }
-
     Subspace(modifier = SubspaceModifier) {
         if (treeVisible) SpatialPanel(
             modifier = SubspaceModifier
                 .width(FULL_SPACE_TREE_WIDTH_DP.dp)
                 .height(FULL_SPACE_CENTER_HEIGHT_DP.dp)
-                .offset(treeOffsetX.dp, 0.dp, 60.dp)
-                .rotate(0f, 14f, 0f)
+                .offset(treeOffsetX.dp, 0.dp, PANEL_DEPTH_Z_DP.dp)
+                .rotate(0f, TREE_YAW_DEGREES, 0f)
                 .movable()
                 .resizable(),
         ) {
-            Surface(
-                Modifier.fillMaxSize(),
-                color = FULL_SPACE_SURFACE_COLOR,
-                shape = RoundedCornerShape(CornerMedium),
-            ) {
-                Column(Modifier.fillMaxSize()) {
-                    topBar {}
-                    banners()
-                    treePane(Modifier.weight(1f).fillMaxWidth()) {}
+            HelixMenuHost(Modifier.fillMaxSize()) {
+                Surface(
+                    Modifier.fillMaxSize(),
+                    color = FULL_SPACE_SURFACE_COLOR,
+                    shape = RoundedCornerShape(CornerMedium),
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        topBar(Modifier.padding(FULL_SPACE_PANEL_PADDING_DP.dp))
+                        banners()
+                        treePane(Modifier.weight(1f).fillMaxWidth()) {}
+                    }
                 }
-                // The controls live on the tabs panel; fall back to this panel when tabs are hidden.
-                if (!tabsVisible) controlsOrbiter()
             }
         }
 
@@ -968,257 +955,79 @@ private fun FullSpaceLayout(
                 .movable()
                 .resizable(),
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = FULL_SPACE_SURFACE_COLOR,
-                shape = RoundedCornerShape(if (isCenterStream && isActivelyStreaming) 0.dp else CornerMedium),
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    tabsPane(Modifier.fillMaxSize(), null)
-                    controlsOrbiter()
+            HelixMenuHost(Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = FULL_SPACE_SURFACE_COLOR,
+                    shape = RoundedCornerShape(if (isCenterStream && isActivelyStreaming) 0.dp else CornerMedium),
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (!treeVisible) {
+                            topBar(Modifier.padding(FULL_SPACE_PANEL_PADDING_DP.dp))
+                            banners()
+                        }
+                        tabsPane(Modifier.weight(1f).fillMaxSize(), null)
+                    }
                 }
             }
         }
 
         if (!treeVisible && !tabsVisible) SpatialPanel(
-            modifier = SubspaceModifier.width(720.dp).height(96.dp).movable(),
+            modifier = SubspaceModifier
+                .width(FULL_SPACE_SMALL_PANEL_WIDTH_DP.dp)
+                .height(FULL_SPACE_SMALL_PANEL_HEIGHT_DP.dp)
+                .movable(),
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = FULL_SPACE_SURFACE_COLOR,
-                shape = RoundedCornerShape(CornerLarge),
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { controls() }
+            HelixMenuHost(Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = FULL_SPACE_SURFACE_COLOR,
+                    shape = RoundedCornerShape(CornerLarge),
+                ) {
+                    Box(Modifier.fillMaxSize().padding(FULL_SPACE_PANEL_PADDING_DP.dp)) {
+                        topBar(Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
 
-        if (treeState.streamPoppedOut) {
-            SpatialPanel(
-                modifier = SubspaceModifier
-                    .width(streamWidthDp.dp)
-                    .height(560.dp)
-                    .offset(0.dp, 620.dp, 40.dp)
-                    .movable()
-                    .resizable(),
-            ) {
+        if (treeState.streamPoppedOut) SpatialPanel(
+            modifier = SubspaceModifier
+                .width(streamWidthDp.dp)
+                .height(FULL_SPACE_POPPED_STREAM_HEIGHT_DP.dp)
+                .offset(0.dp, FULL_SPACE_POPPED_STREAM_Y_DP.dp, POPPED_DEPTH_Z_DP.dp)
+                .movable()
+                .resizable(),
+        ) {
+            HelixMenuHost(Modifier.fillMaxSize()) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = FULL_SPACE_SURFACE_COLOR,
                     shape = RoundedCornerShape(if (isActivelyStreaming) 0.dp else CornerMedium),
                 ) {
-                    Box(Modifier.fillMaxSize()) {
-                        TreeStream(env)
-                        if (!isActivelyStreaming) {
-                            IconButton(
-                                onClick = { env.onToggleStreamPopOut?.invoke() },
-                                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp),
-                            ) {
-                                Icon(HelixIcons.PopOut, contentDescription = "Dock stream back", tint = HelixTextStrong)
-                            }
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(FULL_SPACE_PANEL_PADDING_DP.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                streamStateLine(streamViewport.streamState),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = HelixTextSecondary,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            )
+                            HelixButton(
+                                label = "Dock it back",
+                                onClick = { treeViewModel.setStreamPoppedOut(false) },
+                                variant = HelixButtonVariant.Secondary,
+                            )
                         }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { TreeStream(env) }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FullSpaceControls(
-    treeVisible: Boolean,
-    tabsVisible: Boolean,
-    canPopOutStream: Boolean,
-    streamPoppedOut: Boolean,
-    alertCount: Int,
-    hasCriticalAlerts: Boolean,
-    onOpenStream: () -> Unit,
-    onOpenAlerts: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onToggleStreamPopOut: () -> Unit,
-    onToggleTree: () -> Unit,
-    onToggleTabs: () -> Unit,
-    onRequestHomeSpace: () -> Unit,
-    onRecenter: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(CornerLarge),
-        color = HelixPanel,
-        border = HelixEdge.Panel,
-        modifier = Modifier.padding(8.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = onRequestHomeSpace,
-                colors = ButtonDefaults.buttonColors(containerColor = HelixControl, contentColor = HelixText),
-                shape = RoundedCornerShape(CornerSmall),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                modifier = Modifier.height(30.dp),
-            ) {
-                Icon(HelixIcons.HomeSpace, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text(" Home Space", fontSize = 14.sp)
-            }
-            IconButton(onClick = onRecenter, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    HelixIcons.Refresh,
-                    contentDescription = "Recenter",
-                    tint = HelixTextStrong,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Button(
-                onClick = onOpenStream,
-                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
-                shape = RoundedCornerShape(CornerSmall),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                modifier = Modifier.height(30.dp),
-            ) {
-                Icon(HelixIcons.Screen, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text(" Desktop", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(
-                onClick = onOpenAlerts,
-                shape = RoundedCornerShape(CornerSmall),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                modifier = Modifier.height(30.dp),
-            ) {
-                Icon(
-                    imageVector = HelixIcons.Bell,
-                    contentDescription = null,
-                    tint = HelixTextStrong,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(" Alerts", fontSize = 14.sp, color = HelixText)
-                if (alertCount > 0) {
-                    AlertCountBadge(
-                        count = alertCount,
-                        hasCritical = hasCriticalAlerts,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
-                }
-            }
-            PanelToggle("Settings", onOpenSettings)
-            if (canPopOutStream) {
-                PanelToggle(if (streamPoppedOut) "Dock Stream" else "Pop Out", onToggleStreamPopOut)
-            }
-            PanelToggle(if (treeVisible) "Hide Tree" else "Show Tree", onToggleTree)
-            PanelToggle(if (tabsVisible) "Hide Tabs" else "Show Tabs", onToggleTabs)
-        }
-    }
-}
-
-@Composable
-private fun PanelToggle(label: String, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(CornerSmall),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-        modifier = Modifier.height(30.dp),
-    ) {
-        Text(label, fontSize = 14.sp, color = HelixText)
-    }
-}
-
-@Composable
-private fun DetachButton(label: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-        modifier = Modifier.height(30.dp),
-    ) {
-        Icon(HelixIcons.PopOut, contentDescription = null, modifier = Modifier.size(14.dp))
-        Text(" $label", fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun HelixTopBar(
-    backend: WorkspaceDisplayBackend,
-    loading: Boolean,
-    alertCount: Int,
-    hasCriticalAlerts: Boolean,
-    onRefresh: () -> Unit,
-    onAlerts: () -> Unit,
-    onSnippets: () -> Unit,
-    onSettings: () -> Unit,
-    trailing: @Composable RowScope.() -> Unit,
-) {
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f, fill = false),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "Helix",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = HelixText,
-                    maxLines = 1,
-                )
-                DisplayBackendPill(backend)
-            }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                trailing()
-                if (loading) {
-                    CircularProgressIndicator(
-                        Modifier.padding(horizontal = 6.dp).size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = HelixAction,
-                    )
-                } else {
-                    BarIcon(HelixIcons.Refresh, "Refresh homelab", onRefresh)
-                }
-                Row(
-                    modifier = Modifier
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(CornerSmall))
-                        .clickable(onClick = onAlerts)
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Alerts"
-                        }
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = HelixIcons.Bell,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    if (alertCount > 0) {
-                        AlertCountBadge(
-                            count = alertCount,
-                            hasCritical = hasCriticalAlerts,
-                        )
-                    }
-                }
-                BarIcon(HelixIcons.Code, "Snippets", onSnippets)
-                BarIcon(HelixIcons.Settings, "Settings", onSettings)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
-        Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1247,8 +1056,13 @@ private fun StatusBanners(
     AnimatedVisibility(visible = wolEvent != null && wolEvent.id != dismissedWol) {
         wolEvent?.let { event ->
             val it = event.value
+            val message = it.message ?: if (it.success) {
+                "Magic packet sent to ${it.deviceName ?: it.macAddress}"
+            } else {
+                "Failed to send magic packet"
+            }
             Banner(
-                text = "WOL: ${it.message ?: if (it.success) "Magic packet sent to ${it.deviceName ?: it.macAddress}" else "Failed to send magic packet"}",
+                text = "WOL: $message",
                 color = if (it.success) HelixHealthy else HelixError,
                 icon = true,
             ) { dismissedWol = event.id }
@@ -1260,11 +1074,9 @@ private fun StatusBanners(
         }
     }
     AnimatedVisibility(visible = error != null) { error?.let { Banner(it, HelixError, onDismiss = onClearError) } }
-    AnimatedVisibility(visible = message != null) { message?.let { Banner(
-        it,
-        HelixWarning,
-        onDismiss = onClearMessage,
-    ) } }
+    AnimatedVisibility(visible = message != null) {
+        message?.let { Banner(it, HelixWarning, onDismiss = onClearMessage) }
+    }
 }
 
 /** Full snippet output in a scrollable, monospace box. */
@@ -1277,15 +1089,21 @@ private fun SnippetBanner(result: SnippetExecutionResult, title: String, onDismi
             .background(color.copy(alpha = 0.15f))
             .padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                title,
-                color = color,
-                style = MaterialTheme.typography.labelLarge,
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) { Text("✕", color = color) }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(title, color = color, style = MaterialTheme.typography.labelLarge)
+            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Text("✕", color = color) }
         }
-        Box(Modifier.fillMaxWidth().heightIn(max = 180.dp).padding(end = 12.dp).verticalScroll(rememberScrollState())) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 180.dp)
+                .padding(end = 12.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
             Text(
                 result.combinedOutput.ifBlank { "(no output)" },
                 color = color,
@@ -1306,10 +1124,14 @@ private fun Banner(text: String, color: Color, icon: Boolean = false, onDismiss:
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon) Icon(HelixIcons.Power, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-        Text(text, color = color, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 3)
-        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-            Text("✕", color = color)
-        }
+        Text(
+            text,
+            color = color,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+            maxLines = 3,
+        )
+        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Text("✕", color = color) }
     }
 }
 

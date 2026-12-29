@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.rememberLaunchHosts
 import com.onyxlens.helix.ui.tailnet.LocalTailnetStatus
+import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTheme
@@ -65,6 +68,7 @@ import com.onyxlens.helix.ui.layout.CockpitLayoutMode
 import com.onyxlens.helix.ui.layout.LocalCockpitLayoutManager
 import com.onyxlens.helix.ui.panels.LocalNetworkLocation
 import com.onyxlens.helix.ui.state.DashboardViewModel
+import com.onyxlens.helix.ui.state.DetachedStreamWindow
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
@@ -73,6 +77,7 @@ import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.tailnet.TailnetLoginPrompt
 import com.onyxlens.helix.ui.tree.DetachedTreeWorkspace
+import com.onyxlens.helix.ui.tree.streamStateLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,6 +90,7 @@ class DetachedPanelActivity : ComponentActivity() {
 
     private var terminalViewModel: TerminalViewModel? = null
     private var appContainer: AppContainer? = null
+    private var panelId: String = PANEL_TERMINAL
     private var preferredComposeFrameRateHz by mutableStateOf<Float?>(null)
 
     private fun refreshWindowFrameRate(container: AppContainer) {
@@ -110,6 +116,12 @@ class DetachedPanelActivity : ComponentActivity() {
         terminalViewModel?.setWindowFocused(hasFocus)
     }
 
+    override fun onDestroy() {
+        if (panelId == PANEL_STREAM && isFinishing) DetachedStreamWindow.closed()
+        super.onDestroy()
+    }
+
+    @Suppress("CyclomaticComplexMethod", "LongMethod") // Window setup wires the shared view models in one place.
     override fun onCreate(savedInstanceState: Bundle?) {
         // Helix is always dark, so the status bar icons are always light, also when the phone uses a light theme.
         enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
@@ -122,7 +134,7 @@ class DetachedPanelActivity : ComponentActivity() {
         appContainer = container
         refreshWindowFrameRate(container)
 
-        val panelId = intent?.getStringExtra(EXTRA_HELIX_PANEL_ID) ?: PANEL_TERMINAL
+        panelId = intent?.getStringExtra(EXTRA_HELIX_PANEL_ID) ?: PANEL_TERMINAL
 
         val dashboardViewModel = ViewModelProvider(
             this,
@@ -186,9 +198,14 @@ class DetachedPanelActivity : ComponentActivity() {
                             isInAppStreaming(ui.streamState)
                     }.distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = false)
+                val streamState by streamViewModel.uiState.collectSliceWithLifecycle { it.streamState }
 
                 val isAuthenticated by dashboardViewModel.uiState.collectSliceWithLifecycle {
                     it.authState.isAuthenticated
+                }
+                var wasAuthenticated by remember { mutableStateOf(false) }
+                LaunchedEffect(isAuthenticated) {
+                    if (isAuthenticated) wasAuthenticated = true else if (wasAuthenticated) finish()
                 }
                 val settings = rememberWindowSettings()
                 ForgetAtSignOut(settings, isAuthenticated)
@@ -208,7 +225,7 @@ class DetachedPanelActivity : ComponentActivity() {
                 ) {
                     HelixMenuHost(Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        if (!isActivelyStreaming) {
+                        if (!isActivelyStreaming || panelId == PANEL_STREAM) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth(),
@@ -220,18 +237,36 @@ class DetachedPanelActivity : ComponentActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(
-                                        text = title,
-                                        color = HelixText,
-                                        fontWeight = FontWeight.SemiBold,
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                    IconButton(onClick = { settings.leave { finish() } }) {
-                                        Icon(
-                                            imageVector = HelixIcons.Close,
-                                            contentDescription = "Close Window",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = title,
+                                            color = HelixText,
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.titleSmall,
                                         )
+                                        if (panelId == PANEL_STREAM) {
+                                            Text(
+                                                text = streamStateLine(streamState),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (panelId == PANEL_STREAM) {
+                                            HelixButton(
+                                                label = "Dock it back",
+                                                onClick = { finish() },
+                                                variant = HelixButtonVariant.Secondary,
+                                            )
+                                        }
+                                        IconButton(onClick = { settings.leave { finish() } }) {
+                                            Icon(
+                                                imageVector = HelixIcons.Close,
+                                                contentDescription = "Close Window",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                             }

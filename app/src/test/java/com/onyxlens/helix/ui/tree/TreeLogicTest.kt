@@ -44,16 +44,16 @@ class TreeLogicTest {
         assertTrue(needsConfirmation(container, NodeAction.STOP))
         assertFalse(needsConfirmation(stack, NodeAction.UP))
         assertFalse(needsConfirmation(stack, NodeAction.RESTART))
-        assertEquals("Down (stop stack)", actionLabel(stack, NodeAction.STOP))
+        assertEquals("Take down", actionLabel(stack, NodeAction.STOP))
         assertTrue(confirmationMessage(stack).contains("compose down"))
     }
 
     @Test
     fun streamOfferedOnEveryHostAndDesktopRecommended() {
         assertTrue(NodeAction.STREAM in actionsFor(TreeNode.Host(core, HostStatus.ONLINE)))
-        assertEquals("Stream desktop", actionLabel(TreeNode.Host(core, HostStatus.ONLINE), NodeAction.STREAM))
+        assertEquals("Stream this PC", actionLabel(TreeNode.Host(core, HostStatus.ONLINE), NodeAction.STREAM))
         assertEquals(
-            "Stream desktop (recommended)",
+            "Stream this PC (recommended)",
             actionLabel(TreeNode.Host(desktop, HostStatus.ONLINE), NodeAction.STREAM),
         )
     }
@@ -78,7 +78,7 @@ class TreeLogicTest {
         val rows = flattenTree(
             listOf(core, desktop), emptyMap(), mapOf(2L to listOf(c)), emptySet(), query = "plex",
         )
-        assertEquals(listOf("h:2"), rows.map { it.node.key })
+        assertEquals(listOf("h:2", "c:2:c9"), rows.map { it.node.key })
         assertTrue(hostMatches(desktop, "plex", emptyList<DockerStack>(), listOf(c)))
     }
 

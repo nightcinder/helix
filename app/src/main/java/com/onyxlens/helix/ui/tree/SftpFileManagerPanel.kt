@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -94,7 +95,7 @@ private fun PathBar(currentPath: String, onBrowse: (String) -> Unit) {
                     val parent = currentPath.substringBeforeLast('/', "").ifEmpty { "/" }
                     onBrowse(parent)
                 },
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(HelixIcons.Back, contentDescription = "Up", modifier = Modifier.size(18.dp))
             }
@@ -118,6 +119,7 @@ private fun FileRow(entry: SftpEntry, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(CornerSmall))
             .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
