@@ -2,6 +2,7 @@ package com.onyxlens.helix.ui.tree
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +24,7 @@ import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.DetachedStreamWindow
+import com.onyxlens.helix.ui.state.DetachedWindowIdAllocator
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.Assert.assertEquals
@@ -166,8 +168,134 @@ class DetachedStreamWindowTest {
         assertEquals(second, DetachedStreamWindow.attach())
     }
 
+    @Test
+    fun restoredWindowId_seedsFreshAllocator_soNextIdIsGreater() {
+        val allocator = DetachedWindowIdAllocator()
+        assertEquals(RESTORED_ID, allocator.attach(savedWindowId = RESTORED_ID))
+        assertEquals(RESTORED_ID + 1, allocator.newId())
+        assertEquals(3L, allocator.attach(savedWindowId = 3L))
+        assertEquals(RESTORED_ID + 2, allocator.newId())
+    }
+
+    @Test
+    fun restoredWindowId_advancesSingletonAllocator() {
+        val restored = DetachedStreamWindow.attach(savedWindowId = LARGE_RESTORED_ID)
+        assertEquals(LARGE_RESTORED_ID, restored)
+        assertTrue(DetachedStreamWindow.newWindowId() > restored)
+    }
+
+    @Test
+    fun attach_repeatedAndMixedWithExpected_keepsHighestId_andConsumesExpectedOnce() {
+        val allocator = DetachedWindowIdAllocator()
+        val expected = allocator.newId()
+        allocator.expect(expected)
+        assertEquals(9L, allocator.attach(savedWindowId = 9L))
+        assertEquals(9L, allocator.attach(savedWindowId = 9L))
+        assertEquals(expected, allocator.attach())
+        assertEquals(10L, allocator.newId())
+
+        val colliding = DetachedWindowIdAllocator()
+        val pending = colliding.newId()
+        colliding.expect(pending)
+        assertEquals(pending, colliding.attach(savedWindowId = pending))
+        assertEquals(pending + 1, colliding.attach())
+    }
+
+    @Test
+    fun handledCloseRequest_doesNotReaskAfterRecreation_untilNextRequest() {
+        val settings = unsavedSettings()
+        val windowId = DetachedStreamWindow.newWindowId()
+        var finished = 0
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            HelixTheme {
+                Column {
+                    DetachedStreamCloseGuard(settings, windowId) { finished++ }
+                    if (settings.isOpen) SettingsPanel(dashboard, stream, settings)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(windowId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        assertEquals(0, finished)
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        assertEquals(0, finished)
+        composeRule.onNodeWithText("Leave without saving?").assertDoesNotExist()
+        assertTrue(settings.isOpen)
+        assertEquals(TYPED, settings.draft(SettingsField.TERMIX))
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(windowId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        composeRule.onNodeWithText("Leave").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, finished)
+    }
+
+    @Test
+    fun pendingCloseRequest_beforeFirstComposition_asks_andNewSequenceAsksAgain() {
+        val settings = unsavedSettings()
+        val windowId = DetachedStreamWindow.newWindowId()
+        DetachedStreamWindow.requestClose(windowId)
+        var finished = 0
+        showGuardAndSettings(settings, windowId) { finished++ }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        assertEquals(0, finished)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(windowId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun freshWindow_withNoPendingRequest_showsNoQuestion() {
+        val settings = unsavedSettings()
+        val windowId = DetachedStreamWindow.newWindowId()
+        showGuardAndSettings(settings, windowId) {}
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertDoesNotExist()
+    }
+
+    private fun unsavedSettings(): SettingsState = SettingsState().apply {
+        open(SettingsSection.SERVERS)
+        type(SettingsField.TERMIX, TYPED, saved = SAVED)
+    }
+
+    private fun showGuardAndSettings(settings: SettingsState, windowId: Long, onFinish: () -> Unit) {
+        composeRule.setContent {
+            HelixTheme {
+                Column {
+                    DetachedStreamCloseGuard(settings, windowId, onFinish)
+                    if (settings.isOpen) SettingsPanel(dashboard, stream, settings)
+                }
+            }
+        }
+    }
+
     private companion object {
         const val TYPED = "https://new.example.com"
         const val SAVED = "https://old.example.com"
+        const val RESTORED_ID = 5L
+        const val LARGE_RESTORED_ID = 4_000L
     }
 }

@@ -913,6 +913,38 @@ class TreeRedesignTest {
     }
 
     @Test
+    fun restoredAndFreshWindowIds_neverMatchEachOthersCloseSignals() {
+        val restoredId = DetachedStreamWindow.newWindowId() + 100L
+        DetachedStreamWindow.attach(savedWindowId = restoredId)
+        val freshId = DetachedStreamWindow.newWindowId()
+        assertTrue(freshId > restoredId)
+        val s = show(
+            renderDetachedWindow = true,
+            detachedSettingsBefore = { it.typeUnsaved() },
+            beforeShow = {
+                it.tree.openTab(desktop.streamTab())
+                it.tree.detachStream(freshId, desktop.streamTab().id)
+                it.windows += freshId
+            },
+        )
+        composeRule.runOnIdle { DetachedStreamWindow.closed(restoredId) }
+        composeRule.waitForIdle()
+        assertTrue(s.tree.uiState.value.streamDetached)
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(restoredId) }
+        composeRule.waitForIdle()
+        assertNull(s.detachedSettings.question)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(freshId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, s.detachedSettings.question)
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+    }
+
+    @Test
     fun secondDetach_doesNotOpenAnotherWindow_andTerminalStillDetaches() {
         val s = show(beforeShow = { it.tree.openTab(desktop.streamTab()) })
         composeRule.onNodeWithContentDescription("Pop out stream").performClick()

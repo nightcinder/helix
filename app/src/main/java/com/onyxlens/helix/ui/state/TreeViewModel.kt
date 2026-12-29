@@ -128,6 +128,41 @@ data class TreeUiState(
 }
 
 /**
+ * Allocates detached stream window ids inside one process. A restored id (from saved instance state) moves the
+ * allocator forward, so the next new id never collides with a window that was restored after process death.
+ */
+internal class DetachedWindowIdAllocator {
+    private var lastId = 0L
+    private var expectedId: Long? = null
+
+    /** Allocates a fresh id for one detached stream window. */
+    @Synchronized
+    fun newId(): Long {
+        lastId += 1
+        return lastId
+    }
+
+    /** Records the id of the window the main window launches next. */
+    @Synchronized
+    fun expect(windowId: Long) {
+        expectedId = windowId
+    }
+
+    /** Claims the expected launch id, a fresh one without it, or the saved id after recreation. */
+    @Synchronized
+    fun attach(savedWindowId: Long? = null): Long {
+        if (savedWindowId != null) {
+            lastId = maxOf(lastId, savedWindowId)
+            if (expectedId == savedWindowId) expectedId = null
+            return savedWindowId
+        }
+        val id = expectedId ?: newId()
+        expectedId = null
+        return id
+    }
+}
+
+/**
  * Bridges the main Tree window and the Home Space detached stream window, which is a separate Activity in the
  * same process. The main window allocates a fresh window id for each detached stream window; close requests
  * carry that id and the detached window answers them through its own settings guard. A close report carries the
@@ -146,31 +181,17 @@ object DetachedStreamWindow {
     private val _closeRequests = MutableStateFlow(CloseRequest(0L, 0L))
     val closeRequests: StateFlow<CloseRequest> = _closeRequests.asStateFlow()
 
-    private var lastWindowId = 0L
+    private val windowIds = DetachedWindowIdAllocator()
     private var lastRequest = 0L
-    private var expectedWindowId: Long? = null
 
     /** Allocates a fresh id for one detached stream window. */
-    @Synchronized
-    fun newWindowId(): Long {
-        lastWindowId += 1
-        return lastWindowId
-    }
+    fun newWindowId(): Long = windowIds.newId()
 
     /** The main window records the id of the window it launches next. */
-    @Synchronized
-    fun expect(windowId: Long) {
-        expectedWindowId = windowId
-    }
+    fun expect(windowId: Long) = windowIds.expect(windowId)
 
     /** The detached stream Activity claims the id its launch expected, or a fresh one when it has no saved id. */
-    @Synchronized
-    fun attach(savedWindowId: Long? = null): Long {
-        if (savedWindowId != null) return savedWindowId
-        val id = expectedWindowId ?: newWindowId()
-        expectedWindowId = null
-        return id
-    }
+    fun attach(savedWindowId: Long? = null): Long = windowIds.attach(savedWindowId)
 
     /** Asks the detached window [windowId] to close through its settings guard. */
     @Synchronized

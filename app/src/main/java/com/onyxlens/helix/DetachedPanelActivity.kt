@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.onyxlens.helix.core.model.StreamConnectionState
 import androidx.compose.ui.Alignment
@@ -396,14 +397,21 @@ internal fun DetachedPanelHeader(
     }
 }
 
-/** Runs a close requested by the main Tree window for this detached stream window through its settings guard. */
+/**
+ * Runs a close requested by the main Tree window for this detached stream window through its settings guard once.
+ * The last handled sequence survives Activity recreation, so an answered request never asks again by itself.
+ */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun DetachedStreamCloseGuard(settings: SettingsState, windowId: Long?, onFinish: () -> Unit) {
     if (windowId == null) return
     val request by DetachedStreamWindow.closeRequests.collectAsStateWithLifecycle()
-    LaunchedEffect(request.sequence, windowId) {
-        if (request.windowId == windowId) settings.leave(onFinish)
+    var handledSequence by rememberSaveable(windowId) { mutableStateOf(0L) }
+    LaunchedEffect(request.sequence, request.windowId, windowId) {
+        if (request.windowId == windowId && request.sequence != handledSequence) {
+            handledSequence = request.sequence
+            settings.leave(onFinish)
+        }
     }
 }
 
