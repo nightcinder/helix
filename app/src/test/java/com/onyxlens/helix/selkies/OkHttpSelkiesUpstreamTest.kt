@@ -2,12 +2,14 @@ package com.onyxlens.helix.selkies
 
 import com.onyxlens.helix.core.model.DesktopFailure
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
+import okio.ByteString
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 class OkHttpSelkiesUpstreamTest {
@@ -160,12 +163,25 @@ class OkHttpSelkiesUpstreamTest {
     @Test
     fun webSocketUpgrade_opensAndCarriesText() {
         val clientGotMessage = CountDownLatch(1)
+        val serverClosed = CountDownLatch(1)
         val received = AtomicReference<String>()
         server.enqueue(
             MockResponse().withWebSocketUpgrade(
                 object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
                         webSocket.send("hello from termix")
+                    }
+
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(1000, null)
+                    }
+
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        serverClosed.countDown()
+                    }
+
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        serverClosed.countDown()
                     }
                 },
             ),
@@ -198,7 +214,43 @@ class OkHttpSelkiesUpstreamTest {
         assertNotNull(openProtocol.get() ?: "opened")
         assertEquals("hello from termix", received.get())
         socket.close()
+        assertTrue("server WebSocket did not close", serverClosed.await(5, TimeUnit.SECONDS))
         assertEquals("/plugin-ws/selkies/stream?t=token&p=websockets", server.takeRequest().path)
+    }
+
+    @Test
+    fun close_whileSocketRemovedConcurrently_doesNotThrow() {
+        val socketsField = OkHttpSelkiesUpstream::class.java.getDeclaredField("sockets")
+        socketsField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val sockets = socketsField.get(upstream) as MutableSet<WebSocket>
+        val probe = object : WebSocket {
+            override fun request(): Request = error("unused")
+            override fun queueSize(): Long = 0L
+            override fun send(text: String): Boolean = false
+            override fun send(bytes: ByteString): Boolean = false
+            override fun close(code: Int, reason: String?): Boolean = false
+            override fun cancel() = Unit
+        }
+        sockets.add(probe)
+        val stop = AtomicBoolean(false)
+        val remover = Thread {
+            while (!stop.get()) {
+                sockets.remove(probe)
+                sockets.add(probe)
+            }
+        }
+        remover.start()
+        try {
+            repeat(20_000) {
+                upstream.close()
+                sockets.add(probe)
+            }
+        } finally {
+            stop.set(true)
+            remover.join()
+            sockets.remove(probe)
+        }
     }
 
     private fun awaitWebSocketFailure(response: MockResponse, path: String): DesktopFailure {

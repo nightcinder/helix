@@ -47,9 +47,12 @@ internal class SelkiesLocalProxy(
                 continue
             }
             clients.add(client)
+            if (!running.get()) {
+                if (clients.remove(client)) runCatching { client.close() }
+                return
+            }
             runCatching { pool.execute { serve(client) } }.onFailure {
-                clients.remove(client)
-                runCatching { client.close() }
+                if (clients.remove(client)) runCatching { client.close() }
             }
         }
     }
@@ -158,8 +161,12 @@ internal class SelkiesLocalProxy(
         if (!running.compareAndSet(true, false)) return
         reported.set(true)
         runCatching { server.close() }
-        for (client in clients.toList()) runCatching { client.close() }
-        clients.clear()
+        val iterator = clients.iterator()
+        while (iterator.hasNext()) {
+            val client = iterator.next()
+            iterator.remove()
+            runCatching { client.close() }
+        }
         runCatching { upstream.close() }
         pool.shutdownNow()
     }
