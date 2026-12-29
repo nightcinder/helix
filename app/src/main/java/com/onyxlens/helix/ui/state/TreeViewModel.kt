@@ -15,6 +15,7 @@ import com.onyxlens.helix.core.model.TextLock
 import com.onyxlens.helix.core.model.editable
 import com.onyxlens.helix.core.model.TerminalTabState
 import com.onyxlens.helix.ui.tree.ContentTab
+import com.onyxlens.helix.ui.tree.TabKind
 import com.onyxlens.helix.ui.tree.TabsState
 import com.onyxlens.helix.ui.tree.mergeMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +58,28 @@ fun StreamSurface.ownsStreamTab(tabId: String): Boolean = when (this) {
     StreamSurface.InTab -> false
     is StreamSurface.FullSpacePanel -> this.tabId == tabId
     is StreamSurface.DetachedWindow -> this.tabId == tabId
+}
+
+/** The open stream tab that owns this non-tab surface, when it is still open. */
+fun StreamSurface.ownerTabId(): String? = when (this) {
+    StreamSurface.InTab -> null
+    is StreamSurface.FullSpacePanel -> tabId
+    is StreamSurface.DetachedWindow -> tabId
+}
+
+/** Gives a stream tab ownership when none is set or the old owner tab is no longer open. */
+private fun StreamSurface.adoptStreamTab(tabId: String, tabs: TabsState): StreamSurface = when (this) {
+    StreamSurface.InTab -> this
+    is StreamSurface.FullSpacePanel -> if (this.tabId == null || tabs.tabs.none { it.id == this.tabId }) {
+        copy(tabId = tabId)
+    } else {
+        this
+    }
+    is StreamSurface.DetachedWindow -> if (this.tabId == null || tabs.tabs.none { it.id == this.tabId }) {
+        copy(tabId = tabId)
+    } else {
+        this
+    }
 }
 
 @Immutable
@@ -128,9 +151,10 @@ object DetachedStreamWindow {
         expectedWindowId = windowId
     }
 
-    /** The detached stream Activity claims the id its launch expected, or a fresh one. */
+    /** The detached stream Activity claims the id its launch expected, or a fresh one when it has no saved id. */
     @Synchronized
-    fun attach(): Long {
+    fun attach(savedWindowId: Long? = null): Long {
+        if (savedWindowId != null) return savedWindowId
         val id = expectedWindowId ?: newWindowId()
         expectedWindowId = null
         return id
@@ -252,7 +276,15 @@ class TreeViewModel(
     // --- tabs -------------------------------------------------------------------------------
 
     fun openTab(tab: ContentTab) {
-        _uiState.update { it.copy(tabs = it.tabs.open(tab)) }
+        _uiState.update { state ->
+            val tabs = state.tabs.open(tab)
+            val surface = if (tab.kind == TabKind.STREAM) {
+                state.streamSurface.adoptStreamTab(tab.id, tabs)
+            } else {
+                state.streamSurface
+            }
+            state.copy(tabs = tabs, streamSurface = surface)
+        }
     }
 
     /** Mirrors the terminal ViewModel's tab list into the tree tabs (see [syncTerminalTabs]). */

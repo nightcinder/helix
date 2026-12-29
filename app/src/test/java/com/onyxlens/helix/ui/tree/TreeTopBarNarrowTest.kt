@@ -101,9 +101,20 @@ class TreeTopBarNarrowTest {
             assertTrue("menu inside $w dp", menu.right <= w.dp)
             assertTrue("alerts inside $w dp", alertNode.right <= w.dp)
             assertTrue("menu is at least 48 dp at $w", (menu.right - menu.left) >= 48.dp)
-            assertTrue("alerts is full width at $w", (alertNode.right - alertNode.left) >= 48.dp)
+            assertTrue("alerts is wider than 48 dp at $w", (alertNode.right - alertNode.left) > 48.dp)
             assertTrue("alerts left of menu at $w", alertNode.right <= menu.left)
         }
+
+        composeRule.runOnIdle {
+            width = 1000
+            hostName = "desktop"
+            hostState = "Online"
+            hostsFailed = false
+        }
+        composeRule.waitForIdle()
+        val shortPicker = composeRule.onNodeWithContentDescription("Stream PC").getUnclippedBoundsInRoot()
+        val shortAlerts = composeRule.onNodeWithContentDescription("Alerts").getUnclippedBoundsInRoot()
+        assertTrue("short picker stays compact left", shortPicker.right < shortAlerts.left)
 
         composeRule.onNodeWithContentDescription("Alerts").performClick()
         composeRule.waitForIdle()

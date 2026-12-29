@@ -120,7 +120,7 @@ internal fun TreeTopBar(
             onOpenChange = { pickerOpen = it },
             onPick = onPickHost,
             onRefresh = onRefreshHosts,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f),
         )
         AlertsButton(alertCount = alertCount, onClick = onAlerts)
         Box {
@@ -192,7 +192,6 @@ private fun HostPicker(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
                 .clip(RoundedCornerShape(CornerLarge))
                 .clickable(role = Role.Button) { onOpenChange(true) }
                 .heightIn(min = BarActionHeight)
@@ -207,7 +206,7 @@ private fun HostPicker(
                 color = HelixText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
             )
             Icon(
                 HelixIcons.ChevronDown,

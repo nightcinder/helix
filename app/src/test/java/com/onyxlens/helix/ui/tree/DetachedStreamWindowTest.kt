@@ -154,6 +154,18 @@ class DetachedStreamWindowTest {
         assertEquals(1, finished)
     }
 
+    @Test
+    fun attach_reusesSavedWindowId_andDoesNotConsumeTheNextLaunch() {
+        val first = DetachedStreamWindow.newWindowId()
+        DetachedStreamWindow.expect(first)
+        assertEquals(first, DetachedStreamWindow.attach())
+
+        val second = DetachedStreamWindow.newWindowId()
+        DetachedStreamWindow.expect(second)
+        assertEquals(first, DetachedStreamWindow.attach(first))
+        assertEquals(second, DetachedStreamWindow.attach())
+    }
+
     private companion object {
         const val TYPED = "https://new.example.com"
         const val SAVED = "https://old.example.com"

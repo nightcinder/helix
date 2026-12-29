@@ -125,6 +125,11 @@ class DetachedPanelActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        streamWindowId?.let { outState.putLong(STATE_STREAM_WINDOW_ID, it) }
+    }
+
     @Suppress("CyclomaticComplexMethod", "LongMethod") // Window setup wires the shared view models in one place.
     override fun onCreate(savedInstanceState: Bundle?) {
         // Helix is always dark, so the status bar icons are always light, also when the phone uses a light theme.
@@ -139,7 +144,14 @@ class DetachedPanelActivity : ComponentActivity() {
         refreshWindowFrameRate(container)
 
         panelId = intent?.getStringExtra(EXTRA_HELIX_PANEL_ID) ?: PANEL_TERMINAL
-        streamWindowId = if (panelId == PANEL_STREAM) DetachedStreamWindow.attach() else null
+        val savedStreamWindowId = savedInstanceState
+            ?.takeIf { it.containsKey(STATE_STREAM_WINDOW_ID) }
+            ?.getLong(STATE_STREAM_WINDOW_ID)
+        streamWindowId = if (panelId == PANEL_STREAM) {
+            DetachedStreamWindow.attach(savedStreamWindowId)
+        } else {
+            null
+        }
 
         val dashboardViewModel = ViewModelProvider(
             this,
@@ -310,6 +322,7 @@ class DetachedPanelActivity : ComponentActivity() {
         const val PANEL_TERMINAL = "terminal"
         const val PANEL_WORKSPACE = "workspace"
         const val PANEL_STREAM = "stream"
+        private const val STATE_STREAM_WINDOW_ID = "helix_stream_window_id"
 
         /**
          * Opens [panelId] as its own top-level window. In Android XR Home Space each task is a

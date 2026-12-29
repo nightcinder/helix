@@ -1167,10 +1167,7 @@ private fun Banner(text: String, color: Color, icon: Boolean = false, onDismiss:
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun StreamSpaceSync(inFullSpace: Boolean, treeViewModel: TreeViewModel) {
-    var lastInFullSpace by remember { mutableStateOf(inFullSpace) }
     LaunchedEffect(inFullSpace) {
-        if (lastInFullSpace == inFullSpace) return@LaunchedEffect
-        lastInFullSpace = inFullSpace
         val surface = treeViewModel.uiState.value.streamSurface
         when {
             inFullSpace && surface is StreamSurface.DetachedWindow ->

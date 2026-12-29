@@ -136,6 +136,39 @@ class StreamSpaceSyncTest {
         assertEquals(StreamSurface.InTab, tree.uiState.value.streamSurface)
     }
 
+    @Test
+    fun streamTabOpenedWhileDetachedWithoutOwner_adoptsOwner_andClosingItRequestsClose() {
+        val windowId = DetachedStreamWindow.newWindowId()
+        tree.detachStream(windowId, tabId = null)
+        tree.openTab(tab)
+        val surface = tree.uiState.value.streamSurface as StreamSurface.DetachedWindow
+        assertEquals(tab.id, surface.tabId)
+        val before = DetachedStreamWindow.closeRequests.value
+
+        tree.closeTab(tab.id)
+        assertEquals(windowId, DetachedStreamWindow.closeRequests.value.windowId)
+        assertTrue(DetachedStreamWindow.closeRequests.value.sequence > before.sequence)
+        assertTrue(tree.uiState.value.streamDetached)
+    }
+
+    @Test
+    fun rekeyedStreamTab_takesOwnerFromTheOldAddressKeyedTab() {
+        val windowId = DetachedStreamWindow.newWindowId()
+        val unlisted = contentTab(
+            TabKind.STREAM,
+            hostName = "desktop",
+            address = desktop.ip,
+        )
+        tree.openTab(unlisted)
+        tree.detachStream(windowId, unlisted.id)
+
+        tree.openTab(tab)
+        val surface = tree.uiState.value.streamSurface as StreamSurface.DetachedWindow
+        assertEquals(tab.id, surface.tabId)
+        tree.closeTab(tab.id)
+        assertEquals(windowId, DetachedStreamWindow.closeRequests.value.windowId)
+    }
+
     private companion object {
         const val TYPED = "https://new.example.com"
         const val SAVED = "https://old.example.com"
