@@ -194,7 +194,11 @@ holds the single off-LAN public-HTTPS fallback table (Termix and Authentik for n
 The loopback relays serve only this app. `tsnet/owner.go` takes a TCP connection or a UDP sender only when its
 socket is one of the app process's own (read from `/proc/self/fd`), and logs a refusal otherwise. A client of a relay
 must therefore run in the app process and keep its socket open while it waits for data. Another process, such as
-`adb shell`, gets nothing. CI runs the Go tests (`go test ./...` in `tsnet/`) for code changes.
+`adb shell`, gets nothing. For UDP, an established flow pins the client socket with a duplicate descriptor
+(`F_DUPFD_CLOEXEC`) until the flow ends, so a datagram sent just before the app closes that socket is still relayed.
+Replies are dropped once the original descriptor closes, and the flow and pin end 3 seconds later; during the linger
+the pin keeps the port, so another process cannot bind it. A socket whose first datagram arrives just before an
+immediate close is still refused, because no flow existed to pin. CI runs the Go tests (`go test ./...` in `tsnet/`) for code changes.
 
 ### Check after an upgrade
 
