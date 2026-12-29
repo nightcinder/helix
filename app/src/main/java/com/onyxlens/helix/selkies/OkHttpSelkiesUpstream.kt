@@ -128,10 +128,12 @@ internal class OkHttpSelkiesUpstream(
     }
 
     override fun close() {
-        for (socket in sockets.toList()) {
+        val iterator = sockets.iterator()
+        while (iterator.hasNext()) {
+            val socket = iterator.next()
+            iterator.remove()
             runCatching { socket.cancel() }
         }
-        sockets.clear()
     }
 
     private fun targetUrl(pathAndQuery: String): HttpUrl {
