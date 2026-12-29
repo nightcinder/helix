@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -29,8 +30,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +65,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.house.HouseViewModel
@@ -148,7 +154,6 @@ import com.onyxlens.helix.ui.stream.isInAppStreaming
 import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.stream.settingsInUse
 import com.onyxlens.helix.ui.stream.streamControlsVisibility
-import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.CornerXLarge
 import com.onyxlens.helix.ui.theme.HelixAction
@@ -156,11 +161,15 @@ import com.onyxlens.helix.ui.theme.HelixButton
 import com.onyxlens.helix.ui.theme.HelixButtonSize
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixControl
+import com.onyxlens.helix.ui.theme.HelixDivider
 import com.onyxlens.helix.ui.theme.HelixEdge
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixItemColors
 import com.onyxlens.helix.ui.theme.HelixMotion
 import com.onyxlens.helix.ui.theme.HelixOnAction
+import com.onyxlens.helix.ui.theme.HelixPanel
+import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTheme
 import com.onyxlens.helix.ui.theme.HelixTile
 import com.onyxlens.helix.ui.theme.helixItem
@@ -524,7 +533,7 @@ fun UrxrExternalCockpit(
                     }
                 },
                 overflow = {
-                    UrxrOverflowMenu(dashboardViewModel, workspaceViewModel, settings)
+                    UrxrOverflowMenu(dashboardViewModel, workspaceViewModel, settings, cursorController)
                 },
                 streamControls = if (streamingControlsVisible) {
                     { StreamControls(viewModel = streamViewModel, compact = false) }
@@ -849,14 +858,18 @@ private fun UrxrOverflowMenu(
     dashboardViewModel: DashboardViewModel,
     workspaceViewModel: WorkspaceViewModel,
     settings: SettingsState,
+    cursorController: UrxrCursorController?,
 ) {
-    OverflowMenuButton(overflowMenuEntries(canDetach = false, hasTrackpad = false)) { entry ->
+    OverflowMenuButton(
+        overflowMenuEntries(canDetach = false, hasTrackpad = false, hasTrackpadGuide = true),
+    ) { entry ->
         when (entry.action) {
             OverflowAction.SETTINGS -> settings.open()
             OverflowAction.REFRESH -> {
                 dashboardViewModel.refreshHomelabData()
                 workspaceViewModel.refresh()
             }
+            OverflowAction.TRACKPAD_GUIDE -> cursorController?.setCheatSheetVisible(true)
             OverflowAction.SIGN_OUT -> settings.askToSignOut(dashboardViewModel::signOut)
             OverflowAction.DETACH, OverflowAction.TRACKPAD -> Unit
         }
@@ -938,58 +951,100 @@ private fun UrxrPanelHeader(
     }
 }
 
-/** Gesture cheat-sheet card shown on the glasses when one finger rests still on the pad for 1 second. */
+/** The eight gesture pairs of the glasses trackpad guide, top to bottom (GlassGestures.png). */
+internal val trackpadGuideRows: List<Pair<String, String>> = listOf(
+    "One finger" to "Move the cursor",
+    "Tap" to "Click",
+    "Two fingers" to "Scroll",
+    "Two-finger tap" to "Right-click",
+    "Left edge" to "Back",
+    "Right edge" to "Dock",
+    "Bottom edge" to "Keyboard",
+    "Hold volume down" to "Recenter",
+)
+
+private const val TRACKPAD_GUIDE_WIDTH_DP = 660f
+private const val TRACKPAD_GUIDE_HEIGHT_DP = 680f
+private val GuideWidth = TRACKPAD_GUIDE_WIDTH_DP.dp
+private val GuideHeight = TRACKPAD_GUIDE_HEIGHT_DP.dp
+private val GuidePadding = 24.dp
+private val GuideTitleGap = 16.dp
+private val GuideRowHeight = 64.dp
+
+/** Scale that keeps the whole guide inside a short glasses display without changing its drawn proportions. */
+internal fun trackpadGuideScale(maxWidthDp: Float, maxHeightDp: Float): Float {
+    if (maxWidthDp <= 0f || maxHeightDp <= 0f) return 1f
+    return minOf(1f, maxWidthDp / TRACKPAD_GUIDE_WIDTH_DP, maxHeightDp / TRACKPAD_GUIDE_HEIGHT_DP)
+}
+
+/** Trackpad guide shown on the glasses from the 1 s rest or the menu row. */
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-private fun UrxrGestureCheatSheet() {
-    Surface(
-        modifier = Modifier
-            .widthIn(max = 520.dp)
-            .padding(24.dp),
-        color = HelixControl,
-        shape = RoundedCornerShape(CornerLarge),
-        border = HelixEdge.Panel,
+internal fun UrxrGestureCheatSheet() {
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val scale = trackpadGuideScale(maxWidth.value, maxHeight.value)
+        Surface(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .requiredSize(width = GuideWidth, height = GuideHeight),
+            color = HelixPanel,
+            shape = RoundedCornerShape(CornerXLarge),
+            border = HelixEdge.Panel,
         ) {
-            Text(
-                text = "Trackpad gestures",
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 16.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            CheatSheetRow("One-finger move", "Move cursor")
-            CheatSheetRow("One-finger tap", "Click or select")
-            CheatSheetRow("Two-finger drag", "Scroll")
-            CheatSheetRow("Two-finger tap", "Right click")
-            CheatSheetRow("Left thumb edge", "Back")
-            CheatSheetRow("Right thumb edge", "Jump to dock")
-            CheatSheetRow("Bottom thumb edge", "Keyboard")
-            CheatSheetRow("Hold Volume down", "Recenter")
+            Column(modifier = Modifier.fillMaxSize().padding(GuidePadding)) {
+                Text(
+                    text = "Trackpad",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = HelixText,
+                    modifier = Modifier.padding(bottom = GuideTitleGap),
+                )
+                trackpadGuideRows.forEach { (gesture, effect) ->
+                    TrackpadGuideRow(gesture, effect)
+                }
+            }
         }
     }
 }
 
+@Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
-private fun CheatSheetRow(gesture: String, effect: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = gesture,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = effect,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun TrackpadGuideRow(gesture: String, effect: String) {
+    Box(modifier = Modifier.fillMaxWidth().height(GuideRowHeight)) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = gesture,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 20.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+                color = HelixTextSecondary,
+            )
+            Text(
+                text = effect,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 20.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = HelixText,
+                textAlign = TextAlign.End,
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.align(Alignment.TopStart),
+            color = HelixDivider,
+            thickness = 1.dp,
         )
     }
 }

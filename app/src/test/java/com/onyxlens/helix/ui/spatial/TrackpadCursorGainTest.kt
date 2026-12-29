@@ -53,6 +53,8 @@ class TrackpadCursorGainTest {
             viewportWidthPx = 1920f,
             viewportHeightPx = 1080f,
             edgeBandPx = 56f,
+            bottomBandPx = 72f,
+            bandsTopPx = 128f,
             tapSlopPx = 8f,
             cursorGainX = 2f,
             cursorGainY = 0.5f,

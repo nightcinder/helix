@@ -5,7 +5,7 @@ import android.hardware.display.DisplayManager
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.WindowInsets
-import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -36,6 +36,7 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +53,7 @@ class TrackpadDeckInsetsTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun backToCockpitAndCapture_startBelowTheStatusBar() {
+    fun screenshotAndExit_startBelowTheStatusBar_atDrawnPositions() {
         val probe = FakeSpatialProbe(externalDisplays = listOf(ExternalDisplayDescriptor(2, "URXR ONE")))
         val detector = DisplayBackendDetector(probe)
         val workspaceRepo = FakeWorkspaceTreeRepository()
@@ -97,14 +98,19 @@ class TrackpadDeckInsetsTest {
         }
         composeRule.waitForIdle()
 
-        val capture = composeRule.activity.getString(R.string.urxr_capture_action)
-        for (label in listOf("Back to cockpit", capture)) {
-            composeRule.onNode(hasText(label) and hasClickAction())
-                .assertTopPositionInRootIsEqualTo(STATUS_BAR + BUTTON_MARGIN)
+        val screenshotLabel = composeRule.activity.getString(R.string.urxr_capture_action)
+        val shot = composeRule.onNode(hasText(screenshotLabel) and hasClickAction()).getUnclippedBoundsInRoot()
+        val exit = composeRule.onNode(hasText("Exit") and hasClickAction()).getUnclippedBoundsInRoot()
+        listOf(shot, exit).forEach { bounds ->
+            assertEquals((STATUS_BAR + BUTTON_MARGIN).value, bounds.top.value, 1f)
+            assertEquals(56f, (bounds.bottom - bounds.top).value, 1f)
         }
+        assertEquals(ButtonSideMargin.value, shot.left.value, 1f)
+        val screenWidth = composeRule.activity.resources.configuration.screenWidthDp.dp
+        assertEquals(ButtonSideMargin.value, (screenWidth - exit.right).value, 1f)
     }
 
-    /** Signed out, so the glasses window shows one line of text; it only has to exist for Capture to appear. */
+    /** Signed out, so the glasses window shows one line of text; it only has to exist for Screenshot to appear. */
     private fun signedOutPresentation(
         dashboard: DashboardViewModel,
         stream: StreamViewModel,
@@ -129,5 +135,6 @@ class TrackpadDeckInsetsTest {
     private companion object {
         val STATUS_BAR = 48.dp
         val BUTTON_MARGIN = 8.dp
+        val ButtonSideMargin = 12.dp
     }
 }

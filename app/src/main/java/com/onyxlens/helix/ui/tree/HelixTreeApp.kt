@@ -107,7 +107,6 @@ import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.spatial.PixelTrackpadDeck
 import com.onyxlens.helix.ui.spatial.shouldShowTrackpadDeck
-import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.spotify.spotifyLine
 import com.onyxlens.helix.ui.state.DashboardUiState
@@ -483,7 +482,6 @@ fun HelixTreeApp(
             dashboardViewModel = dashboardViewModel,
             spatialViewModel = spatialViewModel,
         )
-        IconButtonFloatingExit { spatialViewModel.setTrackpadDismissed(trackpadDeckSessionKey(spatialUiState)) }
         return
     }
 
@@ -1135,15 +1133,6 @@ private fun DetachButton(label: String, onClick: () -> Unit) {
     ) {
         Icon(HelixIcons.PopOut, contentDescription = null, modifier = Modifier.size(14.dp))
         Text(" $label", fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun IconButtonFloatingExit(onExit: () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-        IconButton(onClick = onExit, modifier = Modifier.padding(8.dp).size(36.dp)) {
-            Icon(HelixIcons.Back, contentDescription = "Back to tree", tint = HelixTextStrong)
-        }
     }
 }
 

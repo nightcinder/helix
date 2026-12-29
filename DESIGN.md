@@ -103,7 +103,7 @@ with a way back. A rail row is a name and the one fact that matters. Workspace: 
 Order L->R: area tabs (Home Space only) | spacer | status chip | Alerts | Media | Space toggle | More (three-dot menu).
 Short of room (`DockRow`): the labels of the dock go first, then those of the stream controls and of the tabs, then the
 display, then the text of the chip. If the icons alone are too wide, the tabs get a row of their own.
-More menu holds: Detach > (Stream / Terminal / Workspace), Settings, Refresh homelab, Trackpad deck, Sign out.
+More menu holds: Detach > (Stream / Terminal / Workspace), Settings, Refresh homelab, Trackpad deck, Trackpad guide, Sign out. Trackpad deck and Trackpad guide show in the Panels menu only while URXR glasses are attached; the glasses menu always has Trackpad guide.
 **Area tabs**: 48dp tall, label titleSmall; the selected fill slides between tabs (standard).
 Icon 20dp + label on XR; phone uses bottom nav instead.
 **Wing header**: each Full Space / glasses wing has a `HelixTabs` row of its slot choices (its own panel plus Media and Edge). The middle dock still toggles the wings on and off.

@@ -107,12 +107,12 @@ class TreeStreamFocusTest {
 
         probe.externalDisplays = listOf(ExternalDisplayDescriptor(2, "URXR ONE"))
         spatial.detectDisplayBackend()
-        composeRule.onNodeWithText("Back to cockpit").performClick()
+        composeRule.onNodeWithText("Exit").performClick()
         composeRule.waitForIdle()
         assertShown("back from the trackpad", TabKind.METRICS)
 
         spatial.setTrackpadDismissed(null)
-        composeRule.onNodeWithText("Back to cockpit").assertExists()
+        composeRule.onNodeWithText("Exit").assertExists()
         probe.externalDisplays = emptyList()
         spatial.detectDisplayBackend()
         composeRule.waitForIdle()

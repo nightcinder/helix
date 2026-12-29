@@ -31,8 +31,54 @@ class OverflowMenuTest {
         )
         val full = overflowMenuEntries(canDetach = false, hasTrackpad = true)
         assertEquals(
-            listOf(OverflowAction.SETTINGS, OverflowAction.REFRESH, OverflowAction.TRACKPAD, OverflowAction.SIGN_OUT),
+            listOf(
+                OverflowAction.SETTINGS,
+                OverflowAction.REFRESH,
+                OverflowAction.TRACKPAD,
+                OverflowAction.TRACKPAD_GUIDE,
+                OverflowAction.SIGN_OUT,
+            ),
             full.map { it.action },
+        )
+        assertEquals(
+            listOf("Settings", "Refresh homelab", "Trackpad deck", "Trackpad guide", "Sign out"),
+            full.map { it.label },
+        )
+    }
+
+    @Test
+    fun glassesMenu_hasTrackpadGuideWithoutTheDeck() {
+        val entries = overflowMenuEntries(canDetach = false, hasTrackpad = false, hasTrackpadGuide = true)
+        assertEquals(
+            listOf(
+                OverflowAction.SETTINGS,
+                OverflowAction.REFRESH,
+                OverflowAction.TRACKPAD_GUIDE,
+                OverflowAction.SIGN_OUT,
+            ),
+            entries.map { it.action },
+        )
+        assertEquals(
+            listOf("Settings", "Refresh homelab", "Trackpad guide", "Sign out"),
+            entries.map { it.label },
+        )
+    }
+
+    @Test
+    fun homeSpaceWithGlasses_listsTrackpadGuideRightAfterTrackpadDeck() {
+        val entries = overflowMenuEntries(canDetach = true, hasTrackpad = true)
+        assertEquals(
+            listOf(
+                "Detach stream",
+                "Detach terminal",
+                "Detach workspace",
+                "Settings",
+                "Refresh homelab",
+                "Trackpad deck",
+                "Trackpad guide",
+                "Sign out",
+            ),
+            entries.map { it.label },
         )
     }
 }

@@ -247,7 +247,7 @@ fun AndroidXrCockpitScreen(
                 workspaceViewModel.refresh()
             }
             OverflowAction.SIGN_OUT -> settings.askToSignOut(dashboardViewModel::signOut)
-            OverflowAction.DETACH, OverflowAction.TRACKPAD -> Unit
+            OverflowAction.DETACH, OverflowAction.TRACKPAD, OverflowAction.TRACKPAD_GUIDE -> Unit
         }
     }
 

@@ -54,7 +54,7 @@ private const val PNG_QUALITY = 100
 internal class UrxrScreenshotController(private val context: Context, private val scope: CoroutineScope) {
     var presentation by mutableStateOf<UrxrCockpitPresentation?>(null)
     var inProgress by mutableStateOf(false)
-        private set
+        internal set
 
     val isAvailable: Boolean get() = captureWindow() != null
 
