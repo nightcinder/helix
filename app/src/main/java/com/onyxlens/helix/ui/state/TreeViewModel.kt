@@ -18,6 +18,7 @@ import com.onyxlens.helix.ui.tree.ContentTab
 import com.onyxlens.helix.ui.tree.TabKind
 import com.onyxlens.helix.ui.tree.TabsState
 import com.onyxlens.helix.ui.tree.mergeMessage
+import com.onyxlens.helix.ui.tree.streamSubject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,10 +48,14 @@ sealed interface StreamSurface {
     data object InTab : StreamSurface
 
     /** XR Full Space: the stream is in its own spatial panel; [tabId] owns that surface. */
-    data class FullSpacePanel(val tabId: String?) : StreamSurface
+    data class FullSpacePanel(val tabId: String?, val subject: String? = null) : StreamSurface
 
     /** Home Space/desktop: the stream is in its own detached window; [tabId] owns it. */
-    data class DetachedWindow(val windowId: Long, val tabId: String?) : StreamSurface
+    data class DetachedWindow(
+        val windowId: Long,
+        val tabId: String?,
+        val subject: String? = null,
+    ) : StreamSurface
 }
 
 /** True when [tabId] is the stream tab that owns the non-tab surface, so only that tab shows the popped state. */
@@ -67,16 +72,23 @@ fun StreamSurface.ownerTabId(): String? = when (this) {
     is StreamSurface.DetachedWindow -> tabId
 }
 
+/** The PC name of the stream on this surface, kept even after its tab closes. */
+fun StreamSurface.ownerSubject(): String? = when (this) {
+    StreamSurface.InTab -> null
+    is StreamSurface.FullSpacePanel -> subject
+    is StreamSurface.DetachedWindow -> subject
+}
+
 /** Gives a stream tab ownership when none is set or the old owner tab is no longer open. */
-private fun StreamSurface.adoptStreamTab(tabId: String, tabs: TabsState): StreamSurface = when (this) {
+private fun StreamSurface.adoptStreamTab(tabId: String, subject: String, tabs: TabsState): StreamSurface = when (this) {
     StreamSurface.InTab -> this
     is StreamSurface.FullSpacePanel -> if (this.tabId == null || tabs.tabs.none { it.id == this.tabId }) {
-        copy(tabId = tabId)
+        copy(tabId = tabId, subject = subject)
     } else {
         this
     }
     is StreamSurface.DetachedWindow -> if (this.tabId == null || tabs.tabs.none { it.id == this.tabId }) {
-        copy(tabId = tabId)
+        copy(tabId = tabId, subject = subject)
     } else {
         this
     }
@@ -279,7 +291,7 @@ class TreeViewModel(
         _uiState.update { state ->
             val tabs = state.tabs.open(tab)
             val surface = if (tab.kind == TabKind.STREAM) {
-                state.streamSurface.adoptStreamTab(tab.id, tabs)
+                state.streamSurface.adoptStreamTab(tab.id, tab.streamSubject(), tabs)
             } else {
                 state.streamSurface
             }
@@ -367,23 +379,23 @@ class TreeViewModel(
     }
 
     /** Opens the stream in its own Home Space detached window [windowId], owned by [tabId]. */
-    fun detachStream(windowId: Long, tabId: String?) {
+    fun detachStream(windowId: Long, tabId: String?, subject: String? = null) {
         _uiState.update { state ->
             if (state.streamSurface is StreamSurface.DetachedWindow) {
                 state
             } else {
-                state.copy(streamSurface = StreamSurface.DetachedWindow(windowId, tabId))
+                state.copy(streamSurface = StreamSurface.DetachedWindow(windowId, tabId, subject))
             }
         }
     }
 
     /** Pops the stream out into its own XR Full Space panel, owned by [tabId]. */
-    fun popOutStream(tabId: String?) {
+    fun popOutStream(tabId: String?, subject: String? = null) {
         _uiState.update { state ->
             if (state.streamSurface is StreamSurface.DetachedWindow) {
                 state
             } else {
-                state.copy(streamSurface = StreamSurface.FullSpacePanel(tabId))
+                state.copy(streamSurface = StreamSurface.FullSpacePanel(tabId, subject))
             }
         }
     }

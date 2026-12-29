@@ -871,6 +871,20 @@ class TreeRedesignTest {
     }
 
     @Test
+    fun detachedStreamPlaceholder_namesOwner_onAnotherPcsStreamTab() {
+        show(renderDetachedWindow = true, beforeShow = {
+            it.tree.openTab(core.streamTab())
+            it.tree.openTab(desktop.streamTab())
+        })
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Select Stream · core").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("desktop is in its own window").assertExists()
+        composeRule.onNodeWithText("core is in its own window").assertDoesNotExist()
+    }
+
+    @Test
     fun staleCloseSignal_doesNotClearNewerDetachedWindow() {
         val s = show(beforeShow = {
             it.tree.openTab(desktop.streamTab())

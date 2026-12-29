@@ -533,11 +533,11 @@ fun HelixTreeApp(
             is StreamSurface.DetachedWindow -> DetachedStreamWindow.requestClose(surface.windowId)
             is StreamSurface.FullSpacePanel -> treeViewModel.dockStream()
             StreamSurface.InTab -> if (inFullSpace) {
-                treeViewModel.popOutStream(tab.id)
+                treeViewModel.popOutStream(tab.id, tab.streamSubject())
             } else {
                 val windowId = DetachedStreamWindow.newWindowId()
                 DetachedStreamWindow.expect(windowId)
-                treeViewModel.detachStream(windowId, tab.id)
+                treeViewModel.detachStream(windowId, tab.id, tab.streamSubject())
                 onDetachWindow(DetachedPanelActivity.PANEL_STREAM)
             }
         }
@@ -651,11 +651,11 @@ fun HelixTreeApp(
             onDetach = { panelId ->
                 if (panelId == DetachedPanelActivity.PANEL_STREAM && !inFullSpace) {
                     if (treeViewModel.uiState.value.streamSurface == StreamSurface.InTab) {
-                        val owner = effectiveTabs.active?.takeIf { it.kind == TabKind.STREAM }?.id
-                            ?: effectiveTabs.tabs.firstOrNull { it.kind == TabKind.STREAM }?.id
+                        val ownerTab = effectiveTabs.active?.takeIf { it.kind == TabKind.STREAM }
+                            ?: effectiveTabs.tabs.firstOrNull { it.kind == TabKind.STREAM }
                         val windowId = DetachedStreamWindow.newWindowId()
                         DetachedStreamWindow.expect(windowId)
-                        treeViewModel.detachStream(windowId, owner)
+                        treeViewModel.detachStream(windowId, ownerTab?.id, ownerTab?.streamSubject())
                         onDetachWindow(panelId)
                     }
                 } else {

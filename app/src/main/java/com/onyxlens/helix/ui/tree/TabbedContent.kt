@@ -105,8 +105,9 @@ import com.onyxlens.helix.ui.state.FileEdit
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.StreamSurface
-import com.onyxlens.helix.ui.state.ownerTabId
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.ownerSubject
+import com.onyxlens.helix.ui.state.ownerTabId
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
@@ -549,14 +550,16 @@ private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
     val surface = env.treeState.streamSurface
     val popped = surface != StreamSurface.InTab
     if (popOut != null && popped) {
-        val owner = env.treeState.tabs.tabs.firstOrNull { it.id == surface.ownerTabId() } ?: tab
+        val ownerSubject = surface.ownerSubject()
+            ?: env.treeState.tabs.tabs.firstOrNull { it.id == surface.ownerTabId() }?.streamSubject()
+            ?: tab.streamSubject()
         Column(
             Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                "${owner.streamSubject()} is in its own window",
+                "$ownerSubject is in its own window",
                 style = MaterialTheme.typography.titleLarge,
                 color = HelixText,
                 textAlign = TextAlign.Center,
@@ -574,7 +577,7 @@ private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
     }
 }
 
-private fun ContentTab.streamSubject(): String = title.substringAfter(" · ", title)
+internal fun ContentTab.streamSubject(): String = title.substringAfter(" · ", title)
 
 @Composable
 private fun FilesTabContent(tab: ContentTab, env: TabEnv) {
