@@ -25,11 +25,15 @@ import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.DetachedStreamWindow
 import com.onyxlens.helix.ui.state.DetachedWindowIdAllocator
+import com.onyxlens.helix.ui.state.DetachedWindowIdStore
+import com.onyxlens.helix.ui.state.InMemoryDetachedWindowIdStore
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -202,6 +206,65 @@ class DetachedStreamWindowTest {
     }
 
     @Test
+    fun durableHighWaterMark_carriesAcrossProcesses_soNewIdsNeverCollide() {
+        val store = InMemoryDetachedWindowIdStore()
+        val firstProcess = DetachedWindowIdAllocator(store)
+        val first = firstProcess.newId()
+        val highestFirstProcess = firstProcess.newId()
+        assertEquals(first + 1, highestFirstProcess)
+
+        val secondProcess = DetachedWindowIdAllocator(store)
+        val firstOfSecondProcess = secondProcess.newId()
+        assertTrue(firstOfSecondProcess > highestFirstProcess)
+        assertTrue(secondProcess.newId() > firstOfSecondProcess)
+    }
+
+    @Test
+    fun freshAllocator_allocatesBeforeRestoredAttach_soIdsStayDistinct() {
+        val store = InMemoryDetachedWindowIdStore()
+        val previousProcess = DetachedWindowIdAllocator(store)
+        val savedId = previousProcess.newId()
+        previousProcess.expect(savedId)
+        assertEquals(savedId, previousProcess.attach())
+
+        val freshProcess = DetachedWindowIdAllocator(store)
+        val freshId = freshProcess.newId()
+        freshProcess.expect(freshId)
+        assertNotEquals(savedId, freshId)
+        assertTrue(freshId > savedId)
+        assertEquals(savedId, freshProcess.attach(savedWindowId = savedId))
+        assertEquals(freshId, freshProcess.attach())
+    }
+
+    @Test
+    fun freshAllocator_restoresBeforeFreshAllocation_soIdsStayDistinct() {
+        val store = InMemoryDetachedWindowIdStore()
+        val savedId = DetachedWindowIdAllocator(store).newId()
+
+        val freshProcess = DetachedWindowIdAllocator(store)
+        assertEquals(savedId, freshProcess.attach(savedWindowId = savedId))
+        val freshId = freshProcess.newId()
+        freshProcess.expect(freshId)
+        assertNotEquals(savedId, freshId)
+        assertTrue(freshId > savedId)
+        assertEquals(freshId, freshProcess.attach())
+    }
+
+    @Test
+    fun persistFailure_handsOutNoNewId_andRefusesUnpersistedRestoredId() {
+        val failing = object : DetachedWindowIdStore {
+            override fun readHighWaterMark(): Long = 0L
+
+            override fun writeHighWaterMark(value: Long) {
+                throw IllegalStateException("disk full")
+            }
+        }
+        val allocator = DetachedWindowIdAllocator(failing)
+        assertThrows(IllegalStateException::class.java) { allocator.newId() }
+        assertThrows(IllegalStateException::class.java) { allocator.attach(savedWindowId = RESTORED_ID) }
+    }
+
+    @Test
     fun handledCloseRequest_doesNotReaskAfterRecreation_untilNextRequest() {
         val settings = unsavedSettings()
         val windowId = DetachedStreamWindow.newWindowId()
@@ -274,6 +337,92 @@ class DetachedStreamWindowTest {
         composeRule.waitForIdle()
         assertNull(settings.question)
         composeRule.onNodeWithText("Leave without saving?").assertDoesNotExist()
+    }
+
+    @Test
+    fun recreationWhileLeaveQuestionOpen_keepsDraft_andDoesNotReopenByItself() {
+        val settings = unsavedSettings()
+        val windowId = DetachedStreamWindow.newWindowId()
+        var finished = 0
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            HelixTheme {
+                Column {
+                    DetachedStreamCloseGuard(settings, windowId) { finished++ }
+                    if (settings.isOpen) SettingsPanel(dashboard, stream, settings)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(windowId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+
+        // Recreated before the user answers: the request stays recorded, the draft and window stay, and the
+        // question does not reopen by itself.
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertDoesNotExist()
+        assertTrue(settings.isOpen)
+        assertEquals(TYPED, settings.draft(SettingsField.TERMIX))
+        assertEquals(0, finished)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(windowId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        assertEquals(TYPED, settings.draft(SettingsField.TERMIX))
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun processDeath_clearsPendingRequest_andSavedHandledSequenceDoesNotBlockNewRequest() {
+        val store = InMemoryDetachedWindowIdStore()
+        DetachedStreamWindow.installStore(store)
+        val settings = unsavedSettings()
+        val windowId = DetachedStreamWindow.newWindowId()
+        var finished = 0
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            HelixTheme {
+                Column {
+                    DetachedStreamCloseGuard(settings, windowId) { finished++ }
+                    if (settings.isOpen) SettingsPanel(dashboard, stream, settings)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(windowId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+
+        // Process death drops the in-memory request flow and allocator state; only the saved instance state and the
+        // durable mark carry over.
+        composeRule.runOnIdle { DetachedStreamWindow.installStore(store) }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertDoesNotExist()
+        assertTrue(settings.isOpen)
+        assertEquals(TYPED, settings.draft(SettingsField.TERMIX))
+        assertEquals(0, finished)
+
+        // The new process's main window issues a new request for the restored window; the saved handled sequence
+        // does not block it.
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(windowId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        composeRule.onNodeWithText("Leave").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, finished)
     }
 
     @Test

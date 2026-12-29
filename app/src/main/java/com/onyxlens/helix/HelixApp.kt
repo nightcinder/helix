@@ -2,6 +2,8 @@ package com.onyxlens.helix
 
 import android.app.Application
 import com.google.crypto.tink.aead.AeadConfig
+import com.onyxlens.helix.ui.state.DetachedStreamWindow
+import com.onyxlens.helix.ui.state.SharedPreferencesDetachedWindowIdStore
 import java.security.GeneralSecurityException
 
 /**
@@ -24,6 +26,7 @@ class HelixApp : Application(), ContainerProvider {
 
     override fun onCreate() {
         super.onCreate()
+        DetachedStreamWindow.installStore(SharedPreferencesDetachedWindowIdStore(this))
         initializeCryptoPrimitives()
     }
 

@@ -128,18 +128,20 @@ data class TreeUiState(
 }
 
 /**
- * Allocates detached stream window ids inside one process. A restored id (from saved instance state) moves the
- * allocator forward, so the next new id never collides with a window that was restored after process death.
+ * Allocates detached stream window ids from a durable high-water mark that survives process death. Every restored
+ * attach also raises the persisted mark, so a fresh process cannot allocate an id below a restored window's id.
  */
-internal class DetachedWindowIdAllocator {
-    private var lastId = 0L
+internal class DetachedWindowIdAllocator(
+    private val store: DetachedWindowIdStore = InMemoryDetachedWindowIdStore(),
+) {
     private var expectedId: Long? = null
 
-    /** Allocates a fresh id for one detached stream window. */
+    /** Allocates a fresh id above the persisted mark, raising the mark before returning it. */
     @Synchronized
     fun newId(): Long {
-        lastId += 1
-        return lastId
+        val id = store.readHighWaterMark() + 1
+        store.writeHighWaterMark(id)
+        return id
     }
 
     /** Records the id of the window the main window launches next. */
@@ -149,20 +151,24 @@ internal class DetachedWindowIdAllocator {
     }
 
     /**
-     * Claims the expected launch id, a fresh one without it, or the saved id after recreation. A saved id moves the
-     * allocator past it; one matching the pending expectation clears that expectation so the next launch gets a
-     * fresh id instead of a duplicate.
+     * Claims the expected launch id, a fresh one without it, or the saved id after recreation. A saved id raises the
+     * persisted mark past it; one matching the pending expectation clears that expectation so the next launch gets
+     * a fresh id instead of a duplicate.
      */
     @Synchronized
     fun attach(savedWindowId: Long? = null): Long {
         if (savedWindowId != null) {
-            lastId = maxOf(lastId, savedWindowId)
+            raiseHighWaterMarkTo(savedWindowId)
             if (expectedId == savedWindowId) expectedId = null
             return savedWindowId
         }
-        val id = expectedId ?: newId()
+        val id = expectedId
         expectedId = null
-        return id
+        return id ?: newId()
+    }
+
+    private fun raiseHighWaterMarkTo(id: Long) {
+        if (id > store.readHighWaterMark()) store.writeHighWaterMark(id)
     }
 }
 
@@ -170,7 +176,8 @@ internal class DetachedWindowIdAllocator {
  * Bridges the main Tree window and the Home Space detached stream window, which is a separate Activity in the
  * same process. The main window allocates a fresh window id for each detached stream window; close requests
  * carry that id and the detached window answers them through its own settings guard. A close report carries the
- * id too, so a late report from an older window never clears a newer detached state.
+ * id too, so a late report from an older window never clears a newer detached state. Ids and close-request
+ * sequences share one durable high-water mark, so both stay past everything earlier processes saved.
  */
 object DetachedStreamWindow {
     /** A detached window has actually finished. */
@@ -185,8 +192,18 @@ object DetachedStreamWindow {
     private val _closeRequests = MutableStateFlow(CloseRequest(0L, 0L))
     val closeRequests: StateFlow<CloseRequest> = _closeRequests.asStateFlow()
 
-    private val windowIds = DetachedWindowIdAllocator()
-    private var lastRequest = 0L
+    private var windowIds = DetachedWindowIdAllocator()
+
+    /**
+     * Installs the durable store and starts with empty in-memory state. Called once from `HelixApp.onCreate` and
+     * again by tests that model a fresh process over the same persisted store.
+     */
+    @Synchronized
+    internal fun installStore(store: DetachedWindowIdStore) {
+        windowIds = DetachedWindowIdAllocator(store)
+        _closed.value = Closed(0L)
+        _closeRequests.value = CloseRequest(0L, 0L)
+    }
 
     /** Allocates a fresh id for one detached stream window. */
     fun newWindowId(): Long = windowIds.newId()
@@ -200,8 +217,7 @@ object DetachedStreamWindow {
     /** Asks the detached window [windowId] to close through its settings guard. */
     @Synchronized
     fun requestClose(windowId: Long) {
-        lastRequest += 1
-        _closeRequests.value = CloseRequest(windowId, lastRequest)
+        _closeRequests.value = CloseRequest(windowId, windowIds.newId())
     }
 
     /** The detached window reports that it has actually finished. */

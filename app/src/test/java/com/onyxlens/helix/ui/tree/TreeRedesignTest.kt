@@ -86,6 +86,7 @@ import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.DetachedStreamWindow
+import com.onyxlens.helix.ui.state.InMemoryDetachedWindowIdStore
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamSurface
@@ -97,6 +98,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -933,6 +935,88 @@ class TreeRedesignTest {
         assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
 
         composeRule.runOnIdle { DetachedStreamWindow.requestClose(restoredId) }
+        composeRule.waitForIdle()
+        assertNull(s.detachedSettings.question)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(freshId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, s.detachedSettings.question)
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+    }
+
+    @Test
+    fun freshProcessAllocatesBeforeRestoredAttach_keepsTreeWindowIdsDistinct() {
+        val store = InMemoryDetachedWindowIdStore()
+        DetachedStreamWindow.installStore(store)
+        val savedId = DetachedStreamWindow.newWindowId()
+        DetachedStreamWindow.expect(savedId)
+        assertEquals(savedId, DetachedStreamWindow.attach())
+
+        // Fresh process: only the durable high-water mark survives.
+        DetachedStreamWindow.installStore(store)
+        val s = show(
+            renderDetachedWindow = true,
+            detachedSettingsBefore = { it.typeUnsaved() },
+            beforeShow = { it.tree.openTab(desktop.streamTab()) },
+        )
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        val freshId = s.windows.single()
+        assertNotEquals(savedId, freshId)
+        assertTrue(freshId > savedId)
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+
+        // The restored old task opens last and keeps its saved id.
+        assertEquals(savedId, DetachedStreamWindow.attach(savedWindowId = savedId))
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+
+        composeRule.runOnIdle { DetachedStreamWindow.closed(savedId) }
+        composeRule.waitForIdle()
+        assertTrue(s.tree.uiState.value.streamDetached)
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(savedId) }
+        composeRule.waitForIdle()
+        assertNull(s.detachedSettings.question)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(freshId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, s.detachedSettings.question)
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+    }
+
+    @Test
+    fun freshProcessRestoresBeforeFreshAllocation_keepsTreeWindowIdsDistinct() {
+        val store = InMemoryDetachedWindowIdStore()
+        DetachedStreamWindow.installStore(store)
+        val savedId = DetachedStreamWindow.newWindowId()
+        DetachedStreamWindow.expect(savedId)
+        assertEquals(savedId, DetachedStreamWindow.attach())
+
+        DetachedStreamWindow.installStore(store)
+        assertEquals(savedId, DetachedStreamWindow.attach(savedWindowId = savedId))
+        val s = show(
+            renderDetachedWindow = true,
+            detachedSettingsBefore = { it.typeUnsaved() },
+            beforeShow = { it.tree.openTab(desktop.streamTab()) },
+        )
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        val freshId = s.windows.single()
+        assertNotEquals(savedId, freshId)
+        assertTrue(freshId > savedId)
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+
+        composeRule.runOnIdle { DetachedStreamWindow.closed(savedId) }
+        composeRule.waitForIdle()
+        assertTrue(s.tree.uiState.value.streamDetached)
+        assertEquals(freshId, s.tree.uiState.value.detachedStreamWindowId)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(savedId) }
         composeRule.waitForIdle()
         assertNull(s.detachedSettings.question)
 
