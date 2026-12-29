@@ -148,7 +148,11 @@ internal class DetachedWindowIdAllocator {
         expectedId = windowId
     }
 
-    /** Claims the expected launch id, a fresh one without it, or the saved id after recreation. */
+    /**
+     * Claims the expected launch id, a fresh one without it, or the saved id after recreation. A saved id moves the
+     * allocator past it; one matching the pending expectation clears that expectation so the next launch gets a
+     * fresh id instead of a duplicate.
+     */
     @Synchronized
     fun attach(savedWindowId: Long? = null): Long {
         if (savedWindowId != null) {

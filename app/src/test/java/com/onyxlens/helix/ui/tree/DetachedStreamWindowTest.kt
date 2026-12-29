@@ -276,6 +276,34 @@ class DetachedStreamWindowTest {
         composeRule.onNodeWithText("Leave without saving?").assertDoesNotExist()
     }
 
+    @Test
+    fun restoredWindowGuard_ignoresFreshWindowRequest_beforeAndAfterHandlingItsOwn() {
+        val settings = unsavedSettings()
+        val restoredId = DetachedStreamWindow.newWindowId() + 100L
+        DetachedStreamWindow.attach(savedWindowId = restoredId)
+        val freshId = DetachedStreamWindow.newWindowId()
+        assertTrue(freshId > restoredId)
+        var finished = 0
+        showGuardAndSettings(settings, restoredId) { finished++ }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(freshId) }
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        assertEquals(0, finished)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(restoredId) }
+        composeRule.waitForIdle()
+        assertEquals(SettingsQuestion.LEAVE, settings.question)
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(freshId) }
+        composeRule.waitForIdle()
+        assertNull(settings.question)
+        assertEquals(0, finished)
+    }
+
     private fun unsavedSettings(): SettingsState = SettingsState().apply {
         open(SettingsSection.SERVERS)
         type(SettingsField.TERMIX, TYPED, saved = SAVED)
