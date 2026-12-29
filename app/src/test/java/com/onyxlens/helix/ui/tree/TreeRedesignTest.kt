@@ -388,6 +388,24 @@ class TreeRedesignTest {
     }
 
     @Test
+    fun phoneMenu_hasNoDeadFullSpaceActions() {
+        show()
+        openMenu()
+        composeRule.onNodeWithText("Refresh everything").assertExists()
+        composeRule.onNodeWithText("Hide the tree").assertExists()
+        composeRule.onNodeWithText("Switch to Full Space").assertDoesNotExist()
+        composeRule.onNodeWithText("Recenter").assertDoesNotExist()
+    }
+
+    @Test
+    fun androidXrHomeSpaceMenu_keepsTheFullSpaceActions() {
+        show(xrPresent = true)
+        openMenu()
+        composeRule.onNodeWithText("Switch to Full Space").assertExists()
+        composeRule.onNodeWithText("Recenter").assertExists()
+    }
+
+    @Test
     fun fullSpaceMenu_showsThePanelToggles_andSwitchesBackToHomeSpace() {
         var detaches = mutableListOf<String>()
         var homeRequests = 0
@@ -407,6 +425,7 @@ class TreeRedesignTest {
                         alertCount = 0,
                         onAlerts = {},
                         inFullSpace = true,
+                        isXr = true,
                         treeVisible = true,
                         tabsVisible = true,
                         canDetach = false,
@@ -815,7 +834,7 @@ class TreeRedesignTest {
             )
             it.clipboard._state.value = ClipboardSyncState(
                 lastSource = ClipboardSource.HOST_REMOTE,
-                lastSyncEpochMs = 5L,
+                lastSyncEpochMs = System.currentTimeMillis(),
             )
         })
         composeRule.onNodeWithText("Keys").performClick()

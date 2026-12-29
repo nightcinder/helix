@@ -59,6 +59,7 @@ class TreeTopBarNarrowTest {
                             alertCount = 2,
                             onAlerts = { alerts++ },
                             inFullSpace = true,
+                            isXr = true,
                             treeVisible = true,
                             tabsVisible = true,
                             canDetach = false,

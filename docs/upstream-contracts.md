@@ -220,7 +220,7 @@ From `gradle/libs.versions.toml`:
 | --- | --- |
 | `MainActivity.kt` | `requestFullSpace`, `requestHomeSpace`, `SpaceRequestResult` |
 | `ui/spatial/AndroidXrCockpitScreen.kt` | `Subspace`, `SpatialPanel`, `SpatialActivityPanel`, `SpatialExternalSurface`, `StereoMode`, `Orbiter`, `OrbiterDefaults`, `OrbiterPosition`, layout modifiers (`movable`, `resizable`, `offset`, `rotate`, `width`, `height`) |
-| `ui/tree/HelixTreeApp.kt` | `Subspace`, `SpatialPanel`, `Orbiter`, layout modifiers |
+| `ui/tree/HelixTreeApp.kt` | `Subspace`, `SpatialPanel`, layout modifiers |
 | `ui/panels/PanelsHost.kt`, `ui/dashboard/DashboardScreen.kt`, `AndroidXrCockpitScreen.kt`, `HelixTreeApp.kt` | `LocalSpatialCapabilities` (Full Space vs Home Space) |
 
 ### How it breaks

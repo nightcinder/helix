@@ -51,8 +51,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Tree Full Space with the Settings tab open. The Tree panel's banner is faked here the way the layout composes it:
- * only with the Tree panel, never when that panel is hidden.
+ * Tree Full Space with the Settings tab open. Banners are faked here the way FullSpaceLayout composes them: in the
+ * Tree panel while it is visible, or in the tabs panel once the Tree panel is hidden.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w1200dp-h900dp")
@@ -110,11 +110,15 @@ class TreeFullSpaceSettingsErrorTest {
                     settingsProblemInBanner = treeProblemBannerOnScreen(
                         inFullSpace = true,
                         treeVisible = treePanelShown,
+                        tabsVisible = true,
                     ),
                 )
                 Column(Modifier.fillMaxSize()) {
                     if (treePanelShown) dashState.errorMessage?.let { Text(it) }
-                    wiring.tabsPane(Modifier.weight(1f).fillMaxWidth(), null)
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        if (!treePanelShown) dashState.errorMessage?.let { Text(it) }
+                        wiring.tabsPane(Modifier.weight(1f).fillMaxWidth(), null)
+                    }
                 }
             }
         }
@@ -137,11 +141,12 @@ class TreeFullSpaceSettingsErrorTest {
     }
 
     @Test
-    fun outsideFullSpace_theBannerStillShowsTheProblemWhenTheTreeStateIsHidden() {
-        assertTrue(treeProblemBannerOnScreen(inFullSpace = false, treeVisible = false))
-        assertTrue(treeProblemBannerOnScreen(inFullSpace = false, treeVisible = true))
-        assertFalse(treeProblemBannerOnScreen(inFullSpace = true, treeVisible = false))
-        assertTrue(treeProblemBannerOnScreen(inFullSpace = true, treeVisible = true))
+    fun theBannerOnScreenCheckMatchesTheRealLayouts() {
+        assertTrue(treeProblemBannerOnScreen(inFullSpace = false, treeVisible = false, tabsVisible = false))
+        assertTrue(treeProblemBannerOnScreen(inFullSpace = false, treeVisible = true, tabsVisible = true))
+        assertTrue(treeProblemBannerOnScreen(inFullSpace = true, treeVisible = true, tabsVisible = false))
+        assertTrue(treeProblemBannerOnScreen(inFullSpace = true, treeVisible = false, tabsVisible = true))
+        assertFalse(treeProblemBannerOnScreen(inFullSpace = true, treeVisible = false, tabsVisible = false))
     }
 
     @Test
@@ -159,10 +164,7 @@ class TreeFullSpaceSettingsErrorTest {
         openServers()
         failSave()
         composeRule.onAllNodesWithText(SAVE_ERROR).assertCountEquals(1)
-        composeRule.onNodeWithContentDescription("Dismiss error").assertExists()
-        composeRule.onNodeWithContentDescription("Dismiss error").performClick()
-        composeRule.waitForIdle()
-        composeRule.onAllNodesWithText(SAVE_ERROR).assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Dismiss error").assertDoesNotExist()
     }
 
     @Test
@@ -174,6 +176,7 @@ class TreeFullSpaceSettingsErrorTest {
         composeRule.onNodeWithText("Refresh session").performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("no answer").assertCountEquals(1)
+        composeRule.onNodeWithContentDescription("Dismiss error").assertDoesNotExist()
     }
 
     @Test
@@ -187,7 +190,7 @@ class TreeFullSpaceSettingsErrorTest {
         composeRule.runOnIdle { treePanelShown = false }
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText(SAVE_ERROR).assertCountEquals(1)
-        composeRule.onNodeWithContentDescription("Dismiss error").assertExists()
+        composeRule.onNodeWithContentDescription("Dismiss error").assertDoesNotExist()
 
         composeRule.runOnIdle { treePanelShown = true }
         composeRule.waitForIdle()
