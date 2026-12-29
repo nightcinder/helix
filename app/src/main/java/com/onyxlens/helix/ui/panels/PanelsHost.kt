@@ -463,11 +463,12 @@ private fun CockpitPages(
                     DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
                     MediaArea(
                         host = mediaHost,
-                        // Video needs Full Space.
+                        // Media covers the panel here, so its video plays in place with no other place to enlarge to.
                         state = EmbeddedMediaState(
                             placement = MediaPlacement.COMPACT,
-                            hasVideo = false,
-                            canPlayVideo = false,
+                            hasVideo = mediaHost.hasVideo(),
+                            canPlayVideo = true,
+                            canResize = false,
                             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
                             onToggleExpand = {},
                         ),

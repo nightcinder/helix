@@ -106,6 +106,7 @@ display, then the text of the chip. If the icons alone are too wide, the tabs ge
 More menu holds: Detach > (Stream / Terminal / Workspace), Settings, Refresh homelab, Trackpad deck, Sign out.
 **Area tabs**: 48dp tall, label titleSmall; the selected fill slides between tabs (standard).
 Icon 20dp + label on XR; phone uses bottom nav instead.
+**Wing header**: each Full Space / glasses wing has a `HelixTabs` row of its slot choices (its own panel plus Media and Edge). The middle dock still toggles the wings on and off.
 **Status chip** (the only connection status): 48dp, no fill, 12dp icon + "host - state" label.
 Icon shape carries state: filled dot = streaming, spinner = connecting/pairing (warning),
 hollow dot = idle (onSurfaceVariant), triangle = error (error). Tap -> popover: host, app, LAN/WAN, transport,

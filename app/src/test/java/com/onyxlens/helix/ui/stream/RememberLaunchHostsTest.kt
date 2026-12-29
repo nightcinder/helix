@@ -54,8 +54,14 @@ class RememberLaunchHostsTest {
     val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val desk = TermixHost(id = 3, name = "desk", ip = "192.0.2.20", status = HostStatus.OFFLINE)
-    private val nas = TermixHost(id = 2, name = "nas", ip = "192.0.2.30", status = HostStatus.ONLINE)
+    private val desk = TermixHost(
+        id = 3,
+        name = "desk",
+        ip = "192.0.2.20",
+        status = HostStatus.OFFLINE,
+        os = "Windows 11",
+    )
+    private val nas = TermixHost(id = 2, name = "nas", ip = "192.0.2.30", status = HostStatus.ONLINE, os = "linux")
     private val repository = FakeHomelabRepository().apply {
         _hosts.value = listOf(desk, nas)
         _wolDevices.value = listOf(WolDevice(id = 9, hostId = 3, name = "desk"))
@@ -116,7 +122,8 @@ class RememberLaunchHostsTest {
         composeRule.setContent { HelixTheme { CenterPanel(stream, dashboard, monitoringViewModel = null) } }
         composeRule.waitForIdle()
         theStatusFollowsTermix()
-        composeRule.onNodeWithText("nas").assertIsDisplayed()
+        // A Linux host is not a Moonlight target and never appears in the middle panel's PC list.
+        composeRule.onNodeWithText("nas").assertDoesNotExist()
     }
 
     @Test

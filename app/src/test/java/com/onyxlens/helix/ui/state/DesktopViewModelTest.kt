@@ -268,4 +268,14 @@ class DesktopViewModelTest {
         assertTrue(vm.uiState.value.sessions.isEmpty())
         assertTrue(api.closes.contains("token-2"))
     }
+    @Test
+    fun openWithoutTakingMainArea_launchesForAWingPanel() = runTest(dispatcher) {
+        val vm = DesktopViewModel(api, factory, auth, closeScope)
+        vm.open(host, takeMainArea = false)
+        advanceUntilIdle()
+        assertEquals(listOf(4L), api.launches)
+        assertTrue(vm.uiState.value.session(4) is DesktopSession.Ready)
+        assertEquals(null, vm.uiState.value.activeHostId)
+    }
+
 }

@@ -12,7 +12,8 @@
     <string name="media_previous_page">Previous page</string>
     <string name="media_skip_sponsors">Skip sponsors</string>
     <string name="media_reload_youtube">Reload YouTube</string>
-    <string name="media_youtube_stopped">YouTube stopped. Press Reload.</string>
+    <string name="media_youtube_stopped">YouTube did not load.</string>
+    <string name="media_youtube_loading">Loading YouTube…</string>
     <string name="urxr_signed_out">Signed out on the phone. Sign in to Helix to use the glasses.</string>
     <item type="id" name="urxr_capture_surface_name" />
     <string name="urxr_capture_action">Capture</string>

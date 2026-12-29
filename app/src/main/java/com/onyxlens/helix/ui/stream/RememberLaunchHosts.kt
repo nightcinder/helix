@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import com.onyxlens.helix.core.model.HealthSummary
 import com.onyxlens.helix.core.model.HostStatus
+import com.onyxlens.helix.core.model.SiteConfig
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.model.WolDevice
 import com.onyxlens.helix.ui.cockpit.showWakeBolt
@@ -15,6 +16,7 @@ import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
+import com.onyxlens.helix.ui.workspace.canStreamFrom
 
 /** What the launch screen needs from Termix. */
 @Immutable
@@ -46,19 +48,31 @@ internal fun rememberLaunchHosts(
     }?.value.orEmpty()
     val showStream by rememberUpdatedState(onShowStream)
     return remember(streamViewModel, dashboardViewModel, slice, hostUpByKey, pickHere) {
+        val allHosts = slice.hosts.map { host ->
+            LaunchHost(host, resolveHostStatus(host, slice.health, hostUpByKey), canWake(host, slice.wolDevices))
+        }
         LaunchHosts(
-            hosts = slice.hosts.map { host ->
-                LaunchHost(host, resolveHostStatus(host, slice.health, hostUpByKey), canWake(host, slice.wolDevices))
-            },
+            hosts = allHosts,
             pickHere = pickHere,
             loading = slice.loading,
             failed = slice.failed,
             onRefresh = dashboardViewModel::refreshHomelabData,
             onWake = { host -> streamViewModel.wakeAndStart(host, dashboardViewModel.pcWaker) },
             onShowStream = { host -> showStream(host) },
+            pickable = allHosts.filter { isMoonlightHost(it.host) },
         )
     }
 }
+
+/**
+ * The Termix hosts that really are Moonlight PCs: a Windows machine or the configured stream host. Linux servers,
+ * root-tools entries and other Termix hosts never appear as moonlight targets.
+ */
+internal fun isMoonlightHost(host: TermixHost): Boolean =
+    canStreamFrom(host) || (SiteConfig.STREAM_HOST.isNotBlank() && host.ip == SiteConfig.STREAM_HOST)
+
+/** The Termix hosts that can be Moonlight targets, in their original order. */
+internal fun moonlightHosts(hosts: List<TermixHost>): List<TermixHost> = hosts.filter(::isMoonlightHost)
 
 /** True when Termix or the build knows how to wake [host]. */
 internal fun canWake(host: TermixHost, devices: List<WolDevice>): Boolean =

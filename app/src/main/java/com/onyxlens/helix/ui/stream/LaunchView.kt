@@ -21,6 +21,7 @@ data class LaunchHost(val host: TermixHost, val status: HostStatus, val canWake:
 /** The PCs as Termix knows them right now, and what can be done with them. */
 @Immutable
 data class LaunchHosts(
+    /** Every Termix host, with the status the rest of the app shows, for resolving the streaming PC. */
     val hosts: List<LaunchHost>,
     /** False where the layout picks the PC elsewhere, as Tree does. The launch screen offers no other PCs then. */
     val pickHere: Boolean,
@@ -32,9 +33,11 @@ data class LaunchHosts(
     val onWake: (TermixHost) -> Unit,
     /** Goes to the place of a PC that streams while another one is picked. */
     val onShowStream: (TermixHost) -> Unit,
+    /** The real Moonlight hosts to offer; null keeps [hosts] (tests and callers with pre-filtered lists). */
+    val pickable: List<LaunchHost>? = null,
 ) {
-    /** The PCs to pick from on the launch screen. */
-    val choices: List<LaunchHost> get() = if (pickHere) hosts else emptyList()
+    /** The PCs to pick from on the launch screen: only real Moonlight hosts, never every Termix host. */
+    val choices: List<LaunchHost> get() = if (pickHere) pickable ?: hosts else emptyList()
 }
 
 /** What a failed stream says. [technical] is the error itself, where the words above it explain little. */
@@ -164,7 +167,8 @@ private fun restingView(
     val aboutThisHost = session.targetHostIp == ui.config.hostIp
     val listsNothing = ui.appPicker.catalog?.apps?.isEmpty() == true && ui.appPicker.status in APPS_KNOWN
     return when {
-        name == null && hosts.hosts.isEmpty() -> LaunchView.NoHosts(hosts.loading, hosts.failed)
+        name == null && (hosts.hosts.isEmpty() || (hosts.pickHere && hosts.choices.isEmpty())) ->
+            LaunchView.NoHosts(hosts.loading, hosts.failed)
         name == null -> LaunchView.ChooseHost
         listsNothing -> LaunchView.NoApps(loading = ui.appPicker.status == AppListStatus.Loading)
         session.status == StreamConnectionStatus.Error && aboutThisHost -> failedView(ui, name, host)

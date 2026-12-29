@@ -166,11 +166,65 @@ class PanelNavStateTest {
         assertEquals(s, PanelNavState.fromSaveable(s.toSaveable()))
         val old = listOf(CockpitArea.WORKSPACE.ordinal, RightTab.METRICS.ordinal, LeftTab.SNIPPETS.ordinal, 0)
         assertEquals(s.copy(media = false), PanelNavState.fromSaveable(old))
+        val oldFive = listOf(CockpitArea.TERMINAL.ordinal, RightTab.ALERTS.ordinal, LeftTab.TERMINAL.ordinal, 1, 1)
+        val restored = PanelNavState.fromSaveable(oldFive)
+        assertEquals(CockpitArea.TERMINAL, restored?.area)
+        assertEquals(true, restored?.media)
+        assertEquals(WingSlot.DEFAULT, restored?.leftSlot)
+        assertEquals(WingSlot.DEFAULT, restored?.rightSlot)
         assertNull(PanelNavState.fromSaveable(listOf(9, 0, 0)))
         assertNull(PanelNavState.fromSaveable(listOf(0, 0, 9)))
         assertNull(PanelNavState.fromSaveable(listOf(0)))
         assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 9)))
         assertNull(PanelNavState.fromSaveable(listOf(0, 0, 0, 0, 0, 0)))
+    }
+
+    @Test
+    fun wingSlotsCanBeSwappedToMediaOrEdge_andOldOrUnknownSavesFallBack() {
+        val swapped = PanelNavState().selectLeftSlot(WingSlot.MEDIA).selectRightSlot(WingSlot.EDGE)
+        assertEquals(WingSlot.MEDIA, swapped.leftSlot)
+        assertEquals(WingSlot.EDGE, swapped.rightSlot)
+        assertEquals(swapped, PanelNavState.fromSaveable(swapped.toSaveable()))
+        // A slot ordinal this build does not know falls back to the default layout (null here).
+        val bad = swapped.toSaveable().toMutableList().also { it[5] = 99 }
+        assertNull(PanelNavState.fromSaveable(bad))
+        // Picking Media in the right wing takes it from the left wing, so the host is never drawn twice.
+        val exclusive = PanelNavState().selectLeftSlot(WingSlot.MEDIA).selectRightSlot(WingSlot.MEDIA)
+        assertEquals(WingSlot.DEFAULT, exclusive.leftSlot)
+        assertEquals(WingSlot.MEDIA, exclusive.rightSlot)
+        val edgeOnly = PanelNavState().selectLeftSlot(WingSlot.EDGE).selectRightSlot(WingSlot.EDGE)
+        assertEquals(WingSlot.DEFAULT, edgeOnly.leftSlot)
+        // Selecting the default right slot with House sets the House wing and resets to a wheel of options.
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        assertEquals(RightWing.HOUSE, house.rightWing)
+        assertTrue(PanelNavState().selectLeftSlot(WingSlot.MEDIA).mediaInWing)
+    }
+
+    @Test
+    fun wingHeadersOfferTheDefaultPlusMediaAndEdge() {
+        assertEquals(listOf("Terminal", "Media", "Edge"), leftWingChoices().map { it.label })
+        assertEquals(
+            listOf("Workspace", "House", "Media", "Edge"),
+            rightWingChoices(houseEnabled = true).map { it.label },
+        )
+        assertEquals(listOf("Workspace", "Media", "Edge"), rightWingChoices(houseEnabled = false).map { it.label })
+        val onEdge = PanelNavState().selectRightSlot(WingSlot.EDGE)
+        assertEquals("Edge", onEdge.rightWingChoice(houseEnabled = true).label)
+        val onHouse = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        assertEquals("House", onHouse.rightWingChoice(houseEnabled = true).label)
+        assertEquals("Media", PanelNavState(leftSlot = WingSlot.MEDIA).leftWingChoice().label)
+        assertEquals("Terminal", PanelNavState().leftWingChoice().label)
+    }
+
+    @Test
+    fun selectingATabOrAlertBringsBackTheWingsOwnPanel() {
+        val mediaLeft = PanelNavState().selectLeftSlot(WingSlot.MEDIA)
+        assertEquals(WingSlot.DEFAULT, mediaLeft.showTerminal().leftSlot)
+        val edgeRight = PanelNavState().selectRightSlot(WingSlot.EDGE)
+        val alerts = edgeRight.showAlerts()
+        assertEquals(WingSlot.DEFAULT, alerts.rightSlot)
+        assertEquals(RightWing.WORKSPACE, alerts.rightWing)
+        assertEquals(RightTab.ALERTS, alerts.rightTab)
     }
 
     @Test

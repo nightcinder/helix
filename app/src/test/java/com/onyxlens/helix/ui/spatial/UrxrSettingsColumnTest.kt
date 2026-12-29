@@ -57,16 +57,16 @@ class UrxrSettingsColumnTest {
     private val media = VideoHost()
     private val cursor = UrxrCursorController(onStreamInput = {}, onTerminalInput = {}, onTerminalSpecialKey = {})
 
-    private fun targetInTheRightColumn(): UrxrPointerTarget {
+    private fun targetAt(x: Float): UrxrPointerTarget {
         composeRule.waitForIdle()
         return composeRule.runOnUiThread {
-            cursor.moveTo(RIGHT_COLUMN_X, MIDDLE_Y)
+            cursor.moveTo(x, MIDDLE_Y)
             cursor.state.value.pointerTarget
         }
     }
 
     @Test
-    fun settingsInPlaceOfTheStream_getThePointer_andTheStreamGetsItBack() {
+    fun settingsBesideAStreamAndVideo_keepTheStreamPointer_andTakeTheRightColumn() {
         show()
         client._state.value = StreamConnectionState(
             status = StreamConnectionStatus.Connected,
@@ -74,13 +74,15 @@ class UrxrSettingsColumnTest {
         )
         composeRule.waitForIdle()
         media.playing = true
-        assertEquals("the video has the centre", UrxrPointerTarget.MOONLIGHT, targetInTheRightColumn())
+        // The video stays in its own panel while Moonlight keeps the centre.
+        assertEquals(UrxrPointerTarget.MOONLIGHT, targetAt(CENTER_COLUMN_X))
 
         composeRule.runOnUiThread { settings.open() }
-        assertEquals(UrxrPointerTarget.HELIX_UI, targetInTheRightColumn())
+        assertEquals(UrxrPointerTarget.MOONLIGHT, targetAt(CENTER_COLUMN_X))
+        assertEquals(UrxrPointerTarget.HELIX_UI, targetAt(RIGHT_COLUMN_X))
 
         composeRule.runOnUiThread { settings.leave() }
-        assertEquals(UrxrPointerTarget.MOONLIGHT, targetInTheRightColumn())
+        assertEquals(UrxrPointerTarget.MOONLIGHT, targetAt(CENTER_COLUMN_X))
     }
 
     @Test
@@ -194,6 +196,7 @@ class UrxrSettingsColumnTest {
     }
 
     private companion object {
+        const val CENTER_COLUMN_X = 960f
         const val RIGHT_COLUMN_X = 1700f
         const val MIDDLE_Y = 540f
     }

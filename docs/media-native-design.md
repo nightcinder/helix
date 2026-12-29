@@ -11,6 +11,24 @@ Status 2026-12-25: how the Media panel works now. It takes the place of the slot
 - **Moves.** A YouTube view that changes places leaves the window. If its video was playing, Helix asks the page to play on once it is visible again. Plezy's player lives on: the Flutter engine stays attached to the Activity, and is detached, which ends the player, once no panel shows Plezy (`PlezyAttachment`).
 - **A closed Plezy video.** Its view is in the panel, not in the window's content view, so both player cores take it out of the parent it is in then (`PlezyEmbedding.removeVideo`).
 
+Status 2026-12-29: swappable wing panels, Media and Moonlight together, and Edge launch.
+
+- **Wing slots.** Full Space wings and the glasses columns have their own top bar (`WingHeader`, the shared
+  `HelixTabs`). The left wing offers Terminal, Media and Edge; the right wing offers Workspace, House (when on),
+  Media and Edge. Media and Edge are exclusive: selecting one in a wing returns the other wing to its default
+  content, so one host is never drawn twice. A saved slot this build does not know falls back to the default layout.
+- **Together with a stream.** A video that starts while a Moonlight stream runs no longer takes the centre; it
+  stays in its own panel or wing, and the compact slot hides Enlarge while the stream runs. Both keep running.
+- **YouTube in the small player.** The compact slot uses the same WebView host as the large one. A slow load shows
+  "Loading YouTube…", then a failure with the reason (error text, HTTP status, SSL, renderer or timeout) and Reload.
+- **Edge.** The host whose Selkies desktop is opened prefers a host named for Edge. The wing shows "Opening Edge
+  on <host>" then the desktop viewer, or a clear unavailable state when no host offers a desktop. Opening it in a
+  wing does not take the centre stream. Workspace's host detail has a labelled "Open desktop" button.
+- **Moonlight host list.** The launch screen offers only Moonlight-capable hosts (Windows or the configured stream
+  host). Other Termix hosts stay available for status lookup but never appear as PCs to pick.
+- **Unavailable slots.** A wing that selects Media or Edge and cannot show it says why instead of leaving an empty
+  panel.
+
 # Native media module: design and build plan
 
 Status: design only, no app code yet. Base: `main` at `b7dbe18` (cockpit redesign, unified Media slot).
