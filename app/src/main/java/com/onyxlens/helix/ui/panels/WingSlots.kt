@@ -147,7 +147,15 @@ private fun EdgeSession(host: TermixHost, viewModel: DesktopViewModel, modifier:
         if (viewModel.uiState.value.activeHostId == host.id) viewModel.deactivate()
         viewModel.open(host, takeMainArea = false)
     }
-    if (session != null && !activeInCentre) {
+    if (session != null && activeInCentre) {
+        SlotUnavailable(
+            title = "Desktop is open in the main area",
+            reason = "Close it there to open Edge in this wing.",
+            modifier = modifier,
+        )
+        return
+    }
+    if (session != null) {
         DesktopSessionContent(
             session = session,
             onClose = { viewModel.close(host.id) },

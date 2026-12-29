@@ -118,12 +118,17 @@ class WingSlotsTest {
         composeRule.runOnUiThread { vm.open(edgeHost) }
         composeRule.waitUntil(5_000) { api.launches.isNotEmpty() }
         assertEquals(7L, vm.uiState.value.activeHostId)
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             HelixTheme { SlotEdgePanel(dashboard, vm, Modifier.fillMaxSize()) }
         }
+        composeRule.onNodeWithText("Desktop is open in the main area").assertIsDisplayed()
+        composeRule.onNodeWithText("Launch Edge").assertDoesNotExist()
+        composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         assertNull(vm.uiState.value.activeHostId)
         assertEquals(1, api.launches.size)
+        composeRule.onNodeWithText("Desktop · msedge").assertIsDisplayed()
     }
 
     @Test
