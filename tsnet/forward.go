@@ -25,6 +25,7 @@ type forwarder struct {
 	cancel context.CancelFunc
 	socket io.Closer
 	wg     sync.WaitGroup
+	udp    *udpRelay // set for UDP relays; lets tests inspect flows and pins
 
 	refusedMu sync.Mutex
 	refusedAt time.Time
@@ -196,7 +197,9 @@ func startForwarder(d relayDialer, proto, listen, remote string, idle time.Durat
 			return nil, 0, err
 		}
 		f.socket = l
-		f.wg.Go(func() { f.serveUDP(d, l, remote, idle) })
+		r := newUDPRelay(f, l, idle)
+		f.udp = r
+		f.wg.Go(func() { r.serve(d, remote) })
 		return f, l.LocalAddr().(*net.UDPAddr).Port, nil
 	default:
 		cancel()
@@ -285,7 +288,8 @@ type udpFlow struct {
 	remote    net.Addr
 	remoteKey netip.AddrPort
 	last      time.Time
-	owner     ownSocket // the local socket this flow serves
+	owner     ownSocket // the app's original local socket, used to tell when it closed
+	pin       ownSocket // duplicate descriptor that keeps the port ours while the flow lingers
 }
 
 type udpRelay struct {
@@ -296,13 +300,20 @@ type udpRelay struct {
 	flows     map[netip.AddrPort]*udpFlow
 }
 
-const maxDatagram = 65535
+const (
+	maxDatagram      = 65535
+	udpPollInterval  = 250 * time.Millisecond
+	udpLingerTimeout = 3 * time.Second
+)
 
-func (f *forwarder) serveUDP(d relayDialer, listener *net.UDPConn, remote string, idle time.Duration) {
-	r := udpRelay{forwarder: f, listener: listener, idle: idle, flows: make(map[netip.AddrPort]*udpFlow)}
+func newUDPRelay(f *forwarder, listener *net.UDPConn, idle time.Duration) *udpRelay {
+	return &udpRelay{forwarder: f, listener: listener, idle: idle, flows: make(map[netip.AddrPort]*udpFlow)}
+}
+
+func (r *udpRelay) serve(d relayDialer, remote string) {
 	buf := make([]byte, maxDatagram)
 	for {
-		n, client, err := listener.ReadFromUDPAddrPort(buf)
+		n, client, err := r.listener.ReadFromUDPAddrPort(buf)
 		if err != nil {
 			return
 		}
@@ -312,14 +323,21 @@ func (f *forwarder) serveUDP(d relayDialer, listener *net.UDPConn, remote string
 	}
 }
 
-// openFlow returns client's flow while the socket it was opened for is still this app's.
+// openFlow returns client's flow while its pin still verifies the socket, even after the original fd is closed.
+// When the pin no longer verifies, the flow is retired so a new lookup can pin the current socket.
 func (r *udpRelay) openFlow(client netip.AddrPort) *udpFlow {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if flow := r.flows[client]; flow != nil && flow.owner.open() {
+	flow := r.flows[client]
+	if flow == nil {
+		return nil
+	}
+	if sendsFrom(flow.pin.fd, syscall.SOCK_DGRAM, client) {
 		flow.last = time.Now()
 		return flow
 	}
+	delete(r.flows, client)
+	flow.packet.Close()
 	return nil
 }
 
@@ -329,7 +347,7 @@ func (r *udpRelay) flow(d relayDialer, client netip.AddrPort, remote string) *ud
 	}
 	// A new source port, or one whose socket has closed: whoever sends from it now has to be this app.
 	// Looked up without the lock, which the replies of every other flow need.
-	owner, ok := findOwnSocket(syscall.SOCK_DGRAM, client, netip.AddrPort{})
+	owner, pin, ok := pinOwnSocket(syscall.SOCK_DGRAM, client)
 	if !ok {
 		r.forwarder.logRefusal("udp")
 		return nil
@@ -337,17 +355,20 @@ func (r *udpRelay) flow(d relayDialer, client netip.AddrPort, remote string) *ud
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if flow := r.flows[client]; flow != nil {
-		flow.owner, flow.last = owner, time.Now()
+		oldPin := flow.pin
+		flow.owner, flow.pin, flow.last = owner, pin, time.Now()
+		closePin(oldPin)
 		return flow
 	}
 	ctx, cancel := context.WithTimeout(r.forwarder.ctx, 2*time.Second)
 	defer cancel()
 	packet, peer, err := d.openPacket(ctx, remote)
 	if err != nil {
+		closePin(pin)
 		return nil
 	}
 	flow := &udpFlow{
-		packet: packet, remote: peer, remoteKey: udpAddrPort(peer), last: time.Now(), owner: owner,
+		packet: packet, remote: peer, remoteKey: udpAddrPort(peer), last: time.Now(), owner: owner, pin: pin,
 	}
 	r.flows[client] = flow
 	r.forwarder.wg.Go(func() { r.receive(client, flow) })
@@ -355,24 +376,60 @@ func (r *udpRelay) flow(d relayDialer, client netip.AddrPort, remote string) *ud
 }
 
 func (r *udpRelay) receive(client netip.AddrPort, flow *udpFlow) {
-	defer flow.packet.Close()
 	defer func() {
 		r.mu.Lock()
 		if r.flows[client] == flow {
 			delete(r.flows, client)
 		}
+		pin := flow.pin
+		flow.pin = ownSocket{}
+		closePin(pin)
 		r.mu.Unlock()
+		flow.packet.Close()
 	}()
 	stop := context.AfterFunc(r.forwarder.ctx, func() { flow.packet.Close() })
 	defer stop()
 	buf := make([]byte, maxDatagram)
+	lingering := false
+	var lingerLeft time.Duration
+	var lingerAt time.Time
+	// chargeLinger subtracts only time the reader could run, not time it spent waiting on r.mu while
+	// another client's openPacket dial stalled.
+	chargeLinger := func(now time.Time, waited time.Duration) bool {
+		if !lingering {
+			return false
+		}
+		if active := now.Sub(lingerAt) - waited; active > 0 {
+			lingerLeft -= active
+		}
+		lingerAt = now
+		return lingerLeft <= 0
+	}
+	startLinger := func(now time.Time) {
+		lingering = true
+		lingerLeft = udpLingerTimeout
+		lingerAt = now
+	}
 	for {
+		lockStart := time.Now()
 		r.mu.Lock()
-		deadline := flow.last.Add(r.idle)
-		if time.Until(deadline) <= 0 {
-			delete(r.flows, client)
+		waited := time.Since(lockStart)
+		now := time.Now()
+		if chargeLinger(now, waited) {
 			r.mu.Unlock()
 			return
+		}
+		idleDeadline := flow.last.Add(r.idle)
+		if !now.Before(idleDeadline) {
+			r.mu.Unlock()
+			return
+		}
+		if !flow.owner.open() && !lingering {
+			startLinger(now)
+		}
+		deadline := now.Add(udpPollInterval)
+		if idleDeadline.Before(deadline) {
+			deadline = idleDeadline
 		}
 		r.mu.Unlock()
 		if err := flow.packet.SetReadDeadline(deadline); err != nil {
@@ -385,20 +442,31 @@ func (r *udpRelay) receive(client netip.AddrPort, flow *udpFlow) {
 		if err != nil {
 			return
 		}
-		if udpAddrPort(sender) == flow.remoteKey {
-			r.mu.Lock()
-			open := flow.owner.open()
-			if open {
-				flow.last = time.Now()
+		lockStart = time.Now()
+		r.mu.Lock()
+		waited = time.Since(lockStart)
+		now = time.Now()
+		if chargeLinger(now, waited) {
+			r.mu.Unlock()
+			return
+		}
+		if !flow.owner.open() {
+			if !lingering {
+				startLinger(now)
 			}
 			r.mu.Unlock()
-			// The port may belong to another app once our socket is closed.
-			if !open {
-				continue
-			}
-			if _, err := r.listener.WriteToUDPAddrPort(buf[:n], client); err != nil {
-				return
-			}
+			// The pin keeps the port bound until the linger ends; the reply is dropped because the original
+			// descriptor is closed.
+			continue
+		}
+		if udpAddrPort(sender) != flow.remoteKey {
+			r.mu.Unlock()
+			continue
+		}
+		flow.last = now
+		r.mu.Unlock()
+		if _, err := r.listener.WriteToUDPAddrPort(buf[:n], client); err != nil {
+			return
 		}
 	}
 }

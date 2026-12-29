@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -324,5 +326,62 @@ func TestTCPForwardEphemeralPortSupportsConcurrentStreams(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		t.Error(err)
+	}
+}
+
+func TestUDPForwardDropsRepliesDuringLinger(t *testing.T) {
+	baseline := pinnedCount()
+	remote, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { remote.Close() })
+	f, port, err := startForwarder(loopbackDialer{}, "udp", "127.0.0.1:0", remote.LocalAddr().String(), 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.close)
+	client, err := net.Dial("udp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { client.Close() })
+	if _, err := client.Write([]byte("hi")); err != nil {
+		t.Fatal(err)
+	}
+	remote.SetReadDeadline(time.Now().Add(time.Second))
+	buf := make([]byte, 64)
+	if _, from, err := remote.ReadFromUDPAddrPort(buf); err != nil {
+		t.Fatal(err)
+	} else {
+		clientAddr := netip.MustParseAddrPort(client.LocalAddr().String())
+		waitUntil(t, time.Second, "flow", func() bool { return relayFlowOf(f, clientAddr) != nil })
+		pin, ok := relayFlowPin(f, clientAddr)
+		if !ok {
+			t.Fatal("missing pin")
+		}
+		client.Close()
+
+		// Reply from the home peer while the original app socket is closed.
+		time.Sleep(50 * time.Millisecond)
+		if _, err := remote.WriteToUDPAddrPort([]byte("secret"), from); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(500 * time.Millisecond)
+		if relayFlowOf(f, clientAddr) == nil {
+			t.Fatal("flow ended before the linger timeout")
+		}
+		n, _, err := syscall.Recvfrom(pin.fd, buf, syscall.MSG_DONTWAIT)
+		if err == nil {
+			t.Fatalf("reply delivered during linger: %q", buf[:n])
+		}
+		if err != syscall.EAGAIN && err != syscall.EWOULDBLOCK {
+			t.Fatalf("pin receive queue check: %v", err)
+		}
+		if !pinOpen(pin.fd) {
+			t.Fatal("pin closed during linger")
+		}
+		// Let the flow end so the global pin count returns to its baseline before the next test.
+		waitUntil(t, 5*time.Second, "linger end", func() bool { return pinnedCount() == baseline })
 	}
 }
