@@ -33,6 +33,7 @@ internal class SharedPreferencesDetachedWindowIdStore(context: Context) : Detach
 
     @SuppressLint("ApplySharedPref") // The mark must be on disk before the id is handed out, so apply() is too late.
     override fun writeHighWaterMark(value: Long) {
+        if (value <= readHighWaterMark()) return
         check(prefs.edit().putLong(KEY_HIGH_WATER_MARK, value).commit()) {
             "Could not persist detached window id high-water mark"
         }

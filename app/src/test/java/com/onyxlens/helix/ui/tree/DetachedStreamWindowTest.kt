@@ -27,6 +27,7 @@ import com.onyxlens.helix.ui.state.DetachedStreamWindow
 import com.onyxlens.helix.ui.state.DetachedWindowIdAllocator
 import com.onyxlens.helix.ui.state.DetachedWindowIdStore
 import com.onyxlens.helix.ui.state.InMemoryDetachedWindowIdStore
+import com.onyxlens.helix.ui.state.SharedPreferencesDetachedWindowIdStore
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.Assert.assertEquals
@@ -39,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** The detached stream window's own close paths go through its Settings Leave guard. */
@@ -248,6 +250,23 @@ class DetachedStreamWindowTest {
         assertNotEquals(savedId, freshId)
         assertTrue(freshId > savedId)
         assertEquals(freshId, freshProcess.attach())
+    }
+
+    @Test
+    fun sharedPreferencesStore_persistsMonotonicMarkAcrossStoreInstances() {
+        val context = RuntimeEnvironment.getApplication()
+        val firstAllocator = DetachedWindowIdAllocator(SharedPreferencesDetachedWindowIdStore(context))
+        val savedId = firstAllocator.newId()
+
+        val secondStore = SharedPreferencesDetachedWindowIdStore(context)
+        val secondAllocator = DetachedWindowIdAllocator(secondStore)
+        val freshId = secondAllocator.newId()
+        assertTrue(freshId > savedId)
+
+        secondStore.writeHighWaterMark(freshId - 1)
+        assertEquals(freshId, secondStore.readHighWaterMark())
+        assertEquals(savedId, secondAllocator.attach(savedWindowId = savedId))
+        assertTrue(secondAllocator.newId() > freshId)
     }
 
     @Test
