@@ -444,13 +444,13 @@ class UnsavedTextAuditTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Back to cockpit").assertExists()
+        composeRule.onNodeWithText("Exit").assertExists()
 
         back()
         assertEquals(0, exited)
         assertEquals(SettingsQuestion.LEAVE, sharedSettings.question)
         assertEquals(TYPED, sharedSettings.draft(SettingsField.TERMIX))
-        composeRule.onNodeWithText("Back to cockpit").assertExists()
+        composeRule.onNodeWithText("Exit").assertExists()
     }
 
     @Test

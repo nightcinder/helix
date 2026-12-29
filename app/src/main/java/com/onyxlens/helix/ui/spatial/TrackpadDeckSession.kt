@@ -6,10 +6,10 @@ import com.onyxlens.helix.ui.state.SpatialUiState
 /**
  * Which glasses attachment a dismissed trackpad deck belongs to.
  *
- * The phone being a trackpad is the normal state while the glasses are attached, but "Back to cockpit"
- * must stick: the owner backed out on purpose and a recomposition (or a stream state change) must not
- * flip the deck back on. Dismissal is therefore remembered against a *session key*, and the key only
- * changes on a new attach or a new glasses presentation, never on recomposition.
+ * The phone being a trackpad is the normal state while the glasses are attached, but the deck's Exit must stick:
+ * the owner backed out on purpose and a recomposition (or a stream state change) must not flip the deck back on.
+ * Dismissal is therefore remembered against a *session key*, and the key only changes on a new attach or a new
+ * glasses presentation, never on recomposition.
  */
 
 /** Stable identity of the glasses attachment, or null when no glasses backend is active. */

@@ -139,16 +139,21 @@ fun mediaPlacementState(
     )
 }
 
-enum class OverflowAction { DETACH, SETTINGS, REFRESH, TRACKPAD, SIGN_OUT }
+enum class OverflowAction { DETACH, SETTINGS, REFRESH, TRACKPAD, TRACKPAD_GUIDE, SIGN_OUT }
 
 /** One row of the overflow menu. [panelId] is set only for [OverflowAction.DETACH] rows. */
 data class OverflowEntry(val action: OverflowAction, val label: String, val panelId: String? = null)
 
 /**
- * Rows of the overflow menu in display order: Detach (Home Space only), Settings, Refresh homelab, Trackpad deck
- * (URXR only), Sign out.
+ * Rows of the overflow menu in display order: Detach (Home Space only), Settings, Refresh homelab, Trackpad deck,
+ * Trackpad guide, Sign out. The deck and its guide show together when [hasTrackpad]; [hasTrackpadGuide] adds only
+ * the guide for the glasses menu.
  */
-fun overflowMenuEntries(canDetach: Boolean, hasTrackpad: Boolean): List<OverflowEntry> = buildList {
+fun overflowMenuEntries(
+    canDetach: Boolean,
+    hasTrackpad: Boolean,
+    hasTrackpadGuide: Boolean = hasTrackpad,
+): List<OverflowEntry> = buildList {
     if (canDetach) {
         PanelNavState.DETACHABLE_PANELS.sortedBy { it.first != "stream" }.forEach { (panelId, label) ->
             add(OverflowEntry(OverflowAction.DETACH, "Detach ${label.lowercase()}", panelId))
@@ -157,6 +162,7 @@ fun overflowMenuEntries(canDetach: Boolean, hasTrackpad: Boolean): List<Overflow
     add(OverflowEntry(OverflowAction.SETTINGS, "Settings"))
     add(OverflowEntry(OverflowAction.REFRESH, "Refresh homelab"))
     if (hasTrackpad) add(OverflowEntry(OverflowAction.TRACKPAD, "Trackpad deck"))
+    if (hasTrackpadGuide) add(OverflowEntry(OverflowAction.TRACKPAD_GUIDE, "Trackpad guide"))
     add(OverflowEntry(OverflowAction.SIGN_OUT, "Sign out"))
 }
 

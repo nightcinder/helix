@@ -241,12 +241,22 @@ one local cursor that covers the whole glasses view:
   mouse mode (panel-local coordinates mapped to the remote desktop resolution), and the local cursor hides while the
   remote Windows cursor shows. Leaving the panel edge returns the cursor to Helix. Keyboard input follows the panel
   under the cursor.
-- **The deck is eyes-free** (owner decision 2026-11-26): the user wears the glasses (video see-through) and does not
-  read the phone screen. The whole phone screen is the pad with no readable buttons. Gestures: 1 finger move, tap
-  select/click, 2-finger drag scroll, 2-finger tap right click; edge zones felt by thumb:
-  left edge back, right edge dock, bottom edge keyboard; hold Volume down recenter. A short haptic tick when the cursor
-  crosses into or out of the Moonlight panel. Everything to read is on the glasses: the cursor and hover outline, and a
-  gesture cheat-sheet card shown when a finger rests on the pad for 1 s.
+- **The deck is eyes-free** (owner decision 2026-11-26; redrawn in step 10): the user wears the glasses and does not
+  read the phone screen. The screen is one continuous pad. A top row below the status bar holds tile buttons
+  Screenshot (only when a glasses screenshot is available; it shows its pending state and ignores taps while a
+  capture runs) and Exit (dismisses the deck for the glasses session). There is no centre text. Labelled edge bands
+  mark the thumb zones: 56 dp left "Back" and right "Dock" bands start 16 dp below the button row and end at the
+  72 dp bottom "Keyboard" band; a touch in a band never moves the cursor or clicks. Gestures: 1 finger move, tap
+  select/click, 2-finger drag scroll, 2-finger tap right click; a tap or inward swipe in the left, right or bottom
+  band fires Back, Dock or Keyboard; hold Volume down recenter. A short haptic tick when the cursor crosses into or
+  out of the Moonlight panel. Everything to read is on the glasses: the cursor and hover outline, and the trackpad
+  guide.
+- **Trackpad guide** (step 10, `GlassGestures.png`): a 660 x 680 dp centre panel on the glasses with the title
+  "Trackpad" and eight rows (One finger / Move the cursor, Tap / Click, Two fingers / Scroll, Two-finger tap /
+  Right-click, Left edge / Back, Right edge / Dock, Bottom edge / Keyboard, Hold volume down / Recenter). It opens on
+  a 1 s stationary rest in the main pad, or from the "Trackpad guide" row in the glasses menu (always) and the
+  Panels menu (only while glasses are attached). A click or Back while it is open only closes it; a move or scroll
+  hides it.
 - URXR hand tracking runs on the GravityXR G-X100 chip in the glasses; Unseen Reality's SDK is not released yet (it
   follows their four companion apps; only the Windows app is out as of 2026-11-26). Revisit when it ships.
 - There is **no browsing on the phone**: no Media tab on the deck. Browse happens on the glasses with the cursor.
@@ -677,7 +687,7 @@ are the core. Steps 11-13 can be a second PR without blocking the first.
 12. **URXR**: a Media column in `UrxrExternalCockpit` (compact in the right column, expanded and video in the
     centre), `UrxrCursorController` with the overlay cursor and event injection, the eyes-free full-screen
     `PixelTrackpadDeck` (gestures, edge zones, haptics), cursor-position routing (Moonlight panel gets absolute mouse
-    input, everything else goes to Helix; no modes), the on-glasses gesture cheat sheet, and the on-glasses keyboard for search. No Media tab on the phone.
+    input, everything else goes to Helix; no modes), the on-glasses trackpad guide, and the on-glasses keyboard for search. No Media tab on the phone.
 13. **Docs**: `docs/configuration.md` (new site values), `docs/upstream-contracts.md` (new sections: Plex browse
     endpoints, Jellyfin browse endpoints, Dispatcharr outputs, YouTube Data API and OAuth, androidyoutubeplayer), and
     the `docs/aura-test-runbook.md` checks from section 8.
@@ -711,7 +721,7 @@ URXR:
 
 - `UrxrCursorController`: injected hover, click and scroll reach Compose inside the `Presentation`, at the right
   position, at the display's real resolution.
-- Eyes-free deck: gestures, edge zones and haptics usable without looking; cheat sheet appears on the glasses.
+- Eyes-free deck: gestures, edge zones and haptics usable without looking; the trackpad guide appears on the glasses from a 1 s rest or the menu row.
 - Video plays on the glasses (`SurfaceView` in the Presentation) while browsing with the cursor.
 - Cursor routing: crossing the Moonlight panel edge hands off cleanly both ways; the remote cursor lands where the
   local one entered; no moves leak into Moonlight while the cursor is outside the panel.

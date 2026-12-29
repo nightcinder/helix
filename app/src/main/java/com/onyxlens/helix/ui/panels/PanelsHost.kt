@@ -52,6 +52,7 @@ import com.onyxlens.helix.ui.settings.SettingsSection
 import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.settings.rememberSettingsState
 import com.onyxlens.helix.ui.spatial.AndroidXrCockpitScreen
+import com.onyxlens.helix.ui.spatial.LocalUrxrCursorController
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.DesktopViewModel
 import com.onyxlens.helix.ui.state.MonitoringViewModel
@@ -156,7 +157,8 @@ fun HelixPanelsHost(
     var immersiveChromeShown by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(immersive) { if (immersive) immersiveChromeShown = false }
     val hideChrome = immersive && !immersiveChromeShown
-    // Detach rows exist only in Home Space; the Trackpad row only while URXR glasses are connected.
+    // Detach rows exist only in Home Space; the Trackpad rows only while URXR glasses are connected.
+    val cursorController = LocalUrxrCursorController.current
     val overflowEntries = overflowMenuEntries(
         canDetach = !phone,
         hasTrackpad = onOpenTrackpad != null,
@@ -170,6 +172,7 @@ fun HelixPanelsHost(
                 workspaceViewModel.refresh()
             }
             OverflowAction.TRACKPAD -> onOpenTrackpad?.invoke()
+            OverflowAction.TRACKPAD_GUIDE -> cursorController?.setCheatSheetVisible(true)
             OverflowAction.SIGN_OUT -> settings.askToSignOut(dashboardViewModel::signOut)
         }
     }

@@ -16,7 +16,7 @@
     <string name="media_youtube_loading">Loading YouTube…</string>
     <string name="urxr_signed_out">Signed out on the phone. Sign in to Helix to use the glasses.</string>
     <item type="id" name="urxr_capture_surface_name" />
-    <string name="urxr_capture_action">Capture</string>
+    <string name="urxr_capture_action">Screenshot</string>
     <string name="urxr_capture_no_display">The glasses display is unavailable.</string>
     <string name="urxr_capture_secure_window">The glasses window is protected.</string>
     <string name="urxr_capture_window_not_ready">The glasses frame is not ready. Try again.</string>

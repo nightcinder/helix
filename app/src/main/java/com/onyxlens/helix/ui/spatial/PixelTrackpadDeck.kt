@@ -3,18 +3,28 @@ package com.onyxlens.helix.ui.spatial
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -36,33 +47,43 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyxlens.helix.R
 import com.onyxlens.helix.core.model.StreamInputEvent
-import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
 import com.onyxlens.helix.ui.state.StreamViewModel
-import com.onyxlens.helix.ui.state.TerminalUiState
 import com.onyxlens.helix.ui.state.TerminalViewModel
-import com.onyxlens.helix.ui.theme.HelixButton
-import com.onyxlens.helix.ui.theme.HelixButtonSize
-import com.onyxlens.helix.ui.theme.HelixButtonVariant
+import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.HelixDivider
-import com.onyxlens.helix.ui.theme.HelixIcons
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.theme.HelixTextStrong
+import com.onyxlens.helix.ui.theme.HelixTile
+import com.onyxlens.helix.ui.theme.helixItem
+import com.onyxlens.helix.ui.theme.helixItemColors
+import com.onyxlens.helix.ui.theme.pressScale
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** Eyes-free thumb edge zones (DESIGN.md: 56dp minimum target on URXR trackpad deck). */
+/** Side band width and minimum target on the URXR trackpad deck (DESIGN.md). */
 private val EdgeBandSize = 56.dp
 
-/** Top-end clearance so the host screen's exit button overlay stays tappable without triggering Dock. */
-private val TopEndClearWidth = 180.dp
-private val TopEndClearHeight = 72.dp
+/** The bottom edge band is taller than the side bands, as drawn on Trackpad.png. */
+private val BottomBandSize = 72.dp
+private val BandTopGap = 16.dp
+private val ButtonHeight = 56.dp
+private val ButtonSideMargin = 12.dp
+private val ButtonTopMargin = 8.dp
+private val ButtonHorizontalPadding = 20.dp
+private const val BAND_LABEL_SIZE_SP = 14
+private const val BAND_LABEL_LINE_SP = 20
+private const val BACK_LABEL_ROTATION = -90f
+private const val DOCK_LABEL_ROTATION = 90f
 
 /** Sanity bounds for the per-axis cursor gain, so a stale or nonsense viewport cannot make the pointer unusable. */
 private const val MIN_AXIS_GAIN = 0.25f
@@ -100,23 +121,25 @@ enum class TrackpadEdgeZone {
     BOTTOM_KEYBOARD,
 }
 
-/** Pure thumb-edge classifier for the eyes-free trackpad deck. */
+/**
+ * Pure thumb-edge classifier for the trackpad deck. The side bands run from [bandsTopPx] down to the top of the
+ * bottom band; the button row and the gap under it are not an edge zone.
+ */
 fun classifyTrackpadEdgeZone(
     xPx: Float,
     yPx: Float,
     widthPx: Float,
     heightPx: Float,
     edgeBandPx: Float,
-    topEndClearWidthPx: Float = 0f,
-    topEndClearHeightPx: Float = 0f,
+    bottomBandPx: Float,
+    bandsTopPx: Float,
 ): TrackpadEdgeZone {
-    if (widthPx <= 0f || heightPx <= 0f || edgeBandPx <= 0f) return TrackpadEdgeZone.NONE
-    if (yPx >= heightPx - edgeBandPx) return TrackpadEdgeZone.BOTTOM_KEYBOARD
-    if (xPx <= edgeBandPx) return TrackpadEdgeZone.LEFT_BACK
-    if (xPx >= widthPx - edgeBandPx) {
-        val inTopEndExit = yPx < topEndClearHeightPx && xPx >= widthPx - topEndClearWidthPx
-        return if (inTopEndExit) TrackpadEdgeZone.NONE else TrackpadEdgeZone.RIGHT_DOCK
-    }
+    if (widthPx <= 0f || heightPx <= 0f) return TrackpadEdgeZone.NONE
+    if (edgeBandPx <= 0f || bottomBandPx <= 0f) return TrackpadEdgeZone.NONE
+    if (yPx >= heightPx - bottomBandPx) return TrackpadEdgeZone.BOTTOM_KEYBOARD
+    if (yPx < bandsTopPx) return TrackpadEdgeZone.NONE
+    if (xPx < edgeBandPx) return TrackpadEdgeZone.LEFT_BACK
+    if (xPx > widthPx - edgeBandPx) return TrackpadEdgeZone.RIGHT_DOCK
     return TrackpadEdgeZone.NONE
 }
 
@@ -147,9 +170,9 @@ class TrackpadGestureMachine(
     private val viewportWidthPx: Float,
     private val viewportHeightPx: Float,
     private val edgeBandPx: Float,
+    private val bottomBandPx: Float,
+    private val bandsTopPx: Float,
     private val tapSlopPx: Float,
-    private val topEndClearWidthPx: Float = 0f,
-    private val topEndClearHeightPx: Float = 0f,
     private val cursorGainX: Float = DEFAULT_CURSOR_GAIN,
     private val cursorGainY: Float = cursorGainX,
 ) {
@@ -161,6 +184,8 @@ class TrackpadGestureMachine(
 
     private var edgeZone = TrackpadEdgeZone.NONE
     private var edgeTriggered = false
+    private var edgeMoved = false
+    private var cancelled = false
 
     private var sawTwoFingers = false
     private var twoFingerStartMs = 0L
@@ -185,38 +210,43 @@ class TrackpadGestureMachine(
             widthPx = viewportWidthPx,
             heightPx = viewportHeightPx,
             edgeBandPx = edgeBandPx,
-            topEndClearWidthPx = topEndClearWidthPx,
-            topEndClearHeightPx = topEndClearHeightPx,
+            bottomBandPx = bottomBandPx,
+            bandsTopPx = bandsTopPx,
         )
         edgeTriggered = false
+        edgeMoved = false
+        cancelled = false
         sawTwoFingers = false
         twoFingerScrolled = false
         movedOneFinger = false
         cheatSheetShown = false
     }
 
-    /** Milliseconds remaining before a stationary single finger in the main pad reveals the glasses cheat sheet. */
+    /** Milliseconds remaining before a stationary single finger in the main pad reveals the glasses guide. */
     fun remainingRestMs(nowMs: Long): Long? {
-        if (edgeZone != TrackpadEdgeZone.NONE || sawTwoFingers || movedOneFinger || cheatSheetShown) {
-            return null
-        }
+        if (restBlocked()) return null
         val elapsed = (nowMs - startMs).coerceAtLeast(0L)
         return (REST_CHEAT_SHEET_MS - elapsed).coerceAtLeast(0L)
     }
 
     fun triggerRestCheatSheet(onAction: (TrackpadAction) -> Unit) {
-        if (edgeZone != TrackpadEdgeZone.NONE || sawTwoFingers || movedOneFinger || cheatSheetShown) return
+        if (restBlocked()) return
         cheatSheetShown = true
         onAction(TrackpadAction.HapticTick)
         onAction(TrackpadAction.SetCheatSheet(true))
     }
+
+    private fun restBlocked(): Boolean =
+        cancelled || edgeZone != TrackpadEdgeZone.NONE || restByGesture()
+
+    private fun restByGesture(): Boolean = sawTwoFingers || movedOneFinger || cheatSheetShown
 
     fun onPointerEvent(
         pressedPositions: List<Pair<Float, Float>>,
         uptimeMs: Long,
         onAction: (TrackpadAction) -> Unit,
     ) {
-        if (pressedPositions.isEmpty()) return
+        if (pressedPositions.isEmpty() || cancelled) return
 
         if (pressedPositions.size >= 2) {
             val cx = (pressedPositions[0].first + pressedPositions[1].first) / 2f
@@ -230,6 +260,7 @@ class TrackpadGestureMachine(
                 lastCentroidY = cy
                 if (cheatSheetShown) {
                     cheatSheetShown = false
+                    cancelled = true
                     onAction(TrackpadAction.SetCheatSheet(false))
                 }
                 return
@@ -260,6 +291,8 @@ class TrackpadGestureMachine(
             if (!edgeTriggered && isInwardEdgeSwipe(edgeZone, startX, startY, x, y, tapSlopPx)) {
                 edgeTriggered = true
                 emitEdgeAction(edgeZone, onAction)
+            } else if (hypot(x - startX, y - startY) > tapSlopPx) {
+                edgeMoved = true
             }
             lastX = x
             lastY = y
@@ -286,6 +319,7 @@ class TrackpadGestureMachine(
     }
 
     fun onAllReleased(uptimeMs: Long, onAction: (TrackpadAction) -> Unit) {
+        if (cancelled) return
         if (cheatSheetShown) {
             cheatSheetShown = false
             onAction(TrackpadAction.SetCheatSheet(false))
@@ -299,7 +333,7 @@ class TrackpadGestureMachine(
             return
         }
         if (edgeZone != TrackpadEdgeZone.NONE) {
-            if (!edgeTriggered && (uptimeMs - startMs) <= TAP_MAX_MS) {
+            if (!edgeTriggered && !edgeMoved && (uptimeMs - startMs) <= TAP_MAX_MS) {
                 edgeTriggered = true
                 emitEdgeAction(edgeZone, onAction)
             }
@@ -312,6 +346,8 @@ class TrackpadGestureMachine(
     }
 
     fun onCancel(onAction: (TrackpadAction) -> Unit) {
+        if (cancelled) return
+        cancelled = true
         if (cheatSheetShown) {
             cheatSheetShown = false
             onAction(TrackpadAction.SetCheatSheet(false))
@@ -392,10 +428,10 @@ class VolumeDownHoldTracker(private val holdThresholdMs: Long = DEFAULT_HOLD_MS)
 }
 
 /**
- * Eyes-free full-screen phone trackpad for URXR glasses (`docs/media-native-design.md` §2.4.1).
+ * Full-screen phone trackpad for URXR glasses (`docs/media-native-design.md` §2.4.1).
  *
- * The user wears the glasses and does not read the phone screen: the entire phone surface is one continuous
- * pad with no on-phone buttons or mode switches. Gestures drive [UrxrCursorController] on the Presentation,
+ * The screen is mostly one continuous pad. Screenshot and Exit sit in a top row below the status bar, and labelled
+ * Back, Dock and Keyboard bands mark the thumb edge zones. Gestures drive [UrxrCursorController] on the Presentation,
  * which routes by cursor position between Helix UI and the Moonlight stream.
  */
 @Composable
@@ -413,9 +449,11 @@ fun PixelTrackpadDeck(
     val volumeTracker = remember { VolumeDownHoldTracker() }
 
     val edgeBandPx = with(density) { EdgeBandSize.toPx() }
-    val topEndClearWidthPx = with(density) { TopEndClearWidth.toPx() }
-    // The exit button starts below the status bar, so the edge zone it must stay clear of moves down with it.
-    val topEndClearHeightPx = with(density) { TopEndClearHeight.toPx() } + WindowInsets.statusBars.getTop(density)
+    val bottomBandPx = with(density) { BottomBandSize.toPx() }
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val buttonTopDp = with(density) { statusBarTopPx.toDp() } + ButtonTopMargin
+    val bandsTopDp = buttonTopDp + ButtonHeight + BandTopGap
+    val bandsTopPx = with(density) { bandsTopDp.toPx() }
 
     val currentController = rememberUpdatedState(cursorController)
     val screenshot = LocalUrxrScreenshot.current
@@ -471,7 +509,7 @@ fun PixelTrackpadDeck(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -497,15 +535,15 @@ fun PixelTrackpadDeck(
                     else -> false
                 }
             },
-        contentAlignment = Alignment.Center,
     ) {
+        val sideBandHeight = (maxHeight - bandsTopDp - BottomBandSize).coerceAtLeast(0.dp)
         // Buttons are siblings of the gesture target, so a button tap never moves or clicks the glasses cursor.
         Box(
-            Modifier.matchParentSize().pointerInput(edgeBandPx, topEndClearWidthPx, topEndClearHeightPx) {
+            Modifier.matchParentSize().pointerInput(edgeBandPx, bottomBandPx, bandsTopPx) {
                 eyesFreePadGestures(
                     edgeBandPx = edgeBandPx,
-                    topEndClearWidthPx = topEndClearWidthPx,
-                    topEndClearHeightPx = topEndClearHeightPx,
+                    bottomBandPx = bottomBandPx,
+                    bandsTopPx = bandsTopPx,
                     cursorGains = {
                         val viewport = currentController.value?.state?.value
                         if (viewport != null) {
@@ -524,69 +562,144 @@ fun PixelTrackpadDeck(
                 )
             },
         )
-        // Subtle 1dp edge-band guide lines only (non-interactive, decorative tone per DESIGN.md).
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Subtle 1dp edge-band divider lines along the drawn edges of the bands (no line above them).
+        Canvas(modifier = Modifier.matchParentSize()) {
             val stroke = 1.dp.toPx()
-            val inset = edgeBandPx
-            if (size.width > inset * 2f && size.height > inset * 2f) {
+            val bottomBandTop = size.height - bottomBandPx
+            if (size.width > edgeBandPx * 2f && bottomBandTop > bandsTopPx) {
                 drawLine(
                     color = HelixDivider,
-                    start = Offset(inset, inset),
-                    end = Offset(inset, size.height - inset),
+                    start = Offset(edgeBandPx, bandsTopPx),
+                    end = Offset(edgeBandPx, bottomBandTop),
                     strokeWidth = stroke,
                 )
                 drawLine(
                     color = HelixDivider,
-                    start = Offset(size.width - inset, topEndClearHeightPx.coerceAtLeast(inset)),
-                    end = Offset(size.width - inset, size.height - inset),
-                    strokeWidth = stroke,
-                )
-                drawLine(
-                    color = HelixDivider,
-                    start = Offset(inset, size.height - inset),
-                    end = Offset(size.width - inset, size.height - inset),
+                    start = Offset(size.width - edgeBandPx, bandsTopPx),
+                    end = Offset(size.width - edgeBandPx, bottomBandTop),
                     strokeWidth = stroke,
                 )
             }
+            drawLine(
+                color = HelixDivider,
+                start = Offset(0f, bottomBandTop),
+                end = Offset(size.width, bottomBandTop),
+                strokeWidth = stroke,
+            )
         }
 
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(y = bandsTopDp)
+                .width(EdgeBandSize)
+                .height(sideBandHeight),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "Eyes-free trackpad",
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 24.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "Rest one finger for 1 s to view gestures on glasses",
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            BandLabel(text = "Back", modifier = Modifier.rotate(BACK_LABEL_ROTATION))
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(y = bandsTopDp)
+                .width(EdgeBandSize)
+                .height(sideBandHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            BandLabel(text = "Dock", modifier = Modifier.rotate(DOCK_LABEL_ROTATION))
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(BottomBandSize),
+            contentAlignment = Alignment.Center,
+        ) {
+            BandLabel(text = "Keyboard")
         }
 
-        if (screenshot?.isAvailable == true) {
-            HelixButton(
-                label = stringResource(R.string.urxr_capture_action),
-                onClick = screenshot::capture,
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
-                variant = HelixButtonVariant.Secondary,
-                size = HelixButtonSize.Large,
-                icon = HelixIcons.Camera,
-                pending = screenshot.inProgress,
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(top = buttonTopDp, start = ButtonSideMargin, end = ButtonSideMargin),
+        ) {
+            if (screenshot?.isAvailable == true) {
+                TrackpadTileButton(
+                    label = stringResource(R.string.urxr_capture_action),
+                    onClick = screenshot::capture,
+                    pending = screenshot.inProgress,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
+            TrackpadTileButton(
+                label = "Exit",
+                onClick = {
+                    val spatial = currentSpatialVm.value
+                    spatial.setTrackpadDismissed(trackpadDeckSessionKey(spatial.uiState.value))
+                },
+                modifier = Modifier.align(Alignment.CenterEnd),
             )
+        }
+    }
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun BandLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontSize = BAND_LABEL_SIZE_SP.sp,
+            lineHeight = BAND_LABEL_LINE_SP.sp,
+        ),
+        color = HelixTextSecondary,
+        modifier = modifier,
+    )
+}
+
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+private fun TrackpadTileButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    pending: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val colors = helixItemColors(selected = false, idleContainer = HelixTile)
+    Box(
+        modifier = modifier
+            .pressScale(interaction)
+            .height(ButtonHeight)
+            .helixItem(colors, RoundedCornerShape(CornerLarge))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = !pending,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { if (pending) stateDescription = "Working" }
+            .padding(horizontal = ButtonHorizontalPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (pending) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = HelixTextStrong)
+            }
+            Text(label, style = MaterialTheme.typography.titleMedium, color = HelixTextStrong, maxLines = 1)
         }
     }
 }
 
 private suspend fun PointerInputScope.eyesFreePadGestures(
     edgeBandPx: Float,
-    topEndClearWidthPx: Float,
-    topEndClearHeightPx: Float,
+    bottomBandPx: Float,
+    bandsTopPx: Float,
     cursorGains: () -> Pair<Float, Float>,
     onAction: (TrackpadAction) -> Unit,
 ) {
@@ -600,9 +713,9 @@ private suspend fun PointerInputScope.eyesFreePadGestures(
             viewportWidthPx = size.width.toFloat(),
             viewportHeightPx = size.height.toFloat(),
             edgeBandPx = edgeBandPx,
+            bottomBandPx = bottomBandPx,
+            bandsTopPx = bandsTopPx,
             tapSlopPx = tapSlop,
-            topEndClearWidthPx = topEndClearWidthPx,
-            topEndClearHeightPx = topEndClearHeightPx,
             cursorGainX = cursorGainX,
             cursorGainY = cursorGainY,
         )

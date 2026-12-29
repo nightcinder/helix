@@ -248,6 +248,8 @@ class UrxrCursorControllerTest {
             viewportWidthPx = 1080f,
             viewportHeightPx = 2400f,
             edgeBandPx = 100f,
+            bottomBandPx = 150f,
+            bandsTopPx = 300f,
             tapSlopPx = 16f,
         )
 
@@ -284,9 +286,9 @@ class UrxrCursorControllerTest {
             viewportWidthPx = 1080f,
             viewportHeightPx = 2400f,
             edgeBandPx = 100f,
+            bottomBandPx = 150f,
+            bandsTopPx = 300f,
             tapSlopPx = 16f,
-            topEndClearWidthPx = 300f,
-            topEndClearHeightPx = 140f,
         )
 
         // 2-finger tap -> RightClick
@@ -317,7 +319,7 @@ class UrxrCursorControllerTest {
         machine.onAllReleased(uptimeMs = 600L, onAction = actions::add)
         assertEquals(1, actions.count { it == TrackpadAction.EdgeDock })
 
-        // Top-end exit button clearance does NOT trigger EdgeDock
+        // Above the side bands (the button row and the gap under it) is not an edge zone.
         assertEquals(
             TrackpadEdgeZone.NONE,
             classifyTrackpadEdgeZone(
@@ -326,8 +328,8 @@ class UrxrCursorControllerTest {
                 widthPx = 1080f,
                 heightPx = 2400f,
                 edgeBandPx = 100f,
-                topEndClearWidthPx = 300f,
-                topEndClearHeightPx = 140f,
+                bottomBandPx = 150f,
+                bandsTopPx = 300f,
             ),
         )
 
