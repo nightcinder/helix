@@ -120,8 +120,8 @@ internal fun TreeTopBar(
             onOpenChange = { pickerOpen = it },
             onPick = onPickHost,
             onRefresh = onRefreshHosts,
+            modifier = Modifier.weight(1f, fill = false),
         )
-        Box(Modifier.weight(1f))
         AlertsButton(alertCount = alertCount, onClick = onAlerts)
         Box {
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(BarActionHeight)) {
@@ -181,6 +181,7 @@ private fun HostPicker(
     onOpenChange: (Boolean) -> Unit,
     onPick: (TermixHost) -> Unit,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val label = when {
         hostName != null -> "$hostName, ${hostState ?: "Checking"}"
@@ -188,9 +189,10 @@ private fun HostPicker(
         hostsFailed -> "Couldn't read the PCs"
         else -> "No PCs to stream from"
     }
-    Box {
+    Box(modifier = modifier) {
         Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(CornerLarge))
                 .clickable(role = Role.Button) { onOpenChange(true) }
                 .heightIn(min = BarActionHeight)
@@ -205,7 +207,7 @@ private fun HostPicker(
                 color = HelixText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             )
             Icon(
                 HelixIcons.ChevronDown,

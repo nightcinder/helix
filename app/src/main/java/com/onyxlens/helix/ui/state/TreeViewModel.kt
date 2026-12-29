@@ -39,6 +39,26 @@ data class FileEdit(
     val lock: TextLock? = null,
 )
 
+/** Where the main Tree window draws its one stream surface. */
+@Immutable
+sealed interface StreamSurface {
+    /** The stream is drawn inside its own stream tab. */
+    data object InTab : StreamSurface
+
+    /** XR Full Space: the stream is in its own spatial panel; [tabId] owns that surface. */
+    data class FullSpacePanel(val tabId: String?) : StreamSurface
+
+    /** Home Space/desktop: the stream is in its own detached window; [tabId] owns it. */
+    data class DetachedWindow(val windowId: Long, val tabId: String?) : StreamSurface
+}
+
+/** True when [tabId] is the stream tab that owns the non-tab surface, so only that tab shows the popped state. */
+fun StreamSurface.ownsStreamTab(tabId: String): Boolean = when (this) {
+    StreamSurface.InTab -> false
+    is StreamSurface.FullSpacePanel -> this.tabId == tabId
+    is StreamSurface.DetachedWindow -> this.tabId == tabId
+}
+
 @Immutable
 data class TreeUiState(
     val expanded: Set<String> = emptySet(),
@@ -50,9 +70,8 @@ data class TreeUiState(
     val sftpPathByHost: Map<Long, String> = emptyMap(),
     val sftpEntriesByHost: Map<Long, List<SftpEntry>> = emptyMap(),
     val fileEdit: FileEdit? = null,
-    val streamPoppedOut: Boolean = false,
-    /** Home Space/desktop: the stream was opened in its own detached window through onDetachWindow. */
-    val streamDetached: Boolean = false,
+    /** The one coordinated stream surface; Full Space panel and Home detached window cannot both be on. */
+    val streamSurface: StreamSurface = StreamSurface.InTab,
     val treeVisible: Boolean = true,
     val tabsVisible: Boolean = true,
     val message: String? = null,
@@ -62,18 +81,71 @@ data class TreeUiState(
      * because the trackpad deck takes Tree off the screen.
      */
     val streamFocusPending: Boolean = true,
-)
+) {
+    /** True when the stream is in its own Full Space spatial panel. */
+    val streamPoppedOut: Boolean get() = streamSurface is StreamSurface.FullSpacePanel
+
+    /** True when the stream is in its own Home Space/desktop detached window. */
+    val streamDetached: Boolean get() = streamSurface is StreamSurface.DetachedWindow
+
+    /** The id of the open detached stream window, when it is detached. */
+    val detachedStreamWindowId: Long? get() = (streamSurface as? StreamSurface.DetachedWindow)?.windowId
+}
 
 /**
- * Signals the main Tree window when a detached Home Space stream window closes, so the stream tab stops
- * showing "in its own window" and returns to the shared stream.
+ * Bridges the main Tree window and the Home Space detached stream window, which is a separate Activity in the
+ * same process. The main window allocates a fresh window id for each detached stream window; close requests
+ * carry that id and the detached window answers them through its own settings guard. A close report carries the
+ * id too, so a late report from an older window never clears a newer detached state.
  */
 object DetachedStreamWindow {
-    private val _closed = MutableStateFlow(0)
-    val closed: StateFlow<Int> = _closed.asStateFlow()
+    /** A detached window has actually finished. */
+    data class Closed(val windowId: Long)
 
-    fun closed() {
-        _closed.update { it + 1 }
+    /** Ask window [windowId] to close through its settings guard; [sequence] lets repeated asks fire again. */
+    data class CloseRequest(val windowId: Long, val sequence: Long)
+
+    private val _closed = MutableStateFlow(Closed(0L))
+    val closed: StateFlow<Closed> = _closed.asStateFlow()
+
+    private val _closeRequests = MutableStateFlow(CloseRequest(0L, 0L))
+    val closeRequests: StateFlow<CloseRequest> = _closeRequests.asStateFlow()
+
+    private var lastWindowId = 0L
+    private var lastRequest = 0L
+    private var expectedWindowId: Long? = null
+
+    /** Allocates a fresh id for one detached stream window. */
+    @Synchronized
+    fun newWindowId(): Long {
+        lastWindowId += 1
+        return lastWindowId
+    }
+
+    /** The main window records the id of the window it launches next. */
+    @Synchronized
+    fun expect(windowId: Long) {
+        expectedWindowId = windowId
+    }
+
+    /** The detached stream Activity claims the id its launch expected, or a fresh one. */
+    @Synchronized
+    fun attach(): Long {
+        val id = expectedWindowId ?: newWindowId()
+        expectedWindowId = null
+        return id
+    }
+
+    /** Asks the detached window [windowId] to close through its settings guard. */
+    @Synchronized
+    fun requestClose(windowId: Long) {
+        lastRequest += 1
+        _closeRequests.value = CloseRequest(windowId, lastRequest)
+    }
+
+    /** The detached window reports that it has actually finished. */
+    fun closed(windowId: Long) {
+        _closed.value = Closed(windowId)
     }
 }
 
@@ -119,9 +191,14 @@ class TreeViewModel(
             }
         }
         viewModelScope.launch {
-            DetachedStreamWindow.closed.drop(1).collect {
+            DetachedStreamWindow.closed.collect { closed ->
                 _uiState.update { state ->
-                    if (state.streamDetached) state.copy(streamDetached = false) else state
+                    val surface = state.streamSurface
+                    if (surface is StreamSurface.DetachedWindow && surface.windowId == closed.windowId) {
+                        state.copy(streamSurface = StreamSurface.InTab)
+                    } else {
+                        state
+                    }
                 }
             }
         }
@@ -192,13 +269,17 @@ class TreeViewModel(
     }
 
     fun closeTab(id: String) {
+        val surface = _uiState.value.streamSurface
+        val owned = surface.ownsStreamTab(id)
         _uiState.update {
-            it.copy(
-                tabs = it.tabs.close(id),
-                logsByTab = it.logsByTab - id,
-                streamPoppedOut = if (id.startsWith("stream:")) false else it.streamPoppedOut,
-                streamDetached = if (id.startsWith("stream:")) false else it.streamDetached,
-            )
+            it.copy(tabs = it.tabs.close(id), logsByTab = it.logsByTab - id)
+        }
+        if (owned) {
+            when (surface) {
+                StreamSurface.InTab -> Unit
+                is StreamSurface.FullSpacePanel -> dockStream()
+                is StreamSurface.DetachedWindow -> DetachedStreamWindow.requestClose(surface.windowId)
+            }
         }
     }
 
@@ -253,12 +334,31 @@ class TreeViewModel(
         _uiState.update { it.copy(streamFocusPending = pending) }
     }
 
-    fun setStreamPoppedOut(poppedOut: Boolean) {
-        _uiState.update { it.copy(streamPoppedOut = poppedOut) }
+    /** Opens the stream in its own Home Space detached window [windowId], owned by [tabId]. */
+    fun detachStream(windowId: Long, tabId: String?) {
+        _uiState.update { state ->
+            if (state.streamSurface is StreamSurface.DetachedWindow) {
+                state
+            } else {
+                state.copy(streamSurface = StreamSurface.DetachedWindow(windowId, tabId))
+            }
+        }
     }
 
-    fun setStreamDetached(detached: Boolean) {
-        _uiState.update { it.copy(streamDetached = detached) }
+    /** Pops the stream out into its own XR Full Space panel, owned by [tabId]. */
+    fun popOutStream(tabId: String?) {
+        _uiState.update { state ->
+            if (state.streamSurface is StreamSurface.DetachedWindow) {
+                state
+            } else {
+                state.copy(streamSurface = StreamSurface.FullSpacePanel(tabId))
+            }
+        }
+    }
+
+    /** Docks the stream back into its tab, closing the Full Space panel or clearing a finished detached state. */
+    fun dockStream() {
+        _uiState.update { it.copy(streamSurface = StreamSurface.InTab) }
     }
 
     /** Sign-out closes every Tree tab and panel: the next sign-in starts clean. */

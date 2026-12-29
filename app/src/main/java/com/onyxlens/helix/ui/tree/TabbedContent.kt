@@ -104,6 +104,7 @@ import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.FileEdit
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.state.StreamSurface
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
@@ -128,8 +129,8 @@ class TabEnv(
     val dashboardState: DashboardUiState,
     val onCloseTab: (ContentTab) -> Unit,
     val monitoring: MonitoringViewModel?,
-    /** Non-null only in XR Full Space, where the stream can live in its own panel. */
-    val onToggleStreamPopOut: (() -> Unit)? = null,
+    /** Pops out or docks the stream of the tab it is called for; null where the layout has no pop-out. */
+    val onToggleStreamPopOut: ((ContentTab) -> Unit)? = null,
     val monitoringState: MonitoringUiState = MonitoringUiState(),
     val onOpenHostTerminal: (TermixHost) -> Unit = {},
     val onShowStream: (TermixHost) -> Unit,
@@ -241,9 +242,9 @@ fun TabbedContent(
     modifier: Modifier = Modifier,
     alertCount: Int = 0,
     hasCriticalAlerts: Boolean = false,
-    streamPoppedOut: Boolean = false,
+    streamSurface: StreamSurface = StreamSurface.InTab,
     canPopOutStream: Boolean = false,
-    onToggleStreamPopOut: (() -> Unit)? = null,
+    onToggleStreamPopOut: ((ContentTab) -> Unit)? = null,
     onPivot: ((ContentTab, TabPivotAction) -> Unit)? = null,
     emptyContent: (@Composable () -> Unit)? = null,
     content: @Composable (ContentTab) -> Unit,
@@ -271,10 +272,10 @@ fun TabbedContent(
                         selected = tab.id == tabs.activeId,
                         alertCount = if (tab.kind == TabKind.ALERTS) alertCount else 0,
                         hasCriticalAlerts = hasCriticalAlerts,
-                        canPopOut = canPopOutStream && !streamPoppedOut,
+                        canPopOut = canPopOutStream && streamSurface == StreamSurface.InTab,
                         onSelect = { onSelect(tab) },
                         onClose = { onClose(tab) },
-                        onPopOut = onToggleStreamPopOut,
+                        onPopOut = onToggleStreamPopOut?.let { toggle -> { toggle(tab) } },
                         modifier = if (tab.id == tabs.activeId) row.child else Modifier,
                     )
                 }
@@ -436,7 +437,7 @@ fun TabPages(active: ContentTab, under: ContentTab?, env: TabEnv) {
         page = active.takeIf { it.kind.isAside },
         sameWhen = { it.id },
         // A stream in a panel of its own leaves only a button in its tab.
-        keysBack = streaming && under?.kind == TabKind.STREAM && !env.treeState.streamPoppedOut,
+        keysBack = streaming && under?.kind == TabKind.STREAM && env.treeState.streamSurface == StreamSurface.InTab,
         pageContent = { TabContent(it, env) },
     ) {
         if (under != null) TabContent(under, env)
@@ -544,7 +545,7 @@ private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
     val streamState by remember(env.stream) {
         env.stream.uiState.map { it.streamState }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = StreamConnectionState())
-    val popped = env.treeState.streamPoppedOut || env.treeState.streamDetached
+    val popped = env.treeState.streamSurface != StreamSurface.InTab
     if (popOut != null && popped) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -563,7 +564,7 @@ private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
                 color = HelixTextSecondary,
                 textAlign = TextAlign.Center,
             )
-            HelixButton("Dock it back", popOut, variant = HelixButtonVariant.Secondary)
+            HelixButton("Dock it back", { popOut(tab) }, variant = HelixButtonVariant.Secondary)
         }
     } else {
         Box(Modifier.fillMaxSize()) { TreeStream(env) }

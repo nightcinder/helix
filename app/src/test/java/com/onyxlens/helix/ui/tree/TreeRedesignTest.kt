@@ -1,10 +1,17 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -20,8 +27,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.DetachedPanelActivity
+import com.onyxlens.helix.DetachedStreamCloseGuard
 import com.onyxlens.helix.TestSite
 import com.onyxlens.helix.core.model.AlertSeverity
 import com.onyxlens.helix.core.model.AlertSource
@@ -69,11 +78,17 @@ import com.onyxlens.helix.ui.cockpit.MediaChooserHost
 import com.onyxlens.helix.ui.house.LocalHouse
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.parts.HelixMenuHost
+import com.onyxlens.helix.ui.settings.SettingsField
+import com.onyxlens.helix.ui.settings.SettingsPanel
+import com.onyxlens.helix.ui.settings.SettingsQuestion
+import com.onyxlens.helix.ui.settings.SettingsSection
+import com.onyxlens.helix.ui.settings.SettingsState
 import com.onyxlens.helix.ui.spatial.trackpadDeckSessionKey
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.DetachedStreamWindow
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SpatialViewModel
+import com.onyxlens.helix.ui.state.StreamSurface
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeViewModel
@@ -91,6 +106,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** The drawn Tree top bar, rows, search, branches, tabs and stream pop-out, wired as the app wires them. */
+@Suppress("LargeClass") // One harness and the wired Tree acceptance cases share its fakes.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w1200dp-h900dp")
 class TreeRedesignTest {
@@ -120,27 +136,33 @@ class TreeRedesignTest {
         val clipboard: FakeClipboardBridge,
         val streamClient: FakeMoonlightStreamClient,
         val tree: TreeViewModel,
+        val terminal: TerminalViewModel,
         val dashboard: DashboardViewModel,
         val stream: StreamViewModel,
         val spatial: SpatialViewModel,
         val house: HouseViewModel?,
         val media: MediaChooserHost?,
         val detaches: MutableList<String>,
+        val windows: MutableList<Long>,
+        val detachedSettings: SettingsState,
         val trackpadRequests: List<Int>,
         val fullSpaceRequests: List<Int>,
         val homeSpaceRequests: List<Int>,
     )
 
-    @Suppress("LongMethod") // One harness wires every Tree dependency.
+    @Suppress("LongMethod", "CyclomaticComplexMethod") // One harness wires every Tree dependency.
     private fun show(
         hosts: List<TermixHost> = listOf(desktop, core),
         xrPresent: Boolean = false,
         glasses: Boolean = false,
         monitoringRepo: MonitoringRepository? = null,
         houseEnabled: Boolean = true,
+        houseClient: Boolean = houseEnabled,
         houseUnreachable: String? = null,
         youtube: Boolean = true,
         mediaChooser: Boolean = true,
+        renderDetachedWindow: Boolean = false,
+        detachedSettingsBefore: (SettingsState) -> Unit = {},
         beforeShow: (Shown) -> Unit = {},
     ): Shown {
         val probe = FakeSpatialProbe(
@@ -168,7 +190,7 @@ class TreeRedesignTest {
         val streamClient = FakeMoonlightStreamClient()
         val clipboard = FakeClipboardBridge()
         val stream = StreamViewModel(streamClient, clipboard)
-        val house = if (houseEnabled) {
+        val house = if (houseClient) {
             val source = FakeHouse(rooms).apply {
                 if (houseUnreachable != null) state.value = HouseState.Unreachable(reason = houseUnreachable)
             }
@@ -186,12 +208,15 @@ class TreeRedesignTest {
             null
         }
         val detaches = mutableListOf<String>()
+        val windows = mutableListOf<Long>()
+        val detachedSettings = SettingsState()
+        detachedSettingsBefore(detachedSettings)
         val trackpadRequests = mutableListOf<Int>()
         val fullSpaceRequests = mutableListOf<Int>()
         val homeSpaceRequests = mutableListOf<Int>()
         val shown = Shown(
-            repo, homelab, auth, clipboard, streamClient, tree, dashboard, stream, spatial, house, media,
-            detaches, trackpadRequests, fullSpaceRequests, homeSpaceRequests,
+            repo, homelab, auth, clipboard, streamClient, tree, terminal, dashboard, stream, spatial, house, media,
+            detaches, windows, detachedSettings, trackpadRequests, fullSpaceRequests, homeSpaceRequests,
         )
         beforeShow(shown)
         val monitoring = monitoringRepo?.let { MonitoringViewModel(it) }
@@ -203,24 +228,62 @@ class TreeRedesignTest {
             ) {
                 HelixTheme {
                     HelixMenuHost {
-                        HelixTreeApp(
-                            dashboardViewModel = dashboard,
-                            terminalViewModel = terminal,
-                            streamViewModel = stream,
-                            spatialViewModel = spatial,
-                            treeViewModel = tree,
-                            onDetachWindow = { detaches += it },
-                            onRequestFullSpace = { fullSpaceRequests += 1 },
-                            onRequestHomeSpace = { homeSpaceRequests += 1 },
-                            monitoringViewModel = monitoring,
-                            onOpenTrackpad = { trackpadRequests += 1 },
-                        )
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                HelixTreeApp(
+                                    dashboardViewModel = dashboard,
+                                    terminalViewModel = terminal,
+                                    streamViewModel = stream,
+                                    spatialViewModel = spatial,
+                                    treeViewModel = tree,
+                                    onDetachWindow = { panelId ->
+                                        detaches += panelId
+                                        if (panelId == DetachedPanelActivity.PANEL_STREAM) {
+                                            windows += DetachedStreamWindow.attach()
+                                        }
+                                    },
+                                    onRequestFullSpace = { fullSpaceRequests += 1 },
+                                    onRequestHomeSpace = { homeSpaceRequests += 1 },
+                                    monitoringViewModel = monitoring,
+                                    onOpenTrackpad = { trackpadRequests += 1 },
+                                )
+                            }
+                            DetachedWindowHarness(
+                                render = renderDetachedWindow,
+                                tree = tree,
+                                dashboard = dashboard,
+                                stream = stream,
+                                settings = detachedSettings,
+                            )
+                        }
                     }
                 }
             }
         }
         composeRule.waitForIdle()
         return shown
+    }
+
+    @Suppress("FunctionNaming")
+    @Composable
+    private fun DetachedWindowHarness(
+        render: Boolean,
+        tree: TreeViewModel,
+        dashboard: DashboardViewModel,
+        stream: StreamViewModel,
+        settings: SettingsState,
+    ) {
+        if (!render) return
+        Box(Modifier.width(400.dp).fillMaxHeight()) {
+            val treeState by tree.uiState.collectAsStateWithLifecycle()
+            val surface = treeState.streamSurface
+            if (surface is StreamSurface.DetachedWindow) {
+                DetachedStreamCloseGuard(settings, surface.windowId) {
+                    DetachedStreamWindow.closed(surface.windowId)
+                }
+                if (settings.isOpen) SettingsPanel(dashboard, stream, settings)
+            }
+        }
     }
 
     private fun openMenu() {
@@ -618,12 +681,43 @@ class TreeRedesignTest {
 
     @Test
     fun houseNotConnected_showsItsState_andTheHousePageIsReachable() {
-        val s = show(houseEnabled = false)
+        val s = show(houseEnabled = true, houseClient = false)
         composeRule.onNodeWithText("not connected").assertExists()
         composeRule.onNode(isSelectable() and hasText("House")).performClick()
         composeRule.waitForIdle()
         assertEquals(TabKind.HOUSE, s.tree.uiState.value.tabs.active?.kind)
         composeRule.onNodeWithText("House is not connected yet").assertExists()
+    }
+
+    @Test
+    fun houseDisabled_showsNoHouseRow_andControllerCannotOpenHouseTab() {
+        val s = show(houseEnabled = false)
+        composeRule.onNodeWithText("House").assertDoesNotExist()
+        val controller = TreeController(
+            tree = s.tree,
+            terminal = s.terminal,
+            stream = s.stream,
+            dashboard = s.dashboard,
+            houseEnabled = false,
+        )
+        val row = TreeRow(
+            node = TreeNode.House("not connected", roomCount = 0),
+            depth = 0,
+            expandable = false,
+            expanded = false,
+            stateText = "not connected",
+        )
+        val room = TreeRow(
+            node = TreeNode.Room("living", "Living room", "Lights off"),
+            depth = 1,
+            expandable = false,
+            expanded = false,
+            stateText = "Lights off",
+        )
+        assertFalse(controller.tap(row))
+        assertFalse(controller.tap(room))
+        assertFalse(controller.openGlobal(TabKind.HOUSE))
+        assertTrue(s.tree.uiState.value.tabs.tabs.isEmpty())
     }
 
     @Test
@@ -659,7 +753,7 @@ class TreeRedesignTest {
 
     @Test
     fun homeSpaceStream_popOutCallsDetach_andDockBackReturnsIt() {
-        val s = show(beforeShow = { it.tree.openTab(desktop.streamTab()) })
+        val s = show(renderDetachedWindow = true, beforeShow = { it.tree.openTab(desktop.streamTab()) })
         composeRule.onNodeWithContentDescription("Pop out stream").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(DetachedPanelActivity.PANEL_STREAM), s.detaches)
@@ -675,10 +769,12 @@ class TreeRedesignTest {
     fun closingTheDetachedStreamWindow_returnsItsTabToTheStream() {
         val s = show(beforeShow = {
             it.tree.openTab(desktop.streamTab())
-            it.tree.setStreamDetached(true)
+            val id = DetachedStreamWindow.newWindowId()
+            it.tree.detachStream(id, desktop.streamTab().id)
+            it.windows += id
         })
         composeRule.onNodeWithText("desktop is in its own window").assertExists()
-        composeRule.runOnIdle { DetachedStreamWindow.closed() }
+        composeRule.runOnIdle { DetachedStreamWindow.closed(s.windows.single()) }
         composeRule.waitForIdle()
         assertFalse(s.tree.uiState.value.streamDetached)
         composeRule.onNodeWithText("desktop is in its own window").assertDoesNotExist()
@@ -686,9 +782,11 @@ class TreeRedesignTest {
 
     @Test
     fun poppedStream_showsTheSharedReconnectState_andDockStillWorks() {
-        val s = show(beforeShow = {
+        val s = show(renderDetachedWindow = true, beforeShow = {
             it.tree.openTab(desktop.streamTab())
-            it.tree.setStreamDetached(true)
+            val id = DetachedStreamWindow.newWindowId()
+            it.tree.detachStream(id, desktop.streamTab().id)
+            it.windows += id
             it.streamClient._state.value = StreamConnectionState(
                 status = StreamConnectionStatus.Reconnecting,
                 reconnectTry = 2,
@@ -732,6 +830,161 @@ class TreeRedesignTest {
         composeRule.onAllNodesWithText("Copied from PC just now").assertCountEquals(1)
     }
 
+    @Test
+    fun tabDock_closesDetachedWindow_andClearsDetachedState() {
+        val s = show(renderDetachedWindow = true, beforeShow = { it.tree.openTab(desktop.streamTab()) })
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        val windowId = s.windows.single()
+        val requestBefore = DetachedStreamWindow.closeRequests.value
+        assertEquals(windowId, s.tree.uiState.value.detachedStreamWindowId)
+        composeRule.onNodeWithText("Dock it back").performClick()
+        composeRule.waitForIdle()
+        assertFalse(s.tree.uiState.value.streamDetached)
+        assertEquals(windowId, DetachedStreamWindow.closeRequests.value.windowId)
+        assertTrue(DetachedStreamWindow.closeRequests.value.sequence > requestBefore.sequence)
+        composeRule.onNodeWithText("desktop is in its own window").assertDoesNotExist()
+    }
+
+    @Test
+    fun closingAnotherPcsStreamTab_leavesDetachedWindowAndState_thenOwningTabClosesIt() {
+        val s = show(renderDetachedWindow = true, beforeShow = {
+            it.tree.openTab(core.streamTab())
+            it.tree.openTab(desktop.streamTab())
+        })
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        val windowId = s.windows.single()
+        val requestBefore = DetachedStreamWindow.closeRequests.value
+
+        composeRule.onNodeWithContentDescription("Close Stream · core").performClick()
+        composeRule.waitForIdle()
+        assertTrue(s.tree.uiState.value.streamDetached)
+        assertEquals(windowId, s.tree.uiState.value.detachedStreamWindowId)
+        assertEquals(requestBefore, DetachedStreamWindow.closeRequests.value)
+        composeRule.onNodeWithText("desktop is in its own window").assertExists()
+
+        composeRule.onNodeWithContentDescription("Close Stream · desktop").performClick()
+        composeRule.waitForIdle()
+        assertFalse(s.tree.uiState.value.streamDetached)
+        assertEquals(windowId, DetachedStreamWindow.closeRequests.value.windowId)
+    }
+
+    @Test
+    fun staleCloseSignal_doesNotClearNewerDetachedWindow() {
+        val s = show(beforeShow = {
+            it.tree.openTab(desktop.streamTab())
+            val id = DetachedStreamWindow.newWindowId()
+            it.tree.detachStream(id, desktop.streamTab().id)
+            it.windows += id
+        })
+        val first = s.windows.single()
+        composeRule.runOnIdle { DetachedStreamWindow.closed(first) }
+        composeRule.waitForIdle()
+        assertFalse(s.tree.uiState.value.streamDetached)
+
+        val second = DetachedStreamWindow.newWindowId()
+        composeRule.runOnIdle { s.tree.detachStream(second, desktop.streamTab().id) }
+        composeRule.waitForIdle()
+        assertEquals(second, s.tree.uiState.value.detachedStreamWindowId)
+
+        composeRule.runOnIdle { DetachedStreamWindow.closed(first) }
+        composeRule.waitForIdle()
+        assertEquals(second, s.tree.uiState.value.detachedStreamWindowId)
+        assertTrue(s.tree.uiState.value.streamDetached)
+
+        composeRule.runOnIdle { DetachedStreamWindow.closed(second) }
+        composeRule.waitForIdle()
+        assertFalse(s.tree.uiState.value.streamDetached)
+    }
+
+    @Test
+    fun secondDetach_doesNotOpenAnotherWindow_andTerminalStillDetaches() {
+        val s = show(beforeShow = { it.tree.openTab(desktop.streamTab()) })
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(DetachedPanelActivity.PANEL_STREAM), s.detaches)
+        val windowId = s.tree.uiState.value.detachedStreamWindowId
+
+        openMenuItem("Detach stream")
+        assertEquals(listOf(DetachedPanelActivity.PANEL_STREAM), s.detaches)
+        assertEquals(1, s.windows.size)
+        assertEquals(windowId, s.tree.uiState.value.detachedStreamWindowId)
+
+        openMenuItem("Detach terminal")
+        assertEquals(
+            listOf(DetachedPanelActivity.PANEL_STREAM, DetachedPanelActivity.PANEL_TERMINAL),
+            s.detaches,
+        )
+    }
+
+    @Test
+    fun mainCloseWithUnsavedSettings_asksInWindow_andKeepsStateUntilLeave() {
+        val s = show(
+            renderDetachedWindow = true,
+            detachedSettingsBefore = { it.typeUnsaved() },
+            beforeShow = { it.tree.openTab(desktop.streamTab()) },
+        )
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        val windowId = s.windows.single()
+        composeRule.onNodeWithText("Dock it back").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(SettingsQuestion.LEAVE, s.detachedSettings.question)
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        assertEquals(windowId, s.tree.uiState.value.detachedStreamWindowId)
+        assertEquals(TYPED, s.detachedSettings.draft(SettingsField.TERMIX))
+
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertNull(s.detachedSettings.question)
+        assertTrue(s.tree.uiState.value.streamDetached)
+        assertEquals(TYPED, s.detachedSettings.draft(SettingsField.TERMIX))
+
+        composeRule.onNodeWithText("Dock it back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Leave").performClick()
+        composeRule.waitForIdle()
+        assertFalse(s.tree.uiState.value.streamDetached)
+        assertFalse(s.detachedSettings.isOpen)
+        assertFalse(s.detachedSettings.hasUnsaved)
+    }
+
+    @Test
+    fun mainCloseTabWithUnsavedSettings_asksInWindow_andKeepsStateUntilLeave() {
+        val s = show(
+            renderDetachedWindow = true,
+            detachedSettingsBefore = { it.typeUnsaved() },
+            beforeShow = { it.tree.openTab(desktop.streamTab()) },
+        )
+        composeRule.onNodeWithContentDescription("Pop out stream").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Close Stream · desktop").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Leave without saving?").assertExists()
+        assertTrue(s.tree.uiState.value.streamDetached)
+        assertEquals(TYPED, s.detachedSettings.draft(SettingsField.TERMIX))
+
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertNull(s.detachedSettings.question)
+        assertTrue(s.tree.uiState.value.streamDetached)
+
+        composeRule.onNodeWithContentDescription("Close Stream · desktop").assertDoesNotExist()
+        composeRule.runOnIdle { DetachedStreamWindow.requestClose(s.windows.single()) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Leave").performClick()
+        composeRule.waitForIdle()
+        assertFalse(s.tree.uiState.value.streamDetached)
+    }
+
+    private fun SettingsState.typeUnsaved() {
+        open(SettingsSection.SERVERS)
+        type(SettingsField.TERMIX, TYPED, saved = SAVED)
+    }
+
     private class StubMediaHost(override val id: String, private val video: Boolean) : EmbeddedMediaHost {
         override val providesOwnVideoSurface: Boolean get() = video
 
@@ -743,5 +996,10 @@ class TreeRedesignTest {
 
         @Composable
         override fun Content(state: EmbeddedMediaState, modifier: Modifier) = Text("$id content", modifier)
+    }
+
+    private companion object {
+        const val TYPED = "https://new.example.com"
+        const val SAVED = "https://old.example.com"
     }
 }

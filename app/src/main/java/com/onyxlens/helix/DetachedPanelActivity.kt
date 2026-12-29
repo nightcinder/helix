@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.onyxlens.helix.core.model.StreamConnectionState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +92,7 @@ class DetachedPanelActivity : ComponentActivity() {
     private var terminalViewModel: TerminalViewModel? = null
     private var appContainer: AppContainer? = null
     private var panelId: String = PANEL_TERMINAL
+    private var streamWindowId: Long? = null
     private var preferredComposeFrameRateHz by mutableStateOf<Float?>(null)
 
     private fun refreshWindowFrameRate(container: AppContainer) {
@@ -117,7 +119,9 @@ class DetachedPanelActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (panelId == PANEL_STREAM && isFinishing) DetachedStreamWindow.closed()
+        if (panelId == PANEL_STREAM && isFinishing) {
+            streamWindowId?.let { DetachedStreamWindow.closed(it) }
+        }
         super.onDestroy()
     }
 
@@ -135,6 +139,7 @@ class DetachedPanelActivity : ComponentActivity() {
         refreshWindowFrameRate(container)
 
         panelId = intent?.getStringExtra(EXTRA_HELIX_PANEL_ID) ?: PANEL_TERMINAL
+        streamWindowId = if (panelId == PANEL_STREAM) DetachedStreamWindow.attach() else null
 
         val dashboardViewModel = ViewModelProvider(
             this,
@@ -208,6 +213,7 @@ class DetachedPanelActivity : ComponentActivity() {
                     if (isAuthenticated) wasAuthenticated = true else if (wasAuthenticated) finish()
                 }
                 val settings = rememberWindowSettings()
+                DetachedStreamCloseGuard(settings, streamWindowId) { finish() }
                 ForgetAtSignOut(settings, isAuthenticated)
                 val title = when (panelId) {
                     PANEL_WORKSPACE -> "HELIX · WORKSPACE"
@@ -226,50 +232,12 @@ class DetachedPanelActivity : ComponentActivity() {
                     HelixMenuHost(Modifier.preferredWindowFrameRate(preferredComposeFrameRateHz).fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (!isActivelyStreaming || panelId == PANEL_STREAM) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            text = title,
-                                            color = HelixText,
-                                            fontWeight = FontWeight.SemiBold,
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
-                                        if (panelId == PANEL_STREAM) {
-                                            Text(
-                                                text = streamStateLine(streamState),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                        }
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (panelId == PANEL_STREAM) {
-                                            HelixButton(
-                                                label = "Dock it back",
-                                                onClick = { finish() },
-                                                variant = HelixButtonVariant.Secondary,
-                                            )
-                                        }
-                                        IconButton(onClick = { settings.leave { finish() } }) {
-                                            Icon(
-                                                imageVector = HelixIcons.Close,
-                                                contentDescription = "Close Window",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            DetachedPanelHeader(
+                                title = title,
+                                streamState = if (panelId == PANEL_STREAM) streamState else null,
+                                settings = settings,
+                                onFinish = { finish() },
+                            )
                         }
 
                         Box(
@@ -356,6 +324,73 @@ class DetachedPanelActivity : ComponentActivity() {
             }
             context.startActivity(intent)
         }
+    }
+}
+
+/**
+ * Header of a detached panel window. Every close path answers the window's own Settings guard, so unsaved Settings
+ * text is never lost without the Leave question.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+internal fun DetachedPanelHeader(
+    title: String,
+    streamState: StreamConnectionState?,
+    settings: SettingsState,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = HelixText,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (streamState != null) {
+                    Text(
+                        text = streamStateLine(streamState),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (streamState != null) {
+                    HelixButton(
+                        label = "Dock it back",
+                        onClick = { settings.leave(onFinish) },
+                        variant = HelixButtonVariant.Secondary,
+                    )
+                }
+                IconButton(onClick = { settings.leave(onFinish) }) {
+                    Icon(
+                        imageVector = HelixIcons.Close,
+                        contentDescription = "Close Window",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Runs a close requested by the main Tree window for this detached stream window through its settings guard. */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+internal fun DetachedStreamCloseGuard(settings: SettingsState, windowId: Long?, onFinish: () -> Unit) {
+    if (windowId == null) return
+    val request by DetachedStreamWindow.closeRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(request.sequence, windowId) {
+        if (request.windowId == windowId) settings.leave(onFinish)
     }
 }
 

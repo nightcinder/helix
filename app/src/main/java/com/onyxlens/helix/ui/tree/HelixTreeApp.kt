@@ -62,6 +62,7 @@ import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.MediaChoice
 import com.onyxlens.helix.ui.cockpit.MediaChooserHost
 import com.onyxlens.helix.ui.house.LocalHouse
+import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.house.roomSummary
 import com.onyxlens.helix.ui.house.wholeHouseLights
 import com.onyxlens.helix.ui.parts.HelixMenuHost
@@ -77,10 +78,12 @@ import com.onyxlens.helix.ui.spotify.spotifyLine
 import com.onyxlens.helix.ui.state.DashboardUiState
 import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.DesktopViewModel
+import com.onyxlens.helix.ui.state.DetachedStreamWindow
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
 import com.onyxlens.helix.ui.state.SnippetRun
 import com.onyxlens.helix.ui.state.SpatialViewModel
+import com.onyxlens.helix.ui.state.StreamSurface
 import com.onyxlens.helix.ui.state.StreamViewportState
 import com.onyxlens.helix.ui.state.StreamViewModel
 import com.onyxlens.helix.ui.state.TerminalViewModel
@@ -161,18 +164,19 @@ fun rememberTreeWiring(
     treeUiState: TreeUiState,
     monitoringViewModel: MonitoringViewModel?,
     effectiveTabs: TabsState = treeUiState.tabs,
-    onToggleStreamPopOut: (() -> Unit)? = null,
+    onToggleStreamPopOut: ((ContentTab) -> Unit)? = null,
     monitoringUiState: MonitoringUiState = MonitoringUiState(),
     onEnsureTabsVisible: (() -> Unit)? = null,
     settingsProblemInBanner: Boolean = true,
     desktopViewModel: DesktopViewModel? = null,
 ): TreeWiring {
+    val houseEnabled = LocalHouseEnabled.current
     val houseViewModel = LocalHouse.current
     val mediaHost = LocalEmbeddedMediaHost.current
     val audioHost = mediaHost as? MediaChooserHost
     val controller = remember(
         treeViewModel, terminalViewModel, streamViewModel, dashboardViewModel, desktopViewModel,
-        houseViewModel, mediaHost,
+        houseViewModel, mediaHost, houseEnabled,
     ) {
         TreeController(
             treeViewModel,
@@ -182,6 +186,7 @@ fun rememberTreeWiring(
             desktopViewModel,
             onOpenHouseRoom = { roomId -> houseViewModel?.selectRoom(roomId) },
             onOpenMediaSource = { source -> audioHost?.openSource(source) },
+            houseEnabled = houseEnabled,
         )
     }
     val settings = rememberSettingsState()
@@ -216,24 +221,28 @@ fun rememberTreeWiring(
     val health = dashboardUiState.healthSummary
     val hostUpByKey = monitoringUiState.snapshot.hostUpByKey
     val houseState = houseViewModel?.uiState?.collectSliceWithLifecycle { it }?.value
-    val houseBranch = remember(houseViewModel, houseState) {
-        val state = houseState
-        val summary = when {
-            houseViewModel == null || state == null -> "not connected"
-            state.link == HouseLink.CONNECTING -> "Connecting"
-            state.link == HouseLink.UNREACHABLE -> state.reason?.takeIf { it.isNotBlank() }?.let { "Unreachable: $it" }
-                ?: "Unreachable"
-            state.rooms.isEmpty() -> "No rooms"
-            else -> state.wholeHouseLights() ?: "No lights"
-        }
-        val rooms = if (state?.link == HouseLink.LIVE) {
-            state.rooms.map { room ->
-                TreeHouseRoom(room.id, room.name, state.roomSummary(room).text)
-            }
+    val houseBranch = remember(houseEnabled, houseViewModel, houseState) {
+        if (!houseEnabled) {
+            null
         } else {
-            emptyList()
+            val state = houseState
+            val summary = when {
+                houseViewModel == null || state == null -> "not connected"
+                state.link == HouseLink.CONNECTING -> "Connecting"
+                state.link == HouseLink.UNREACHABLE ->
+                    state.reason?.takeIf { it.isNotBlank() }?.let { "Unreachable: $it" } ?: "Unreachable"
+                state.rooms.isEmpty() -> "No rooms"
+                else -> state.wholeHouseLights() ?: "No lights"
+            }
+            val rooms = if (state?.link == HouseLink.LIVE) {
+                state.rooms.map { room ->
+                    TreeHouseRoom(room.id, room.name, state.roomSummary(room).text)
+                }
+            } else {
+                emptyList()
+            }
+            TreeHouseBranch(summary, rooms)
         }
-        TreeHouseBranch(summary, rooms)
     }
     val spotifyViewModel = LocalSpotifyViewModel.current
     val song = spotifyViewModel?.uiState?.collectSliceWithLifecycle(selector = ::spotifyLine)?.value
@@ -368,7 +377,7 @@ fun rememberTreeWiring(
             modifier = mod,
             alertCount = monitoringUiState.activeAlertCount,
             hasCriticalAlerts = monitoringUiState.hasCriticalAlerts,
-            streamPoppedOut = treeUiState.streamPoppedOut || treeUiState.streamDetached,
+            streamSurface = treeUiState.streamSurface,
             canPopOutStream = !streamUnderWay,
             onToggleStreamPopOut = onToggleStreamPopOut,
             onPivot = { tab, pivot ->
@@ -518,6 +527,21 @@ fun HelixTreeApp(
         }
     }
 
+    StreamSpaceSync(inFullSpace, treeViewModel)
+    val onToggleStreamPopOut: (ContentTab) -> Unit = { tab ->
+        when (val surface = treeViewModel.uiState.value.streamSurface) {
+            is StreamSurface.DetachedWindow -> DetachedStreamWindow.requestClose(surface.windowId)
+            is StreamSurface.FullSpacePanel -> treeViewModel.dockStream()
+            StreamSurface.InTab -> if (inFullSpace) {
+                treeViewModel.popOutStream(tab.id)
+            } else {
+                val windowId = DetachedStreamWindow.newWindowId()
+                DetachedStreamWindow.expect(windowId)
+                treeViewModel.detachStream(windowId, tab.id)
+                onDetachWindow(DetachedPanelActivity.PANEL_STREAM)
+            }
+        }
+    }
     val wiring = rememberTreeWiring(
         dashboardViewModel = dashboardViewModel,
         dashboardUiState = dashboardUiState,
@@ -526,15 +550,7 @@ fun HelixTreeApp(
         treeViewModel = treeViewModel,
         treeUiState = treeUiState,
         effectiveTabs = effectiveTabs,
-        onToggleStreamPopOut = if (inFullSpace) {
-            { treeViewModel.setStreamPoppedOut(!treeUiState.streamPoppedOut) }
-        } else {
-            {
-                val next = !treeUiState.streamDetached
-                treeViewModel.setStreamDetached(next)
-                if (next) onDetachWindow(DetachedPanelActivity.PANEL_STREAM)
-            }
-        },
+        onToggleStreamPopOut = onToggleStreamPopOut,
         monitoringViewModel = monitoringViewModel,
         monitoringUiState = monitoringUiState,
         onEnsureTabsVisible = if (inFullSpace) {
@@ -634,9 +650,17 @@ fun HelixTreeApp(
             onToggleTabs = treeViewModel::toggleTabsVisible,
             onDetach = { panelId ->
                 if (panelId == DetachedPanelActivity.PANEL_STREAM && !inFullSpace) {
-                    treeViewModel.setStreamDetached(true)
+                    if (treeViewModel.uiState.value.streamSurface == StreamSurface.InTab) {
+                        val owner = effectiveTabs.active?.takeIf { it.kind == TabKind.STREAM }?.id
+                            ?: effectiveTabs.tabs.firstOrNull { it.kind == TabKind.STREAM }?.id
+                        val windowId = DetachedStreamWindow.newWindowId()
+                        DetachedStreamWindow.expect(windowId)
+                        treeViewModel.detachStream(windowId, owner)
+                        onDetachWindow(panelId)
+                    }
+                } else {
+                    onDetachWindow(panelId)
                 }
-                onDetachWindow(panelId)
             },
             onSettings = {
                 wiring.openSettings(null)
@@ -914,7 +938,8 @@ private fun FullSpaceLayout(
 
     val treeVisible = treeState.treeVisible
     val tabsVisible = treeState.tabsVisible
-    val isCenterStream = effectiveTabs.active?.kind == TabKind.STREAM && !treeState.streamPoppedOut
+    val isCenterStream = effectiveTabs.active?.kind == TabKind.STREAM &&
+        treeState.streamSurface == StreamSurface.InTab
     val centerWidthDp = if (isCenterStream) streamWidthDp else FULL_SPACE_DEFAULT_CENTER_WIDTH_DP
     val treeOffsetX = -resolution.spatialWingOffsetXDp(
         centerWidthDp = centerWidthDp,
@@ -1019,7 +1044,7 @@ private fun FullSpaceLayout(
                             )
                             HelixButton(
                                 label = "Dock it back",
-                                onClick = { treeViewModel.setStreamPoppedOut(false) },
+                                onClick = treeViewModel::dockStream,
                                 variant = HelixButtonVariant.Secondary,
                             )
                         }
@@ -1132,6 +1157,26 @@ private fun Banner(text: String, color: Color, icon: Boolean = false, onDismiss:
             maxLines = 3,
         )
         IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Text("✕", color = color) }
+    }
+}
+
+/**
+ * Switching Home Space <-> Full Space docks the stream back into its tab instead of leaving two surfaces:
+ * a detached Home window is asked to close through its settings guard, and a Full Space panel is docked.
+ */
+@Suppress("FunctionNaming") // Compose UI conventions.
+@Composable
+internal fun StreamSpaceSync(inFullSpace: Boolean, treeViewModel: TreeViewModel) {
+    var lastInFullSpace by remember { mutableStateOf(inFullSpace) }
+    LaunchedEffect(inFullSpace) {
+        if (lastInFullSpace == inFullSpace) return@LaunchedEffect
+        lastInFullSpace = inFullSpace
+        val surface = treeViewModel.uiState.value.streamSurface
+        when {
+            inFullSpace && surface is StreamSurface.DetachedWindow ->
+                DetachedStreamWindow.requestClose(surface.windowId)
+            !inFullSpace && surface is StreamSurface.FullSpacePanel -> treeViewModel.dockStream()
+        }
     }
 }
 

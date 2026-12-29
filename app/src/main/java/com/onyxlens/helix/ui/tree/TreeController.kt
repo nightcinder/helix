@@ -25,6 +25,8 @@ class TreeController(
     private val onOpenHouseRoom: ((String) -> Unit)? = null,
     /** Opens the Media tab at the source whose row was tapped. */
     private val onOpenMediaSource: ((MediaChoice) -> Unit)? = null,
+    /** False in a build where House is not enabled: no Tree gesture may open a House tab. */
+    private val houseEnabled: Boolean = true,
 ) {
     /** Expand/collapse a row; expanding a host loads its Docker tree. */
     fun toggle(row: TreeRow) {
@@ -41,7 +43,9 @@ class TreeController(
         val node = row.node
         return when (node) {
             is TreeNode.Container -> perform(node, NodeAction.LOGS)
-            is TreeNode.Room -> {
+            is TreeNode.Room -> if (!houseEnabled) {
+                false
+            } else {
                 onOpenHouseRoom?.invoke(node.roomId)
                 openGlobal(TabKind.HOUSE)
             }
@@ -49,11 +53,13 @@ class TreeController(
                 onOpenMediaSource?.invoke(node.choice)
                 openGlobal(TabKind.MEDIA)
             }
-            is TreeNode.House -> if (node.roomCount > 0) {
-                toggle(row)
-                false
-            } else {
-                openGlobal(TabKind.HOUSE)
+            is TreeNode.House -> when {
+                !houseEnabled -> false
+                node.roomCount > 0 -> {
+                    toggle(row)
+                    false
+                }
+                else -> openGlobal(TabKind.HOUSE)
             }
             is TreeNode.Media -> if (node.sourceCount > 0) {
                 toggle(row)
@@ -147,6 +153,7 @@ class TreeController(
     fun runSnippet(hostId: Long, snippetId: Long) = dashboard.executeSnippet(snippetId, hostId)
 
     fun openGlobal(kind: TabKind): Boolean {
+        if (kind == TabKind.HOUSE && !houseEnabled) return false
         val tab = contentTab(kind)
         val isOpen = tree.uiState.value.tabs.tabs.any { it.id == tab.id }
         if (kind == TabKind.SNIPPETS && !isOpen) dashboard.snippets.reset()
