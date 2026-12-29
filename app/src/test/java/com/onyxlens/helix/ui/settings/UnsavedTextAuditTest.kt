@@ -389,7 +389,9 @@ class UnsavedTextAuditTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.waitForIdle()
         composeRule.onNode(isSelectable() and hasText("Servers")).performClick()
         composeRule.onNodeWithContentDescription("Termix").performTextReplacement(TYPED)
         composeRule.waitForIdle()

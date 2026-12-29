@@ -72,10 +72,10 @@ data class KeysEntry(val action: KeysAction, val label: String)
 
 /** Keys menu rows in display order; the last one toggles the soft keyboard. */
 internal fun keysMenuEntries(keyboardShown: Boolean): List<KeysEntry> = listOf(
-    KeysEntry(KeysAction.WIN, "Win"),
-    KeysEntry(KeysAction.ALT_TAB, "Alt+Tab"),
-    KeysEntry(KeysAction.CTRL_SHIFT_ESC, "Ctrl+Shift+Esc"),
     KeysEntry(KeysAction.KEYBOARD, if (keyboardShown) "Hide keyboard" else "Keyboard"),
+    KeysEntry(KeysAction.WIN, "Windows key"),
+    KeysEntry(KeysAction.ALT_TAB, "Alt + Tab"),
+    KeysEntry(KeysAction.CTRL_SHIFT_ESC, "Ctrl + Shift + Esc"),
 )
 
 enum class ClipboardAction { COPY_FROM_PC, SEND_TO_PC }
@@ -93,7 +93,7 @@ data class ClipboardStatusLine(val text: String, val isError: Boolean)
 internal fun clipboardStatusLine(state: ClipboardSyncState): ClipboardStatusLine? = when {
     state.lastError != null -> ClipboardStatusLine(state.lastError, isError = true)
     state.lastSyncEpochMs > 0L -> ClipboardStatusLine(
-        if (state.lastSource == ClipboardSource.HOST_REMOTE) "Copied from PC" else "Sent to PC",
+        if (state.lastSource == ClipboardSource.HOST_REMOTE) "Copied from PC just now" else "Sent to PC just now",
         isError = false,
     )
     else -> null

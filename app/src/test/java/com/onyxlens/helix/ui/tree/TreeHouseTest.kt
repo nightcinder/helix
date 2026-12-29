@@ -55,12 +55,24 @@ class TreeHouseTest {
     }
 
     @Test
+    fun theFilterMatchesARoom_andAutoExpandsTheHouseRow() {
+        val rooms = listOf(TreeHouseRoom("living", "Living room", "Lights off"))
+        show(filter = "living", summary = "Lights off", rooms = rooms) {}
+        composeRule.onNodeWithText("Living room").assertExists()
+    }
+
+    @Test
     fun theRow_saysWhatTheHouseSays() {
         show(filter = "", summary = "2 lights on") {}
         composeRule.onNodeWithText("2 lights on").assertExists()
     }
 
-    private fun show(filter: String, summary: String? = null, onOpenHouse: (() -> Unit)?) {
+    private fun show(
+        filter: String,
+        summary: String? = null,
+        rooms: List<TreeHouseRoom> = emptyList(),
+        onOpenHouse: (() -> Unit)?,
+    ) {
         composeRule.setContent {
             HelixTheme {
                 TreePane(
@@ -74,6 +86,7 @@ class TreeHouseTest {
                     filter = filter,
                     houseSummary = summary,
                     onOpenHouse = onOpenHouse,
+                    houseRooms = rooms,
                 )
             }
         }

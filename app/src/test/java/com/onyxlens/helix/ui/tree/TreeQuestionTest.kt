@@ -52,7 +52,8 @@ class TreeQuestionTest {
     @Test
     fun stopping_asksOnce_underTheRow() {
         show(container)
-        composeRule.onNodeWithContentDescription("Stop").performClick()
+        composeRule.onNodeWithContentDescription("Actions for loki").performClick()
+        composeRule.onNodeWithText("Stop").performClick()
         assertTrue("nothing yet", done.isEmpty())
         composeRule.onNodeWithText("Stop container \"loki\"?").assertExists()
         composeRule.onNode(isRoot()).assertExists()
@@ -61,9 +62,8 @@ class TreeQuestionTest {
         composeRule.onNodeWithText("Cancel").assertDoesNotExist()
         assertTrue(done.isEmpty())
 
-        composeRule.onNodeWithContentDescription("Stop").performClick()
-        // A double press is still only one question.
-        composeRule.onNodeWithContentDescription("Stop").performClick()
+        composeRule.onNodeWithContentDescription("Actions for loki").performClick()
+        composeRule.onNodeWithText("Stop").performClick()
         composeRule.onNodeWithText("Stop").performClick()
         assertEquals(listOf(NodeAction.STOP), done)
         composeRule.onNodeWithText("Cancel").assertDoesNotExist()
@@ -78,7 +78,7 @@ class TreeQuestionTest {
         assertEquals(listOf(NodeAction.REFRESH), done)
 
         composeRule.onNodeWithContentDescription("Actions for core").performClick()
-        composeRule.onNodeWithText("Run snippet…").performClick()
+        composeRule.onNodeWithText("Snippets").performClick()
         composeRule.onNodeWithText("uptime").performClick()
         assertEquals(listOf(1L to 7L), snippetsRun)
         composeRule.onNodeWithText("uptime").assertDoesNotExist()

@@ -72,12 +72,8 @@ class SettingsInTheWindowTest {
     private fun showsNot(text: String) = composeRule.onNodeWithText(text).assertDoesNotExist()
 
     private fun openSettings(mode: CockpitLayoutMode) {
-        if (mode == CockpitLayoutMode.TREE) {
-            composeRule.onNodeWithContentDescription("Settings").performClick()
-        } else {
-            composeRule.onNodeWithContentDescription("Menu").performClick()
-            composeRule.onNodeWithText("Settings").performClick()
-        }
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Settings").performClick()
         composeRule.waitForIdle()
     }
 

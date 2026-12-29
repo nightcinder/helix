@@ -1,6 +1,9 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -79,7 +82,7 @@ class TreeSnippetsTabTest {
         tree.openTab(contentTab(TabKind.SNIPPETS))
         showTree()
         val selected = dashboard.uiState.value.selectedHostId
-        composeRule.onNode(hasText("nas") and isSelectable()).performClick()
+        pickHost("nas")
         composeRule.onNodeWithText("Run").performClick()
         composeRule.waitForIdle()
 
@@ -103,7 +106,7 @@ class TreeSnippetsTabTest {
     fun aHostThatIsGone_isNotReplaced_andRunAsks() {
         tree.openTab(contentTab(TabKind.SNIPPETS))
         showTree()
-        composeRule.onNode(hasText("nas") and isSelectable()).performClick()
+        pickHost("nas")
         homelab._hosts.value = homelab._hosts.value.filter { it.name == "core" }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Run").performClick()
@@ -122,7 +125,7 @@ class TreeSnippetsTabTest {
 
         homelab.executeSnippetGate?.complete(Unit)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Run snippet…").assertIsEnabled()
+        composeRule.onNodeWithText("Snippets").assertIsEnabled()
     }
 
     @Test
@@ -140,9 +143,10 @@ class TreeSnippetsTabTest {
     fun closedAndOpenedAgain_itBeginsAnew() {
         tree.openTab(contentTab(TabKind.SNIPPETS))
         showTree()
-        composeRule.onNode(hasText("nas") and isSelectable()).performClick()
+        pickHost("nas")
         composeRule.runOnIdle { tree.closeTab(contentTab(TabKind.SNIPPETS).id) }
-        composeRule.onNodeWithText("Snippets", substring = true).performClick()
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Snippets").performClick()
         composeRule.onNodeWithText("Run").performClick()
         composeRule.waitForIdle()
         assertEquals(7L to 1L, homelab.executeSnippetCalledWith)
@@ -152,7 +156,7 @@ class TreeSnippetsTabTest {
     fun aLookAtPanels_keepsTheSearchAndTheHost() {
         tree.openTab(contentTab(TabKind.SNIPPETS))
         showTree()
-        composeRule.onNode(hasText("nas") and isSelectable()).performClick()
+        pickHost("nas")
         dashboard.snippets.query = "up"
         layout.setMode(CockpitLayoutMode.PANELS)
         composeRule.waitForIdle()
@@ -160,6 +164,14 @@ class TreeSnippetsTabTest {
         composeRule.waitForIdle()
         assertEquals("up", dashboard.snippets.query)
         assertEquals(2L, dashboard.snippets.hostId)
+    }
+
+    private fun pickHost(name: String) {
+        composeRule.onNode(
+            isSelectable() and SemanticsMatcher("host button $name") { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.map { it.text } == listOf(name)
+            },
+        ).performClick()
     }
 
     private fun showTree() {

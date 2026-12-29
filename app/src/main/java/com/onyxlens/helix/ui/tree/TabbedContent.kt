@@ -1,21 +1,24 @@
 package com.onyxlens.helix.ui.tree
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,21 +36,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onyxlens.helix.ui.stream.rememberLaunchHosts
+import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixAction
 import com.onyxlens.helix.ui.theme.HelixEdge
+import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixHealthy
+import com.onyxlens.helix.ui.theme.HelixHeader
 import com.onyxlens.helix.ui.theme.HelixIcons
-import com.onyxlens.helix.ui.theme.HelixOnAction
 import com.onyxlens.helix.ui.theme.HelixPanel
 import com.onyxlens.helix.ui.theme.HelixText
+import com.onyxlens.helix.ui.theme.HelixTextSecondary
 import com.onyxlens.helix.ui.theme.HelixTextStrong
 import com.onyxlens.helix.ui.theme.HelixTile
 import com.onyxlens.helix.ui.theme.HelixWarning
+import androidx.compose.foundation.layout.wrapContentWidth
+import com.onyxlens.helix.ui.theme.helixItem
 import com.onyxlens.helix.ui.theme.helixItemColors
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
@@ -56,12 +68,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
+import com.onyxlens.helix.core.model.MAX_RECONNECTS
+import com.onyxlens.helix.core.model.StreamConnectionState
+import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.EmbeddedMediaState
 import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
@@ -88,7 +104,10 @@ import com.onyxlens.helix.ui.state.DashboardViewModel
 import com.onyxlens.helix.ui.state.FileEdit
 import com.onyxlens.helix.ui.state.MonitoringUiState
 import com.onyxlens.helix.ui.state.MonitoringViewModel
+import com.onyxlens.helix.ui.state.StreamSurface
 import com.onyxlens.helix.ui.state.StreamViewModel
+import com.onyxlens.helix.ui.state.ownerSubject
+import com.onyxlens.helix.ui.state.ownerTabId
 import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.TreeUiState
 import com.onyxlens.helix.ui.state.TreeViewModel
@@ -96,7 +115,6 @@ import com.onyxlens.helix.ui.state.collectSliceWithLifecycle
 import com.onyxlens.helix.ui.stream.StreamScreen
 import com.onyxlens.helix.ui.stream.isFromAnotherPcThan
 import com.onyxlens.helix.ui.stream.isInAppStreaming
-import com.onyxlens.helix.ui.stream.isStreamUnderWay
 import com.onyxlens.helix.ui.terminal.TerminalScreen
 import com.onyxlens.helix.ui.workspace.AlertList
 import com.onyxlens.helix.ui.workspace.terminalAction
@@ -113,8 +131,8 @@ class TabEnv(
     val dashboardState: DashboardUiState,
     val onCloseTab: (ContentTab) -> Unit,
     val monitoring: MonitoringViewModel?,
-    /** Non-null only in XR Full Space, where the stream can live in its own panel. */
-    val onToggleStreamPopOut: (() -> Unit)? = null,
+    /** Pops out or docks the stream of the tab it is called for; null where the layout has no pop-out. */
+    val onToggleStreamPopOut: ((ContentTab) -> Unit)? = null,
     val monitoringState: MonitoringUiState = MonitoringUiState(),
     val onOpenHostTerminal: (TermixHost) -> Unit = {},
     val onShowStream: (TermixHost) -> Unit,
@@ -164,7 +182,12 @@ fun OpenTabsStrip(
 ) {
     if (tabs.tabs.isEmpty()) return
     val row = rememberKeepInSight()
-    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
         Text(
             "Open tabs (${tabs.tabs.size})",
             style = MaterialTheme.typography.labelSmall,
@@ -190,14 +213,14 @@ fun OpenTabsStrip(
                     border = colors.edge,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(tab.kind.icon(), null, Modifier.size(14.dp), tint = colors.secondary)
+                        Icon(tab.kind.icon(), null, Modifier.size(20.dp), tint = colors.secondary)
                         Text(
-                            tab.title,
-                            style = MaterialTheme.typography.labelLarge,
+                            tab.tabLabel(),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = colors.content,
                             maxLines = 1,
                         )
@@ -221,28 +244,28 @@ fun TabbedContent(
     modifier: Modifier = Modifier,
     alertCount: Int = 0,
     hasCriticalAlerts: Boolean = false,
+    streamSurface: StreamSurface = StreamSurface.InTab,
+    canPopOutStream: Boolean = false,
+    onToggleStreamPopOut: ((ContentTab) -> Unit)? = null,
     onPivot: ((ContentTab, TabPivotAction) -> Unit)? = null,
     emptyContent: (@Composable () -> Unit)? = null,
     content: @Composable (ContentTab) -> Unit,
 ) {
     val row = rememberKeepInSight()
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).background(HelixPanel)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (onBack != null) {
-                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                    Icon(HelixIcons.Back, contentDescription = "Back to tree")
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(HelixIcons.Back, contentDescription = "Back to tree", tint = HelixText)
                 }
             }
             Row(
                 modifier = Modifier.weight(1f).horizontalScroll(row.scroll),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.tabs.forEach { tab ->
@@ -251,8 +274,10 @@ fun TabbedContent(
                         selected = tab.id == tabs.activeId,
                         alertCount = if (tab.kind == TabKind.ALERTS) alertCount else 0,
                         hasCriticalAlerts = hasCriticalAlerts,
+                        canPopOut = canPopOutStream && streamSurface == StreamSurface.InTab,
                         onSelect = { onSelect(tab) },
                         onClose = { onClose(tab) },
+                        onPopOut = onToggleStreamPopOut?.let { toggle -> { toggle(tab) } },
                         modifier = if (tab.id == tabs.activeId) row.child else Modifier,
                     )
                 }
@@ -274,10 +299,9 @@ fun TabbedContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 pivotActions.forEach { action ->
@@ -297,24 +321,37 @@ fun TabbedContent(
                     ) {
                         Text(
                             text = action.label,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = colors.content,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .wrapContentWidth()
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
                         )
                     }
                 }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        val panelShape = RoundedCornerShape(CornerLarge)
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                .clip(panelShape)
+                .background(HelixHeader)
+                .border(HelixEdge.Tile, panelShape),
+        ) {
             if (active == null) {
                 if (emptyContent != null) {
                     emptyContent()
                 } else {
                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            "Pick a node in the tree. Use its menu to open a terminal, files, logs or metrics.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Pick something on the left to open it here.",
+                            color = HelixTextSecondary,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -325,48 +362,70 @@ fun TabbedContent(
     }
 }
 
+internal fun ContentTab.tabLabel(): String =
+    if (kind.isGlobal) title else title.substringAfter(" · ", title)
+
 @Composable
 private fun ContentTabChip(
     tab: ContentTab,
     selected: Boolean,
     alertCount: Int,
     hasCriticalAlerts: Boolean,
+    canPopOut: Boolean,
     onSelect: () -> Unit,
     onClose: () -> Unit,
+    onPopOut: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    val colors = helixItemColors(selected, idleContainer = HelixTile)
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(CornerMedium))
-            .selectable(selected = selected, role = Role.Tab, onClick = onSelect),
-        color = colors.container,
-        shape = RoundedCornerShape(CornerMedium),
-        border = colors.edge,
+    val colors = helixItemColors(selected, idleContainer = Color.Transparent)
+    val shape = RoundedCornerShape(CornerLarge)
+    Row(
+        modifier = modifier.heightIn(min = 48.dp).helixItem(colors, shape),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier.padding(start = 10.dp, end = 4.dp),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .selectable(selected = selected, role = Role.Tab, onClick = onSelect)
+                .semantics { contentDescription = "Select ${tab.title}" }
+                .padding(start = 14.dp, end = if (onPopOut != null) 4.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 tab.kind.icon(),
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(20.dp),
                 tint = colors.secondary,
             )
             Text(
-                tab.title,
-                style = MaterialTheme.typography.labelLarge,
+                tab.tabLabel(),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 color = colors.content,
                 maxLines = 1,
             )
             if (alertCount > 0) {
                 AlertCountBadge(count = alertCount, hasCritical = hasCriticalAlerts)
             }
-            IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
-                Icon(HelixIcons.Close, contentDescription = "Close ${tab.title}", modifier = Modifier.size(14.dp))
+        }
+        val canPopOutHere = selected && tab.kind == TabKind.STREAM && canPopOut
+        if (canPopOutHere && onPopOut != null) {
+            IconButton(onClick = onPopOut, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    HelixIcons.PopOut,
+                    contentDescription = "Pop out stream",
+                    modifier = Modifier.size(20.dp),
+                    tint = HelixTextStrong,
+                )
             }
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+            Icon(
+                HelixIcons.Close,
+                contentDescription = "Close ${tab.title}",
+                modifier = Modifier.size(16.dp),
+                tint = HelixTextStrong,
+            )
         }
     }
 }
@@ -380,7 +439,7 @@ fun TabPages(active: ContentTab, under: ContentTab?, env: TabEnv) {
         page = active.takeIf { it.kind.isAside },
         sameWhen = { it.id },
         // A stream in a panel of its own leaves only a button in its tab.
-        keysBack = streaming && under?.kind == TabKind.STREAM && !env.treeState.streamPoppedOut,
+        keysBack = streaming && under?.kind == TabKind.STREAM && env.treeState.streamSurface == StreamSurface.InTab,
         pageContent = { TabContent(it, env) },
     ) {
         if (under != null) TabContent(under, env)
@@ -472,39 +531,53 @@ private fun TabEnv.pickPcOf(tab: ContentTab) {
     }
 }
 
+internal fun streamStateLine(state: StreamConnectionState): String = when (state.status) {
+    StreamConnectionStatus.Connected -> "Running"
+    StreamConnectionStatus.Connecting -> "Connecting"
+    StreamConnectionStatus.Pairing -> "Pairing"
+    StreamConnectionStatus.Reconnecting -> "Reconnecting, try ${state.reconnectTry} of $MAX_RECONNECTS"
+    StreamConnectionStatus.NotPaired -> "Not paired"
+    StreamConnectionStatus.Error, StreamConnectionStatus.Disconnected -> "Ended"
+}
+
 @Composable
 private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
     LaunchedEffect(tab.id) { env.pickPcOf(tab) }
     val popOut = env.onToggleStreamPopOut
-    val streamUnderWay by remember(env.stream) {
-        env.stream.uiState.map { isStreamUnderWay(it.streamState) }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = false)
-    if (popOut != null && env.treeState.streamPoppedOut) {
+    val streamState by remember(env.stream) {
+        env.stream.uiState.map { it.streamState }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = StreamConnectionState())
+    val surface = env.treeState.streamSurface
+    val popped = surface != StreamSurface.InTab
+    if (popOut != null && popped) {
+        val ownerSubject = surface.ownerSubject()
+            ?: env.treeState.tabs.tabs.firstOrNull { it.id == surface.ownerTabId() }?.streamSubject()
+            ?: tab.streamSubject()
         Column(
             Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Stream is open in its own panel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(
-                onClick = popOut,
-                colors = ButtonDefaults.buttonColors(containerColor = HelixAction, contentColor = HelixOnAction),
-            ) { Text("Dock back into tab") }
+            Text(
+                "$ownerSubject is in its own window",
+                style = MaterialTheme.typography.titleLarge,
+                color = HelixText,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                streamStateLine(streamState),
+                style = MaterialTheme.typography.bodyMedium,
+                color = HelixTextSecondary,
+                textAlign = TextAlign.Center,
+            )
+            HelixButton("Dock it back", { popOut(tab) }, variant = HelixButtonVariant.Secondary)
         }
     } else {
-        Box(Modifier.fillMaxSize()) {
-            TreeStream(env)
-            if (popOut != null && !streamUnderWay) {
-                IconButton(
-                    onClick = popOut,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp),
-                ) {
-                    Icon(HelixIcons.PopOut, contentDescription = "Pop out stream", tint = HelixTextStrong)
-                }
-            }
-        }
+        Box(Modifier.fillMaxSize()) { TreeStream(env) }
     }
 }
+
+internal fun ContentTab.streamSubject(): String = title.substringAfter(" · ", title)
 
 @Composable
 private fun FilesTabContent(tab: ContentTab, env: TabEnv) {
@@ -573,12 +646,19 @@ private fun LogsTabContent(tab: ContentTab, env: TabEnv) {
     LaunchedEffect(tab.id) { env.tree.refreshLogs(tab.id, hostId, containerId) }
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(tab.title, style = MaterialTheme.typography.titleSmall, color = HelixText)
             if (logs?.isLoading == true) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = HelixAction)
             } else {
-                IconButton(onClick = { env.tree.refreshLogs(tab.id, hostId, containerId) }, modifier = Modifier.size(32.dp)) {
+                IconButton(
+                    onClick = { env.tree.refreshLogs(tab.id, hostId, containerId) },
+                    modifier = Modifier.size(48.dp),
+                ) {
                     Icon(HelixIcons.Refresh, contentDescription = "Refresh logs", modifier = Modifier.size(18.dp))
                 }
             }
@@ -759,7 +839,12 @@ private fun HostInfoCard(host: TermixHost, status: HostStatus = host.status) {
             )
             rows.forEach { (label, value) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(64.dp),
+                    )
                     Text(
                         value,
                         style = MaterialTheme.typography.bodySmall.copy(

@@ -138,7 +138,7 @@ class TreeStreamFocusTest {
         assertEquals("the stream that runs goes first", core.id, tree.uiState.value.tabs.active?.hostId)
 
         val old = tree.uiState.value.tabs.tabs.first { it.hostId == desktop.id }
-        composeRule.onNodeWithText(old.title).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithContentDescription("Select ${old.title}").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithText("core is streaming").assertExists()
 
         composeRule.onNodeWithText("Go to core").performClick()
@@ -191,9 +191,11 @@ class TreeStreamFocusTest {
         showTree()
         assertEquals("the stream that runs goes first", "Stream · core", tree.uiState.value.tabs.active?.title)
 
-        composeRule.onNodeWithText("Stream · ${desktop.name}").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithContentDescription("Select Stream · ${desktop.name}")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithText("core is streaming").assertExists()
-        composeRule.onNodeWithText("Stream · ${core.name}").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithContentDescription("Select Stream · ${core.name}")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("core is streaming").assertDoesNotExist()
         assertEquals(0, streamClient.disconnects)
@@ -232,7 +234,7 @@ class TreeStreamFocusTest {
         homelab._hosts.value = listOf(desktop, core.copy(macAddress = "02:00:00:00:00:01"))
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Wake", substring = true).assertExists()
-        composeRule.onNodeWithText(tab.title).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithContentDescription("Select ${tab.title}").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals("what went wrong stays on screen", 0, streamClient.disconnects)
 
