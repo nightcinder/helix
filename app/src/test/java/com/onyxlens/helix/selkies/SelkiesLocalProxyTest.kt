@@ -2,8 +2,11 @@ package com.onyxlens.helix.selkies
 
 import com.onyxlens.helix.core.model.DesktopFailure
 import java.net.Socket
+import java.net.SocketException
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -192,6 +195,53 @@ class SelkiesLocalProxyTest {
             }
         } finally {
             proxy.close()
+        }
+    }
+
+    @Test
+    fun close_withNoClientsAndCalledTwice_isIdempotent() {
+        val upstream = FakeSelkiesUpstream()
+        val proxy = SelkiesLocalProxy(token, upstream, {})
+        proxy.close()
+        proxy.close()
+        assertTrue(upstream.closed)
+    }
+
+    @Test
+    @Suppress("SwallowedException") // A reset client socket is the expected close result.
+    fun close_closesOpenClientSockets() {
+        val upstream = FakeSelkiesUpstream()
+        val upstreamEntered = CountDownLatch(1)
+        val releaseUpstream = CountDownLatch(1)
+        upstream.http = { _, _, _, _ ->
+            upstreamEntered.countDown()
+            try {
+                releaseUpstream.await()
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            SelkiesUpstreamHttpResponse(200, "OK", emptyMap(), ByteArray(0))
+        }
+        val proxy = SelkiesLocalProxy(token, upstream, {})
+        val socket = Socket("127.0.0.1", proxy.port).apply { soTimeout = 3000 }
+        try {
+            val request = "GET /plugin-api/selkies/s/$token/ HTTP/1.1\r\nHost: 127.0.0.1:${proxy.port}\r\n\r\n"
+            socket.getOutputStream().apply {
+                write(request.toByteArray(Charsets.ISO_8859_1))
+                flush()
+            }
+            assertTrue("request did not reach upstream", upstreamEntered.await(5, TimeUnit.SECONDS))
+            proxy.close()
+            val read = try {
+                socket.getInputStream().read()
+            } catch (e: SocketException) {
+                -1
+            }
+            assertEquals(-1, read)
+            assertTrue(upstream.closed)
+        } finally {
+            releaseUpstream.countDown()
+            runCatching { socket.close() }
         }
     }
 
