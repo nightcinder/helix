@@ -565,7 +565,11 @@ fun HelixTreeApp(
         } else {
             null
         },
-        settingsProblemInBanner = treeProblemBannerOnScreen(inFullSpace, treeUiState.treeVisible, treeUiState.tabsVisible),
+        settingsProblemInBanner = treeProblemBannerOnScreen(
+            inFullSpace,
+            treeUiState.treeVisible,
+            treeUiState.tabsVisible,
+        ),
         desktopViewModel = desktopViewModel,
     )
     val controller = wiring.controller
@@ -850,7 +854,11 @@ internal fun AdaptiveTreeLayout(
                 value = navigator.scaffoldValue,
                 listPane = {
                     AnimatedPane {
-                        Column(Modifier.fillMaxSize().background(HelixPanel).windowInsetsPadding(WindowInsets.navigationBars)) {
+                        Column(
+                            Modifier.fillMaxSize()
+                                .background(HelixPanel)
+                                .windowInsetsPadding(WindowInsets.navigationBars),
+                        ) {
                             treePane(
                                 Modifier.weight(1f).fillMaxWidth().onEveryPress {
                                     if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.List) {

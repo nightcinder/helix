@@ -99,7 +99,10 @@ class TreeAdaptiveListTest {
         // No extra nav-bar gap above the tab strip: the inset is applied once for the whole list column.
         assertEquals(stripTop.value, listBottom.value, 1f)
         // And the strip still clears the navigation bar at the bottom of the screen.
-        assertTrue("chip bottom $chipBottom, root bottom $rootBottom, nav $navHeight", chipBottom <= rootBottom - navHeight)
+        assertTrue(
+            "chip bottom $chipBottom, root bottom $rootBottom, nav $navHeight",
+            chipBottom <= rootBottom - navHeight,
+        )
     }
 
     @Test

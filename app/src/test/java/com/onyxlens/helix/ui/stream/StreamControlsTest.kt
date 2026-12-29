@@ -80,11 +80,17 @@ class StreamControlsTest {
         )
         assertEquals(
             ClipboardStatusLine("Copied from PC just now", false),
-            clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.HOST_REMOTE, lastSyncEpochMs = at), nowMs = at + 30_000L),
+            clipboardStatusLine(
+                ClipboardSyncState(lastSource = ClipboardSource.HOST_REMOTE, lastSyncEpochMs = at),
+                nowMs = at + 30_000L,
+            ),
         )
         assertEquals(
             ClipboardStatusLine("Sent to PC just now", false),
-            clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.ANDROID, lastSyncEpochMs = at), nowMs = at + 59_999L),
+            clipboardStatusLine(
+                ClipboardSyncState(lastSource = ClipboardSource.ANDROID, lastSyncEpochMs = at),
+                nowMs = at + 59_999L,
+            ),
         )
     }
 

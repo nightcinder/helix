@@ -193,7 +193,9 @@ class TreeRedesignModelTest {
         assertNull(streamStateLine(StreamConnectionState(status = StreamConnectionStatus.Disconnected)))
         assertEquals(
             "Ended",
-            streamStateLine(StreamConnectionState(status = StreamConnectionStatus.Disconnected, targetHostIp = core.ip)),
+            streamStateLine(
+                StreamConnectionState(status = StreamConnectionStatus.Disconnected, targetHostIp = core.ip),
+            ),
         )
         assertEquals(
             "Ended",
