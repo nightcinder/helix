@@ -55,7 +55,7 @@ class UrxrDesktopWingTest {
 
     private val edgeHost = TermixHost(
         id = 7,
-        name = "msedge",
+        name = "edge-pc",
         ip = "192.0.2.70",
         pluginSettings = HostPluginSettings(SelkiesHostSettings(enableSelkies = true)),
     )
@@ -128,14 +128,14 @@ class UrxrDesktopWingTest {
         composeRule.waitForIdle()
         assertEquals(listOf(7L), api.launches)
         assertNull(desktop.uiState.value.activeHostId)
-        composeRule.onAllNodesWithText("Desktop · msedge").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Desktop · edge-pc").assertCountEquals(1)
 
         composeRule.onNodeWithText("Open desktop").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(7L), api.launches)
         assertEquals(7L, desktop.uiState.value.activeHostId)
-        composeRule.onAllNodesWithText("Desktop · msedge").assertCountEquals(1)
-        composeRule.onNodeWithText("Edge · msedge").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Desktop · edge-pc").assertCountEquals(1)
+        composeRule.onNodeWithText("Edge · edge-pc").assertDoesNotExist()
         composeRule.onNodeWithText("Launch Edge").assertDoesNotExist()
     }
 }

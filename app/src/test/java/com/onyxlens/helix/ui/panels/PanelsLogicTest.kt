@@ -248,6 +248,81 @@ class PanelNavStateTest {
     }
 
     @Test
+    fun fullSpaceMediaDockPress_showsHiddenRightWingMediaOnFirstPress() {
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        val rightMedia = PanelNavState.fromSaveable(
+            house.selectRightSlot(WingSlot.MEDIA).toSaveable(),
+            houseEnabled = true,
+        )!!
+        assertEquals(WingSlot.MEDIA, rightMedia.rightSlot)
+
+        // Hidden right wing (dock toggle off) or Settings over it: placement is OFF while the wing owns Media.
+        val rightHidden = mediaPlacementState(
+            nav = rightMedia,
+            columnOpen = false,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            rightWingVisible = false,
+        )
+        assertEquals(MediaSurface.OFF, rightHidden.surface)
+        assertTrue(rightHidden.wingOwnsMedia)
+        val rightPress = fullSpaceMediaPress(
+            nav = rightMedia,
+            mediaPanelVisible = false,
+            watching = false,
+            placement = rightHidden,
+        )
+        assertEquals(WingSlot.DEFAULT, rightPress.nav.rightSlot)
+        assertEquals(RightWing.HOUSE, rightPress.nav.rightWing)
+        assertTrue("first press shows Media visibly", rightPress.floatingMediaOpen)
+        val rightAfter = mediaPlacementState(
+            nav = rightPress.nav,
+            columnOpen = rightPress.floatingMediaOpen,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+        )
+        assertEquals(MediaSurface.COMPACT, rightAfter.surface)
+        assertTrue(rightAfter.onScreen)
+
+        // A stale floating flag while the wing is hidden must not turn the first press into a close.
+        val stalePress = fullSpaceMediaPress(
+            nav = rightMedia,
+            mediaPanelVisible = true,
+            watching = false,
+            placement = rightHidden,
+        )
+        assertEquals(WingSlot.DEFAULT, stalePress.nav.rightSlot)
+        assertTrue(stalePress.floatingMediaOpen)
+    }
+
+    @Test
+    fun fullSpaceMediaDockPress_showsHiddenLeftWingMediaOnFirstPress() {
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        val leftMedia = house.selectLeftSlot(WingSlot.MEDIA)
+        val leftHidden = mediaPlacementState(
+            nav = leftMedia,
+            columnOpen = false,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            leftWingVisible = false,
+        )
+        assertEquals(MediaSurface.OFF, leftHidden.surface)
+        assertTrue(leftHidden.wingOwnsMedia)
+        val leftPress = fullSpaceMediaPress(
+            nav = leftMedia,
+            mediaPanelVisible = false,
+            watching = false,
+            placement = leftHidden,
+        )
+        assertEquals(WingSlot.DEFAULT, leftPress.nav.leftSlot)
+        assertEquals(RightWing.HOUSE, leftPress.nav.rightWing)
+        assertTrue(leftPress.floatingMediaOpen)
+    }
+
+    @Test
     fun mediaPlacementState_oneOwnerForWingColumnAndCentre() {
         val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
         val wing = mediaPlacementState(

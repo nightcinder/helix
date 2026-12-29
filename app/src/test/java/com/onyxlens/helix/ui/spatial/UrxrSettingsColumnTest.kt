@@ -192,6 +192,77 @@ class UrxrSettingsColumnTest {
     }
 
     @Test
+    fun mediaDock_showsLeftWingMediaHiddenByTerminalDock_onFirstPress() {
+        show()
+        wingTab("Media").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+
+        composeRule.onNodeWithContentDescription("Terminal, shown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+
+        // The Media dock is unlit while the wing is hidden; one press shows Media again.
+        composeRule.onNodeWithContentDescription("Media, hidden").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+        composeRule.onNodeWithContentDescription("Media, shown").assertExists()
+
+        // A second press turns Media off again.
+        composeRule.onNodeWithContentDescription("Media, shown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+    }
+
+    @Test
+    fun mediaDock_showsRightWingMediaCoveredBySettings_onFirstPress() {
+        show()
+        // Turn the compact column off so the right wing shows its own header.
+        composeRule.onNodeWithContentDescription("Media, shown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+
+        // The left wing header's Media tab is first; the right wing header's is second.
+        composeRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Media"),
+        )[1].performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+
+        composeRule.runOnUiThread { settings.open() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Media, hidden").performClick()
+        composeRule.waitForIdle()
+        assertFalse(settings.isOpen)
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+    }
+
+    @Test
+    fun backWhileMediaIsInTheHiddenLeftWing_leavesTheHiddenColumnStateAlone() {
+        show()
+        wingTab("Media").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Terminal, shown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+
+        // Back must not consume the column state hidden behind the wing.
+        composeRule.runOnUiThread { cursor.performBack() }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { cursor.performBack() }
+        composeRule.waitForIdle()
+
+        // Show the wing and return it to Terminal: Media comes back in its preserved column state.
+        composeRule.onNodeWithContentDescription("Terminal, hidden").performClick()
+        composeRule.waitForIdle()
+        wingTab("Terminal").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+    }
+
+    @Test
     fun choosingEdgeInTheLeftWing_pausesTheVideo_andShowsTheEdgeWingState() {
         show()
         media.playing = true

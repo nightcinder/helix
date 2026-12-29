@@ -57,9 +57,9 @@ enum class MediaPlacement { COMPACT, CENTER }
 @Immutable
 data class EmbeddedMediaState(
     val placement: MediaPlacement,
-    /** Video is playing right now (always false in 2D Home Space dialogs, which cannot show video). */
+    /** Video is playing right now, as the host reports it. */
     val hasVideo: Boolean,
-    /** False in Home Space: video needs Full Space. */
+    /** Whether this place allows video playback; [canResize] says whether it can be enlarged to the centre. */
     val canPlayVideo: Boolean,
     val onOpenSettings: () -> Unit,
     /** Expand from the compact slot to the centre, or shrink back. */

@@ -90,8 +90,14 @@ enum class MediaSurface {
 /**
  * One answer for Media visibility and playback. [surface] says whether and where Media is on screen, and [pauseVideo]
  * follows only that: the video pauses when Media leaves the screen, never just because it changed place.
+ * [wingOwnsMedia] says a wing slot still holds Media even when that wing is hidden or covered, so dock presses and
+ * Back can tell a hidden wing slot from an absent one.
  */
-data class MediaPlacementState(val surface: MediaSurface, val pauseVideo: Boolean) {
+data class MediaPlacementState(
+    val surface: MediaSurface,
+    val pauseVideo: Boolean,
+    val wingOwnsMedia: Boolean = false,
+) {
     val inWing: Boolean get() = surface == MediaSurface.LEFT_WING || surface == MediaSurface.RIGHT_WING
     val onScreen: Boolean get() = surface != MediaSurface.OFF
 }
@@ -114,8 +120,9 @@ fun mediaPlacementState(
 ): MediaPlacementState {
     val leftWingMedia = nav.leftSlot == WingSlot.MEDIA
     val rightWingMedia = nav.rightSlot == WingSlot.MEDIA
+    val wingMedia = leftWingMedia || rightWingMedia
     val surface = when {
-        leftWingMedia || rightWingMedia -> when {
+        wingMedia -> when {
             leftWingMedia && leftWingVisible -> MediaSurface.LEFT_WING
             rightWingMedia && rightWingVisible -> MediaSurface.RIGHT_WING
             else -> MediaSurface.OFF
@@ -125,7 +132,11 @@ fun mediaPlacementState(
         compactHidden -> MediaSurface.OFF
         else -> MediaSurface.COMPACT
     }
-    return MediaPlacementState(surface, pauseVideo = surface == MediaSurface.OFF)
+    return MediaPlacementState(
+        surface = surface,
+        pauseVideo = surface == MediaSurface.OFF,
+        wingOwnsMedia = wingMedia,
+    )
 }
 
 enum class OverflowAction { DETACH, SETTINGS, REFRESH, TRACKPAD, SIGN_OUT }

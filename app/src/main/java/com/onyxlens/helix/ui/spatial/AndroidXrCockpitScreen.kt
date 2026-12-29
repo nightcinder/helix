@@ -324,6 +324,7 @@ fun AndroidXrCockpitScreen(
                                         nav = currentNav,
                                         mediaPanelVisible = media?.visible == true,
                                         watching = watching,
+                                        placement = mediaPlacement,
                                     )
                                     watching = false
                                     if (press.nav != currentNav) currentOnNavChange(press.nav)

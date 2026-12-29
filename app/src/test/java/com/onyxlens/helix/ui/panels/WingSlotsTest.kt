@@ -50,7 +50,7 @@ class WingSlotsTest {
 
     private val edgeHost = TermixHost(
         id = 7,
-        name = "msedge",
+        name = "edge-pc",
         ip = "192.0.2.70",
         pluginSettings = HostPluginSettings(SelkiesHostSettings(enableSelkies = true)),
     )
@@ -59,9 +59,9 @@ class WingSlotsTest {
     fun edgeHost_prefersTheHostNamedEdge() {
         val desktop = HostPluginSettings(SelkiesHostSettings(enableSelkies = true))
         val plain = TermixHost(id = 2, name = "box", ip = "192.0.2.2")
-        val msedge = TermixHost(id = 3, name = "msedge", ip = "192.0.2.3", pluginSettings = desktop)
+        val edgePc = TermixHost(id = 3, name = "edge-pc", ip = "192.0.2.3", pluginSettings = desktop)
         val otherDesktop = TermixHost(id = 4, name = "vdi", ip = "192.0.2.4", pluginSettings = desktop)
-        assertEquals(msedge, edgeDesktopHost(listOf(plain, otherDesktop, msedge)))
+        assertEquals(edgePc, edgeDesktopHost(listOf(plain, otherDesktop, edgePc)))
         assertEquals(otherDesktop, edgeDesktopHost(listOf(plain, otherDesktop)))
         assertNull(edgeDesktopHost(listOf(plain)))
     }
@@ -128,7 +128,7 @@ class WingSlotsTest {
         composeRule.waitForIdle()
         assertNull(vm.uiState.value.activeHostId)
         assertEquals(1, api.launches.size)
-        composeRule.onNodeWithText("Desktop · msedge").assertIsDisplayed()
+        composeRule.onNodeWithText("Desktop · edge-pc").assertIsDisplayed()
     }
 
     @Test

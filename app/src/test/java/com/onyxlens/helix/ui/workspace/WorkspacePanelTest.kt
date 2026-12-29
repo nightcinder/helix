@@ -420,7 +420,7 @@ class WorkspacePanelTest {
     fun openDesktop_isAVisibleControlOnAHostThatOffersIt() {
         val edge = TermixHost(
             id = 4L,
-            name = "msedge",
+            name = "edge-pc",
             ip = "192.0.2.40",
             status = HostStatus.ONLINE,
             pluginSettings = HostPluginSettings(SelkiesHostSettings(enableSelkies = true)),

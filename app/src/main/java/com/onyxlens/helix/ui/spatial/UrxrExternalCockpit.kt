@@ -341,7 +341,7 @@ fun UrxrExternalCockpit(
 
     val currentMediaOpen by rememberUpdatedState(mediaOpen)
     val currentMediaExpanded by rememberUpdatedState(mediaExpanded)
-    val currentMediaInWing by rememberUpdatedState(mediaPlacement.inWing)
+    val currentWingOwnsMedia by rememberUpdatedState(mediaPlacement.wingOwnsMedia)
     val currentMediaHost by rememberUpdatedState(mediaHost)
     val backOwner = LocalOnBackPressedDispatcherOwner.current
     val currentBackDispatcher by rememberUpdatedState(backOwner?.onBackPressedDispatcher)
@@ -355,7 +355,7 @@ fun UrxrExternalCockpit(
                     true
                 }
                 // A wing owns the host; Back must not consume the column state hidden behind it.
-                currentMediaInWing -> false
+                currentWingOwnsMedia -> false
                 currentMediaOpen && currentMediaExpanded -> {
                     mediaExpanded = false
                     true
@@ -482,16 +482,15 @@ fun UrxrExternalCockpit(
                         settings.leave {
                             val current = nav
                             when {
-                                current.leftSlot == WingSlot.MEDIA -> {
-                                    nav = current.selectLeftSlot(WingSlot.DEFAULT)
+                                // A visible wing holding Media turns it off; House stays House.
+                                mediaPlacement.inWing -> {
+                                    nav = current.closeSlot(WingSlot.MEDIA)
                                     mediaOpen = false
                                 }
-                                current.rightSlot == WingSlot.MEDIA -> {
-                                    nav = current.selectRightSlot(
-                                        WingSlot.DEFAULT,
-                                        house = current.rightWing == RightWing.HOUSE,
-                                    )
-                                    mediaOpen = false
+                                // A hidden or covered wing still owns Media: open it visibly on this press.
+                                mediaPlacement.wingOwnsMedia -> {
+                                    nav = current.closeSlot(WingSlot.MEDIA)
+                                    mediaOpen = true
                                 }
                                 current.rightSlot == WingSlot.EDGE && layout.right != UrxrRightSlot.NONE -> {
                                     nav = current.selectRightSlot(WingSlot.MEDIA)

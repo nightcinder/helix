@@ -79,16 +79,26 @@ internal fun FullSpaceWingPanel(
 internal data class FullSpaceMediaPress(val nav: PanelNavState, val floatingMediaOpen: Boolean)
 
 /**
- * A Media dock press in Full Space. A wing that holds Media gives it back to the wing's own content (House stays
- * House) and closes any floating Media panel so it cannot reappear later; without one in a wing, the floating Media
- * panel is toggled.
+ * A Media dock press in Full Space, decided by whether Media is rendered ([placement]). A visible wing that holds
+ * Media gives it back to the wing's own content (House stays House) and closes any floating Media panel so it cannot
+ * reappear later. Media that is on screen in the floating panel closes it. If a wing slot holds Media but the wing is
+ * hidden or covered, the press takes the slot back and opens the floating panel so Media shows on the first press.
+ * Without Media on screen or in a wing, the floating Media panel is toggled.
  */
 internal fun fullSpaceMediaPress(
     nav: PanelNavState,
     mediaPanelVisible: Boolean,
     watching: Boolean,
-): FullSpaceMediaPress = if (nav.mediaInWing) {
-    FullSpaceMediaPress(nav.closeSlot(WingSlot.MEDIA), floatingMediaOpen = false)
-} else {
-    FullSpaceMediaPress(nav, floatingMediaOpen = mediaAfterPress(mediaPanelVisible, watching))
+    placement: MediaPlacementState = mediaPlacementState(
+        nav = nav,
+        columnOpen = mediaPanelVisible,
+        available = true,
+        enlarged = watching,
+        streamUnderWay = false,
+    ),
+): FullSpaceMediaPress = when {
+    placement.inWing -> FullSpaceMediaPress(nav.closeSlot(WingSlot.MEDIA), floatingMediaOpen = false)
+    placement.onScreen -> FullSpaceMediaPress(nav, floatingMediaOpen = false)
+    placement.wingOwnsMedia -> FullSpaceMediaPress(nav.closeSlot(WingSlot.MEDIA), floatingMediaOpen = true)
+    else -> FullSpaceMediaPress(nav, floatingMediaOpen = mediaAfterPress(mediaPanelVisible, watching))
 }

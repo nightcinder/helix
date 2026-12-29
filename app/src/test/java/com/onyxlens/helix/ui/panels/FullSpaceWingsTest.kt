@@ -55,7 +55,7 @@ class FullSpaceWingsTest {
 
     private val edgeHost = TermixHost(
         id = 7,
-        name = "msedge",
+        name = "edge-pc",
         ip = "192.0.2.70",
         pluginSettings = HostPluginSettings(SelkiesHostSettings(enableSelkies = true)),
     )
@@ -346,7 +346,7 @@ class FullSpaceWingsTest {
         val scene = showWingAndCentre()
         assertEquals(listOf(7L), scene.api.launches)
         assertNull("a wing Edge panel must not take the centre", scene.desktop.uiState.value.activeHostId)
-        composeRule.onAllNodesWithText("Desktop · msedge").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Desktop · edge-pc").assertCountEquals(1)
 
         openInCentre(scene)
         assertEquals(WingSlot.DEFAULT, scene.nav.value.leftSlot)
@@ -354,7 +354,7 @@ class FullSpaceWingsTest {
         assertEquals(edgeHost.id, scene.desktop.uiState.value.activeHostId)
         assertEquals(listOf(7L), scene.api.launches)
         composeRule.onNodeWithText("terminal default").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Desktop · msedge").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Desktop · edge-pc").assertCountEquals(1)
     }
 
     @Test
@@ -377,6 +377,6 @@ class FullSpaceWingsTest {
         val session = scene.desktop.uiState.value.session(edgeHost.id) as DesktopSession.Ready
         assertEquals("token-2", session.token)
         assertTrue(scene.api.closes.contains("token-1"))
-        composeRule.onAllNodesWithText("Desktop · msedge").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Desktop · edge-pc").assertCountEquals(1)
     }
 }
