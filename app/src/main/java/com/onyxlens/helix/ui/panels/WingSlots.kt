@@ -46,6 +46,19 @@ internal fun edgeDesktopHost(hosts: List<TermixHost>): TermixHost? {
     } ?: capable.firstOrNull()
 }
 
+/**
+ * Opens [host]'s desktop in the main area and returns any Edge wing to its default content, so one desktop session
+ * is shown once and closing the main viewer never closes a live wing viewer.
+ */
+internal fun openDesktopInCentre(
+    nav: PanelNavState,
+    host: TermixHost,
+    desktopViewModel: DesktopViewModel,
+): PanelNavState {
+    desktopViewModel.open(host)
+    return nav.closeSlot(WingSlot.EDGE)
+}
+
 /** A wing's own top bar: the options this panel slot can show. */
 @Composable
 fun WingHeader(
@@ -128,12 +141,13 @@ fun SlotEdgePanel(
 private fun EdgeSession(host: TermixHost, viewModel: DesktopViewModel, modifier: Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val session = state.session(host.id)
+    val activeInCentre = state.activeHostId == host.id
     LaunchedEffect(host.id) {
         // A desktop already in the centre moves into this wing, so the centre returns to the stream.
         if (viewModel.uiState.value.activeHostId == host.id) viewModel.deactivate()
         viewModel.open(host, takeMainArea = false)
     }
-    if (session != null) {
+    if (session != null && !activeInCentre) {
         DesktopSessionContent(
             session = session,
             onClose = { viewModel.close(host.id) },

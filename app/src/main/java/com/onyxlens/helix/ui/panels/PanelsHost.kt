@@ -283,8 +283,7 @@ fun HelixPanelsHost(
                 },
                 openDesktop = desktopViewModel?.let { vm ->
                     { host ->
-                        vm.open(host)
-                        nav = nav.selectArea(CockpitArea.STREAM)
+                        nav = openDesktopInCentre(nav, host, vm).selectArea(CockpitArea.STREAM)
                     }
                 },
             ),

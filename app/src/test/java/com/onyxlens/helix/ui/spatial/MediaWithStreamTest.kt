@@ -4,7 +4,6 @@ import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.MediaSlotMode
 import com.onyxlens.helix.ui.cockpit.mediaCanResize
 import com.onyxlens.helix.ui.cockpit.mediaSlotMode
-import com.onyxlens.helix.ui.cockpit.videoInCentre
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,24 +13,25 @@ class MediaWithStreamTest {
     @Test
     fun aVideoStartingUnderAStream_staysInItsOwnPanel_andTheStreamKeepsTheCentre() {
         // The video does not take the centre by itself while the stream runs: both stay usable together.
-        assertEquals(MediaSlotMode.VIDEO_MINI, mediaSlotMode(hasVideo = true, watching = videoInCentre(false, false)))
-        assertTrue(mediaCanResize(MediaPlacement.COMPACT, videoSwap = false))
+        assertEquals(MediaSlotMode.VIDEO_MINI, mediaSlotMode(hasVideo = true, watching = false))
+        assertTrue(mediaCanResize(MediaPlacement.COMPACT))
     }
 
     @Test
     fun withoutAStream_aVideoStaysWhereItIsUntilEnlarged() {
-        assertTrue(mediaCanResize(MediaPlacement.COMPACT, videoSwap = false))
+        assertTrue(mediaCanResize(MediaPlacement.COMPACT))
     }
 
     @Test
     fun whileAStreamRuns_theCompactSlotOffersNoCentreTakeover() {
-        assertFalse(mediaCanResize(MediaPlacement.COMPACT, videoSwap = false, streamUnderWay = true))
-        assertTrue(mediaCanResize(MediaPlacement.CENTER, videoSwap = false, streamUnderWay = true))
+        assertFalse(mediaCanResize(MediaPlacement.COMPACT, streamUnderWay = true))
+        assertTrue(mediaCanResize(MediaPlacement.CENTER, streamUnderWay = true))
     }
 
     @Test
-    fun aStreamThatStartsUnderAnEnlargedVideo_keepsTheCentre() {
-        assertFalse(videoInCentre(watching = false, videoSwap = false))
+    fun onlyAnEnlargedVideo_takesTheCentre() {
+        assertEquals(MediaSlotMode.WATCHING, mediaSlotMode(hasVideo = true, watching = true))
+        assertEquals(MediaSlotMode.VIDEO_MINI, mediaSlotMode(hasVideo = true, watching = false))
     }
 
     @Test

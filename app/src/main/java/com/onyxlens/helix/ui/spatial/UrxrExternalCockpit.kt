@@ -88,6 +88,7 @@ import com.onyxlens.helix.ui.panels.WingSlot
 import com.onyxlens.helix.ui.panels.leftWingChoice
 import com.onyxlens.helix.ui.panels.leftWingChoices
 import com.onyxlens.helix.ui.panels.mediaInWing
+import com.onyxlens.helix.ui.panels.openDesktopInCentre
 import com.onyxlens.helix.ui.panels.rightWingChoice
 import com.onyxlens.helix.ui.panels.rightWingChoices
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
@@ -302,7 +303,6 @@ fun UrxrExternalCockpit(
     val pageOpen = mediaHost.pageOpen
     val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
     // A video and a Moonlight stream run together: the video never takes the centre by itself.
-    val videoSwap = false
     LaunchedEffect(mediaOpen) {
         if (!mediaOpen) {
             mediaExpanded = false
@@ -353,7 +353,7 @@ fun UrxrExternalCockpit(
         workspaceRequested = workspaceRequested,
         mediaOpen = mediaOpen && mediaAvailable && !wingMedia,
         mediaExpanded = mediaExpanded,
-        hasVideo = videoSwap || (mediaExpanded && hasVideo),
+        hasVideo = mediaExpanded && hasVideo,
         settingsOpen = settings.isOpen,
         houseRequested = houseRequested && houseEnabled,
         railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
@@ -405,7 +405,7 @@ fun UrxrExternalCockpit(
             canPlayVideo = true,
             pageInCentre = placement == MediaPlacement.COMPACT && layout.center == UrxrCenterSlot.MEDIA,
             // While a stream runs the compact panel offers no takeover: both stay up side by side.
-            canResize = mediaCanResize(placement, videoSwap, streamUnderWay),
+            canResize = mediaCanResize(placement, streamUnderWay),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
             onToggleExpand = { mediaExpanded = placement == MediaPlacement.COMPACT },
         )
@@ -608,7 +608,7 @@ fun UrxrExternalCockpit(
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 // A video page has its own bar, and only one bar stands over a video.
-                                if (!videoSwap && !pageOpen) {
+                                if (!pageOpen) {
                                     UrxrPanelHeader(
                                         title = "Media",
                                         actionLabel = "Collapse",
@@ -695,7 +695,7 @@ fun UrxrExternalCockpit(
                                         },
                                         openDesktop = desktopViewModel?.let { vm ->
                                             { host ->
-                                                vm.open(host)
+                                                nav = openDesktopInCentre(nav, host, vm)
                                                 mediaOpen = false
                                                 mediaExpanded = false
                                             }
@@ -773,20 +773,16 @@ fun UrxrExternalCockpit(
                                         desktopViewModel = desktopViewModel,
                                     )
                                 }
-                                // While the video holds the centre by itself, clearing mediaExpanded would do
-                                // nothing. Hide the button then.
-                                if (!videoSwap) {
-                                    HelixButton(
-                                        label = "Swap back",
-                                        onClick = { mediaExpanded = false },
-                                        variant = HelixButtonVariant.Primary,
-                                        size = HelixButtonSize.Medium,
-                                        icon = HelixIcons.Swap,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(12.dp),
-                                    )
-                                }
+                                HelixButton(
+                                    label = "Swap back",
+                                    onClick = { mediaExpanded = false },
+                                    variant = HelixButtonVariant.Primary,
+                                    size = HelixButtonSize.Medium,
+                                    icon = HelixIcons.Swap,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(12.dp),
+                                )
                             }
                         }
                     }

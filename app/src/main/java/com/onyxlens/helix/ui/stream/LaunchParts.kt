@@ -89,8 +89,9 @@ internal fun HostRow(
 }
 
 /** A visible state for a host that is not known to be up, so an offline PC never looks ready. */
-private fun hostStateLabel(status: HostStatus): String? = when (status) {
-    HostStatus.OFFLINE, HostStatus.SLEEPING -> "Offline"
+internal fun hostStateLabel(status: HostStatus): String? = when (status) {
+    HostStatus.OFFLINE -> "Offline"
+    HostStatus.SLEEPING -> "Asleep"
     HostStatus.UNKNOWN -> "Unknown"
     HostStatus.DEGRADED -> "Degraded"
     HostStatus.ONLINE -> null

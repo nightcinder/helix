@@ -5,7 +5,7 @@ Status 2026-11-29: the native Media3 video bar (`Media3PlayerController`, `Media
 Status 2026-12-25: how the Media panel works now. It takes the place of the slot states, the source chooser and the Expand button described below.
 
 - **Panel.** Plezy, YouTube and Spotify are a list, with Spotify beside it. Plezy and YouTube each open as a page over the panel, with one bar above the video (Back; on YouTube also Previous page, Skip sponsors and Reload; Enlarge). The arrow leaves the page; the Back key goes through the pages of YouTube first. Leaving a page, hiding Media or closing the screen stops its video.
-- **Enlarge and Shrink.** Without a stream, Enlarge puts the video page in the centre and the list with Spotify stays in the Media panel. In Full Space Enlarge is offered while a stream runs too. On Aura and on the URXR glasses a video that starts while a stream runs takes the centre by itself, and a stream that starts under an enlarged video takes the centre back. Shrink is hidden while the video holds the centre by itself.
+- **Enlarge and Shrink.** Without a stream, Enlarge puts the video page in the centre and the list with Spotify stays in the Media panel. While a Moonlight stream runs the compact panel hides Enlarge and a video stays in its panel, so both keep running; a stream that starts while a video is enlarged takes the centre back. Shrink brings an enlarged video back to the Media panel.
 - **One sound at a time,** while "pause Spotify for video" is on. A video that starts pauses Spotify: the Spotify app on this device if it has a player, else what the account plays elsewhere (asked first, then paused). A pause that fails is said on the Spotify page with a Retry. Play or skip on Spotify in Helix pauses the video. Spotify gets one command after the other, and what it took last counts, not what was pressed: for another device the video pauses only once Spotify has taken the command, for the app on this device once the command is sent (it sends no answer). Neither side starts again by itself. A play pressed outside Helix is not seen.
 - **How a video is stopped.** Through its own player: YouTube's page is asked to pause, and Plezy's two players get the pause calls Plezy's own screen makes (`pausePlezyPlayers`). Audio focus is not used for it.
 - **Moves.** A YouTube view that changes places leaves the window. If its video was playing, Helix asks the page to play on once it is visible again. Plezy's player lives on: the Flutter engine stays attached to the Activity, and is detached, which ends the player, once no panel shows Plezy (`PlezyAttachment`).
@@ -21,9 +21,11 @@ Status 2026-12-29: swappable wing panels, Media and Moonlight together, and Edge
   stays in its own panel or wing, and the compact slot hides Enlarge while the stream runs. Both keep running.
 - **YouTube in the small player.** The compact slot uses the same WebView host as the large one. A slow load shows
   "Loading YouTube…", then a failure with the reason (error text, HTTP status, SSL, renderer or timeout) and Reload.
-- **Edge.** The host whose Selkies desktop is opened prefers a host named for Edge. The wing shows "Opening Edge
-  on <host>" then the desktop viewer, or a clear unavailable state when no host offers a desktop. Opening it in a
-  wing does not take the centre stream. Workspace's host detail has a labelled "Open desktop" button.
+- **Edge.** The host whose Selkies desktop is opened prefers a host named for Edge. The wing shows `Edge · <host>`
+  with a `Launch Edge` button, then the desktop viewer (which says `Opening the desktop on <host>` while it starts),
+  or a clear unavailable state when no host offers a desktop. Opening it in a wing does not take the centre stream.
+  Opening a desktop in the centre returns any Edge wing to its own content, so one session is shown once.
+  Workspace's host detail has a labelled "Open desktop" button.
 - **Moonlight host list.** The launch screen offers only Moonlight-capable hosts (Windows or the configured stream
   host). Other Termix hosts stay available for status lookup but never appear as PCs to pick.
 - **Unavailable slots.** A wing that selects Media or Edge and cannot show it says why instead of leaving an empty

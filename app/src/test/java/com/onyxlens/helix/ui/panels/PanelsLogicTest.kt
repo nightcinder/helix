@@ -203,6 +203,51 @@ class PanelNavStateTest {
     }
 
     @Test
+    fun closingASlotReturnsThatWingToItsOwnContent_andKeepsHouse() {
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        val mediaOverHouse = house.selectRightSlot(WingSlot.MEDIA)
+        assertEquals(RightWing.HOUSE, mediaOverHouse.rightWing)
+        val closedMedia = mediaOverHouse.closeSlot(WingSlot.MEDIA)
+        assertEquals(WingSlot.DEFAULT, closedMedia.rightSlot)
+        assertEquals(RightWing.HOUSE, closedMedia.rightWing)
+
+        val edgeOverHouse = house.selectRightSlot(WingSlot.EDGE)
+        val closedEdge = edgeOverHouse.closeSlot(WingSlot.EDGE)
+        assertEquals(WingSlot.DEFAULT, closedEdge.rightSlot)
+        assertEquals(RightWing.HOUSE, closedEdge.rightWing)
+
+        val leftMedia = house.selectLeftSlot(WingSlot.MEDIA)
+        val closedLeft = leftMedia.closeSlot(WingSlot.MEDIA)
+        assertEquals(WingSlot.DEFAULT, closedLeft.leftSlot)
+        assertEquals(RightWing.HOUSE, closedLeft.rightWing)
+        assertEquals(WingSlot.DEFAULT, closedLeft.closeSlot(WingSlot.DEFAULT).leftSlot)
+    }
+
+    @Test
+    fun fullSpaceMediaDockPress_turnsWingMediaOffBackToHouse_elseTogglesFloatingMedia() {
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        val mediaInRightWing = house.selectRightSlot(WingSlot.MEDIA)
+        val offRight = fullSpaceMediaPress(mediaInRightWing, mediaPanelVisible = false, watching = true)
+        assertNull("a wing Media press does not touch the floating panel", offRight.floatingMediaOpen)
+        assertEquals(WingSlot.DEFAULT, offRight.nav.rightSlot)
+        assertEquals(RightWing.HOUSE, offRight.nav.rightWing)
+
+        val mediaInLeftWing = house.selectLeftSlot(WingSlot.MEDIA)
+        val offLeft = fullSpaceMediaPress(mediaInLeftWing, mediaPanelVisible = true, watching = false)
+        assertNull(offLeft.floatingMediaOpen)
+        assertEquals(WingSlot.DEFAULT, offLeft.nav.leftSlot)
+        assertEquals(RightWing.HOUSE, offLeft.nav.rightWing)
+
+        val floating = fullSpaceMediaPress(house, mediaPanelVisible = false, watching = false)
+        assertEquals(house, floating.nav)
+        assertEquals(true, floating.floatingMediaOpen)
+        val hidingFloating = fullSpaceMediaPress(house, mediaPanelVisible = true, watching = false)
+        assertEquals(false, hidingFloating.floatingMediaOpen)
+        val endingWatching = fullSpaceMediaPress(house, mediaPanelVisible = false, watching = true)
+        assertEquals(false, endingWatching.floatingMediaOpen)
+    }
+
+    @Test
     fun wingHeadersOfferTheDefaultPlusMediaAndEdge() {
         assertEquals(listOf("Terminal", "Media", "Edge"), leftWingChoices().map { it.label })
         assertEquals(

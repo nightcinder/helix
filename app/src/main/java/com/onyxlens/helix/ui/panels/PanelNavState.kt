@@ -166,6 +166,17 @@ data class PanelNavState(
         leftSlot = if (slot != WingSlot.DEFAULT && leftSlot == slot) WingSlot.DEFAULT else leftSlot,
     )
 
+    /** Returns whichever wing holds [slot] to its default content. The right wing keeps House when it was House. */
+    fun closeSlot(slot: WingSlot): PanelNavState {
+        if (slot == WingSlot.DEFAULT) return this
+        var next = this
+        if (leftSlot == slot) next = next.copy(leftSlot = WingSlot.DEFAULT)
+        if (rightSlot == slot) {
+            next = next.selectRightSlot(WingSlot.DEFAULT, house = rightWing == RightWing.HOUSE)
+        }
+        return next
+    }
+
     /**
      * Opens Workspace at its alerts. A page with logs or an editor covers them, so whoever calls this also closes
      * that page; one with unsaved text asks first.

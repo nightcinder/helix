@@ -141,14 +141,10 @@ fun mediaSlotMode(hasVideo: Boolean, watching: Boolean): MediaSlotMode = when {
 /** Terminal and Workspace stay open or hidden by their own state, also while the video owns the centre slot. */
 fun sidePanelVisible(requested: Boolean): Boolean = requested
 
-/** On Aura the video holds the centre when the user enlarged it or it swapped in by itself during a stream. */
-fun videoInCentre(watching: Boolean, videoSwap: Boolean): Boolean = watching || videoSwap
-
 /**
- * On Aura media offers Enlarge in the compact slot, and Shrink in the centre unless the video swapped in by itself.
- * While a Moonlight stream runs the compact panel offers no takeover, so both keep running side by side.
+ * On Aura media offers Enlarge in the compact slot, and Shrink in the centre. While a Moonlight stream runs the
+ * compact panel offers no takeover, so both keep running side by side.
  */
-fun mediaCanResize(placement: MediaPlacement, videoSwap: Boolean, streamUnderWay: Boolean = false): Boolean =
-    (placement == MediaPlacement.COMPACT || !videoSwap) &&
-        !(streamUnderWay && placement == MediaPlacement.COMPACT)
+fun mediaCanResize(placement: MediaPlacement, streamUnderWay: Boolean = false): Boolean =
+    !(streamUnderWay && placement == MediaPlacement.COMPACT)
 
