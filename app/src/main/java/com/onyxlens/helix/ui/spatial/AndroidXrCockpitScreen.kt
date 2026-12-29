@@ -195,6 +195,7 @@ fun AndroidXrCockpitScreen(
 
     // Keep Orbiter subcomposition reading fresh nav state & callbacks (Orbiter lambdas can capture stale closures).
     val currentNav by rememberUpdatedState(nav)
+    val currentMediaPlacement by rememberUpdatedState(mediaPlacement)
     val currentOnNavChange by rememberUpdatedState(onNavChange)
     val rightItems = RightWingItems({ currentNav }, rightRequested, settings) { next, wingVisible ->
         spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, wingVisible)
@@ -324,7 +325,7 @@ fun AndroidXrCockpitScreen(
                                         nav = currentNav,
                                         mediaPanelVisible = media?.visible == true,
                                         watching = watching,
-                                        placement = mediaPlacement,
+                                        placement = currentMediaPlacement,
                                     )
                                     watching = false
                                     if (press.nav != currentNav) currentOnNavChange(press.nav)
