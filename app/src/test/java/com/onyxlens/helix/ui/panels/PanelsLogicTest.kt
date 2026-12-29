@@ -188,6 +188,8 @@ class PanelNavStateTest {
         // A slot ordinal this build does not know falls back to the default layout (null here).
         val bad = swapped.toSaveable().toMutableList().also { it[5] = 99 }
         assertNull(PanelNavState.fromSaveable(bad))
+        val duplicate = PanelNavState().selectLeftSlot(WingSlot.MEDIA).toSaveable().toMutableList().also { it[6] = 1 }
+        assertNull(PanelNavState.fromSaveable(duplicate))
         // Picking Media in the right wing takes it from the left wing, so the host is never drawn twice.
         val exclusive = PanelNavState().selectLeftSlot(WingSlot.MEDIA).selectRightSlot(WingSlot.MEDIA)
         assertEquals(WingSlot.DEFAULT, exclusive.leftSlot)

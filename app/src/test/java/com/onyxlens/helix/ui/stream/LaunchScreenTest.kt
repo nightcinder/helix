@@ -538,4 +538,18 @@ class LaunchScreenTest {
         composeRule.waitForIdle()
         assertFalse(view.keepScreenOn)
     }
+    @Test
+    fun thePcListShowsOfflineAndUnknownState() {
+        hosts = hosts.copy(
+            hosts = listOf(
+                LaunchHost(desk, HostStatus.OFFLINE),
+                LaunchHost(nas, HostStatus.UNKNOWN),
+            ),
+        )
+        show(pick = null)
+        shows("Offline")
+        shows("Unknown")
+        composeRule.onNodeWithContentDescription("desk, off").assertExists()
+    }
+
 }

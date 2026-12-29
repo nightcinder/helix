@@ -204,8 +204,7 @@ fun AndroidXrCockpitScreen(
             canPlayVideo = true,
             pageInCentre = placement == MediaPlacement.COMPACT && enlarged,
             // The stream and the media panel run side by side: the compact slot offers no takeover while one runs.
-            canResize = mediaCanResize(placement, videoSwap) &&
-                !(streamUnderWay && placement == MediaPlacement.COMPACT),
+            canResize = mediaCanResize(placement, videoSwap, streamUnderWay),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
             onToggleExpand = { watching = placement == MediaPlacement.COMPACT },
         )

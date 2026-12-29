@@ -217,6 +217,7 @@ data class PanelNavState(
             } else {
                 WingSlot.DEFAULT
             }
+            if (leftSlot != WingSlot.DEFAULT && leftSlot == rightSlot) return null
             return PanelNavState(
                 area = area ?: return null,
                 rightTab = RightTab.entries.getOrNull(values[1]) ?: return null,

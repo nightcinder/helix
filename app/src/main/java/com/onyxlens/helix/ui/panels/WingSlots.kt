@@ -102,11 +102,17 @@ fun SlotEdgePanel(
     modifier: Modifier = Modifier,
 ) {
     val hosts by dashboardViewModel.uiState.collectSliceWithLifecycle { it.hosts }
+    val loading by dashboardViewModel.uiState.collectSliceWithLifecycle { it.isLoading }
     val host = remember(hosts) { edgeDesktopHost(hosts) }
     when {
         desktopViewModel == null -> SlotUnavailable(
             title = "Edge is not available",
             reason = "This window has no desktop viewer.",
+            modifier = modifier,
+        )
+        host == null && hosts.isEmpty() && loading -> SlotUnavailable(
+            title = "Checking for Edge",
+            reason = "Waiting for Termix to send its hosts.",
             modifier = modifier,
         )
         host == null -> SlotUnavailable(
@@ -122,17 +128,15 @@ fun SlotEdgePanel(
 private fun EdgeSession(host: TermixHost, viewModel: DesktopViewModel, modifier: Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val session = state.session(host.id)
-    var closed by remember(host.id) { mutableStateOf(false) }
-    LaunchedEffect(host.id, closed, session == null) {
-        if (!closed && session == null) viewModel.open(host, takeMainArea = false)
+    LaunchedEffect(host.id) {
+        // A desktop already in the centre moves into this wing, so the centre returns to the stream.
+        if (viewModel.uiState.value.activeHostId == host.id) viewModel.deactivate()
+        viewModel.open(host, takeMainArea = false)
     }
-    when {
-        session != null -> DesktopSessionContent(
+    if (session != null) {
+        DesktopSessionContent(
             session = session,
-            onClose = {
-                closed = true
-                viewModel.close(host.id)
-            },
+            onClose = { viewModel.close(host.id) },
             onRetry = { viewModel.retry(host.id) },
             onReload = { viewModel.reload(host.id) },
             onSignInAgain = { viewModel.signInAgain(host.id) },
@@ -140,31 +144,24 @@ private fun EdgeSession(host: TermixHost, viewModel: DesktopViewModel, modifier:
             onPageFailed = viewModel::pageFailed,
             modifier = modifier,
         )
-        closed -> Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    "Edge · ${host.displayName}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = HelixText,
-                    textAlign = TextAlign.Center,
-                )
-                HelixButton(
-                    label = "Launch Edge",
-                    onClick = { closed = false },
-                    variant = HelixButtonVariant.Primary,
-                    size = HelixButtonSize.Medium,
-                )
-            }
-        }
-        else -> Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        return
+    }
+    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
-                "Opening Edge on ${host.displayName}",
-                style = MaterialTheme.typography.bodyLarge,
-                color = HelixTextSecondary,
+                "Edge · ${host.displayName}",
+                style = MaterialTheme.typography.titleMedium,
+                color = HelixText,
                 textAlign = TextAlign.Center,
+            )
+            HelixButton(
+                label = "Launch Edge",
+                onClick = { viewModel.open(host, takeMainArea = false) },
+                variant = HelixButtonVariant.Primary,
+                size = HelixButtonSize.Medium,
             )
         }
     }

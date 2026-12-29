@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -200,4 +201,21 @@ class UrxrSettingsColumnTest {
         const val RIGHT_COLUMN_X = 1700f
         const val MIDDLE_Y = 540f
     }
+    @Test
+    fun mediaDock_pressedWhileRightWingShowsEdge_bringsMediaIntoTheWing() {
+        show()
+        // Leave the floating media compact view so the right wing shows Workspace with its own slot header.
+        composeRule.onNodeWithContentDescription("Workspace", substring = true).performClick()
+        composeRule.waitForIdle()
+        // The left wing also offers Edge; the right wing's header choice is the last one.
+        composeRule.onAllNodesWithText("Edge")[1].performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Edge is not available").assertExists()
+
+        composeRule.onNodeWithContentDescription("Media", substring = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Edge is not available").assertDoesNotExist()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+    }
+
 }

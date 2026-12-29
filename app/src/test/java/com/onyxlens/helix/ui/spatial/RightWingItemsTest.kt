@@ -16,6 +16,7 @@ import com.onyxlens.helix.ui.panels.CockpitArea
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightTab
 import com.onyxlens.helix.ui.panels.RightWing
+import com.onyxlens.helix.ui.panels.WingSlot
 import com.onyxlens.helix.ui.settings.SettingsField
 import com.onyxlens.helix.ui.settings.SettingsQuestion
 import com.onyxlens.helix.ui.settings.SettingsSection
@@ -174,4 +175,15 @@ class RightWingItemsTest {
         assertFalse(settings.isOpen)
         assertEquals(RightWing.HOUSE, nav.rightWing)
     }
+    @Test
+    fun aDockPressBringsTheWingsOwnPanelBackFromMediaOrEdge() {
+        composeRule.runOnIdle { nav = PanelNavState().selectRightSlot(WingSlot.EDGE) }
+        composeRule.waitForIdle()
+        assertLit()
+        press("Workspace")
+        assertLit("Workspace")
+        assertEquals(WingSlot.DEFAULT, nav.rightSlot)
+        assertTrue(wingWanted)
+    }
+
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.onyxlens.helix.core.model.HostPluginSettings
 import com.onyxlens.helix.core.model.SelkiesHostSettings
 import com.onyxlens.helix.core.model.TermixHost
@@ -39,10 +40,20 @@ class WingSlotsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun dashboardWith(hosts: List<TermixHost>): DashboardViewModel {
-        val repo = FakeHomelabRepository().apply { _hosts.value = hosts }
+    private fun dashboardWith(hosts: List<TermixHost>, loading: Boolean = false): DashboardViewModel {
+        val repo = FakeHomelabRepository().apply {
+            _hosts.value = hosts
+            _isLoading.value = loading
+        }
         return DashboardViewModel(FakeAuthManager(), repo, DisplayBackendDetector(FakeSpatialProbe()))
     }
+
+    private val edgeHost = TermixHost(
+        id = 7,
+        name = "msedge",
+        ip = "192.0.2.70",
+        pluginSettings = HostPluginSettings(SelkiesHostSettings(enableSelkies = true)),
+    )
 
     @Test
     fun edgeHost_prefersTheHostNamedEdge() {
@@ -57,17 +68,11 @@ class WingSlotsTest {
 
     @Test
     fun edgeSlot_startsTheDesktopWithoutTakingTheCentre() {
-        val host = TermixHost(
-            id = 7,
-            name = "msedge",
-            ip = "192.0.2.70",
-            pluginSettings = HostPluginSettings(SelkiesHostSettings(enableSelkies = true)),
-        )
         val api = FakeSelkiesApi()
         val factory = FakeDesktopProxyFactory()
         val auth = FakeAuthManager()
         val vm = DesktopViewModel(api, factory, auth, CoroutineScope(Dispatchers.Unconfined))
-        val dashboard = dashboardWith(listOf(host))
+        val dashboard = dashboardWith(listOf(edgeHost))
         composeRule.setContent {
             HelixTheme { SlotEdgePanel(dashboard, vm, Modifier.fillMaxSize()) }
         }
@@ -75,6 +80,66 @@ class WingSlotsTest {
         composeRule.waitForIdle()
         assertEquals(listOf(7L), api.launches)
         assertNull("the wing must not take the centre panel", vm.uiState.value.activeHostId)
+    }
+
+    @Test
+    fun edgeSlot_closeShowsLaunchEdge_andLaunchStartsItAgain() {
+        val api = FakeSelkiesApi()
+        val vm = DesktopViewModel(
+            api,
+            FakeDesktopProxyFactory(),
+            FakeAuthManager(),
+            CoroutineScope(Dispatchers.Unconfined),
+        )
+        val dashboard = dashboardWith(listOf(edgeHost))
+        composeRule.setContent {
+            HelixTheme { SlotEdgePanel(dashboard, vm, Modifier.fillMaxSize()) }
+        }
+        composeRule.waitUntil(5_000) { api.launches.isNotEmpty() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Launch Edge").assertIsDisplayed()
+        composeRule.onNodeWithText("Launch Edge").performClick()
+        composeRule.waitUntil(5_000) { api.launches.size == 2 }
+        assertEquals(listOf(7L, 7L), api.launches)
+    }
+
+    @Test
+    fun edgeSlot_aDesktopAlreadyInTheCentreMovesIntoTheWing_andGivesTheCentreBack() {
+        val api = FakeSelkiesApi()
+        val vm = DesktopViewModel(
+            api,
+            FakeDesktopProxyFactory(),
+            FakeAuthManager(),
+            CoroutineScope(Dispatchers.Unconfined),
+        )
+        val dashboard = dashboardWith(listOf(edgeHost))
+        composeRule.runOnUiThread { vm.open(edgeHost) }
+        composeRule.waitUntil(5_000) { api.launches.isNotEmpty() }
+        assertEquals(7L, vm.uiState.value.activeHostId)
+        composeRule.setContent {
+            HelixTheme { SlotEdgePanel(dashboard, vm, Modifier.fillMaxSize()) }
+        }
+        composeRule.waitForIdle()
+        assertNull(vm.uiState.value.activeHostId)
+        assertEquals(1, api.launches.size)
+    }
+
+    @Test
+    fun edgeSlot_whileTermixLoads_saysItIsCheckingInsteadOfUnavailable() {
+        val dashboard = dashboardWith(emptyList(), loading = true)
+        val vm = DesktopViewModel(
+            FakeSelkiesApi(),
+            FakeDesktopProxyFactory(),
+            FakeAuthManager(),
+            CoroutineScope(Dispatchers.Unconfined),
+        )
+        composeRule.setContent {
+            HelixTheme { SlotEdgePanel(dashboard, vm, Modifier.fillMaxSize()) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Checking for Edge").assertIsDisplayed()
     }
 
     @Test

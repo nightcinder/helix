@@ -422,6 +422,7 @@ class YouTubeWebViewHost(
     private fun markFailed(reason: String) {
         if (destroyed) return
         cancelWatchdog()
+        webView?.stopLoading()
         fetchJob?.cancel()
         fetchJob = null
         playback.stopped()

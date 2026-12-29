@@ -24,6 +24,12 @@ class MediaWithStreamTest {
     }
 
     @Test
+    fun whileAStreamRuns_theCompactSlotOffersNoCentreTakeover() {
+        assertFalse(mediaCanResize(MediaPlacement.COMPACT, videoSwap = false, streamUnderWay = true))
+        assertTrue(mediaCanResize(MediaPlacement.CENTER, videoSwap = false, streamUnderWay = true))
+    }
+
+    @Test
     fun aStreamThatStartsUnderAnEnlargedVideo_keepsTheCentre() {
         assertFalse(videoInCentre(watching = false, videoSwap = false))
     }

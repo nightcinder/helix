@@ -129,6 +129,7 @@ import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.MediaChooserHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
+import com.onyxlens.helix.ui.cockpit.mediaCanResize
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.state.DashboardViewModel
@@ -404,8 +405,7 @@ fun UrxrExternalCockpit(
             canPlayVideo = true,
             pageInCentre = placement == MediaPlacement.COMPACT && layout.center == UrxrCenterSlot.MEDIA,
             // While a stream runs the compact panel offers no takeover: both stay up side by side.
-            canResize = (placement == MediaPlacement.COMPACT || !videoSwap) &&
-                !(streamUnderWay && placement == MediaPlacement.COMPACT),
+            canResize = mediaCanResize(placement, videoSwap, streamUnderWay),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
             onToggleExpand = { mediaExpanded = placement == MediaPlacement.COMPACT },
         )
@@ -474,6 +474,10 @@ fun UrxrExternalCockpit(
                                         WingSlot.DEFAULT,
                                         house = current.rightWing == RightWing.HOUSE,
                                     )
+                                current.rightSlot == WingSlot.EDGE && layout.right != UrxrRightSlot.NONE -> {
+                                    nav = current.selectRightSlot(WingSlot.MEDIA)
+                                    mediaOpen = false
+                                }
                                 else -> mediaOpen = !mediaInFront
                             }
                         }
