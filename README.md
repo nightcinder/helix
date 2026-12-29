@@ -15,9 +15,9 @@ Two layouts are available: Panels (the default) and Tree.
 
 Status: early and personal. Helix is built for one homelab and shared as-is. Expect rough edges.
 
-## Capture the glasses display
+## Screenshot the glasses display
 
-While the URXR glasses display is active, tap **Capture** on the phone trackpad.
+While the URXR glasses display is active, tap **Screenshot** on the phone trackpad.
 Helix saves one PNG to `Pictures/Helix/`. Helix supports Android 11 and later, so saving needs no storage permission.
 
 Protected video can appear black. If a video layer is black or cannot be copied, Helix saves the rest of the screenshot and names the blank layer.
