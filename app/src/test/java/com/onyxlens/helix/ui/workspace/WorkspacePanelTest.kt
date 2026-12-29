@@ -28,6 +28,8 @@ import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.DockerStackAction
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixApiException
+import com.onyxlens.helix.core.model.HostPluginSettings
+import com.onyxlens.helix.core.model.SelkiesHostSettings
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.core.spatial.DisplayBackendDetector
 import com.onyxlens.helix.ui.FakeAuthManager
@@ -71,6 +73,7 @@ class WorkspacePanelTest {
     private val running = DockerContainer(id = "c1", name = "site", state = "running", stackName = "web")
     private val streamed = mutableListOf<Long>()
     private val consoles = mutableListOf<Pair<Long, String>>()
+    private val desktops = mutableListOf<Long>()
     private lateinit var dashboard: DashboardViewModel
     private lateinit var workspace: WorkspaceViewModel
     private var alertsOpen by mutableStateOf(false)
@@ -103,6 +106,7 @@ class WorkspacePanelTest {
                     links = WorkspaceLinks(
                         openConsole = { hostId, _, id, _ -> consoles += hostId to id },
                         stream = if (canStream) ({ streamed += it.id }) else null,
+                        openDesktop = { desktops += it.id },
                     ),
                     alertsOpen = alertsOpen,
                     onAlertsOpenChange = { alertsOpen = it },
@@ -412,4 +416,25 @@ class WorkspacePanelTest {
         const val FRAMES = 6
         const val METERS = 3
     }
+    @Test
+    fun openDesktop_isAVisibleControlOnAHostThatOffersIt() {
+        val edge = TermixHost(
+            id = 4L,
+            name = "edge-pc",
+            ip = "192.0.2.40",
+            status = HostStatus.ONLINE,
+            pluginSettings = HostPluginSettings(SelkiesHostSettings(enableSelkies = true)),
+        )
+        homelab._hosts.value = listOf(core, nas, desk, edge)
+        show()
+        composeRule.runOnIdle { dashboard.selectHost(edge.id) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Open desktop").assertIsDisplayed().performClick()
+        assertEquals(listOf(edge.id), desktops)
+        // A host without the desktop plugin has no such control.
+        composeRule.runOnIdle { dashboard.selectHost(core.id) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Open desktop").assertDoesNotExist()
+    }
+
 }

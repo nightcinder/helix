@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.HelixButton
@@ -59,17 +61,40 @@ internal fun HostRow(
                     .semantics { if (entry.isDown) contentDescription = "${entry.host.displayName}, off" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    entry.host.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) HelixText else HelixTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        entry.host.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (selected) HelixText else HelixTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    hostStateLabel(entry.status)?.let { label ->
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = HelixTextSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
         trailing()
     }
+}
+
+/** A visible state for a host that is not known to be up, so an offline PC never looks ready. */
+internal fun hostStateLabel(status: HostStatus): String? = when (status) {
+    HostStatus.OFFLINE -> "Offline"
+    HostStatus.SLEEPING -> "Asleep"
+    HostStatus.UNKNOWN -> "Unknown"
+    HostStatus.DEGRADED -> "Degraded"
+    HostStatus.ONLINE -> null
 }
 
 /** A longer name than this breaks badly in the largest type on a narrow panel. */

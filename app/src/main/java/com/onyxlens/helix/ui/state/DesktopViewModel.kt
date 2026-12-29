@@ -44,10 +44,13 @@ class DesktopViewModel(
         }
     }
 
-    /** Opens the desktop for [host] or reattaches the one already open. Never launches twice for one host. */
-    fun open(host: TermixHost) {
+    /**
+     * Opens the desktop for [host] or reattaches the one already open. Never launches twice for one host. With
+     * [takeMainArea] false the session stays in a wing panel and the Panels centre stream stays in front.
+     */
+    fun open(host: TermixHost, takeMainArea: Boolean = true) {
         if (!host.offersDesktop || host.id <= 0L) return
-        _uiState.update { it.copy(activeHostId = host.id) }
+        if (takeMainArea) _uiState.update { it.copy(activeHostId = host.id) }
         val existing = _uiState.value.sessions[host.id]
         if (existing is DesktopSession.Ready || existing is DesktopSession.Launching) return
         runner.start(host.id, host.displayName, existing?.tokenOrNull())

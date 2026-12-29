@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
  * again, and is tied to [lifecycle] (`ON_STOP` pauses, `ON_START` resumes, `ON_DESTROY` destroys). A video that played
  * before the view moved plays on after it ([YouTubePlayback]).
  */
+@Suppress("TooManyFunctions") // One WebView host with its platform callbacks and load watchdog.
 @Stable
 class YouTubeWebViewHost(
     private val lifecycle: Lifecycle,
@@ -95,8 +96,14 @@ class YouTubeWebViewHost(
     /** YouTube's own history has a page before this one. */
     private var canGoBack by mutableStateOf(false)
 
-    /** The page's process ended or a main-frame load failed. Reload tries again. */
-    private var failed by mutableStateOf(false)
+    /** Why the page failed to load; null while it is loading or fine. Reload tries again. */
+    private var failureReason by mutableStateOf<String?>(null)
+    private val failed: Boolean get() = failureReason != null
+
+    /** True until the first page finishes, so a slow load shows a state instead of a blank panel. */
+    private var loading by mutableStateOf(true)
+    private var hasLoadedOnce by mutableStateOf(false)
+    private var watchdog: Runnable? = null
 
     private val lifecycleObserver = LifecycleEventObserver { _, event ->
         when (event) {
@@ -160,14 +167,43 @@ class YouTubeWebViewHost(
 
     /** Clears the failure message, then reloads a live view or lets [Content] build a new one for a dead renderer. */
     private fun reloadAfterFailure() {
-        failed = false
-        webView?.reload()
+        failureReason = null
+        hasLoadedOnce = false
+        loading = true
+        val live = webView
+        if (live != null) {
+            beginLoad()
+            live.reload()
+        } else {
+            cancelWatchdog()
+        }
+    }
+
+    /** Starts one load: the watchdog turns a silent/slow load into a visible failure with a Retry. */
+    private fun beginLoad() {
+        loading = true
+        scheduleWatchdog()
+    }
+
+    private fun scheduleWatchdog() {
+        cancelWatchdog()
+        val task = Runnable {
+            if (!destroyed && loading && failureReason == null) markFailed(LOAD_TIMEOUT_REASON)
+        }
+        watchdog = task
+        mainHandler.postDelayed(task, LOAD_TIMEOUT_MS)
+    }
+
+    private fun cancelWatchdog() {
+        watchdog?.let { mainHandler.removeCallbacks(it) }
+        watchdog = null
     }
 
     /** Releases the underlying `WebView` and cancels pending SponsorBlock fetches when the Activity is destroyed. */
     fun destroy() {
         if (destroyed) return
         destroyed = true
+        cancelWatchdog()
         lifecycle.removeObserver(lifecycleObserver)
         scope.cancel()
         releaseWebView()
@@ -178,11 +214,13 @@ class YouTubeWebViewHost(
      * density changes (the phone cockpit and the glasses `Presentation` are different displays).
      */
     private fun releaseWebView() {
+        cancelWatchdog()
         fetchJob?.cancel()
         fetchJob = null
         playback.stopped()
         canGoBack = false
         webViewDensityDpi = 0
+        hasLoadedOnce = false
         val wv = webView ?: return
         webView = null
         mainHandler.post {
@@ -202,7 +240,8 @@ class YouTubeWebViewHost(
             mainHandler.post { if (!destroyed) webView?.onResume() }
             onDispose { CookieManager.getInstance().flush() }
         }
-        if (failed) {
+        val reason = failureReason
+        if (reason != null) {
             Box(modifier = modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -214,6 +253,12 @@ class YouTubeWebViewHost(
                         color = HelixTextSecondary,
                         textAlign = TextAlign.Center,
                     )
+                    Text(
+                        reason,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HelixTextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
                     RowButton(stringResource(R.string.media_reload_youtube), of = null, onClick = ::reloadAfterFailure)
                 }
             }
@@ -221,14 +266,29 @@ class YouTubeWebViewHost(
         }
         // The Back key goes through the pages of YouTube first. The arrow in the bar leaves at once.
         BackHandler(enabled = canGoBack) { webView?.goBack() }
-        AndroidView(
-            factory = {
-                val wv = getOrCreateWebView(viewContext)
-                (wv.parent as? ViewGroup)?.removeView(wv)
-                wv
-            },
-            modifier = modifier.fillMaxSize(),
-        )
+        Box(modifier = modifier.fillMaxSize()) {
+            AndroidView(
+                factory = {
+                    val wv = getOrCreateWebView(viewContext)
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                    wv
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (loading && !hasLoadedOnce) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.media_youtube_loading),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HelixTextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -262,6 +322,7 @@ class YouTubeWebViewHost(
             addJavascriptInterface(YouTubeJsBridge(), JS_BRIDGE_NAME)
             webViewClient = Client()
             addOnAttachStateChangeListener(Moves())
+            beginLoad()
             loadUrl(YOUTUBE_HOME_URL)
         }
         webView = wv
@@ -300,10 +361,15 @@ class YouTubeWebViewHost(
         }
 
         // A new page has no video until it says so.
-        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) = playback.stopped()
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            playback.stopped()
+            if (failureReason == null) beginLoad()
+        }
 
         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-            if (request?.isForMainFrame == true) markFailed()
+            if (request?.isForMainFrame == true) {
+                markFailed(error?.description?.toString()?.takeIf { it.isNotBlank() } ?: "Could not load YouTube.")
+            }
         }
 
         override fun onReceivedHttpError(
@@ -311,18 +377,23 @@ class YouTubeWebViewHost(
             request: WebResourceRequest?,
             errorResponse: WebResourceResponse?,
         ) {
-            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= HTTP_ERROR_MIN) markFailed()
+            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= HTTP_ERROR_MIN) {
+                markFailed("YouTube answered HTTP ${errorResponse?.statusCode}.")
+            }
         }
 
         override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
             // Never proceed past a bad certificate; show the failure so the panel is not left blank.
             handler?.cancel()
-            markFailed()
+            markFailed("The secure connection to YouTube was refused.")
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
             if (destroyed || failed) return
+            cancelWatchdog()
+            loading = false
+            hasLoadedOnce = true
             // New page loads create a fresh JS context: reset video tracking, re-install bootstrap + toggle.
             videoLoadTracker.onPageFinished()
             view?.evaluateJavascript(buildSponsorBlockBootstrapJs(), null)
@@ -343,19 +414,22 @@ class YouTubeWebViewHost(
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
             if (!current) return
-            markFailed()
+            markFailed("The YouTube page stopped.")
         }
     }
 
-    /** A main-frame load failed; show the message and Reload instead of a blank panel. */
-    private val markFailed: () -> Unit = {
-        if (!destroyed) {
-            fetchJob?.cancel()
-            fetchJob = null
-            playback.stopped()
-            canGoBack = false
-            failed = true
-        }
+    /** A main-frame load failed; show the reason and Reload instead of a blank panel. */
+    private fun markFailed(reason: String) {
+        if (destroyed) return
+        cancelWatchdog()
+        webView?.stopLoading()
+        fetchJob?.cancel()
+        fetchJob = null
+        playback.stopped()
+        canGoBack = false
+        loading = false
+        hasLoadedOnce = false
+        failureReason = reason
     }
 
     /** The view moves between places by leaving the window and joining it again. */
@@ -392,5 +466,7 @@ class YouTubeWebViewHost(
         private const val YOUTUBE_HOME_URL = "https://www.youtube.com"
         private const val JS_BRIDGE_NAME = "HelixYouTube"
         private const val HTTP_ERROR_MIN = 400
+        private const val LOAD_TIMEOUT_MS = 20_000L
+        private const val LOAD_TIMEOUT_REASON = "YouTube did not load in time."
     }
 }

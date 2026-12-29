@@ -197,6 +197,15 @@ class LaunchViewTest {
     }
 
     @Test
+    fun hostStateLabel_matchesTheWordsUsedEverywhere() {
+        assertNull(hostStateLabel(HostStatus.ONLINE))
+        assertEquals("Asleep", hostStateLabel(HostStatus.SLEEPING))
+        assertEquals("Offline", hostStateLabel(HostStatus.OFFLINE))
+        assertEquals("Unknown", hostStateLabel(HostStatus.UNKNOWN))
+        assertEquals("Degraded", hostStateLabel(HostStatus.DEGRADED))
+    }
+
+    @Test
     fun aPcThatSaidSomething_isNotCalledSilent() {
         val copy = failure(picked(error(StreamFailure.REFUSED, "The PC did not accept the secure connection.")))
         assertEquals("desk did not start Desktop", copy.title)

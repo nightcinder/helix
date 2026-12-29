@@ -49,6 +49,7 @@ import com.onyxlens.helix.ui.stream.canWake
 import com.onyxlens.helix.ui.theme.CornerLarge
 import com.onyxlens.helix.ui.theme.CornerMedium
 import com.onyxlens.helix.ui.theme.HelixButton
+import com.onyxlens.helix.ui.theme.HelixButtonSize
 import com.onyxlens.helix.ui.theme.HelixButtonVariant
 import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixIcons
@@ -175,7 +176,13 @@ private fun HostHeader(host: TermixHost, subtitle: String?, links: WorkspaceLink
             TileIconButton(HelixIcons.Screen, "Stream this PC") { it(host) }
         }
         links.openDesktop?.takeIf { host.offersDesktop }?.let {
-            TileIconButton(HelixIcons.Desktop, "Open desktop") { it(host) }
+            HelixButton(
+                label = "Open desktop",
+                onClick = { it(host) },
+                variant = HelixButtonVariant.Secondary,
+                size = HelixButtonSize.Medium,
+                icon = HelixIcons.Desktop,
+            )
         }
         links.openTerminal?.takeIf { host.enableTerminal }?.let {
             TileIconButton(HelixIcons.Terminal, "Open a terminal here") { it(host) }

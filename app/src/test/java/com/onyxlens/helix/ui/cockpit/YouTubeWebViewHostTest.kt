@@ -34,6 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 import org.robolectric.annotation.Config
 
 /** The page itself is YouTube's. Here its reports arrive through the bridge as the script sends them. */
@@ -147,11 +149,28 @@ class YouTubeWebViewHostTest {
             shadowOf(view).webViewClient.onReceivedError(view, request(mainFrame = true), null)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube did not load.").assertIsDisplayed()
+        composeRule.onNodeWithText("Could not load YouTube.").assertIsDisplayed()
 
         composeRule.onNodeWithText("Reload YouTube").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
+        composeRule.onNodeWithText("YouTube did not load.").assertDoesNotExist()
+        assertEquals(1, shadowOf(view).reloadInvocations)
+    }
+
+    @Test
+    fun aSlowLoad_timesOutWithAClearReason_andReloadRetries() {
+        show()
+        val view = webView()
+        ShadowLooper.idleMainLooper(21, TimeUnit.SECONDS)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("YouTube did not load.").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube did not load in time.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Reload YouTube").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("YouTube did not load in time.").assertDoesNotExist()
+        composeRule.onNodeWithText("Loading YouTube…").assertIsDisplayed()
         assertEquals(1, shadowOf(view).reloadInvocations)
     }
 
@@ -166,7 +185,8 @@ class YouTubeWebViewHostTest {
             shadowOf(view).webViewClient.onReceivedHttpError(view, request(mainFrame = true), response)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube did not load.").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube answered HTTP 503.").assertIsDisplayed()
     }
 
     @Suppress("DEPRECATION", "Deprecation")
@@ -188,11 +208,11 @@ class YouTubeWebViewHostTest {
         composeRule.waitForIdle()
         assertTrue("the bad certificate is not proceeded past", handler.cancelled)
         assertFalse(handler.proceeded)
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube did not load.").assertIsDisplayed()
 
         composeRule.onNodeWithText("Reload YouTube").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
+        composeRule.onNodeWithText("YouTube did not load.").assertDoesNotExist()
         assertEquals(1, shadowOf(view).reloadInvocations)
     }
 
@@ -204,7 +224,7 @@ class YouTubeWebViewHostTest {
             shadowOf(view).webViewClient.onReceivedError(view, request(mainFrame = false), null)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
+        composeRule.onNodeWithText("YouTube did not load.").assertDoesNotExist()
         assertSame(view, webView())
     }
 
@@ -213,11 +233,11 @@ class YouTubeWebViewHostTest {
         show()
         val view = webView()
         composeRule.runOnUiThread { assertEquals(true, shadowOf(view).webViewClient.onRenderProcessGone(view, null)) }
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube did not load.").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Reload YouTube").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("YouTube stopped. Press Reload.").assertDoesNotExist()
+        composeRule.onNodeWithText("YouTube did not load.").assertDoesNotExist()
         assertNotSame(view, webView())
     }
 

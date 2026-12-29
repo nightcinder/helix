@@ -406,9 +406,10 @@ fun TabContent(tab: ContentTab, env: TabEnv) {
                 host = mediaHost,
                 state = EmbeddedMediaState(
                     placement = MediaPlacement.COMPACT,
-                    hasVideo = false,
-                    // Tree has no other place to enlarge a video to.
-                    canPlayVideo = false,
+                    hasVideo = mediaHost.hasVideo(),
+                    // The tab is the whole page, so video plays in place and there is no larger place to move to.
+                    canPlayVideo = true,
+                    canResize = false,
                     onOpenSettings = { env.onOpenSettings(SettingsSection.MEDIA) },
                     onToggleExpand = {},
                 ),

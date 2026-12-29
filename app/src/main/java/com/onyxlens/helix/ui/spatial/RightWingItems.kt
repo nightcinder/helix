@@ -3,6 +3,7 @@ package com.onyxlens.helix.ui.spatial
 import com.onyxlens.helix.ui.cockpit.sidePanelVisible
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightWing
+import com.onyxlens.helix.ui.panels.WingSlot
 import com.onyxlens.helix.ui.panels.pressRightWing
 import com.onyxlens.helix.ui.settings.SettingsState
 
@@ -24,13 +25,21 @@ internal class RightWingItems(
     /** Whether one of the items is in view, and not Settings over it. */
     private val itemInView = wingVisible && !settings.isOpen
 
-    val alertsSelected: Boolean get() = itemInView && nav().alertsInWing
+    val alertsSelected: Boolean
+        get() = itemInView && nav().rightSlot == WingSlot.DEFAULT && nav().alertsInWing
 
-    fun isSelected(wing: RightWing): Boolean = itemInView && nav().rightWing == wing
+    fun isSelected(wing: RightWing): Boolean =
+        itemInView && nav().rightSlot == WingSlot.DEFAULT && nav().rightWing == wing
 
     fun press(wing: RightWing) = settings.leave {
-        val after = pressRightWing(nav(), wing, itemInView)
-        onChange(after.nav, after.visible)
+        val current = nav()
+        if (current.rightSlot != WingSlot.DEFAULT) {
+            // A media or Edge panel fills the wing; a dock press asks for the wing's own content instead.
+            onChange(current.selectRightSlot(WingSlot.DEFAULT, house = wing == RightWing.HOUSE), true)
+        } else {
+            val after = pressRightWing(current, wing, itemInView)
+            onChange(after.nav, after.visible)
+        }
     }
 
     /** [then] runs once the alerts are in front. */

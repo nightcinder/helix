@@ -50,22 +50,27 @@ import com.onyxlens.helix.ui.cockpit.MediaPlacement
 import com.onyxlens.helix.ui.cockpit.mediaSlotLayout
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
-import com.onyxlens.helix.ui.cockpit.mediaAfterPress
 import com.onyxlens.helix.ui.cockpit.mediaCanResize
 import com.onyxlens.helix.ui.cockpit.mediaSlotMode
 import com.onyxlens.helix.ui.cockpit.sidePanelVisible
-import com.onyxlens.helix.ui.cockpit.videoInCentre
 import com.onyxlens.helix.ui.house.HousePanel
 import com.onyxlens.helix.ui.house.LocalHouseEnabled
 import com.onyxlens.helix.ui.panels.CenterPanel
 import com.onyxlens.helix.ui.panels.ErrorBanner
+import com.onyxlens.helix.ui.panels.FullSpaceWingPanel
 import com.onyxlens.helix.ui.panels.MediaArea
 import com.onyxlens.helix.ui.panels.NetworkLocation
 import com.onyxlens.helix.ui.panels.NetworkLocationClassifier
 import com.onyxlens.helix.ui.panels.OverflowAction
 import com.onyxlens.helix.ui.panels.OverflowEntry
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
+import com.onyxlens.helix.ui.panels.MediaSurface
 import com.onyxlens.helix.ui.panels.PanelNavState
+import com.onyxlens.helix.ui.panels.WingSide
+import com.onyxlens.helix.ui.panels.fullSpaceMediaPress
+import com.onyxlens.helix.ui.panels.mediaInWing
+import com.onyxlens.helix.ui.panels.mediaPlacementState
+import com.onyxlens.helix.ui.panels.openDesktopInCentre
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
 import com.onyxlens.helix.ui.panels.RightWing
 import com.onyxlens.helix.ui.panels.RightWingPanel
@@ -138,19 +143,14 @@ fun AndroidXrCockpitScreen(
     val mediaHost = LocalEmbeddedMediaHost.current
     val hasVideo = mediaHost.hasVideo()
 
-    // State B ("Watching") is entered with Enlarge, when a stream runs and the video starts by itself, and left with
-    // Shrink, with the video page, or when a stream starts under an enlarged video.
+    // State B ("Watching") is entered with Enlarge and left with Shrink, with the video page, or when a stream starts
+    // under an enlarged video.
     var watching by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(streamUnderWay) { if (streamUnderWay) watching = false }
-    val swap = remember { UrxrVideoSwap() }
-    val videoSwap = swap.next(videoPlaying = hasVideo, streamUnderWay = streamUnderWay)
     val pageOpen = mediaHost.pageOpen
     LaunchedEffect(pageOpen) { if (!pageOpen) watching = false }
     // The video stops with the screen it is on, also when Full Space is left.
     DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
-    // At once, not after the effect above: a frame without the small panel would end the video that moves into it.
-    val enlarged = videoInCentre(watching, videoSwap)
-    val mode = mediaSlotMode(hasVideo = hasVideo, watching = enlarged)
 
     val streamSized by streamViewModel.uiState.collectSliceWithLifecycle { needsStreamSize(it.streamState) }
 
@@ -159,24 +159,43 @@ fun AndroidXrCockpitScreen(
     val leftRequested = spatialUiState.panels[SpatialPanelId.LEFT_TERMINAL]?.visible != false
     val rightRequested = spatialUiState.panels[SpatialPanelId.RIGHT_WORKSPACE]?.visible != false
     val leftVisible = sidePanelVisible(leftRequested)
-    // Media is off by default: missing from the map means hidden.
-    val mediaVisible = spatialUiState.panels[SpatialPanelId.FLOATING_MEDIA]?.visible == true
+    // Media is off by default: missing from the map means hidden. A wing that holds Media owns the one host.
     val mediaAvailable = mediaHost.isAvailable()
+    val mediaPlacement = mediaPlacementState(
+        nav = nav,
+        columnOpen = spatialUiState.panels[SpatialPanelId.FLOATING_MEDIA]?.visible == true,
+        available = mediaAvailable,
+        enlarged = watching,
+        streamUnderWay = streamUnderWay,
+        leftWingVisible = leftVisible,
+        rightWingVisible = rightRequested && !settings.isOpen,
+    )
+    val mediaVisible = mediaPlacement.surface == MediaSurface.COMPACT || mediaPlacement.surface == MediaSurface.CENTER
+    val watchingCentre = mediaPlacement.surface == MediaSurface.CENTER
+    val mode = mediaSlotMode(hasVideo = hasVideo, watching = watchingCentre)
     val slotLayout = mediaSlotLayout(
         mode = mode,
         mediaVisible = mediaVisible,
         available = mediaAvailable,
         hostProvidesOwnSurface = mediaHost.providesOwnVideoSurface,
     )
-    LaunchedEffect(mediaVisible) {
-        if (!mediaVisible) {
-            watching = false
-            mediaHost.pauseVideo()
+    // A wing that takes Media closes the floating panel, so leaving the wing cannot bring a stale one back.
+    LaunchedEffect(nav.mediaInWing) {
+        if (nav.mediaInWing) spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, false)
+    }
+    LaunchedEffect(mediaPlacement.surface) {
+        when {
+            mediaPlacement.inWing -> watching = false
+            mediaPlacement.pauseVideo -> {
+                watching = false
+                mediaHost.pauseVideo()
+            }
         }
     }
 
     // Keep Orbiter subcomposition reading fresh nav state & callbacks (Orbiter lambdas can capture stale closures).
     val currentNav by rememberUpdatedState(nav)
+    val currentMediaPlacement by rememberUpdatedState(mediaPlacement)
     val currentOnNavChange by rememberUpdatedState(onNavChange)
     val rightItems = RightWingItems({ currentNav }, rightRequested, settings) { next, wingVisible ->
         spatialViewModel.togglePanel(SpatialPanelId.RIGHT_WORKSPACE, wingVisible)
@@ -189,11 +208,17 @@ fun AndroidXrCockpitScreen(
             placement = placement,
             hasVideo = hasVideo,
             canPlayVideo = true,
-            pageInCentre = placement == MediaPlacement.COMPACT && enlarged,
-            // Nothing gives the centre back while the video swapped in by itself during a stream.
-            canResize = mediaCanResize(placement, videoSwap),
+            pageInCentre = placement == MediaPlacement.COMPACT && watchingCentre,
+            // The stream and the media panel run side by side: the compact slot offers no takeover while one runs.
+            canResize = mediaCanResize(placement, streamUnderWay),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
-            onToggleExpand = { watching = placement == MediaPlacement.COMPACT },
+            onToggleExpand = {
+                if (placement == MediaPlacement.CENTER) {
+                    watching = false
+                } else if (!streamUnderWay) {
+                    watching = true
+                }
+            },
         )
     }
 
@@ -292,13 +317,19 @@ fun AndroidXrCockpitScreen(
                             onToggleHouse = if (houseEnabled) {
                                 { currentRightItems.press(RightWing.HOUSE) }
                             } else null,
-                            mediaSelected = mediaVisible || mode == MediaSlotMode.WATCHING,
+                            mediaSelected = mediaPlacement.onScreen,
                             onToggleMedia = if (mediaAvailable) {
                                 {
                                     val media = spatialViewModel.uiState.value.panels[SpatialPanelId.FLOATING_MEDIA]
-                                    val open = mediaAfterPress(media?.visible == true, watching)
+                                    val press = fullSpaceMediaPress(
+                                        nav = currentNav,
+                                        mediaPanelVisible = media?.visible == true,
+                                        watching = watching,
+                                        placement = currentMediaPlacement,
+                                    )
                                     watching = false
-                                    spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, open)
+                                    if (press.nav != currentNav) currentOnNavChange(press.nav)
+                                    spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, press.floatingMediaOpen)
                                 }
                             } else null,
                             alertCount = alertSummary.first,
@@ -338,13 +369,29 @@ fun AndroidXrCockpitScreen(
                 shape = RoundedCornerShape(PanelCorner),
                 border = HelixEdge.Panel,
             ) {
-                TerminalPanel(
-                    terminalViewModel = terminalViewModel,
-                    dashboardViewModel = dashboardViewModel,
+                FullSpaceWingPanel(
+                    side = WingSide.LEFT,
                     nav = currentNav,
                     onNavChange = currentOnNavChange,
-                    monitoringViewModel = monitoringViewModel,
-                )
+                    houseEnabled = houseEnabled,
+                    mediaHost = mediaHost,
+                    onOpenSettings = { settings.open(SettingsSection.MEDIA) },
+                    dashboardViewModel = dashboardViewModel,
+                    desktopViewModel = desktopViewModel,
+                    modifier = Modifier.fillMaxSize(),
+                    onCloseFloatingMedia = {
+                        spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, false)
+                    },
+                ) { contentModifier ->
+                    TerminalPanel(
+                        terminalViewModel = terminalViewModel,
+                        dashboardViewModel = dashboardViewModel,
+                        nav = currentNav,
+                        onNavChange = currentOnNavChange,
+                        monitoringViewModel = monitoringViewModel,
+                        modifier = contentModifier,
+                    )
+                }
             }
         }
 
@@ -376,43 +423,71 @@ fun AndroidXrCockpitScreen(
                         )
                     },
                 ) {
-                    if (currentNav.rightWing == RightWing.HOUSE) HousePanel() else RightWingPanel(
+                    FullSpaceWingPanel(
+                        side = WingSide.RIGHT,
                         nav = currentNav,
                         onNavChange = currentOnNavChange,
+                        houseEnabled = houseEnabled,
+                        mediaHost = mediaHost,
+                        onOpenSettings = { settings.open(SettingsSection.MEDIA) },
                         dashboardViewModel = dashboardViewModel,
-                        workspaceViewModel = workspaceViewModel,
-                        monitoringViewModel = monitoringViewModel,
-                        links = WorkspaceLinks(
-                            openConsole = { hostId, hostName, containerId, containerName ->
-                                terminalViewModel.openDockerConsoleTab(hostId, hostName, containerId, containerName)
-                                spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                                currentOnNavChange(currentNav.showTerminal())
-                            },
-                            openTerminal = { host ->
-                                if (host.enableTerminal) {
-                                    terminalViewModel.openHostSshTab(host)
-                                    spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
-                                    currentOnNavChange(currentNav.showTerminal())
-                                }
-                            },
-                            // The stream panel is beside this one, so picking the PC is enough.
-                            stream = if (streamUnderWay) {
-                                null
-                            } else {
-                                { host ->
-                                    desktopViewModel?.deactivate()
-                                    spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
-                                    streamViewModel.selectHost(host)
-                                }
-                            },
-                            openDesktop = desktopViewModel?.let { vm ->
-                                { host ->
-                                    vm.open(host)
-                                    spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
-                                }
-                            },
-                        ),
-                    )
+                        desktopViewModel = desktopViewModel,
+                        modifier = Modifier.fillMaxSize(),
+                        onCloseFloatingMedia = {
+                            spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, false)
+                        },
+                    ) { contentModifier ->
+                        if (currentNav.rightWing == RightWing.HOUSE) {
+                            HousePanel(contentModifier)
+                        } else {
+                            RightWingPanel(
+                                nav = currentNav,
+                                onNavChange = currentOnNavChange,
+                                dashboardViewModel = dashboardViewModel,
+                                workspaceViewModel = workspaceViewModel,
+                                monitoringViewModel = monitoringViewModel,
+                                links = WorkspaceLinks(
+                                    openConsole = { hostId, hostName, containerId, containerName ->
+                                        terminalViewModel.openDockerConsoleTab(
+                                            hostId,
+                                            hostName,
+                                            containerId,
+                                            containerName,
+                                        )
+                                        spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
+                                        currentOnNavChange(currentNav.showTerminal())
+                                    },
+                                    openTerminal = { host ->
+                                        if (host.enableTerminal) {
+                                            terminalViewModel.openHostSshTab(host)
+                                            spatialViewModel.togglePanel(SpatialPanelId.LEFT_TERMINAL, true)
+                                            currentOnNavChange(currentNav.showTerminal())
+                                        }
+                                    },
+                                    // The stream panel is beside this one, so picking the PC is enough.
+                                    stream = if (streamUnderWay) {
+                                        null
+                                    } else {
+                                        { host ->
+                                            desktopViewModel?.deactivate()
+                                            spatialViewModel.togglePanel(SpatialPanelId.CENTER_DESKTOP, true)
+                                            streamViewModel.selectHost(host)
+                                        }
+                                    },
+                                    openDesktop = desktopViewModel?.let { vm ->
+                                        { host ->
+                                            currentOnNavChange(openDesktopInCentre(currentNav, host, vm))
+                                            spatialViewModel.togglePanel(
+                                                SpatialPanelId.CENTER_DESKTOP,
+                                                true,
+                                            )
+                                        }
+                                    },
+                                ),
+                                modifier = contentModifier,
+                            )
+                        }
+                    }
                 }
             }
         }

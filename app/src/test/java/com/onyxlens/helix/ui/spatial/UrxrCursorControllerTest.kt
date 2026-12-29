@@ -387,6 +387,19 @@ class UrxrCursorControllerTest {
     }
 
     @Test
+    fun urxrRightWingSlotVisible_onlyWinsWhenTheLayoutGivesTheWingTheRightColumn() {
+        fun visible(right: UrxrRightSlot) = urxrRightWingSlotVisible(
+            UrxrCockpitLayout(showLeftTerminal = true, center = UrxrCenterSlot.MOONLIGHT, right = right),
+        )
+        assertTrue(visible(UrxrRightSlot.WORKSPACE))
+        assertTrue(visible(UrxrRightSlot.HOUSE))
+        assertFalse(visible(UrxrRightSlot.MEDIA_COMPACT))
+        assertFalse(visible(UrxrRightSlot.MOONLIGHT_COMPACT))
+        assertFalse(visible(UrxrRightSlot.SETTINGS))
+        assertFalse(visible(UrxrRightSlot.NONE))
+    }
+
+    @Test
     fun urxrCockpitLayout_switchesCompactAndExpandedMediaCleanly() {
         val base = urxrCockpitLayout(
             terminalRequested = true,

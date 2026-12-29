@@ -77,8 +77,20 @@ import com.onyxlens.helix.ui.panels.OverflowAction
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.RightTab
+import com.onyxlens.helix.ui.panels.RightWing
 import com.onyxlens.helix.ui.panels.RightWingPanel
+import com.onyxlens.helix.ui.panels.SlotEdgePanel
+import com.onyxlens.helix.ui.panels.SlotMediaPanel
 import com.onyxlens.helix.ui.panels.TerminalPanel
+import com.onyxlens.helix.ui.panels.WingChoice
+import com.onyxlens.helix.ui.panels.WingHeader
+import com.onyxlens.helix.ui.panels.WingSlot
+import com.onyxlens.helix.ui.panels.leftWingChoice
+import com.onyxlens.helix.ui.panels.leftWingChoices
+import com.onyxlens.helix.ui.panels.mediaPlacementState
+import com.onyxlens.helix.ui.panels.openDesktopInCentre
+import com.onyxlens.helix.ui.panels.rightWingChoice
+import com.onyxlens.helix.ui.panels.rightWingChoices
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
 import com.onyxlens.helix.ui.parts.HelixMenuHost
 import com.onyxlens.helix.ui.settings.CanOpenSettings
@@ -118,6 +130,7 @@ import com.onyxlens.helix.ui.cockpit.LocalEmbeddedMediaHost
 import com.onyxlens.helix.ui.cockpit.LiveStreamStatusChip
 import com.onyxlens.helix.ui.cockpit.MediaChooserHost
 import com.onyxlens.helix.ui.cockpit.MediaPlacement
+import com.onyxlens.helix.ui.cockpit.mediaCanResize
 import com.onyxlens.helix.ui.cockpit.PanelCorner
 import com.onyxlens.helix.ui.spotify.LocalSpotifyViewModel
 import com.onyxlens.helix.ui.state.DashboardViewModel
@@ -178,11 +191,16 @@ data class UrxrCockpitLayout(
     val right: UrxrRightSlot,
 )
 
+/** True while the right column belongs to the wing slot (Workspace or House); media layouts win over it. */
+fun urxrRightWingSlotVisible(layout: UrxrCockpitLayout): Boolean =
+    layout.right == UrxrRightSlot.WORKSPACE || layout.right == UrxrRightSlot.HOUSE
+
 /**
  * Pure column placement rules for `UrxrExternalCockpit` (`docs/media-native-design.md` §2.1 & Step 12):
  * - Workspace and House share the right column (`weight 1.1`); the one asked for last is in it.
  * - Compact Media replaces either of them.
- * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column.
+ * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column,
+ *   except while a stream is under way: the stream keeps the centre and Media stays compact beside it.
  *   With [railBesideVideo] (a video page in the centre and no stream) the Media list takes the right column instead.
  * - Terminal steps aside while active video occupies the centre column.
  * - Settings take the right column from whatever is in it, and give it back when they close.
@@ -196,40 +214,55 @@ fun urxrCockpitLayout(
     settingsOpen: Boolean = false,
     houseRequested: Boolean = false,
     railBesideVideo: Boolean = false,
+    streamUnderWay: Boolean = false,
 ): UrxrCockpitLayout {
     if (mediaOpen && (mediaExpanded || hasVideo)) {
-        return UrxrCockpitLayout(
-            showLeftTerminal = terminalRequested && !hasVideo,
-            center = UrxrCenterSlot.MEDIA,
-            right = when {
-                settingsOpen -> UrxrRightSlot.SETTINGS
-                railBesideVideo -> UrxrRightSlot.MEDIA_COMPACT
-                else -> UrxrRightSlot.MOONLIGHT_COMPACT
-            },
+        return mediaCockpitLayout(
+            terminalRequested = terminalRequested,
+            hasVideo = hasVideo,
+            settingsOpen = settingsOpen,
+            railBesideVideo = railBesideVideo,
+            streamUnderWay = streamUnderWay,
         )
     }
-    if (settingsOpen) {
-        return UrxrCockpitLayout(
-            showLeftTerminal = terminalRequested,
-            center = UrxrCenterSlot.MOONLIGHT,
-            right = UrxrRightSlot.SETTINGS,
-        )
-    }
-    if (mediaOpen) {
-        return UrxrCockpitLayout(
-            showLeftTerminal = terminalRequested,
-            center = UrxrCenterSlot.MOONLIGHT,
-            right = UrxrRightSlot.MEDIA_COMPACT,
-        )
+    val right = when {
+        settingsOpen -> UrxrRightSlot.SETTINGS
+        mediaOpen -> UrxrRightSlot.MEDIA_COMPACT
+        houseRequested -> UrxrRightSlot.HOUSE
+        workspaceRequested -> UrxrRightSlot.WORKSPACE
+        else -> UrxrRightSlot.NONE
     }
     return UrxrCockpitLayout(
         showLeftTerminal = terminalRequested,
         center = UrxrCenterSlot.MOONLIGHT,
-        right = when {
-            houseRequested -> UrxrRightSlot.HOUSE
-            workspaceRequested -> UrxrRightSlot.WORKSPACE
-            else -> UrxrRightSlot.NONE
-        },
+        right = right,
+    )
+}
+
+private fun mediaCockpitLayout(
+    terminalRequested: Boolean,
+    hasVideo: Boolean,
+    settingsOpen: Boolean,
+    railBesideVideo: Boolean,
+    streamUnderWay: Boolean,
+): UrxrCockpitLayout {
+    if (streamUnderWay) {
+        // A stream and a video run together: Moonlight keeps the centre and the media panel stays beside it.
+        return UrxrCockpitLayout(
+            showLeftTerminal = terminalRequested,
+            center = UrxrCenterSlot.MOONLIGHT,
+            right = if (settingsOpen) UrxrRightSlot.SETTINGS else UrxrRightSlot.MEDIA_COMPACT,
+        )
+    }
+    val right = when {
+        settingsOpen -> UrxrRightSlot.SETTINGS
+        railBesideVideo -> UrxrRightSlot.MEDIA_COMPACT
+        else -> UrxrRightSlot.MOONLIGHT_COMPACT
+    }
+    return UrxrCockpitLayout(
+        showLeftTerminal = terminalRequested && !hasVideo,
+        center = UrxrCenterSlot.MEDIA,
+        right = right,
     )
 }
 
@@ -274,10 +307,32 @@ fun UrxrExternalCockpit(
     val hasVideo = mediaHost.hasVideo()
     val pageOpen = mediaHost.pageOpen
     val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
-    val swap = remember { UrxrVideoSwap() }
-    val videoSwap = swap.next(videoPlaying = hasVideo, streamUnderWay = streamUnderWay)
-    LaunchedEffect(mediaOpen) {
-        if (!mediaOpen) {
+    val wingMedia = nav.leftSlot == WingSlot.MEDIA || nav.rightSlot == WingSlot.MEDIA
+    val layout = urxrCockpitLayout(
+        terminalRequested = terminalRequested,
+        workspaceRequested = workspaceRequested,
+        mediaOpen = mediaOpen && mediaAvailable && !wingMedia,
+        mediaExpanded = mediaExpanded,
+        hasVideo = mediaExpanded && hasVideo,
+        settingsOpen = settings.isOpen,
+        houseRequested = houseRequested && houseEnabled,
+        railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
+        streamUnderWay = streamUnderWay,
+    )
+    val mediaPlacement = mediaPlacementState(
+        nav = nav,
+        columnOpen = mediaOpen,
+        available = mediaAvailable,
+        enlarged = mediaExpanded,
+        streamUnderWay = streamUnderWay,
+        compactHidden = settings.isOpen,
+        leftWingVisible = layout.showLeftTerminal,
+        rightWingVisible = !settings.isOpen && urxrRightWingSlotVisible(layout),
+    )
+    // A video and a Moonlight stream run together: the video never takes the centre by itself.
+    // Media pauses only when it leaves the screen; moving it into a wing keeps it playing and keeps its state.
+    LaunchedEffect(mediaPlacement.surface) {
+        if (mediaPlacement.pauseVideo) {
             mediaExpanded = false
             mediaHost.pauseVideo()
         }
@@ -290,6 +345,7 @@ fun UrxrExternalCockpit(
 
     val currentMediaOpen by rememberUpdatedState(mediaOpen)
     val currentMediaExpanded by rememberUpdatedState(mediaExpanded)
+    val currentWingOwnsMedia by rememberUpdatedState(mediaPlacement.wingOwnsMedia)
     val currentMediaHost by rememberUpdatedState(mediaHost)
     val backOwner = LocalOnBackPressedDispatcherOwner.current
     val currentBackDispatcher by rememberUpdatedState(backOwner?.onBackPressedDispatcher)
@@ -302,6 +358,8 @@ fun UrxrExternalCockpit(
                     dispatcher.onBackPressed()
                     true
                 }
+                // A wing owns the host; Back must not consume the column state hidden behind it.
+                currentWingOwnsMedia -> false
                 currentMediaOpen && currentMediaExpanded -> {
                     mediaExpanded = false
                     true
@@ -319,20 +377,6 @@ fun UrxrExternalCockpit(
         }
         onDispose { cursorController?.setBackHandler(null) }
     }
-
-    val layout = urxrCockpitLayout(
-        terminalRequested = terminalRequested,
-        workspaceRequested = workspaceRequested,
-        mediaOpen = mediaOpen && mediaAvailable,
-        mediaExpanded = mediaExpanded,
-        hasVideo = videoSwap || (mediaExpanded && hasVideo),
-        settingsOpen = settings.isOpen,
-        houseRequested = houseRequested && houseEnabled,
-        railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
-    )
-    val mediaInFront = layout.right == UrxrRightSlot.MEDIA_COMPACT || layout.center == UrxrCenterSlot.MEDIA
-    // Settings can take the column of a video. Nobody could see or stop it then.
-    LaunchedEffect(mediaInFront) { if (!mediaInFront) mediaHost.pauseVideo() }
 
     val streamSlice by streamViewModel.uiState.collectSlice {
         Triple(
@@ -373,10 +417,16 @@ fun UrxrExternalCockpit(
             hasVideo = hasVideo,
             canPlayVideo = true,
             pageInCentre = placement == MediaPlacement.COMPACT && layout.center == UrxrCenterSlot.MEDIA,
-            // Nothing gives the centre back while the video holds it by itself.
-            canResize = placement == MediaPlacement.COMPACT || !videoSwap,
+            // While a stream runs the compact panel offers no takeover: both stay up side by side.
+            canResize = mediaCanResize(placement, streamUnderWay),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
-            onToggleExpand = { mediaExpanded = placement == MediaPlacement.COMPACT },
+            onToggleExpand = {
+                if (placement == MediaPlacement.CENTER) {
+                    mediaExpanded = false
+                } else if (!streamUnderWay) {
+                    mediaExpanded = true
+                }
+            },
         )
     }
 
@@ -404,37 +454,66 @@ fun UrxrExternalCockpit(
                 streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState) },
                 terminalSelected = layout.showLeftTerminal,
                 onToggleTerminal = { terminalRequested = !terminalRequested },
-                workspaceSelected = layout.right == UrxrRightSlot.WORKSPACE,
+                workspaceSelected = layout.right == UrxrRightSlot.WORKSPACE && nav.rightSlot == WingSlot.DEFAULT,
                 onToggleWorkspace = {
-                    // House, media or settings are in its column: the first press brings Workspace back.
+                    // House, media, Edge or settings are in its column: the first press brings Workspace back.
+                    val showingWorkspace = layout.right == UrxrRightSlot.WORKSPACE && nav.rightSlot == WingSlot.DEFAULT
                     settings.leave {
-                        workspaceRequested = layout.right != UrxrRightSlot.WORKSPACE
+                        workspaceRequested = !showingWorkspace
                         houseRequested = false
                         mediaOpen = false
+                        nav = nav.selectRightSlot(WingSlot.DEFAULT, house = false)
                     }
                 },
-                houseSelected = layout.right == UrxrRightSlot.HOUSE,
+                houseSelected = layout.right == UrxrRightSlot.HOUSE && nav.rightSlot == WingSlot.DEFAULT,
                 onToggleHouse = if (houseEnabled) {
                     {
+                        val showingHouse = layout.right == UrxrRightSlot.HOUSE && nav.rightSlot == WingSlot.DEFAULT
                         settings.leave {
-                            houseRequested = layout.right != UrxrRightSlot.HOUSE
+                            houseRequested = !showingHouse
                             // Pressing the lit one empties the column, as with Workspace.
                             workspaceRequested = false
                             mediaOpen = false
+                            nav = nav.selectRightSlot(WingSlot.DEFAULT, house = true)
                         }
                     }
                 } else {
                     null
                 },
-                mediaSelected = mediaInFront,
+                mediaSelected = mediaPlacement.onScreen,
                 onToggleMedia = if (mediaAvailable) {
-                    { settings.leave { mediaOpen = !mediaInFront } }
+                    {
+                        settings.leave {
+                            val current = nav
+                            when {
+                                // A visible wing holding Media turns it off; House stays House.
+                                mediaPlacement.inWing -> {
+                                    nav = current.closeSlot(WingSlot.MEDIA)
+                                    mediaOpen = false
+                                }
+                                // A hidden or covered wing still owns Media: open it visibly on this press.
+                                mediaPlacement.wingOwnsMedia -> {
+                                    nav = current.closeSlot(WingSlot.MEDIA)
+                                    mediaOpen = true
+                                }
+                                // Media layouts win over a hidden Edge slot; Settings keeps its existing Edge swap.
+                                current.rightSlot == WingSlot.EDGE &&
+                                    (urxrRightWingSlotVisible(layout) || layout.right == UrxrRightSlot.SETTINGS) -> {
+                                    nav = current.selectRightSlot(WingSlot.MEDIA)
+                                    mediaOpen = false
+                                }
+                                else -> mediaOpen = !mediaPlacement.onScreen
+                            }
+                        }
+                    }
                 } else {
                     null
                 },
                 alertCount = alertSummary.first,
                 hasCriticalAlerts = alertSummary.second,
-                alertsSelected = layout.right == UrxrRightSlot.WORKSPACE && nav.rightTab == RightTab.ALERTS,
+                alertsSelected = layout.right == UrxrRightSlot.WORKSPACE &&
+                    nav.rightSlot == WingSlot.DEFAULT &&
+                    nav.rightTab == RightTab.ALERTS,
                 onOpenAlerts = {
                     settings.leave {
                         nav = nav.showAlerts()
@@ -470,21 +549,48 @@ fun UrxrExternalCockpit(
                             .fillMaxHeight()
                             .graphicsLayer()
                             .onGloballyPositioned { coords ->
-                                cursorController?.setTerminalPanel(coords.boundsInRoot().toUrxrRect())
+                                val bounds = if (nav.leftSlot == WingSlot.DEFAULT) {
+                                    coords.boundsInRoot().toUrxrRect()
+                                } else {
+                                    null
+                                }
+                                cursorController?.setTerminalPanel(bounds)
                             },
                         color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(PanelCorner),
                         border = HelixEdge.Panel,
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            UrxrPanelHeader(title = "Terminal")
-                            TerminalPanel(
-                                terminalViewModel = terminalViewModel,
-                                dashboardViewModel = dashboardViewModel,
-                                monitoringViewModel = monitoringViewModel,
-                                nav = nav,
-                                onNavChange = { nav = it },
+                            WingHeader(
+                                choices = leftWingChoices(),
+                                selected = nav.leftWingChoice(),
+                                onSelect = { choice ->
+                                    nav = nav.selectLeftSlot(choice.slot)
+                                    // Media in the wing keeps the current video and its state; Edge leaves Media.
+                                    if (choice.slot == WingSlot.EDGE) mediaOpen = false
+                                },
                             )
+                            val contentModifier = Modifier.weight(1f).fillMaxWidth()
+                            when (nav.leftSlot) {
+                                WingSlot.MEDIA -> SlotMediaPanel(
+                                    host = mediaHost,
+                                    onOpenSettings = { settings.open(SettingsSection.MEDIA) },
+                                    modifier = contentModifier,
+                                )
+                                WingSlot.EDGE -> SlotEdgePanel(
+                                    dashboardViewModel = dashboardViewModel,
+                                    desktopViewModel = desktopViewModel,
+                                    modifier = contentModifier,
+                                )
+                                WingSlot.DEFAULT -> TerminalPanel(
+                                    terminalViewModel = terminalViewModel,
+                                    dashboardViewModel = dashboardViewModel,
+                                    monitoringViewModel = monitoringViewModel,
+                                    nav = nav,
+                                    onNavChange = { nav = it },
+                                    modifier = contentModifier,
+                                )
+                            }
                         }
                     }
                 }
@@ -527,7 +633,7 @@ fun UrxrExternalCockpit(
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 // A video page has its own bar, and only one bar stands over a video.
-                                if (!videoSwap && !pageOpen) {
+                                if (!pageOpen) {
                                     UrxrPanelHeader(
                                         title = "Media",
                                         actionLabel = "Collapse",
@@ -545,49 +651,95 @@ fun UrxrExternalCockpit(
                     }
                 }
 
-                when (layout.right) {
+                val onSelectRightChoice: (WingChoice) -> Unit = { choice ->
+                    val isDefault = choice.slot == WingSlot.DEFAULT
+                    nav = nav.selectRightSlot(choice.slot, house = choice.house)
+                    if (isDefault) {
+                        workspaceRequested = !choice.house
+                        houseRequested = choice.house && houseEnabled
+                    }
+                    // Media in the wing keeps the current video and its state; other choices leave Media.
+                    if (choice.slot != WingSlot.MEDIA) mediaOpen = false
+                }
+                val rightHeader: @Composable () -> Unit = {
+                    WingHeader(
+                        choices = rightWingChoices(houseEnabled),
+                        selected = nav.rightWingChoice(houseEnabled),
+                        onSelect = onSelectRightChoice,
+                    )
+                }
+                if (nav.rightSlot != WingSlot.DEFAULT && !settings.isOpen && urxrRightWingSlotVisible(layout)) {
+                    UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            rightHeader()
+                            val contentModifier = Modifier.weight(1f).fillMaxWidth()
+                            when (nav.rightSlot) {
+                                WingSlot.MEDIA -> SlotMediaPanel(
+                                    host = mediaHost,
+                                    onOpenSettings = { settings.open(SettingsSection.MEDIA) },
+                                    modifier = contentModifier,
+                                )
+                                WingSlot.EDGE -> SlotEdgePanel(
+                                    dashboardViewModel = dashboardViewModel,
+                                    desktopViewModel = desktopViewModel,
+                                    modifier = contentModifier,
+                                )
+                                WingSlot.DEFAULT -> Unit
+                            }
+                        }
+                    }
+                } else when (layout.right) {
                     UrxrRightSlot.WORKSPACE -> {
                         UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
-                            RightWingPanel(
-                                nav = nav,
-                                onNavChange = { nav = it },
-                                dashboardViewModel = dashboardViewModel,
-                                workspaceViewModel = workspaceViewModel,
-                                monitoringViewModel = monitoringViewModel,
-                                links = WorkspaceLinks(
-                                    openConsole = { hostId, hostName, id, name ->
-                                        terminalViewModel.openDockerConsoleTab(hostId, hostName, id, name)
-                                        showTerminalTab()
-                                    },
-                                    openTerminal = { host ->
-                                        if (host.enableTerminal) {
-                                            terminalViewModel.openHostSshTab(host)
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                rightHeader()
+                                RightWingPanel(
+                                    nav = nav,
+                                    onNavChange = { nav = it },
+                                    dashboardViewModel = dashboardViewModel,
+                                    workspaceViewModel = workspaceViewModel,
+                                    monitoringViewModel = monitoringViewModel,
+                                    links = WorkspaceLinks(
+                                        openConsole = { hostId, hostName, id, name ->
+                                            terminalViewModel.openDockerConsoleTab(hostId, hostName, id, name)
                                             showTerminalTab()
-                                        }
-                                    },
-                                    // The stream is in the next column, so picking the PC is enough.
-                                    stream = if (streamUnderWay) {
-                                        null
-                                    } else {
-                                        { host ->
-                                            desktopViewModel?.deactivate()
-                                            streamViewModel.selectHost(host)
-                                        }
-                                    },
-                                    openDesktop = desktopViewModel?.let { vm ->
-                                        { host ->
-                                            vm.open(host)
-                                            mediaOpen = false
-                                            mediaExpanded = false
-                                        }
-                                    },
-                                ),
-                            )
+                                        },
+                                        openTerminal = { host ->
+                                            if (host.enableTerminal) {
+                                                terminalViewModel.openHostSshTab(host)
+                                                showTerminalTab()
+                                            }
+                                        },
+                                        // The stream is in the next column, so picking the PC is enough.
+                                        stream = if (streamUnderWay) {
+                                            null
+                                        } else {
+                                            { host ->
+                                                desktopViewModel?.deactivate()
+                                                streamViewModel.selectHost(host)
+                                            }
+                                        },
+                                        openDesktop = desktopViewModel?.let { vm ->
+                                            { host ->
+                                                nav = openDesktopInCentre(nav, host, vm)
+                                                mediaOpen = false
+                                                mediaExpanded = false
+                                            }
+                                        },
+                                    ),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                )
+                            }
                         }
                     }
 
                     UrxrRightSlot.HOUSE -> {
-                        UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) { HousePanel() }
+                        UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                rightHeader()
+                                HousePanel(Modifier.weight(1f).fillMaxWidth())
+                            }
+                        }
                     }
 
                     UrxrRightSlot.SETTINGS -> {
@@ -609,8 +761,8 @@ fun UrxrExternalCockpit(
                                 if (!pageOpen) {
                                     UrxrPanelHeader(
                                         title = "Media",
-                                        actionLabel = "Expand",
-                                        onAction = { mediaExpanded = true },
+                                        actionLabel = if (streamUnderWay) null else "Expand",
+                                        onAction = if (streamUnderWay) null else { { mediaExpanded = true } },
                                     )
                                 }
                                 MediaArea(
@@ -647,20 +799,16 @@ fun UrxrExternalCockpit(
                                         desktopViewModel = desktopViewModel,
                                     )
                                 }
-                                // While the video holds the centre by itself, clearing mediaExpanded would do
-                                // nothing. Hide the button then.
-                                if (!videoSwap) {
-                                    HelixButton(
-                                        label = "Swap back",
-                                        onClick = { mediaExpanded = false },
-                                        variant = HelixButtonVariant.Primary,
-                                        size = HelixButtonSize.Medium,
-                                        icon = HelixIcons.Swap,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(12.dp),
-                                    )
-                                }
+                                HelixButton(
+                                    label = "Swap back",
+                                    onClick = { mediaExpanded = false },
+                                    variant = HelixButtonVariant.Primary,
+                                    size = HelixButtonSize.Medium,
+                                    icon = HelixIcons.Swap,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(12.dp),
+                                )
                             }
                         }
                     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -337,7 +338,8 @@ class LaunchScreenTest {
     fun aPcThatIsOff_isWokenByTheOneButton() {
         hosts = hosts.copy(hosts = listOf(LaunchHost(desk, HostStatus.SLEEPING, canWake = true)))
         show()
-        shows("Asleep")
+        composeRule.onAllNodesWithText("Asleep").assertCountEquals(2)
+        showsNot("Offline")
         showsNot("Start")
         press("Wake and start")
         assertEquals(listOf(desk), woken)
@@ -538,4 +540,21 @@ class LaunchScreenTest {
         composeRule.waitForIdle()
         assertFalse(view.keepScreenOn)
     }
+    @Test
+    fun thePcListShowsAsleepOfflineAndUnknownState() {
+        val other = TermixHost(id = 4, name = "other", ip = "192.0.2.40")
+        hosts = hosts.copy(
+            hosts = listOf(
+                LaunchHost(desk, HostStatus.SLEEPING),
+                LaunchHost(nas, HostStatus.OFFLINE),
+                LaunchHost(other, HostStatus.UNKNOWN),
+            ),
+        )
+        show(pick = null)
+        shows("Asleep")
+        shows("Offline")
+        shows("Unknown")
+        composeRule.onNodeWithContentDescription("desk, off").assertExists()
+    }
+
 }

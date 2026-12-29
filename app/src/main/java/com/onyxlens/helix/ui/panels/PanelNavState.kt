@@ -34,6 +34,111 @@ enum class LeftTab(val title: String) {
     SNIPPETS("Snippets"),
 }
 
+/**
+ * What a wing slot shows. [DEFAULT] is the wing's own content (Terminal on the left, Workspace or House on the right);
+ * the other values replace it with a media or Edge panel. The order is saved, so a new one goes last.
+ */
+enum class WingSlot(val title: String) {
+    DEFAULT(""),
+    MEDIA("Media"),
+    EDGE("Edge"),
+}
+
+/** One choice of a wing's top bar. [house] picks House instead of Workspace for the right wing's default slot. */
+data class WingChoice(val label: String, val slot: WingSlot, val house: Boolean = false)
+
+/** What the left wing's top bar offers: its own terminal, or a media or Edge panel. */
+fun leftWingChoices(): List<WingChoice> = listOf(
+    WingChoice("Terminal", WingSlot.DEFAULT),
+    WingChoice("Media", WingSlot.MEDIA),
+    WingChoice("Edge", WingSlot.EDGE),
+)
+
+/** What the right wing's top bar offers: Workspace (and House when on), or a media or Edge panel. */
+fun rightWingChoices(houseEnabled: Boolean): List<WingChoice> = buildList {
+    add(WingChoice("Workspace", WingSlot.DEFAULT))
+    if (houseEnabled) add(WingChoice("House", WingSlot.DEFAULT, house = true))
+    add(WingChoice("Media", WingSlot.MEDIA))
+    add(WingChoice("Edge", WingSlot.EDGE))
+}
+
+fun PanelNavState.leftWingChoice(): WingChoice =
+    leftWingChoices().firstOrNull { it.slot == leftSlot } ?: leftWingChoices().first()
+
+fun PanelNavState.rightWingChoice(houseEnabled: Boolean): WingChoice {
+    val choices = rightWingChoices(houseEnabled)
+    return when {
+        rightSlot != WingSlot.DEFAULT -> choices.firstOrNull { it.slot == rightSlot && !it.house } ?: choices.first()
+        rightWing == RightWing.HOUSE && houseEnabled -> choices.first { it.house }
+        else -> choices.first { !it.house }
+    }
+}
+
+/** True when a media panel already owns a wing, so the floating media panel and its centre swap stay off. */
+val PanelNavState.mediaInWing: Boolean
+    get() = leftSlot == WingSlot.MEDIA || rightSlot == WingSlot.MEDIA
+
+/** Where the one Media host is on screen: in a wing, in the floating/compact column, enlarged in the centre, or off. */
+enum class MediaSurface {
+    OFF,
+    LEFT_WING,
+    RIGHT_WING,
+    COMPACT,
+    CENTER,
+}
+
+/**
+ * One answer for Media visibility and playback. [surface] says whether and where Media is on screen, and [pauseVideo]
+ * follows only that: the video pauses when Media leaves the screen, never just because it changed place.
+ * [wingOwnsMedia] says a wing slot still holds Media even when that wing is hidden or covered, so dock presses and
+ * Back can tell a hidden wing slot from an absent one.
+ */
+data class MediaPlacementState(
+    val surface: MediaSurface,
+    val pauseVideo: Boolean,
+    val wingOwnsMedia: Boolean = false,
+) {
+    val inWing: Boolean get() = surface == MediaSurface.LEFT_WING || surface == MediaSurface.RIGHT_WING
+    val onScreen: Boolean get() = surface != MediaSurface.OFF
+}
+
+/**
+ * Where Media is on screen for Full Space and the glasses cockpit. A visible wing slot owns the host first (a wing
+ * hidden by its dock toggle or covered by Settings leaves Media off); otherwise the floating panel / Media column
+ * shows it ([columnOpen], [available]), enlarged in the centre when [enlarged] and no stream is under way, or compact
+ * (hidden when something else, such as Settings, covers that column).
+ */
+fun mediaPlacementState(
+    nav: PanelNavState,
+    columnOpen: Boolean,
+    available: Boolean,
+    enlarged: Boolean,
+    streamUnderWay: Boolean,
+    compactHidden: Boolean = false,
+    leftWingVisible: Boolean = true,
+    rightWingVisible: Boolean = true,
+): MediaPlacementState {
+    val leftWingMedia = nav.leftSlot == WingSlot.MEDIA
+    val rightWingMedia = nav.rightSlot == WingSlot.MEDIA
+    val wingMedia = leftWingMedia || rightWingMedia
+    val surface = when {
+        wingMedia -> when {
+            leftWingMedia && leftWingVisible -> MediaSurface.LEFT_WING
+            rightWingMedia && rightWingVisible -> MediaSurface.RIGHT_WING
+            else -> MediaSurface.OFF
+        }
+        !columnOpen || !available -> MediaSurface.OFF
+        enlarged && !streamUnderWay -> MediaSurface.CENTER
+        compactHidden -> MediaSurface.OFF
+        else -> MediaSurface.COMPACT
+    }
+    return MediaPlacementState(
+        surface = surface,
+        pauseVideo = surface == MediaSurface.OFF,
+        wingOwnsMedia = wingMedia,
+    )
+}
+
 enum class OverflowAction { DETACH, SETTINGS, REFRESH, TRACKPAD, SIGN_OUT }
 
 /** One row of the overflow menu. [panelId] is set only for [OverflowAction.DETACH] rows. */
@@ -78,6 +183,10 @@ data class PanelNavState(
     val rightWing: RightWing = RightWing.WORKSPACE,
     /** Media lies over [area] on the phone and in Home Space. Picking an area takes it away. */
     val media: Boolean = false,
+    /** What the left wing shows: its terminal by default, else Media or Edge. */
+    val leftSlot: WingSlot = WingSlot.DEFAULT,
+    /** What the right wing shows: its Workspace/House by default, else Media or Edge. */
+    val rightSlot: WingSlot = WingSlot.DEFAULT,
 ) {
     /** Workspace and House are also what the right wing shows, so the wing follows when one of them is picked. */
     fun selectArea(next: CockpitArea): PanelNavState = copy(
@@ -87,13 +196,47 @@ data class PanelNavState(
     )
 
     /** Picking a right-wing tab also brings the workspace area to the front. */
-    fun selectRightTab(tab: RightTab): PanelNavState = copy(rightTab = tab).selectArea(CockpitArea.WORKSPACE)
+    fun selectRightTab(tab: RightTab): PanelNavState =
+        copy(rightTab = tab, rightSlot = WingSlot.DEFAULT, rightWing = RightWing.WORKSPACE)
+            .selectArea(CockpitArea.WORKSPACE)
 
     /** Picking a terminal-wing tab also brings the terminal area to the front. */
-    fun selectLeftTab(tab: LeftTab): PanelNavState = copy(leftTab = tab).selectArea(CockpitArea.TERMINAL)
+    fun selectLeftTab(tab: LeftTab): PanelNavState =
+        copy(leftTab = tab, leftSlot = WingSlot.DEFAULT).selectArea(CockpitArea.TERMINAL)
 
     /** After a docker console / SSH tab is opened the terminal should be visible. */
     fun showTerminal(): PanelNavState = selectLeftTab(LeftTab.TERMINAL)
+
+    /**
+     * Picks the left wing's content. Media and Edge are exclusive: if the other wing holds the same one it returns
+     * to its default content, so one panel host is never drawn twice.
+     */
+    fun selectLeftSlot(slot: WingSlot): PanelNavState = copy(
+        leftSlot = slot,
+        rightSlot = if (slot != WingSlot.DEFAULT && rightSlot == slot) WingSlot.DEFAULT else rightSlot,
+    )
+
+    /** Picks the right wing's content. [house] picks House for the default slot; exclusive like [selectLeftSlot]. */
+    fun selectRightSlot(slot: WingSlot, house: Boolean = false): PanelNavState = copy(
+        rightSlot = slot,
+        rightWing = if (slot == WingSlot.DEFAULT) {
+            if (house) RightWing.HOUSE else RightWing.WORKSPACE
+        } else {
+            rightWing
+        },
+        leftSlot = if (slot != WingSlot.DEFAULT && leftSlot == slot) WingSlot.DEFAULT else leftSlot,
+    )
+
+    /** Returns whichever wing holds [slot] to its default content. The right wing keeps House when it was House. */
+    fun closeSlot(slot: WingSlot): PanelNavState {
+        if (slot == WingSlot.DEFAULT) return this
+        var next = this
+        if (leftSlot == slot) next = next.copy(leftSlot = WingSlot.DEFAULT)
+        if (rightSlot == slot) {
+            next = next.selectRightSlot(WingSlot.DEFAULT, house = rightWing == RightWing.HOUSE)
+        }
+        return next
+    }
 
     /**
      * Opens Workspace at its alerts. A page with logs or an editor covers them, so whoever calls this also closes
@@ -113,26 +256,48 @@ data class PanelNavState(
         get() = area == CockpitArea.TERMINAL || area == CockpitArea.WORKSPACE
 
     fun toSaveable(): List<Int> =
-        listOf(area.ordinal, rightTab.ordinal, leftTab.ordinal, rightWing.ordinal, if (media) 1 else 0)
+        listOf(
+            area.ordinal,
+            rightTab.ordinal,
+            leftTab.ordinal,
+            rightWing.ordinal,
+            if (media) 1 else 0,
+            leftSlot.ordinal,
+            rightSlot.ordinal,
+        )
 
     companion object {
         /** Versions before House saved no right wing. */
         private const val SAVED_BEFORE_HOUSE = 3
         /** Then Media was a window and no place. */
         private const val SAVED_BEFORE_MEDIA = 4
-        private const val SAVED_NOW = 5
+        private const val SAVED_NOW = 7
 
         /** Null when [values] make no place, or a place that this build does not have. */
         fun fromSaveable(values: List<Int>, houseEnabled: Boolean = false): PanelNavState? {
-            if (values.size !in SAVED_BEFORE_HOUSE..SAVED_NOW) return null
+            val size = values.size
+            if (size !in SAVED_BEFORE_HOUSE..SAVED_NOW || size == SAVED_NOW - 1) return null
             val area = CockpitArea.entries.getOrNull(values[0])?.takeIf { it in cockpitAreas(houseEnabled) }
             val wing = RightWing.entries.getOrNull(values.getOrElse(SAVED_BEFORE_HOUSE) { 0 })
+            val leftSlot = if (size >= SAVED_NOW) {
+                WingSlot.entries.getOrNull(values[5]) ?: return null
+            } else {
+                WingSlot.DEFAULT
+            }
+            val rightSlot = if (size >= SAVED_NOW) {
+                WingSlot.entries.getOrNull(values[6]) ?: return null
+            } else {
+                WingSlot.DEFAULT
+            }
+            if (leftSlot != WingSlot.DEFAULT && leftSlot == rightSlot) return null
             return PanelNavState(
                 area = area ?: return null,
                 rightTab = RightTab.entries.getOrNull(values[1]) ?: return null,
                 leftTab = LeftTab.entries.getOrNull(values[2]) ?: return null,
                 rightWing = (wing ?: return null).takeIf { houseEnabled } ?: RightWing.WORKSPACE,
                 media = values.getOrNull(SAVED_BEFORE_MEDIA) == 1,
+                leftSlot = leftSlot,
+                rightSlot = rightSlot,
             )
         }
 

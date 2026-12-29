@@ -40,7 +40,13 @@ class CenterPanelTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val desk = TermixHost(id = 3, name = "desk", ip = "192.0.2.20", status = HostStatus.SLEEPING)
+    private val desk = TermixHost(
+        id = 3,
+        name = "desk",
+        ip = "192.0.2.20",
+        status = HostStatus.SLEEPING,
+        os = "Windows 11",
+    )
     private val nas = TermixHost(id = 2, name = "nas", ip = "192.0.2.30", status = HostStatus.ONLINE)
     private val repository = FakeHomelabRepository()
     private val client = FakeMoonlightStreamClient()
