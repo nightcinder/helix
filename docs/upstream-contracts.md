@@ -196,8 +196,12 @@ socket is one of the app process's own (read from `/proc/self/fd`), and logs a r
 must therefore run in the app process and keep its socket open while it waits for data. Another process, such as
 `adb shell`, gets nothing. For UDP, an established flow pins the client socket with a duplicate descriptor
 (`F_DUPFD_CLOEXEC`) until the flow ends, so a datagram sent just before the app closes that socket is still relayed.
-Replies are dropped once the original descriptor closes, and the flow and pin end 3 seconds later; during the linger
-the pin keeps the port, so another process cannot bind it. A socket whose first datagram arrives just before an
+Replies are dropped once the original descriptor closes. The flow and pin then linger and end after 3 seconds of
+reader-running time (`udpLingerTimeout`): `receive` ends the flow 3 seconds after it first sees the original socket
+closed, counting only time the reader could run; time it waits on `r.mu` (for example while another client's
+`openPacket` dial stalls) is not counted, so wall-clock time lasts longer than 3 seconds. An idle timeout (`r.idle`) can
+end the flow sooner. While the pin is held the port stays bound, so neither another process nor the app's own rebind of
+that local UDP port can bind it until the linger ends. A socket whose first datagram arrives just before an
 immediate close is still refused, because no flow existed to pin. CI runs the Go tests (`go test ./...` in `tsnet/`) for code changes.
 
 ### Check after an upgrade

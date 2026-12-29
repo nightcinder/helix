@@ -168,7 +168,8 @@ func TestRelayServesThisAppsSockets(t *testing.T) {
 	}
 }
 
-// A closed client frees its port for any app, so the flow it left behind must not stay open for that port.
+// After a client socket closes, its flow and pin linger and the port stays held during the linger; the flow it
+// left behind must not stay open once the original socket is closed.
 func TestUDPFlowEndsWithItsSocket(t *testing.T) {
 	received := make(chan string, 4)
 	remote, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -267,7 +268,8 @@ func TestOwnSocketLookupFailsClosed(t *testing.T) {
 	}
 }
 
-// The system can give the app a port it used before; the new socket has to work at once.
+// The app can reuse a port it used before after the linger ends: the pin refuses rebinding until then, so the new
+// socket may get EADDRINUSE and the test retries the bind for up to 10 seconds.
 func TestUDPFlowContinuesForThisAppsNewSocket(t *testing.T) {
 	addr := relayAddress(t, loopbackDialer{}, "udp", udpEcho(t), 5*time.Second)
 	target := net.UDPAddrFromAddrPort(netip.MustParseAddrPort(addr))

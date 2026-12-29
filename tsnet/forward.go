@@ -455,7 +455,8 @@ func (r *udpRelay) receive(client netip.AddrPort, flow *udpFlow) {
 				startLinger(now)
 			}
 			r.mu.Unlock()
-			// The port may belong to another app once our socket is closed; drop the reply.
+			// The pin keeps the port bound until the linger ends; the reply is dropped because the original
+			// descriptor is closed.
 			continue
 		}
 		if udpAddrPort(sender) != flow.remoteKey {
