@@ -323,6 +323,58 @@ class PanelNavStateTest {
     }
 
     @Test
+    fun fullSpaceMediaDockPress_showsRestoredHiddenLeftMedia_withRightWingEdge() {
+        val saved = PanelNavState()
+            .selectRightSlot(WingSlot.EDGE)
+            .selectLeftSlot(WingSlot.MEDIA)
+            .toSaveable()
+        val restored = PanelNavState.fromSaveable(saved)!!
+        assertEquals(WingSlot.MEDIA, restored.leftSlot)
+        assertEquals(WingSlot.EDGE, restored.rightSlot)
+
+        val hidden = mediaPlacementState(
+            nav = restored,
+            columnOpen = false,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            leftWingVisible = false,
+            rightWingVisible = true,
+        )
+        assertEquals(MediaSurface.OFF, hidden.surface)
+        assertTrue(hidden.wingOwnsMedia)
+
+        val press = fullSpaceMediaPress(
+            nav = restored,
+            mediaPanelVisible = false,
+            watching = false,
+            placement = hidden,
+        )
+        assertEquals(WingSlot.DEFAULT, press.nav.leftSlot)
+        assertEquals(WingSlot.EDGE, press.nav.rightSlot)
+        assertTrue("first press shows restored hidden Media", press.floatingMediaOpen)
+        val after = mediaPlacementState(
+            nav = press.nav,
+            columnOpen = press.floatingMediaOpen,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            rightWingVisible = true,
+        )
+        assertEquals(MediaSurface.COMPACT, after.surface)
+        assertTrue(after.onScreen)
+
+        val second = fullSpaceMediaPress(
+            nav = press.nav,
+            mediaPanelVisible = after.onScreen,
+            watching = false,
+            placement = after,
+        )
+        assertEquals(WingSlot.EDGE, second.nav.rightSlot)
+        assertFalse(second.floatingMediaOpen)
+    }
+
+    @Test
     fun mediaPlacementState_oneOwnerForWingColumnAndCentre() {
         val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
         val wing = mediaPlacementState(

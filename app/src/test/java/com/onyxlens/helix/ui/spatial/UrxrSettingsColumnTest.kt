@@ -215,6 +215,36 @@ class UrxrSettingsColumnTest {
     }
 
     @Test
+    fun mediaDock_showsHiddenLeftWingMedia_withRightWingEdge_onFirstPress() {
+        show()
+        wingTab("Media").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+
+        // Hide the left wing that holds Media, then put Edge in the right wing.
+        composeRule.onNodeWithContentDescription("Terminal, shown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+        wingTab("Edge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Edge is not available").assertExists()
+
+        // The Media dock is unlit; one press shows the Media column instead of leaving the Edge wing drawn.
+        composeRule.onNodeWithContentDescription("Media, hidden").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+        composeRule.onNodeWithContentDescription("Media, shown").assertExists()
+        composeRule.onNodeWithText("Edge is not available").assertDoesNotExist()
+
+        // A second press turns Media off; the kept hidden Edge slot returns to the right wing.
+        composeRule.onNodeWithContentDescription("Media, shown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Media, hidden").assertExists()
+        composeRule.onNodeWithText("Edge is not available").assertExists()
+    }
+
+    @Test
     fun mediaDock_showsRightWingMediaCoveredBySettings_onFirstPress() {
         show()
         // Turn the compact column off so the right wing shows its own header.
@@ -374,6 +404,26 @@ class UrxrSettingsColumnTest {
         const val RIGHT_COLUMN_X = 1700f
         const val MIDDLE_Y = 540f
     }
+    @Test
+    fun mediaDock_pressedWhileRightWingEdgeCoveredBySettings_replacesEdgeWithMediaWing() {
+        show()
+        composeRule.onNodeWithContentDescription("Media, shown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Edge")[1].performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Edge is not available").assertExists()
+
+        composeRule.runOnUiThread { settings.open() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Media, hidden").performClick()
+        composeRule.waitForIdle()
+        assertFalse(settings.isOpen)
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+        composeRule.onNodeWithText("Expand").assertDoesNotExist()
+        composeRule.onNodeWithText("Edge is not available").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Media, shown").assertExists()
+    }
+
     @Test
     fun mediaDock_pressedWhileRightWingShowsEdge_bringsMediaIntoTheWing() {
         show()

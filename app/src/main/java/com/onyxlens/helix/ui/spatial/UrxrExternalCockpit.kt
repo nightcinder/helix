@@ -191,6 +191,10 @@ data class UrxrCockpitLayout(
     val right: UrxrRightSlot,
 )
 
+/** True while the right column belongs to the wing slot (Workspace or House); media layouts win over it. */
+fun urxrRightWingSlotVisible(layout: UrxrCockpitLayout): Boolean =
+    layout.right == UrxrRightSlot.WORKSPACE || layout.right == UrxrRightSlot.HOUSE
+
 /**
  * Pure column placement rules for `UrxrExternalCockpit` (`docs/media-native-design.md` §2.1 & Step 12):
  * - Workspace and House share the right column (`weight 1.1`); the one asked for last is in it.
@@ -323,7 +327,7 @@ fun UrxrExternalCockpit(
         streamUnderWay = streamUnderWay,
         compactHidden = settings.isOpen,
         leftWingVisible = layout.showLeftTerminal,
-        rightWingVisible = !settings.isOpen && layout.right != UrxrRightSlot.NONE,
+        rightWingVisible = !settings.isOpen && urxrRightWingSlotVisible(layout),
     )
     // A video and a Moonlight stream run together: the video never takes the centre by itself.
     // Media pauses only when it leaves the screen; moving it into a wing keeps it playing and keeps its state.
@@ -492,7 +496,9 @@ fun UrxrExternalCockpit(
                                     nav = current.closeSlot(WingSlot.MEDIA)
                                     mediaOpen = true
                                 }
-                                current.rightSlot == WingSlot.EDGE && layout.right != UrxrRightSlot.NONE -> {
+                                // Media layouts win over a hidden Edge slot; Settings keeps its existing Edge swap.
+                                current.rightSlot == WingSlot.EDGE &&
+                                    (urxrRightWingSlotVisible(layout) || layout.right == UrxrRightSlot.SETTINGS) -> {
                                     nav = current.selectRightSlot(WingSlot.MEDIA)
                                     mediaOpen = false
                                 }
@@ -662,7 +668,7 @@ fun UrxrExternalCockpit(
                         onSelect = onSelectRightChoice,
                     )
                 }
-                if (nav.rightSlot != WingSlot.DEFAULT && !settings.isOpen && layout.right != UrxrRightSlot.NONE) {
+                if (nav.rightSlot != WingSlot.DEFAULT && !settings.isOpen && urxrRightWingSlotVisible(layout)) {
                     UrxrSidePanel(Modifier.weight(1.1f).fillMaxHeight()) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             rightHeader()
