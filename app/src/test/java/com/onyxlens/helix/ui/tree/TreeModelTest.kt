@@ -64,6 +64,34 @@ class TreeModelTest {
     }
 
     @Test
+    fun hostChevronShowsUntilItsChildrenAreKnownAbsent() {
+        fun hostRow(
+            stacksByHost: Map<Long, List<DockerStack>> = emptyMap(),
+            containersByHost: Map<Long, List<DockerContainer>> = emptyMap(),
+            loadingHosts: Set<Long> = emptySet(),
+        ): TreeRow = treeRows(
+            hosts = listOf(core),
+            stacksByHost = stacksByHost,
+            containersByHost = containersByHost,
+            expanded = emptySet(),
+            loadingHosts = loadingHosts,
+        ).single()
+
+        // Not read yet, or being read: a host can still load children, so it keeps its chevron and Expand line.
+        assertTrue(hostRow().showChevron)
+        assertTrue(hostRow(loadingHosts = setOf(core.id)).showChevron)
+        // Read and empty: children are confirmed absent.
+        assertFalse(
+            hostRow(
+                emptyMap<Long, List<DockerStack>>() + (core.id to emptyList()),
+                emptyMap<Long, List<DockerContainer>>() + (core.id to emptyList()),
+            ).showChevron,
+        )
+        // Loaded children keep the chevron.
+        assertTrue(hostRow(stacks, containers).showChevron)
+    }
+
+    @Test
     fun hostStatusIsResolvedByCallback() {
         val rows = flattenTree(listOf(core), emptyMap(), emptyMap(), emptySet()) { HostStatus.OFFLINE }
         assertEquals(HostStatus.OFFLINE, (rows.single().node as TreeNode.Host).status)

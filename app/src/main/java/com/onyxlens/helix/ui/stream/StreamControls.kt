@@ -15,7 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +44,9 @@ import com.onyxlens.helix.ui.theme.HelixError
 import com.onyxlens.helix.ui.theme.HelixIcons
 import com.onyxlens.helix.ui.theme.HelixText
 import com.onyxlens.helix.ui.theme.HelixTextSecondary
+import com.onyxlens.helix.ui.workspace.span
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 
 /** True while the picture runs in Helix. */
 internal fun isInAppStreaming(state: StreamConnectionState): Boolean =
@@ -70,7 +75,7 @@ enum class KeysAction { WIN, ALT_TAB, CTRL_SHIFT_ESC, KEYBOARD }
 
 data class KeysEntry(val action: KeysAction, val label: String)
 
-/** Keys menu rows in display order; the last one toggles the soft keyboard. */
+/** Keys menu rows in display order; the first one toggles the soft keyboard. */
 internal fun keysMenuEntries(keyboardShown: Boolean): List<KeysEntry> = listOf(
     KeysEntry(KeysAction.KEYBOARD, if (keyboardShown) "Hide keyboard" else "Keyboard"),
     KeysEntry(KeysAction.WIN, "Windows key"),
@@ -90,12 +95,19 @@ internal fun clipboardMenuEntries(): List<ClipboardEntry> = listOf(
 /** The last clipboard result as one line (error first), or null when nothing has been synced yet. */
 data class ClipboardStatusLine(val text: String, val isError: Boolean)
 
-internal fun clipboardStatusLine(state: ClipboardSyncState): ClipboardStatusLine? = when {
+private const val CLIPBOARD_AGE_TICK_MS = 30_000L
+
+internal fun clipboardStatusLine(
+    state: ClipboardSyncState,
+    nowMs: Long = System.currentTimeMillis(),
+): ClipboardStatusLine? = when {
     state.lastError != null -> ClipboardStatusLine(state.lastError, isError = true)
-    state.lastSyncEpochMs > 0L -> ClipboardStatusLine(
-        if (state.lastSource == ClipboardSource.HOST_REMOTE) "Copied from PC just now" else "Sent to PC just now",
-        isError = false,
-    )
+    state.lastSyncEpochMs > 0L -> {
+        val prefix = if (state.lastSource == ClipboardSource.HOST_REMOTE) "Copied from PC" else "Sent to PC"
+        val ageSeconds = TimeUnit.MILLISECONDS.toSeconds((nowMs - state.lastSyncEpochMs).coerceAtLeast(0L))
+        val age = if (ageSeconds < TimeUnit.MINUTES.toSeconds(1)) "just now" else "${span(ageSeconds)} ago"
+        ClipboardStatusLine("$prefix $age", isError = false)
+    }
     else -> null
 }
 
@@ -218,7 +230,16 @@ private fun KeysControl(
 @Composable
 private fun ClipboardControl(viewModel: StreamViewModel, state: ClipboardSyncState, button: ControlButton) {
     var open by remember { mutableStateOf(false) }
-    val status = clipboardStatusLine(state)
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.lastSyncEpochMs) { nowMs = System.currentTimeMillis() }
+    LaunchedEffect(open) {
+        if (!open) return@LaunchedEffect
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(CLIPBOARD_AGE_TICK_MS)
+        }
+    }
+    val status = clipboardStatusLine(state, nowMs)
     Box {
         button(HelixIcons.Clipboard, "Clipboard") { open = true }
         HelixMenu(expanded = open, onDismiss = { open = false }) {

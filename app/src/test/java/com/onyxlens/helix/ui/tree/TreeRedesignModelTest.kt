@@ -4,10 +4,14 @@ import com.onyxlens.helix.core.model.DockerContainer
 import com.onyxlens.helix.core.model.DockerStack
 import com.onyxlens.helix.core.model.HostStatus
 import com.onyxlens.helix.core.model.LiveHostMetrics
+import com.onyxlens.helix.core.model.StreamConfig
+import com.onyxlens.helix.core.model.StreamConnectionState
+import com.onyxlens.helix.core.model.StreamConnectionStatus
 import com.onyxlens.helix.core.model.TermixHost
 import com.onyxlens.helix.ui.cockpit.MediaChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -181,6 +185,28 @@ class TreeRedesignModelTest {
         assertEquals(listOf(MEDIA_KEY, "$MEDIA_KEY:PLEZY", "$MEDIA_KEY:SPOTIFY"), keys("plezy"))
         assertEquals(listOf(MEDIA_KEY, "$MEDIA_KEY:PLEZY", "$MEDIA_KEY:SPOTIFY"), keys("spotify"))
         assertTrue("a summary line is not a search key", keys("low tide").isEmpty())
+    }
+
+    @Test
+    fun freshStreamStateHasNoLine_butARealEndedSessionStillSaysEnded() {
+        assertNull(streamStateLine(StreamConnectionState()))
+        assertNull(streamStateLine(StreamConnectionState(status = StreamConnectionStatus.Disconnected)))
+        assertEquals(
+            "Ended",
+            streamStateLine(StreamConnectionState(status = StreamConnectionStatus.Disconnected, targetHostIp = core.ip)),
+        )
+        assertEquals(
+            "Ended",
+            streamStateLine(
+                StreamConnectionState(
+                    status = StreamConnectionStatus.Disconnected,
+                    errorMessage = "The host ended the stream",
+                    session = StreamConfig(hostIp = core.ip, hostName = core.name, start = 1),
+                ),
+            ),
+        )
+        assertEquals("Ended", streamStateLine(StreamConnectionState(status = StreamConnectionStatus.Error)))
+        assertEquals("Not paired", streamStateLine(StreamConnectionState(status = StreamConnectionStatus.NotPaired)))
     }
 
     @Test

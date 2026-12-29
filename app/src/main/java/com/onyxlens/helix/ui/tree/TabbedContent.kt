@@ -185,7 +185,6 @@ fun OpenTabsStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
             .background(MaterialTheme.colorScheme.surface),
     ) {
         Text(
@@ -531,13 +530,19 @@ private fun TabEnv.pickPcOf(tab: ContentTab) {
     }
 }
 
-internal fun streamStateLine(state: StreamConnectionState): String = when (state.status) {
+/**
+ * The state of the stream as one line, or null when no session has run yet (a fresh surface must not look ended).
+ * A real ended session keeps its target PC, session or error, so it still says "Ended".
+ */
+internal fun streamStateLine(state: StreamConnectionState): String? = when (state.status) {
     StreamConnectionStatus.Connected -> "Running"
     StreamConnectionStatus.Connecting -> "Connecting"
     StreamConnectionStatus.Pairing -> "Pairing"
     StreamConnectionStatus.Reconnecting -> "Reconnecting, try ${state.reconnectTry} of $MAX_RECONNECTS"
     StreamConnectionStatus.NotPaired -> "Not paired"
-    StreamConnectionStatus.Error, StreamConnectionStatus.Disconnected -> "Ended"
+    StreamConnectionStatus.Error -> "Ended"
+    StreamConnectionStatus.Disconnected ->
+        if (state != StreamConnectionState()) "Ended" else null
 }
 
 @Composable
@@ -564,12 +569,14 @@ private fun StreamTabContent(tab: ContentTab, env: TabEnv) {
                 color = HelixText,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                streamStateLine(streamState),
-                style = MaterialTheme.typography.bodyMedium,
-                color = HelixTextSecondary,
-                textAlign = TextAlign.Center,
-            )
+            streamStateLine(streamState)?.let { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HelixTextSecondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
             HelixButton("Dock it back", { popOut(tab) }, variant = HelixButtonVariant.Secondary)
         }
     } else {

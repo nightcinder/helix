@@ -260,6 +260,7 @@ fun treeRows(
             diskPercent = hostMetrics(host.id)?.diskPercent,
         )
         val hasChildren = stacks.isNotEmpty() || all.isNotEmpty()
+        val dockerLoaded = host.id in stacksByHost && host.id in containersByHost
         rows += TreeRow(
             node = hostNode,
             depth = 0,
@@ -267,7 +268,7 @@ fun treeRows(
             expanded = hostOpen,
             stateText = if (loading) "Checking" else summary,
             loading = loading,
-            showChevron = hasChildren,
+            showChevron = hasChildren || !dockerLoaded,
         )
         if (!hostOpen) continue
         val stackNames = stacks.map { it.name }.toSet()

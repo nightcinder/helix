@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -129,10 +132,14 @@ private val FULL_SPACE_SURFACE_COLOR = HelixPanel
 
 /**
  * Whether the Tree layout draws its own banner for a failed Settings save or refresh. Outside Full Space the banner
- * is always above the layout; in Full Space it lives in the Tree panel, so hiding the Tree leaves Settings to show it.
+ * is always above the layout. In Full Space it lives in the Tree panel, or in the tabs panel when the tree is hidden,
+ * so only hiding both panels leaves Settings to show it inline.
  */
-internal fun treeProblemBannerOnScreen(inFullSpace: Boolean, treeVisible: Boolean): Boolean =
-    !inFullSpace || treeVisible
+internal fun treeProblemBannerOnScreen(
+    inFullSpace: Boolean,
+    treeVisible: Boolean,
+    tabsVisible: Boolean,
+): Boolean = !inFullSpace || treeVisible || tabsVisible
 
 /** Everything the tree + tab panes need, built once so every host window (main, detached) wires it the same way. */
 class TreeWiring(
@@ -558,7 +565,7 @@ fun HelixTreeApp(
         } else {
             null
         },
-        settingsProblemInBanner = treeProblemBannerOnScreen(inFullSpace, treeUiState.treeVisible),
+        settingsProblemInBanner = treeProblemBannerOnScreen(inFullSpace, treeUiState.treeVisible, treeUiState.tabsVisible),
         desktopViewModel = desktopViewModel,
     )
     val controller = wiring.controller
@@ -630,6 +637,7 @@ fun HelixTreeApp(
                 }
             },
             inFullSpace = inFullSpace,
+            isXr = inFullSpace || spatialUiState.isAndroidXr || spatialUiState.isUrxrGlasses,
             treeVisible = treeUiState.treeVisible,
             tabsVisible = treeUiState.tabsVisible,
             canDetach = !inFullSpace,
@@ -821,7 +829,7 @@ internal fun AdaptiveTreeLayout(
     val showDetail: () -> Unit = { scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) } }
     val hasTabs = tabs.tabs.isNotEmpty()
 
-    BackHandler(enabled = navigator.canNavigateBack()) {
+    BackHandler(enabled = treeVisible && navigator.canNavigateBack()) {
         scope.launch { navigator.navigateBack() }
     }
     LaunchedEffect(asks) { if (asks) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail) }
@@ -842,7 +850,7 @@ internal fun AdaptiveTreeLayout(
                 value = navigator.scaffoldValue,
                 listPane = {
                     AnimatedPane {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().background(HelixPanel).windowInsetsPadding(WindowInsets.navigationBars)) {
                             treePane(
                                 Modifier.weight(1f).fillMaxWidth().onEveryPress {
                                     if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.List) {
@@ -903,7 +911,10 @@ private fun HomeSpaceLayout(
         modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(HOME_SPACE_GAP_DP.dp),
     ) {
-        treePane(Modifier.width(TREE_WIDTH_DP.dp).fillMaxHeight()) {}
+        treePane(
+            Modifier.width(TREE_WIDTH_DP.dp).fillMaxHeight().background(HelixPanel)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+        ) {}
         tabsPane(Modifier.weight(1f).fillMaxHeight(), null)
     }
 }
@@ -966,7 +977,7 @@ private fun FullSpaceLayout(
                     Column(Modifier.fillMaxSize()) {
                         topBar(Modifier.padding(FULL_SPACE_PANEL_PADDING_DP.dp))
                         banners()
-                        treePane(Modifier.weight(1f).fillMaxWidth()) {}
+                        treePane(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {}
                     }
                 }
             }
@@ -1037,7 +1048,7 @@ private fun FullSpaceLayout(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                streamStateLine(streamViewport.streamState),
+                                streamStateLine(streamViewport.streamState).orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = HelixTextSecondary,
                                 modifier = Modifier.weight(1f).padding(start = 8.dp),

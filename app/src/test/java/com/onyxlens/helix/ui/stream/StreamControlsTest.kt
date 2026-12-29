@@ -69,18 +69,45 @@ class StreamControlsTest {
 
     @Test
     fun clipboardStatusPrefersErrorThenDirection() {
-        assertNull(clipboardStatusLine(ClipboardSyncState()))
+        val at = 1_700_000_000_000L
+        assertNull(clipboardStatusLine(ClipboardSyncState(), nowMs = at))
         assertEquals(
             ClipboardStatusLine("Local clipboard is empty", true),
-            clipboardStatusLine(ClipboardSyncState(lastError = "Local clipboard is empty", lastSyncEpochMs = 5L)),
+            clipboardStatusLine(
+                ClipboardSyncState(lastError = "Local clipboard is empty", lastSyncEpochMs = at),
+                nowMs = at + 3_600_000L,
+            ),
         )
         assertEquals(
             ClipboardStatusLine("Copied from PC just now", false),
-            clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.HOST_REMOTE, lastSyncEpochMs = 5L)),
+            clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.HOST_REMOTE, lastSyncEpochMs = at), nowMs = at + 30_000L),
         )
         assertEquals(
             ClipboardStatusLine("Sent to PC just now", false),
-            clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.ANDROID, lastSyncEpochMs = 5L)),
+            clipboardStatusLine(ClipboardSyncState(lastSource = ClipboardSource.ANDROID, lastSyncEpochMs = at), nowMs = at + 59_999L),
+        )
+    }
+
+    @Test
+    fun clipboardStatusAgesWithTheClock() {
+        val at = 1_700_000_000_000L
+        val copied = ClipboardSyncState(lastSource = ClipboardSource.HOST_REMOTE, lastSyncEpochMs = at)
+        val sent = ClipboardSyncState(lastSource = ClipboardSource.ANDROID, lastSyncEpochMs = at)
+        assertEquals(
+            ClipboardStatusLine("Copied from PC 1 minute ago", false),
+            clipboardStatusLine(copied, nowMs = at + 60_000L),
+        )
+        assertEquals(
+            ClipboardStatusLine("Copied from PC 5 minutes ago", false),
+            clipboardStatusLine(copied, nowMs = at + 5 * 60_000L),
+        )
+        assertEquals(
+            ClipboardStatusLine("Sent to PC 2 hours ago", false),
+            clipboardStatusLine(sent, nowMs = at + 2 * 3_600_000L),
+        )
+        assertEquals(
+            ClipboardStatusLine("Sent to PC just now", false),
+            clipboardStatusLine(sent, nowMs = at - 5_000L),
         )
     }
 }

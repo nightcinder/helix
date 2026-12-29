@@ -369,12 +369,14 @@ internal fun DetachedPanelHeader(
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.titleSmall,
                 )
-                if (streamState != null) {
-                    Text(
-                        text = streamStateLine(streamState),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                streamState?.let { state ->
+                    streamStateLine(state)?.let { line ->
+                        Text(
+                            text = line,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

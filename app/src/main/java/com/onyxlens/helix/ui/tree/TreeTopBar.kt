@@ -76,6 +76,7 @@ internal fun TreeTopBar(
     alertCount: Int,
     onAlerts: () -> Unit,
     inFullSpace: Boolean,
+    isXr: Boolean,
     treeVisible: Boolean,
     tabsVisible: Boolean,
     canDetach: Boolean,
@@ -145,6 +146,7 @@ internal fun TreeTopBar(
                     TreeMenuItems(
                         hostsLoading = hostsLoading,
                         inFullSpace = inFullSpace,
+                        isXr = isXr,
                         treeVisible = treeVisible,
                         tabsVisible = tabsVisible,
                         canDetach = canDetach,
@@ -282,6 +284,7 @@ private fun AlertsButton(alertCount: Int, onClick: () -> Unit) {
 private fun TreeMenuItems(
     hostsLoading: Boolean,
     inFullSpace: Boolean,
+    isXr: Boolean,
     treeVisible: Boolean,
     tabsVisible: Boolean,
     canDetach: Boolean,
@@ -310,13 +313,15 @@ private fun TreeMenuItems(
         onClose()
         onSnippets()
     }
-    MenuRow(if (inFullSpace) "Switch to Home Space" else "Switch to Full Space", HelixIcons.Swap) {
-        onClose()
-        onSwitchSpace()
-    }
-    MenuRow("Recenter", HelixIcons.AllLights) {
-        onClose()
-        onRecenter()
+    if (isXr) {
+        MenuRow(if (inFullSpace) "Switch to Home Space" else "Switch to Full Space", HelixIcons.Swap) {
+            onClose()
+            onSwitchSpace()
+        }
+        MenuRow("Recenter", HelixIcons.AllLights) {
+            onClose()
+            onRecenter()
+        }
     }
     if (canUseTrackpad) {
         MenuRow("Use phone as trackpad", HelixIcons.Trackpad) {
