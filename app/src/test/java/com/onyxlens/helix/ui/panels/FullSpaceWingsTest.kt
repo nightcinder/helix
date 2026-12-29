@@ -1,5 +1,6 @@
 package com.onyxlens.helix.ui.panels
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import com.onyxlens.helix.ui.theme.HelixTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -132,6 +134,117 @@ class FullSpaceWingsTest {
         assertEquals(WingSlot.DEFAULT, nav.rightSlot)
         assertEquals(RightWing.WORKSPACE, nav.rightWing)
         composeRule.onNodeWithText("workspace default").assertIsDisplayed()
+    }
+
+    @Test
+    fun floatingMediaOpen_thenWingMediaHeaderSelected_andWingClosed_doesNotReopenFloatingMedia() {
+        val dashboard = dashboardWith(emptyList())
+        var nav by mutableStateOf(PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true))
+        var floatingOpen by mutableStateOf(true)
+        composeRule.setContent {
+            HelixTheme {
+                Column(Modifier.fillMaxSize()) {
+                    val placement = mediaPlacementState(
+                        nav = nav,
+                        columnOpen = floatingOpen,
+                        available = true,
+                        enlarged = false,
+                        streamUnderWay = false,
+                    )
+                    Text("placement ${placement.surface}")
+                    FullSpaceWingPanel(
+                        side = WingSide.RIGHT,
+                        nav = nav,
+                        onNavChange = { nav = it },
+                        houseEnabled = true,
+                        mediaHost = mediaHost,
+                        onOpenSettings = {},
+                        dashboardViewModel = dashboard,
+                        desktopViewModel = null,
+                        modifier = Modifier.weight(1f).fillMaxSize(),
+                        onCloseFloatingMedia = { floatingOpen = false },
+                    ) { modifier ->
+                        Text(if (nav.rightWing == RightWing.HOUSE) "house default" else "workspace default", modifier)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("placement COMPACT").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Media").performClick()
+        composeRule.waitForIdle()
+        assertEquals(WingSlot.MEDIA, nav.rightSlot)
+        assertEquals(RightWing.HOUSE, nav.rightWing)
+        assertFalse("taking Media in a wing closes the floating panel", floatingOpen)
+        composeRule.onNodeWithText("placement RIGHT_WING").assertIsDisplayed()
+
+        composeRule.onNodeWithText("House").performClick()
+        composeRule.waitForIdle()
+        assertEquals(WingSlot.DEFAULT, nav.rightSlot)
+        assertEquals(RightWing.HOUSE, nav.rightWing)
+        assertFalse("closing the wing must not resurrect the floating panel", floatingOpen)
+        composeRule.onNodeWithText("placement OFF").assertIsDisplayed()
+        composeRule.onNodeWithText("house default").assertIsDisplayed()
+    }
+
+    @Test
+    fun floatingMediaOpen_thenWingMediaDockPress_closesWingAndFloatingPanel_withHouseKept() {
+        val dashboard = dashboardWith(emptyList())
+        var nav by mutableStateOf(
+            PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true).selectRightSlot(WingSlot.MEDIA),
+        )
+        var floatingOpen by mutableStateOf(true)
+        composeRule.setContent {
+            HelixTheme {
+                Column(Modifier.fillMaxSize()) {
+                    val placement = mediaPlacementState(
+                        nav = nav,
+                        columnOpen = floatingOpen,
+                        available = true,
+                        enlarged = false,
+                        streamUnderWay = false,
+                    )
+                    Text("placement ${placement.surface}")
+                    Text(
+                        "dock media",
+                        Modifier.clickable {
+                            val press = fullSpaceMediaPress(
+                                nav = nav,
+                                mediaPanelVisible = floatingOpen,
+                                watching = false,
+                            )
+                            nav = press.nav
+                            floatingOpen = press.floatingMediaOpen
+                        },
+                    )
+                    FullSpaceWingPanel(
+                        side = WingSide.RIGHT,
+                        nav = nav,
+                        onNavChange = { nav = it },
+                        houseEnabled = true,
+                        mediaHost = mediaHost,
+                        onOpenSettings = {},
+                        dashboardViewModel = dashboard,
+                        desktopViewModel = null,
+                        modifier = Modifier.weight(1f).fillMaxSize(),
+                        onCloseFloatingMedia = { floatingOpen = false },
+                    ) { modifier ->
+                        Text(if (nav.rightWing == RightWing.HOUSE) "house default" else "workspace default", modifier)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("placement RIGHT_WING").assertIsDisplayed()
+
+        composeRule.onNodeWithText("dock media").performClick()
+        composeRule.waitForIdle()
+        assertEquals(WingSlot.DEFAULT, nav.rightSlot)
+        assertEquals(RightWing.HOUSE, nav.rightWing)
+        assertFalse("the dock press closes the stale floating panel too", floatingOpen)
+        composeRule.onNodeWithText("placement OFF").assertIsDisplayed()
+        composeRule.onNodeWithText("house default").assertIsDisplayed()
     }
 
     @Test

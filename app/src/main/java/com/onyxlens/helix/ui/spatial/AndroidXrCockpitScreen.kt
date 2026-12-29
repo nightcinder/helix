@@ -64,10 +64,12 @@ import com.onyxlens.helix.ui.panels.NetworkLocationClassifier
 import com.onyxlens.helix.ui.panels.OverflowAction
 import com.onyxlens.helix.ui.panels.OverflowEntry
 import com.onyxlens.helix.ui.panels.OverflowMenuButton
+import com.onyxlens.helix.ui.panels.MediaSurface
 import com.onyxlens.helix.ui.panels.PanelNavState
 import com.onyxlens.helix.ui.panels.WingSide
 import com.onyxlens.helix.ui.panels.fullSpaceMediaPress
 import com.onyxlens.helix.ui.panels.mediaInWing
+import com.onyxlens.helix.ui.panels.mediaPlacementState
 import com.onyxlens.helix.ui.panels.openDesktopInCentre
 import com.onyxlens.helix.ui.panels.overflowMenuEntries
 import com.onyxlens.helix.ui.panels.RightWing
@@ -149,7 +151,6 @@ fun AndroidXrCockpitScreen(
     LaunchedEffect(pageOpen) { if (!pageOpen) watching = false }
     // The video stops with the screen it is on, also when Full Space is left.
     DisposableEffect(mediaHost) { onDispose { mediaHost.pauseVideo() } }
-    val mode = mediaSlotMode(hasVideo = hasVideo, watching = watching)
 
     val streamSized by streamViewModel.uiState.collectSliceWithLifecycle { needsStreamSize(it.streamState) }
 
@@ -159,22 +160,36 @@ fun AndroidXrCockpitScreen(
     val rightRequested = spatialUiState.panels[SpatialPanelId.RIGHT_WORKSPACE]?.visible != false
     val leftVisible = sidePanelVisible(leftRequested)
     // Media is off by default: missing from the map means hidden. A wing that holds Media owns the one host.
-    val mediaInWing = nav.mediaInWing
-    val mediaVisible = spatialUiState.panels[SpatialPanelId.FLOATING_MEDIA]?.visible == true && !mediaInWing
     val mediaAvailable = mediaHost.isAvailable()
+    val mediaPlacement = mediaPlacementState(
+        nav = nav,
+        columnOpen = spatialUiState.panels[SpatialPanelId.FLOATING_MEDIA]?.visible == true,
+        available = mediaAvailable,
+        enlarged = watching,
+        streamUnderWay = streamUnderWay,
+        leftWingVisible = leftVisible,
+        rightWingVisible = rightRequested && !settings.isOpen,
+    )
+    val mediaVisible = mediaPlacement.surface == MediaSurface.COMPACT || mediaPlacement.surface == MediaSurface.CENTER
+    val watchingCentre = mediaPlacement.surface == MediaSurface.CENTER
+    val mode = mediaSlotMode(hasVideo = hasVideo, watching = watchingCentre)
     val slotLayout = mediaSlotLayout(
         mode = mode,
         mediaVisible = mediaVisible,
         available = mediaAvailable,
         hostProvidesOwnSurface = mediaHost.providesOwnVideoSurface,
     )
-    LaunchedEffect(mediaVisible, mediaInWing) {
-        if (mediaInWing) {
-            // A wing panel owns the media host; the floating centre takeover must stay off.
-            watching = false
-        } else if (!mediaVisible) {
-            watching = false
-            mediaHost.pauseVideo()
+    // A wing that takes Media closes the floating panel, so leaving the wing cannot bring a stale one back.
+    LaunchedEffect(nav.mediaInWing) {
+        if (nav.mediaInWing) spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, false)
+    }
+    LaunchedEffect(mediaPlacement.surface) {
+        when {
+            mediaPlacement.inWing -> watching = false
+            mediaPlacement.pauseVideo -> {
+                watching = false
+                mediaHost.pauseVideo()
+            }
         }
     }
 
@@ -192,11 +207,17 @@ fun AndroidXrCockpitScreen(
             placement = placement,
             hasVideo = hasVideo,
             canPlayVideo = true,
-            pageInCentre = placement == MediaPlacement.COMPACT && watching,
+            pageInCentre = placement == MediaPlacement.COMPACT && watchingCentre,
             // The stream and the media panel run side by side: the compact slot offers no takeover while one runs.
             canResize = mediaCanResize(placement, streamUnderWay),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
-            onToggleExpand = { watching = placement == MediaPlacement.COMPACT },
+            onToggleExpand = {
+                if (placement == MediaPlacement.CENTER) {
+                    watching = false
+                } else if (!streamUnderWay) {
+                    watching = true
+                }
+            },
         )
     }
 
@@ -295,7 +316,7 @@ fun AndroidXrCockpitScreen(
                             onToggleHouse = if (houseEnabled) {
                                 { currentRightItems.press(RightWing.HOUSE) }
                             } else null,
-                            mediaSelected = mediaVisible || mode == MediaSlotMode.WATCHING || currentNav.mediaInWing,
+                            mediaSelected = mediaPlacement.onScreen,
                             onToggleMedia = if (mediaAvailable) {
                                 {
                                     val media = spatialViewModel.uiState.value.panels[SpatialPanelId.FLOATING_MEDIA]
@@ -305,12 +326,8 @@ fun AndroidXrCockpitScreen(
                                         watching = watching,
                                     )
                                     watching = false
-                                    val open = press.floatingMediaOpen
-                                    if (open != null) {
-                                        spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, open)
-                                    } else {
-                                        currentOnNavChange(press.nav)
-                                    }
+                                    if (press.nav != currentNav) currentOnNavChange(press.nav)
+                                    spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, press.floatingMediaOpen)
                                 }
                             } else null,
                             alertCount = alertSummary.first,
@@ -360,6 +377,9 @@ fun AndroidXrCockpitScreen(
                     dashboardViewModel = dashboardViewModel,
                     desktopViewModel = desktopViewModel,
                     modifier = Modifier.fillMaxSize(),
+                    onCloseFloatingMedia = {
+                        spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, false)
+                    },
                 ) { contentModifier ->
                     TerminalPanel(
                         terminalViewModel = terminalViewModel,
@@ -411,6 +431,9 @@ fun AndroidXrCockpitScreen(
                         dashboardViewModel = dashboardViewModel,
                         desktopViewModel = desktopViewModel,
                         modifier = Modifier.fillMaxSize(),
+                        onCloseFloatingMedia = {
+                            spatialViewModel.togglePanel(SpatialPanelId.FLOATING_MEDIA, false)
+                        },
                     ) { contentModifier ->
                         if (currentNav.rightWing == RightWing.HOUSE) {
                             HousePanel(contentModifier)

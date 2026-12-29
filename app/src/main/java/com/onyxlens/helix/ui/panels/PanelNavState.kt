@@ -78,6 +78,56 @@ fun PanelNavState.rightWingChoice(houseEnabled: Boolean): WingChoice {
 val PanelNavState.mediaInWing: Boolean
     get() = leftSlot == WingSlot.MEDIA || rightSlot == WingSlot.MEDIA
 
+/** Where the one Media host is on screen: in a wing, in the floating/compact column, enlarged in the centre, or off. */
+enum class MediaSurface {
+    OFF,
+    LEFT_WING,
+    RIGHT_WING,
+    COMPACT,
+    CENTER,
+}
+
+/**
+ * One answer for Media visibility and playback. [surface] says whether and where Media is on screen, and [pauseVideo]
+ * follows only that: the video pauses when Media leaves the screen, never just because it changed place.
+ */
+data class MediaPlacementState(val surface: MediaSurface, val pauseVideo: Boolean) {
+    val inWing: Boolean get() = surface == MediaSurface.LEFT_WING || surface == MediaSurface.RIGHT_WING
+    val onScreen: Boolean get() = surface != MediaSurface.OFF
+}
+
+/**
+ * Where Media is on screen for Full Space and the glasses cockpit. A visible wing slot owns the host first (a wing
+ * hidden by its dock toggle or covered by Settings leaves Media off); otherwise the floating panel / Media column
+ * shows it ([columnOpen], [available]), enlarged in the centre when [enlarged] and no stream is under way, or compact
+ * (hidden when something else, such as Settings, covers that column).
+ */
+fun mediaPlacementState(
+    nav: PanelNavState,
+    columnOpen: Boolean,
+    available: Boolean,
+    enlarged: Boolean,
+    streamUnderWay: Boolean,
+    compactHidden: Boolean = false,
+    leftWingVisible: Boolean = true,
+    rightWingVisible: Boolean = true,
+): MediaPlacementState {
+    val leftWingMedia = nav.leftSlot == WingSlot.MEDIA
+    val rightWingMedia = nav.rightSlot == WingSlot.MEDIA
+    val surface = when {
+        leftWingMedia || rightWingMedia -> when {
+            leftWingMedia && leftWingVisible -> MediaSurface.LEFT_WING
+            rightWingMedia && rightWingVisible -> MediaSurface.RIGHT_WING
+            else -> MediaSurface.OFF
+        }
+        !columnOpen || !available -> MediaSurface.OFF
+        enlarged && !streamUnderWay -> MediaSurface.CENTER
+        compactHidden -> MediaSurface.OFF
+        else -> MediaSurface.COMPACT
+    }
+    return MediaPlacementState(surface, pauseVideo = surface == MediaSurface.OFF)
+}
+
 enum class OverflowAction { DETACH, SETTINGS, REFRESH, TRACKPAD, SIGN_OUT }
 
 /** One row of the overflow menu. [panelId] is set only for [OverflowAction.DETACH] rows. */

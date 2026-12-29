@@ -228,13 +228,13 @@ class PanelNavStateTest {
         val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
         val mediaInRightWing = house.selectRightSlot(WingSlot.MEDIA)
         val offRight = fullSpaceMediaPress(mediaInRightWing, mediaPanelVisible = false, watching = true)
-        assertNull("a wing Media press does not touch the floating panel", offRight.floatingMediaOpen)
+        assertFalse("a wing Media press closes any floating panel too", offRight.floatingMediaOpen)
         assertEquals(WingSlot.DEFAULT, offRight.nav.rightSlot)
         assertEquals(RightWing.HOUSE, offRight.nav.rightWing)
 
         val mediaInLeftWing = house.selectLeftSlot(WingSlot.MEDIA)
         val offLeft = fullSpaceMediaPress(mediaInLeftWing, mediaPanelVisible = true, watching = false)
-        assertNull(offLeft.floatingMediaOpen)
+        assertFalse("a stale floating panel cannot reappear after the wing closes", offLeft.floatingMediaOpen)
         assertEquals(WingSlot.DEFAULT, offLeft.nav.leftSlot)
         assertEquals(RightWing.HOUSE, offLeft.nav.rightWing)
 
@@ -245,6 +245,134 @@ class PanelNavStateTest {
         assertEquals(false, hidingFloating.floatingMediaOpen)
         val endingWatching = fullSpaceMediaPress(house, mediaPanelVisible = false, watching = true)
         assertEquals(false, endingWatching.floatingMediaOpen)
+    }
+
+    @Test
+    fun mediaPlacementState_oneOwnerForWingColumnAndCentre() {
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        val wing = mediaPlacementState(
+            nav = house.selectLeftSlot(WingSlot.MEDIA),
+            columnOpen = true,
+            available = true,
+            enlarged = true,
+            streamUnderWay = false,
+        )
+        assertEquals(MediaSurface.LEFT_WING, wing.surface)
+        assertTrue(wing.inWing)
+        assertTrue(wing.onScreen)
+        assertFalse(wing.pauseVideo)
+
+        val rightWing = mediaPlacementState(
+            nav = house.selectRightSlot(WingSlot.MEDIA),
+            columnOpen = false,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+        )
+        assertEquals(MediaSurface.RIGHT_WING, rightWing.surface)
+        assertFalse(rightWing.pauseVideo)
+
+        val compact = mediaPlacementState(
+            nav = house,
+            columnOpen = true,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+        )
+        assertEquals(MediaSurface.COMPACT, compact.surface)
+        assertFalse(compact.pauseVideo)
+
+        val centre = mediaPlacementState(
+            nav = house,
+            columnOpen = true,
+            available = true,
+            enlarged = true,
+            streamUnderWay = false,
+        )
+        assertEquals(MediaSurface.CENTER, centre.surface)
+        assertFalse(centre.pauseVideo)
+    }
+
+    @Test
+    fun mediaPlacementState_hiddenWingPausesInsteadOfShowingColumn() {
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        val leftHidden = mediaPlacementState(
+            nav = house.selectLeftSlot(WingSlot.MEDIA),
+            columnOpen = true,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            leftWingVisible = false,
+        )
+        assertEquals(MediaSurface.OFF, leftHidden.surface)
+        assertTrue(leftHidden.pauseVideo)
+
+        val rightHidden = mediaPlacementState(
+            nav = house.selectRightSlot(WingSlot.MEDIA),
+            columnOpen = true,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            rightWingVisible = false,
+        )
+        assertEquals(MediaSurface.OFF, rightHidden.surface)
+        assertTrue(rightHidden.pauseVideo)
+
+        val rightVisible = mediaPlacementState(
+            nav = house.selectRightSlot(WingSlot.MEDIA),
+            columnOpen = true,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            rightWingVisible = true,
+        )
+        assertEquals(MediaSurface.RIGHT_WING, rightVisible.surface)
+        assertFalse(rightVisible.pauseVideo)
+    }
+
+    @Test
+    fun mediaPlacementState_besideStreamCoveredOffAndUnavailable() {
+        val house = PanelNavState().selectRightSlot(WingSlot.DEFAULT, house = true)
+        val besideStream = mediaPlacementState(
+            nav = house,
+            columnOpen = true,
+            available = true,
+            enlarged = true,
+            streamUnderWay = true,
+        )
+        assertEquals(MediaSurface.COMPACT, besideStream.surface)
+        assertFalse(besideStream.pauseVideo)
+
+        val covered = mediaPlacementState(
+            nav = house,
+            columnOpen = true,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+            compactHidden = true,
+        )
+        assertEquals(MediaSurface.OFF, covered.surface)
+        assertTrue(covered.pauseVideo)
+        assertFalse(covered.onScreen)
+
+        val off = mediaPlacementState(
+            nav = house,
+            columnOpen = false,
+            available = true,
+            enlarged = false,
+            streamUnderWay = false,
+        )
+        assertEquals(MediaSurface.OFF, off.surface)
+        assertTrue(off.pauseVideo)
+
+        val unavailable = mediaPlacementState(
+            nav = house,
+            columnOpen = true,
+            available = false,
+            enlarged = false,
+            streamUnderWay = false,
+        )
+        assertTrue(unavailable.pauseVideo)
     }
 
     @Test

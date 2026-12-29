@@ -10,6 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,6 +43,7 @@ import com.onyxlens.helix.ui.state.TerminalViewModel
 import com.onyxlens.helix.ui.state.WorkspaceViewModel
 import com.onyxlens.helix.ui.theme.HelixTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +63,10 @@ class UrxrSettingsColumnTest {
     private val settings = SettingsState()
     private val media = VideoHost()
     private val cursor = UrxrCursorController(onStreamInput = {}, onTerminalInput = {}, onTerminalSpecialKey = {})
+
+    private fun wingTab(label: String) = composeRule.onNode(
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label),
+    )
 
     private fun targetAt(x: Float): UrxrPointerTarget {
         composeRule.waitForIdle()
@@ -121,6 +131,98 @@ class UrxrSettingsColumnTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("video-CENTER").assertDoesNotExist()
         composeRule.onNodeWithText("video-COMPACT").assertExists()
+    }
+
+    @Test
+    fun choosingMediaInTheLeftWing_keepsTheVideoPlaying_andDoesNotResetMediaState() {
+        show()
+        media.playing = true
+        composeRule.waitForIdle()
+        assertTrue(media.playing)
+
+        wingTab("Media").performClick()
+        composeRule.waitForIdle()
+        assertTrue("moving Media into the left wing keeps the video playing", media.playing)
+        composeRule.onAllNodesWithText("video-COMPACT").assertCountEquals(1)
+        composeRule.onNodeWithText("Expand").assertDoesNotExist()
+
+        // The column state was kept: returning the wing to Terminal brings Media back to its column, still playing.
+        wingTab("Terminal").performClick()
+        composeRule.waitForIdle()
+        assertTrue(media.playing)
+        composeRule.onAllNodesWithText("video-COMPACT").assertCountEquals(1)
+        composeRule.onNodeWithText("Expand").assertExists()
+    }
+
+    @Test
+    fun hidingTheLeftWingWhileMediaIsInIt_pausesTheVideo() {
+        show()
+        media.playing = true
+        composeRule.waitForIdle()
+        wingTab("Media").performClick()
+        composeRule.waitForIdle()
+        assertTrue(media.playing)
+
+        composeRule.onNodeWithContentDescription("Terminal, shown").performClick()
+        composeRule.waitForIdle()
+        assertFalse("hiding the wing hides Media, so the video pauses", media.playing)
+        composeRule.onNodeWithText("video-COMPACT").assertDoesNotExist()
+    }
+
+    @Test
+    fun backWhileMediaIsInTheLeftWing_leavesTheHiddenColumnStateAlone() {
+        show()
+        composeRule.onNodeWithText("Enlarge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-CENTER").assertExists()
+
+        wingTab("Media").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+
+        // Back must not consume the column state hidden behind the wing.
+        composeRule.runOnUiThread { cursor.performBack() }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { cursor.performBack() }
+        composeRule.waitForIdle()
+
+        wingTab("Terminal").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-CENTER").assertExists()
+    }
+
+    @Test
+    fun choosingEdgeInTheLeftWing_pausesTheVideo_andShowsTheEdgeWingState() {
+        show()
+        media.playing = true
+        composeRule.waitForIdle()
+        assertTrue(media.playing)
+
+        wingTab("Edge").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Edge replaces Media on screen, so the video pauses", media.playing)
+        composeRule.onNodeWithText("Edge is not available").assertExists()
+    }
+
+    @Test
+    fun expandingCompactMediaDuringAStream_doesNothing_andAfterTheStreamMediaStaysCompact() {
+        show()
+        client._state.value = StreamConnectionState(status = StreamConnectionStatus.Connecting)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Expand").assertDoesNotExist()
+
+        // Even a host that still offers Enlarge must not queue a centre takeover during the stream.
+        composeRule.onNodeWithText("Enlarge").performClick()
+        composeRule.waitForIdle()
+        client._state.value = StreamConnectionState(status = StreamConnectionStatus.Disconnected)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-COMPACT").assertExists()
+        composeRule.onNodeWithText("video-CENTER").assertDoesNotExist()
+
+        // Once the stream has ended, Expand works normally.
+        composeRule.onNodeWithText("Expand").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("video-CENTER").assertExists()
     }
 
     @Test

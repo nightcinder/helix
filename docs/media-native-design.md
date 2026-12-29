@@ -15,8 +15,9 @@ Status 2026-12-29: swappable wing panels, Media and Moonlight together, and Edge
 
 - **Wing slots.** Full Space wings and the glasses columns have their own top bar (`WingHeader`, the shared
   `HelixTabs`). The left wing offers Terminal, Media and Edge; the right wing offers Workspace, House (when on),
-  Media and Edge. Media and Edge are exclusive: selecting one in a wing returns the other wing to its default
-  content, so one host is never drawn twice. A saved slot this build does not know falls back to the default layout.
+  Media and Edge. Media and Edge are exclusive per slot: selecting Media (or Edge) in a wing returns the other
+  wing to its default content only when it holds the same choice, so one Media host or one desktop viewer is never
+  drawn twice. A saved slot this build does not know falls back to the default layout.
 - **Together with a stream.** A video that starts while a Moonlight stream runs no longer takes the centre; it
   stays in its own panel or wing, and the compact slot hides Enlarge while the stream runs. Both keep running.
 - **YouTube in the small player.** The compact slot uses the same WebView host as the large one. A slow load shows

@@ -87,7 +87,7 @@ import com.onyxlens.helix.ui.panels.WingHeader
 import com.onyxlens.helix.ui.panels.WingSlot
 import com.onyxlens.helix.ui.panels.leftWingChoice
 import com.onyxlens.helix.ui.panels.leftWingChoices
-import com.onyxlens.helix.ui.panels.mediaInWing
+import com.onyxlens.helix.ui.panels.mediaPlacementState
 import com.onyxlens.helix.ui.panels.openDesktopInCentre
 import com.onyxlens.helix.ui.panels.rightWingChoice
 import com.onyxlens.helix.ui.panels.rightWingChoices
@@ -195,7 +195,8 @@ data class UrxrCockpitLayout(
  * Pure column placement rules for `UrxrExternalCockpit` (`docs/media-native-design.md` §2.1 & Step 12):
  * - Workspace and House share the right column (`weight 1.1`); the one asked for last is in it.
  * - Compact Media replaces either of them.
- * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column.
+ * - Expanded Media or active video takes the centre column (`weight 1.8`) and moves Moonlight to the right column,
+ *   except while a stream is under way: the stream keeps the centre and Media stays compact beside it.
  *   With [railBesideVideo] (a video page in the centre and no stream) the Media list takes the right column instead.
  * - Terminal steps aside while active video occupies the centre column.
  * - Settings take the right column from whatever is in it, and give it back when they close.
@@ -302,9 +303,32 @@ fun UrxrExternalCockpit(
     val hasVideo = mediaHost.hasVideo()
     val pageOpen = mediaHost.pageOpen
     val streamUnderWay by streamViewModel.uiState.collectSlice { isStreamUnderWay(it.streamState) }
+    val wingMedia = nav.leftSlot == WingSlot.MEDIA || nav.rightSlot == WingSlot.MEDIA
+    val layout = urxrCockpitLayout(
+        terminalRequested = terminalRequested,
+        workspaceRequested = workspaceRequested,
+        mediaOpen = mediaOpen && mediaAvailable && !wingMedia,
+        mediaExpanded = mediaExpanded,
+        hasVideo = mediaExpanded && hasVideo,
+        settingsOpen = settings.isOpen,
+        houseRequested = houseRequested && houseEnabled,
+        railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
+        streamUnderWay = streamUnderWay,
+    )
+    val mediaPlacement = mediaPlacementState(
+        nav = nav,
+        columnOpen = mediaOpen,
+        available = mediaAvailable,
+        enlarged = mediaExpanded,
+        streamUnderWay = streamUnderWay,
+        compactHidden = settings.isOpen,
+        leftWingVisible = layout.showLeftTerminal,
+        rightWingVisible = !settings.isOpen && layout.right != UrxrRightSlot.NONE,
+    )
     // A video and a Moonlight stream run together: the video never takes the centre by itself.
-    LaunchedEffect(mediaOpen) {
-        if (!mediaOpen) {
+    // Media pauses only when it leaves the screen; moving it into a wing keeps it playing and keeps its state.
+    LaunchedEffect(mediaPlacement.surface) {
+        if (mediaPlacement.pauseVideo) {
             mediaExpanded = false
             mediaHost.pauseVideo()
         }
@@ -317,6 +341,7 @@ fun UrxrExternalCockpit(
 
     val currentMediaOpen by rememberUpdatedState(mediaOpen)
     val currentMediaExpanded by rememberUpdatedState(mediaExpanded)
+    val currentMediaInWing by rememberUpdatedState(mediaPlacement.inWing)
     val currentMediaHost by rememberUpdatedState(mediaHost)
     val backOwner = LocalOnBackPressedDispatcherOwner.current
     val currentBackDispatcher by rememberUpdatedState(backOwner?.onBackPressedDispatcher)
@@ -329,6 +354,8 @@ fun UrxrExternalCockpit(
                     dispatcher.onBackPressed()
                     true
                 }
+                // A wing owns the host; Back must not consume the column state hidden behind it.
+                currentMediaInWing -> false
                 currentMediaOpen && currentMediaExpanded -> {
                     mediaExpanded = false
                     true
@@ -346,24 +373,6 @@ fun UrxrExternalCockpit(
         }
         onDispose { cursorController?.setBackHandler(null) }
     }
-
-    val wingMedia = nav.mediaInWing
-    val layout = urxrCockpitLayout(
-        terminalRequested = terminalRequested,
-        workspaceRequested = workspaceRequested,
-        mediaOpen = mediaOpen && mediaAvailable && !wingMedia,
-        mediaExpanded = mediaExpanded,
-        hasVideo = mediaExpanded && hasVideo,
-        settingsOpen = settings.isOpen,
-        houseRequested = houseRequested && houseEnabled,
-        railBesideVideo = mediaExpanded && !streamUnderWay && pageOpen,
-        streamUnderWay = streamUnderWay,
-    )
-    val mediaInFront = wingMedia ||
-        layout.right == UrxrRightSlot.MEDIA_COMPACT ||
-        layout.center == UrxrCenterSlot.MEDIA
-    // Settings can take the column of a video. Nobody could see or stop it then.
-    LaunchedEffect(mediaInFront) { if (!mediaInFront) mediaHost.pauseVideo() }
 
     val streamSlice by streamViewModel.uiState.collectSlice {
         Triple(
@@ -407,7 +416,13 @@ fun UrxrExternalCockpit(
             // While a stream runs the compact panel offers no takeover: both stay up side by side.
             canResize = mediaCanResize(placement, streamUnderWay),
             onOpenSettings = { settings.open(SettingsSection.MEDIA) },
-            onToggleExpand = { mediaExpanded = placement == MediaPlacement.COMPACT },
+            onToggleExpand = {
+                if (placement == MediaPlacement.CENTER) {
+                    mediaExpanded = false
+                } else if (!streamUnderWay) {
+                    mediaExpanded = true
+                }
+            },
         )
     }
 
@@ -461,24 +476,28 @@ fun UrxrExternalCockpit(
                 } else {
                     null
                 },
-                mediaSelected = mediaInFront,
+                mediaSelected = mediaPlacement.onScreen,
                 onToggleMedia = if (mediaAvailable) {
                     {
                         settings.leave {
                             val current = nav
                             when {
-                                current.leftSlot == WingSlot.MEDIA ->
+                                current.leftSlot == WingSlot.MEDIA -> {
                                     nav = current.selectLeftSlot(WingSlot.DEFAULT)
-                                current.rightSlot == WingSlot.MEDIA ->
+                                    mediaOpen = false
+                                }
+                                current.rightSlot == WingSlot.MEDIA -> {
                                     nav = current.selectRightSlot(
                                         WingSlot.DEFAULT,
                                         house = current.rightWing == RightWing.HOUSE,
                                     )
+                                    mediaOpen = false
+                                }
                                 current.rightSlot == WingSlot.EDGE && layout.right != UrxrRightSlot.NONE -> {
                                     nav = current.selectRightSlot(WingSlot.MEDIA)
                                     mediaOpen = false
                                 }
-                                else -> mediaOpen = !mediaInFront
+                                else -> mediaOpen = !mediaPlacement.onScreen
                             }
                         }
                     }
@@ -542,7 +561,8 @@ fun UrxrExternalCockpit(
                                 selected = nav.leftWingChoice(),
                                 onSelect = { choice ->
                                     nav = nav.selectLeftSlot(choice.slot)
-                                    if (choice.slot != WingSlot.DEFAULT) mediaOpen = false
+                                    // Media in the wing keeps the current video and its state; Edge leaves Media.
+                                    if (choice.slot == WingSlot.EDGE) mediaOpen = false
                                 },
                             )
                             val contentModifier = Modifier.weight(1f).fillMaxWidth()
@@ -633,7 +653,8 @@ fun UrxrExternalCockpit(
                         workspaceRequested = !choice.house
                         houseRequested = choice.house && houseEnabled
                     }
-                    mediaOpen = false
+                    // Media in the wing keeps the current video and its state; other choices leave Media.
+                    if (choice.slot != WingSlot.MEDIA) mediaOpen = false
                 }
                 val rightHeader: @Composable () -> Unit = {
                     WingHeader(
@@ -735,8 +756,8 @@ fun UrxrExternalCockpit(
                                 if (!pageOpen) {
                                     UrxrPanelHeader(
                                         title = "Media",
-                                        actionLabel = "Expand",
-                                        onAction = { mediaExpanded = true },
+                                        actionLabel = if (streamUnderWay) null else "Expand",
+                                        onAction = if (streamUnderWay) null else { { mediaExpanded = true } },
                                     )
                                 }
                                 MediaArea(
