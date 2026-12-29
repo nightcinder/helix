@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -961,31 +963,50 @@ internal val trackpadGuideRows: List<Pair<String, String>> = listOf(
     "Hold volume down" to "Recenter",
 )
 
-private val GuideWidth = 660.dp
-private val GuideHeight = 680.dp
+private const val TRACKPAD_GUIDE_WIDTH_DP = 660f
+private const val TRACKPAD_GUIDE_HEIGHT_DP = 680f
+private val GuideWidth = TRACKPAD_GUIDE_WIDTH_DP.dp
+private val GuideHeight = TRACKPAD_GUIDE_HEIGHT_DP.dp
 private val GuidePadding = 24.dp
 private val GuideTitleGap = 16.dp
 private val GuideRowHeight = 64.dp
+
+/** Scale that keeps the whole guide inside a short glasses display without changing its drawn proportions. */
+internal fun trackpadGuideScale(maxWidthDp: Float, maxHeightDp: Float): Float {
+    if (maxWidthDp <= 0f || maxHeightDp <= 0f) return 1f
+    return minOf(1f, maxWidthDp / TRACKPAD_GUIDE_WIDTH_DP, maxHeightDp / TRACKPAD_GUIDE_HEIGHT_DP)
+}
 
 /** Trackpad guide shown on the glasses from the 1 s rest or the menu row. */
 @Suppress("FunctionNaming") // Compose UI conventions.
 @Composable
 internal fun UrxrGestureCheatSheet() {
-    Surface(
-        modifier = Modifier.size(width = GuideWidth, height = GuideHeight),
-        color = HelixPanel,
-        shape = RoundedCornerShape(CornerXLarge),
-        border = HelixEdge.Panel,
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(GuidePadding)) {
-            Text(
-                text = "Trackpad",
-                style = MaterialTheme.typography.displaySmall,
-                color = HelixText,
-                modifier = Modifier.padding(bottom = GuideTitleGap),
-            )
-            trackpadGuideRows.forEach { (gesture, effect) ->
-                TrackpadGuideRow(gesture, effect)
+        val scale = trackpadGuideScale(maxWidth.value, maxHeight.value)
+        Surface(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .requiredSize(width = GuideWidth, height = GuideHeight),
+            color = HelixPanel,
+            shape = RoundedCornerShape(CornerXLarge),
+            border = HelixEdge.Panel,
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(GuidePadding)) {
+                Text(
+                    text = "Trackpad",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = HelixText,
+                    modifier = Modifier.padding(bottom = GuideTitleGap),
+                )
+                trackpadGuideRows.forEach { (gesture, effect) ->
+                    TrackpadGuideRow(gesture, effect)
+                }
             }
         }
     }

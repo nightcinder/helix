@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -180,6 +181,34 @@ class TrackpadDeckActionsTest {
             trackpadDeckSessionKey(fixture.spatial.uiState.value),
             fixture.spatial.uiState.value.dismissedTrackpadKey,
         )
+    }
+
+    @Test
+    fun screenshotWithoutPresentation_hidesScreenshotAndKeepsExit() {
+        val fixture = Fixture()
+        val screenshot = UrxrScreenshotController(composeRule.activity, composeRule.activity.lifecycleScope)
+        showDeck(fixture, screenshot = screenshot)
+        composeRule.onNodeWithText("Screenshot").assertDoesNotExist()
+        composeRule.onNodeWithText("Exit").assertExists()
+    }
+
+    @Test
+    fun afterExit_panelsMenuKeepsTrackpadRows_andChoosingGuideOpensIt() {
+        val fixture = Fixture()
+        val probe = CursorProbe().apply { reset() }
+        showDeck(fixture, probe, screenshot = null)
+        composeRule.onNodeWithText("Exit").performClick()
+        composeRule.waitForIdle()
+        assertFalse(fixture.spatial.uiState.value.dismissedTrackpadKey.isNullOrEmpty())
+
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Trackpad deck").assertExists()
+        composeRule.onNodeWithText("Trackpad guide").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(probe.controller.state.value.cheatSheetVisible)
+        assertFalse(fixture.spatial.uiState.value.dismissedTrackpadKey.isNullOrEmpty())
+        composeRule.onNodeWithText("Exit").assertDoesNotExist()
     }
 
     @Test

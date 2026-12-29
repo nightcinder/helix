@@ -2,9 +2,12 @@ package com.onyxlens.helix.ui.spatial
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.lifecycleScope
 import com.onyxlens.helix.core.model.StreamInputEvent
@@ -60,6 +63,14 @@ class TrackpadGuideTest {
     }
 
     @Test
+    fun guideScale_isFullSizeWhenThereIsRoom_andShrinksToFitAShortDisplay() {
+        assertEquals(1f, trackpadGuideScale(960f, 1080f), 0.001f)
+        assertEquals(540f / 680f, trackpadGuideScale(960f, 540f), 0.001f)
+        assertEquals(0.5f, trackpadGuideScale(330f, 1000f), 0.001f)
+        assertEquals(1f, trackpadGuideScale(0f, 540f), 0.001f)
+    }
+
+    @Test
     fun guideOverlay_drawsTheTitleAndEightRowsOnTheGlasses() {
         val cursor = UrxrCursorController()
         cursor.setCheatSheetVisible(true)
@@ -69,6 +80,31 @@ class TrackpadGuideTest {
             composeRule.onNodeWithText(gesture).assertExists()
             composeRule.onNodeWithText(effect).assertExists()
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w960dp-h540dp-mdpi")
+    fun guideOverlay_fitsAllEightRowsOnAShortDisplay() {
+        val cursor = UrxrCursorController()
+        cursor.setCheatSheetVisible(true)
+        showCockpit(cursor)
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        expectedRows.forEach { (_, effect) ->
+            val bounds = composeRule.onNodeWithText(effect).assertIsDisplayed().getUnclippedBoundsInRoot()
+            val detail = "$effect top=${bounds.top} bottom=${bounds.bottom} root=$root"
+            assertTrue(detail, bounds.top.value >= root.top.value - 1f)
+            assertTrue(detail, bounds.bottom.value <= root.bottom.value + 1f)
+        }
+    }
+
+    @Test
+    fun moveWhileGuideIsOpen_closesItAndMovesTheCursor() {
+        val controller = UrxrCursorController(initialViewportWidthPx = 1920f, initialViewportHeightPx = 1080f)
+        controller.setCheatSheetVisible(true)
+        controller.moveBy(20f, 10f)
+        assertFalse(controller.state.value.cheatSheetVisible)
+        assertEquals(980f, controller.state.value.xPx, 0.01f)
+        assertEquals(550f, controller.state.value.yPx, 0.01f)
     }
 
     @Test
@@ -86,6 +122,7 @@ class TrackpadGuideTest {
         assertTrue(cursor.state.value.cheatSheetVisible)
         composeRule.onNodeWithText("Trackpad").assertExists()
         composeRule.onNodeWithText("Move the cursor").assertExists()
+        composeRule.onNodeWithText("Refresh homelab").assertDoesNotExist()
     }
 
     @Test
@@ -101,6 +138,7 @@ class TrackpadGuideTest {
         composeRule.waitForIdle()
         assertTrue(cursor.state.value.cheatSheetVisible)
         assertEquals(0, trackpadOpened)
+        composeRule.onNodeWithText("Trackpad deck").assertDoesNotExist()
     }
 
     @Test

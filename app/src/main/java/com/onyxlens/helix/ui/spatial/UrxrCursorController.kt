@@ -270,6 +270,9 @@ class UrxrCursorController(
     fun moveBy(dxPx: Float, dyPx: Float) {
         if (dxPx == 0f && dyPx == 0f) return
         val current = _state.value
+        if (current.cheatSheetVisible) {
+            setCheatSheetVisible(false)
+        }
         moveTo(current.xPx + dxPx, current.yPx + dyPx)
     }
 

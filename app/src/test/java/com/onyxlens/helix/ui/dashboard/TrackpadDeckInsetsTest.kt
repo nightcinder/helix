@@ -110,7 +110,7 @@ class TrackpadDeckInsetsTest {
         assertEquals(ButtonSideMargin.value, (screenWidth - exit.right).value, 1f)
     }
 
-    /** Signed out, so the glasses window shows one line of text; it only has to exist for Capture to appear. */
+    /** Signed out, so the glasses window shows one line of text; it only has to exist for Screenshot to appear. */
     private fun signedOutPresentation(
         dashboard: DashboardViewModel,
         stream: StreamViewModel,
