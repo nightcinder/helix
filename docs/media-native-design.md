@@ -21,11 +21,11 @@ Status 2026-12-29: swappable wing panels, Media and Moonlight together, and Edge
   stays in its own panel or wing, and the compact slot hides Enlarge while the stream runs. Both keep running.
 - **YouTube in the small player.** The compact slot uses the same WebView host as the large one. A slow load shows
   "Loading YouTube…", then a failure with the reason (error text, HTTP status, SSL, renderer or timeout) and Reload.
-- **Edge.** The host whose Selkies desktop is opened prefers a host named for Edge. The wing shows `Edge · <host>`
-  with a `Launch Edge` button, then the desktop viewer (which says `Opening the desktop on <host>` while it starts),
-  or a clear unavailable state when no host offers a desktop. Opening it in a wing does not take the centre stream.
-  Opening a desktop in the centre returns any Edge wing to its own content, so one session is shown once.
-  Workspace's host detail has a labelled "Open desktop" button.
+- **Edge.** The host whose Selkies desktop is opened prefers a host named for Edge. Selecting Edge in a wing starts
+  the desktop and shows the viewer (`Desktop · <host>`, with `Opening the desktop on <host>` while it starts); with no
+  open session the wing shows `Edge · <host>` and a `Launch Edge` button. A wing says why instead when no host offers
+  a desktop. Opening it in a wing does not take the centre stream. Opening a desktop in the centre returns any Edge
+  wing to its own content, so one session is shown once. Workspace's host detail has a labelled "Open desktop" button.
 - **Moonlight host list.** The launch screen offers only Moonlight-capable hosts (Windows or the configured stream
   host). Other Termix hosts stay available for status lookup but never appear as PCs to pick.
 - **Unavailable slots.** A wing that selects Media or Edge and cannot show it says why instead of leaving an empty
