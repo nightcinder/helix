@@ -1,7 +1,7 @@
 """Fails unless a Gradle lockfile exists and names at least one releaseRuntimeClasspath dependency.
 
 `gradlew dependencies` exits 0 when a dependency does not resolve, and Gradle then writes no lockfile, so
-the osv-scanner job would pass without having checked any Android dependency.
+osv-scanner would pass without having checked any Android dependency.
 
 With the osv-scanner output as a second argument it also fails unless the scanner reports that lockfile as
 scanned.

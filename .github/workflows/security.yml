@@ -180,6 +180,7 @@ jobs:
       # runner (which pull in netty, protobuf, guava and an older Bouncy Castle) never ship and are
       # kept current through Dependabot instead.
       - name: Resolve the shipped dependencies into a lockfile
+        id: lockfile
         if: ${{ !cancelled() }}
         run: |
           cat > "$RUNNER_TEMP/lock-all.init.gradle" <<'EOF'
@@ -225,8 +226,10 @@ jobs:
           path: osv.sarif
           if-no-files-found: warn
           retention-days: 30
+      # Without the lockfile the scan above still checks go.mod and the pubspec locks, but its result must not be
+      # published: code scanning would mark the open Gradle alerts as fixed.
       - name: Publish osv-scanner results to code scanning
-        if: ${{ !cancelled() && !github.event.repository.private }}
+        if: ${{ !cancelled() && steps.lockfile.outcome == 'success' && !github.event.repository.private }}
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: osv.sarif

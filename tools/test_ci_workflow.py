@@ -46,6 +46,18 @@ class CiWorkflowTests(unittest.TestCase):
                 f"the step must run after a failure: {step.splitlines()[0]}",
             )
 
+    def test_osv_results_are_published_only_with_the_app_lockfile(self):
+        steps = security_steps()
+        lockfile = [step for step in steps if "--write-locks" in step]
+        publish = [step for step in steps if "category: osv-scanner" in step]
+        self.assertEqual((1, 1), (len(lockfile), len(publish)))
+        self.assertIn("        id: lockfile\n", lockfile[0])
+        self.assertIn(
+            "steps.lockfile.outcome == 'success'",
+            publish[0],
+            "a result without the Gradle dependencies would close their open alerts",
+        )
+
     def test_the_security_job_keeps_every_scan_and_runs_gradle_last(self):
         steps = security_steps()
 
