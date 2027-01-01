@@ -61,6 +61,22 @@ class CheckGradleLockfileTests(unittest.TestCase):
         log = "Scanned /work/app/gradle.lockfile file and found 0 packages\n"
         self.assertEqual(1, self.run_scan_check(log))
 
+    def run_resolved_check(self, report):
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = os.path.join(directory, "dependencies.txt")
+            with open(report_path, "w", encoding="utf-8") as handle:
+                handle.write(report)
+            with contextlib.redirect_stdout(io.StringIO()):
+                return check_gradle_lockfile.main(["check", "--resolved", report_path])
+
+    def test_resolved_tree_passes(self):
+        report = "+--- com.example:lib:1.0\nBUILD SUCCESSFUL in 5s\n"
+        self.assertEqual(0, self.run_resolved_check(report))
+
+    def test_unresolved_dependency_fails(self):
+        report = "+--- com.example:lib:1.0\n|    \\--- com.example:gone:2.0 FAILED\nBUILD SUCCESSFUL in 5s\n"
+        self.assertEqual(1, self.run_resolved_check(report))
+
 
 if __name__ == "__main__":
     unittest.main()

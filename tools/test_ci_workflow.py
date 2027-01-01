@@ -1,4 +1,5 @@
-"""Guards what the build prints in the CI log about a failed unit test, and when MobSF records an inventory.
+"""Guards what the build prints in the CI log about a failed unit test, which pubspec lock the Plezy AARs are
+built from, and when MobSF records an inventory.
 
 Run: python3 -m unittest -v tools/test_ci_workflow.py
 """
@@ -40,6 +41,15 @@ class CiWorkflowTests(unittest.TestCase):
                 script = handle.read()
             self.assertNotIn("testLogging", script, f"{path} would override the root build's test log")
             self.assertNotIn("TestExceptionFormat", script, f"{path} would override the root build's test log")
+
+    def test_plezy_aars_are_built_from_the_committed_pubspec_lock(self):
+        with open(os.path.join(ROOT, ".github/actions/plezy-aar/action.yml"), encoding="utf-8") as handle:
+            commands = [line.strip() for line in handle if line.strip().startswith("flutter pub get")]
+        self.assertEqual(
+            ["flutter pub get --enforce-lockfile"],
+            commands,
+            "osv-scanner scans the committed lock, so a build from other versions must fail",
+        )
 
     def test_mobsf_inventory_needs_a_settled_baseline(self):
         with open(os.path.join(ROOT, ".github/workflows/mobsf.yml"), encoding="utf-8") as handle:

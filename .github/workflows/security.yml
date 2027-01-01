@@ -205,8 +205,8 @@ jobs:
           EOF
           ./gradlew --no-daemon -I "$RUNNER_TEMP/lock-all.init.gradle" \
             :app:dependencies --configuration releaseRuntimeClasspath --write-locks > "$RUNNER_TEMP/dependencies.txt"
-          # `dependencies` exits 0 when something does not resolve; name it, then require the lockfile.
-          grep -E ' FAILED$' "$RUNNER_TEMP/dependencies.txt" || true
+          # `dependencies` exits 0 when something does not resolve; fail on that, then require the lockfile.
+          python3 tools/check_gradle_lockfile.py --resolved "$RUNNER_TEMP/dependencies.txt"
           find . -name '*gradle.lockfile' -not -path './.gradle/*'
           python3 tools/check_gradle_lockfile.py app/gradle.lockfile
           # The lockfiles are gitignored, hence --no-ignore on the scan below.
