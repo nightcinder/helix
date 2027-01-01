@@ -24,6 +24,17 @@ updates:
       - dependency-name: "androidx.datastore:*"
         versions: [">= 1.2.0"]
 
+  - package-ecosystem: gomod
+    directory: /tsnet
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      gomod:
+        patterns:
+          - "*"
+
   - package-ecosystem: github-actions
     # `/` alone skips the composite actions.
     directories:

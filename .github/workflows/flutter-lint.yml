@@ -3,7 +3,9 @@ name: flutter-lint
 # A separate workflow, not a job in ci.yml: the required Android job's Plezy AAR
 # cache key and build output stay byte-for-byte unchanged, and this job never
 # builds the AAR. Not a required check in the branch ruleset; it reports on pull
-# request changes through reviewdog.
+# request changes through reviewdog. The lint job runs only when the pull request
+# changes media-plezy/, this file or .github/scripts/. That is a job-level `if`,
+# not a `paths` filter, so the check reports "Skipped" and nothing waits for it.
 on:
   pull_request:
 
@@ -15,8 +17,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect Flutter changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lint: ${{ steps.diff.outputs.lint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the base branch
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # git filters by path itself: its output quotes unusual file names, so matching that text would miss them.
+          files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- \
+            media-plezy .github/scripts .github/workflows/flutter-lint.yml)"
+          echo "$files"
+          if [ -n "$files" ]; then
+            echo "lint=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Flutter lint file changed: the lint job is skipped."
+            echo "lint=false" >> "$GITHUB_OUTPUT"
+          fi
+
   flutter-lint:
     name: Flutter lint
+    needs: changes
+    # Only an explicit `false` skips it: if `changes` fails, the output is empty and the lint runs.
+    if: ${{ !cancelled() && needs.changes.outputs.lint != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
