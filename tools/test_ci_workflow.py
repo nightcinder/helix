@@ -1,10 +1,13 @@
 """Guards what the build prints in the CI log about a failed unit test, which pubspec lock the Plezy AARs are
-built from, and when MobSF records an inventory.
+built from, how the security job runs its scans, and when MobSF records an inventory.
 
 Run: python3 -m unittest -v tools/test_ci_workflow.py
 """
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -20,7 +23,133 @@ def kotlin_code(path):
     return re.sub(r"(?s)/\*.*?\*/", "", "\n".join(lines))
 
 
+def security_workflow():
+    with open(os.path.join(ROOT, ".github/workflows/security.yml"), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def security_steps():
+    """The text of each step of the security job, in order, without comment lines."""
+    text = security_workflow().split("\n    steps:\n", 1)[1]
+    text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    return [step for step in re.split(r"(?m)^      - ", text) if step.strip()]
+
+
+def write_program(path, body):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(f"#!/bin/sh\n{body}\n")
+    os.chmod(path, 0o700)
+
+
+def run_step(name, folder):
+    """Runs the `run` block of one security step in `folder`; returns its exit code and its step outputs."""
+    step = next(step for step in security_steps() if step.startswith(f"name: {name}\n"))
+    block = step.split("        run: |\n", 1)[1]
+    script = "\n".join(line[10:] for line in block.splitlines())
+    # The runner's shells: `shell: bash` adds pipefail, the default does not.
+    shell = ["bash", "-e"] + (["-o", "pipefail"] if "        shell: bash\n" in step else [])
+    outputs = os.path.join(folder, "outputs")
+    open(outputs, "w", encoding="utf-8").close()
+    env = dict(os.environ, RUNNER_TEMP=folder, GITHUB_OUTPUT=outputs)
+    result = subprocess.run(shell + ["-c", script], cwd=folder, env=env, capture_output=True, check=False)
+    with open(outputs, encoding="utf-8") as handle:
+        return result.returncode, handle.read()
+
+
 class CiWorkflowTests(unittest.TestCase):
+    def test_security_is_one_job(self):
+        jobs = security_workflow().split("\njobs:\n", 1)[1]
+        self.assertEqual(["security"], re.findall(r"(?m)^  ([\w-]+):", jobs))
+
+    def test_a_failed_security_scan_does_not_skip_the_others(self):
+        for step in security_steps():
+            condition = re.search(r"(?m)^(?:        )?if: (.*)$", step)
+            self.assertIsNotNone(condition, f"no `if` on the step: {step.splitlines()[0]}")
+            self.assertTrue(
+                condition.group(1).startswith("${{ !cancelled()"),
+                f"the step must run after a failure: {step.splitlines()[0]}",
+            )
+
+    def test_osv_results_are_published_only_with_the_app_lockfile(self):
+        steps = security_steps()
+        lockfile = [step for step in steps if "--write-locks" in step]
+        publish = [step for step in steps if "category: osv-scanner" in step]
+        self.assertEqual((1, 1), (len(lockfile), len(publish)))
+        self.assertIn("        id: lockfile\n", lockfile[0])
+        self.assertIn(
+            "steps.lockfile.outcome == 'success'",
+            publish[0],
+            "a result without the Gradle dependencies would close their open alerts",
+        )
+
+    def test_a_hung_scan_cannot_use_up_the_job(self):
+        steps = security_steps()
+        gradle = next(index for index, step in enumerate(steps) if "uses: actions/setup-java@" in step)
+        # The first step is the checkout: without it there is nothing to scan.
+        for step in steps[1:gradle]:
+            limit = re.search(r"(?m)^        timeout-minutes: (\d+)$", step)
+            self.assertIsNotNone(limit, f"no time limit on the step: {step.splitlines()[0]}")
+            self.assertLessEqual(int(limit.group(1)), 10, step.splitlines()[0])
+
+    def test_semgrep_results_are_published_only_from_a_finished_scan(self):
+        for exit_code, finished in ((0, True), (1, True), (2, False), (7, False)):
+            with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as tmp:
+                write_program(os.path.join(tmp, "semgrep-venv/bin/semgrep"), f"exit {exit_code}")
+                code, output = run_step("Scan with semgrep", tmp)
+                self.assertEqual(exit_code, code)
+                self.assertEqual("complete=true\n" if finished else "", output)
+        self.assert_published_only_if("category: semgrep", "steps.semgrep.outputs.complete == 'true'")
+
+    def test_osv_results_are_published_only_from_a_finished_scan_of_the_app_lockfile(self):
+        scanned = "echo 'Scanned /w/app/gradle.lockfile file and found 2 packages'"
+        other = "echo 'Scanned /w/tsnet/go.mod file and found 2 packages'"
+        for output_line, exit_code, finished in (
+            (scanned, 0, True),
+            (scanned, 1, True),
+            (scanned, 127, False),
+            (scanned, 128, False),
+            (other, 0, False),
+        ):
+            with self.subTest(exit_code=exit_code, output=output_line), tempfile.TemporaryDirectory() as tmp:
+                write_program(os.path.join(tmp, "osv-scanner_linux_amd64"), f"{output_line}\nexit {exit_code}")
+                os.makedirs(os.path.join(tmp, "tools"))
+                os.makedirs(os.path.join(tmp, "app"))
+                shutil.copy(os.path.join(ROOT, "tools/check_gradle_lockfile.py"), os.path.join(tmp, "tools"))
+                with open(os.path.join(tmp, "app/gradle.lockfile"), "w", encoding="utf-8") as handle:
+                    handle.write("com.example:library:1.0=releaseRuntimeClasspath\n")
+                code, output = run_step("Scan dependencies", tmp)
+                self.assertEqual(finished, output == "complete=true\n", output)
+                if output_line == scanned:
+                    self.assertEqual(exit_code, code)
+                else:
+                    self.assertNotEqual(0, code)
+        self.assert_published_only_if("category: osv-scanner", "steps.osv.outputs.complete == 'true'")
+
+    def assert_published_only_if(self, category, condition):
+        publish = [step for step in security_steps() if category in step]
+        self.assertEqual(1, len(publish))
+        self.assertIn(f"&& {condition} &&", publish[0])
+
+    def test_the_security_job_keeps_every_scan_and_runs_gradle_last(self):
+        steps = security_steps()
+
+        def position(marker):
+            found = [index for index, step in enumerate(steps) if marker in step]
+            self.assertTrue(found, f"no security step has {marker!r}")
+            return found[0]
+
+        gradle = position("uses: actions/setup-java@")
+        for scan in (
+            '/betterleaks" git .',
+            "python3 tools/check_public.py",
+            "uses: zizmorcore/zizmor-action@",
+            '/semgrep" scan',
+        ):
+            self.assertLess(position(scan), gradle, f"{scan!r} must come before the Gradle steps")
+        self.assertLess(gradle, position("./gradlew"))
+        self.assertLess(position("./gradlew"), position("scan source -r"))
+
     def test_failed_unit_tests_print_message_and_stack_trace(self):
         why = "CI keeps no test report, so a failure the log leaves out cannot be explained"
         block = re.search(
