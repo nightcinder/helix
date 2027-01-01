@@ -359,6 +359,9 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertNotIn("actions/checkout", submit)
         self.assertNotIn("uses: ./", submit)
         self.assertIn("check_gradle_lockfile.py --resolved", graph)
+        generate = graph.index("dependency-graph: generate-and-upload")
+        self.assertLess(generate, graph.index("check_gradle_lockfile.py --graph dependency-graph-reports"))
+        self.assertIn("    needs: graph\n", submit)
 
     def test_mobsf_inventory_needs_a_settled_baseline(self):
         with open(os.path.join(ROOT, ".github/workflows/mobsf.yml"), encoding="utf-8") as handle:
