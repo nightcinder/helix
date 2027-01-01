@@ -39,7 +39,7 @@ def write_program(path, body):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(f"#!/bin/sh\n{body}\n")
-    os.chmod(path, 0o755)
+    os.chmod(path, 0o700)
 
 
 def run_step(name, folder):
