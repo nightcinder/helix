@@ -50,7 +50,6 @@ jobs:
           persist-credentials: false
 
       - name: Download the published APK
-        id: download
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mobsf"
@@ -118,7 +117,9 @@ jobs:
           exit 1
 
       - name: Inventory and scan
-        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        # Runs when only MobSF failed to start. Never without a settled baseline: an inventory that was not
+        # compared would be attached and become the next release's baseline.
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
         env:
           BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
         run: |

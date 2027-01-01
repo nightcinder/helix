@@ -1,4 +1,4 @@
-"""Guards what the build prints in the CI log about a failed unit test.
+"""Guards what the build prints in the CI log about a failed unit test, and when MobSF records an inventory.
 
 Run: python3 -m unittest -v tools/test_ci_workflow.py
 """
@@ -40,6 +40,18 @@ class CiWorkflowTests(unittest.TestCase):
                 script = handle.read()
             self.assertNotIn("testLogging", script, f"{path} would override the root build's test log")
             self.assertNotIn("TestExceptionFormat", script, f"{path} would override the root build's test log")
+
+    def test_mobsf_inventory_needs_a_settled_baseline(self):
+        with open(os.path.join(ROOT, ".github/workflows/mobsf.yml"), encoding="utf-8") as handle:
+            workflow = handle.read()
+        step = re.search(r"(?ms)^      - name: Inventory and scan\n(.*?)^        run:", workflow)
+        self.assertIsNotNone(step)
+        self.assertIn(
+            "if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}",
+            step.group(1),
+            "an inventory that was never diffed must not be attached to the release",
+        )
+        self.assertIn("        id: baseline\n", workflow)
 
 
 if __name__ == "__main__":
