@@ -35,6 +35,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Temporary failure, to show that the scans after it still run
+        if: ${{ !cancelled() }}
+        run: exit 1
+
       # Betterleaks (github.com/betterleaks/betterleaks, MIT) is the gitleaks author's successor and reads
       # .gitleaksignore plus .betterleaks.toml. This is the secret-scanning gate: a finding fails the job, and so
       # does a tool or config failure that produces no findings report.
