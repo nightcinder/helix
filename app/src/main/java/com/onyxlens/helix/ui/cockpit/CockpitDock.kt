@@ -118,8 +118,6 @@ fun CockpitDock(
     /** Non-null shows the Home Space toggle; [inFullSpace] chooses which icon is displayed. */
     onToggleSpace: (() -> Unit)? = null,
     inFullSpace: Boolean = true,
-    /** Non-null shows the Recenter action beside the space switch. */
-    onRecenter: (() -> Unit)? = null,
     /** Header mode (Home Space, phone): the row spans the width and [leading] / the rest sit at opposite ends. */
     fillWidth: Boolean = false,
     /** Area tabs in Home Space: items with a [DockRank] that leads. */
@@ -152,7 +150,6 @@ fun CockpitDock(
             onOpenAlerts?.let { DockAlertsButton(alertCount, hasCriticalAlerts, alertsSelected, it) }
             streamControls?.let { controls -> Box(modifier = Modifier.dockRank(DockRank.STREAM)) { controls() } }
             onToggleSpace?.let { DockSpaceButton(inFullSpace = inFullSpace, onClick = it) }
-            onRecenter?.let { DockRecenterButton(onClick = it) }
             overflow?.invoke()
         }
     }
@@ -249,17 +246,6 @@ private fun DockSpaceButton(inFullSpace: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         compact = false,
         description = "Switch to $label",
-    )
-}
-
-/** Labeled Recenter action shown beside the space switch in XR, matching Tree. */
-@Composable
-private fun DockRecenterButton(onClick: () -> Unit) {
-    DockActionButton(
-        icon = HelixIcons.AllLights,
-        label = "Recenter",
-        onClick = onClick,
-        compact = false,
     )
 }
 
