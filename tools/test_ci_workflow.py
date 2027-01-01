@@ -1,5 +1,5 @@
 """Guards what the build prints in the CI log about a failed unit test, which pubspec lock the Plezy AARs are
-built from, and when MobSF records an inventory.
+built from, how the security job runs its scans, and when MobSF records an inventory.
 
 Run: python3 -m unittest -v tools/test_ci_workflow.py
 """
@@ -20,7 +20,51 @@ def kotlin_code(path):
     return re.sub(r"(?s)/\*.*?\*/", "", "\n".join(lines))
 
 
+def security_workflow():
+    with open(os.path.join(ROOT, ".github/workflows/security.yml"), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def security_steps():
+    """The text of each step of the security job, in order, without comment lines."""
+    text = security_workflow().split("\n    steps:\n", 1)[1]
+    text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    return [step for step in re.split(r"(?m)^      - ", text) if step.strip()]
+
+
 class CiWorkflowTests(unittest.TestCase):
+    def test_security_is_one_job(self):
+        jobs = security_workflow().split("\njobs:\n", 1)[1]
+        self.assertEqual(["security"], re.findall(r"(?m)^  ([\w-]+):", jobs))
+
+    def test_a_failed_security_scan_does_not_skip_the_others(self):
+        for step in security_steps():
+            condition = re.search(r"(?m)^(?:        )?if: (.*)$", step)
+            self.assertIsNotNone(condition, f"no `if` on the step: {step.splitlines()[0]}")
+            self.assertTrue(
+                condition.group(1).startswith("${{ !cancelled()"),
+                f"the step must run after a failure: {step.splitlines()[0]}",
+            )
+
+    def test_the_security_job_keeps_every_scan_and_runs_gradle_last(self):
+        steps = security_steps()
+
+        def position(marker):
+            found = [index for index, step in enumerate(steps) if marker in step]
+            self.assertTrue(found, f"no security step has {marker!r}")
+            return found[0]
+
+        gradle = position("uses: actions/setup-java@")
+        for scan in (
+            '/betterleaks" git .',
+            "python3 tools/check_public.py",
+            "uses: zizmorcore/zizmor-action@",
+            '/semgrep" scan',
+        ):
+            self.assertLess(position(scan), gradle, f"{scan!r} must come before the Gradle steps")
+        self.assertLess(gradle, position("./gradlew"))
+        self.assertLess(position("./gradlew"), position("scan source -r"))
+
     def test_failed_unit_tests_print_message_and_stack_trace(self):
         why = "CI keeps no test report, so a failure the log leaves out cannot be explained"
         block = re.search(
