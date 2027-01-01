@@ -4,8 +4,8 @@ name: mobsf
 # previous release. Same job as `release-mobsf` in wmr-companion, split out of ci.yml because the release
 # pipeline here is parked: this runs on any published release, however its APK was built and attached.
 #
-# It never runs on pull requests or pushes. Only a maintainer can publish a release or dispatch a workflow,
-# so the self-hosted runner never executes code from a pull request.
+# It never runs on pull requests or pushes. It runs on GitHub's runners, never on a self-hosted one: this
+# repository is public. MobSF itself is started inside the job and thrown away with the runner.
 #
 # The scanned APK must be the one attached to the public release. That build has every HELIX_* deployment
 # value blank. A build made with deployment values set carries real hostnames, so it must never be attached
@@ -31,17 +31,16 @@ jobs:
   mobsf:
     name: MobSF & Native Library Inventory
     # Report-only: the release is already published when this runs, so a finding informs but never blocks.
-    # MobSF is a separate Portainer stack (mobsf-apk-scanner) on the runner's host, joined to the runner's docker
-    # network, so the job reaches it by name: no published port, no firewall rule.
     if: ${{ !contains(github.event.release.tag_name || inputs.tag, '-dryrun') }}
-    runs-on: [self-hosted, liesa, android]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       # Attaching native-libs.json to the release makes it the next baseline.
       contents: write
     env:
       VERSION: ${{ github.event.release.tag_name || inputs.tag }}
-      MOBSF_URL: http://mobsf:8000
+      MOBSF_URL: http://127.0.0.1:8000
+      MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf:v4.7.1@sha256:1b45341273da0e3e520a979903b5c75a5814d165e31e3093fe20540ae70dec96
       GH_TOKEN: ${{ github.token }}
     steps:
       # The previous tag is found by walking history; a depth-1 checkout has none.
@@ -49,18 +48,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Preflight the self-hosted runner
-        run: |
-          set -euo pipefail
-          missing=()
-          for tool in curl python3 gh; do
-            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::missing on the self-hosted runner: ${missing[*]}"
-            exit 1
-          fi
 
       - name: Download the published APK
         run: |
@@ -107,11 +94,33 @@ jobs:
           mv "$RUNNER_TEMP/mobsf/baseline/native-libs.json" "$RUNNER_TEMP/mobsf/baseline.json"
           echo "baseline from $previous"
 
+      # The API key is made up for this run, so the repository needs no secret. A MobSF that does not come up
+      # is not handled here: the next step still records the inventory and then fails on the scan.
+      - name: Start MobSF
+        run: |
+          set -euo pipefail
+          MOBSF_API_KEY="$(openssl rand -hex 32)"
+          export MOBSF_API_KEY
+          echo "::add-mask::$MOBSF_API_KEY"
+          echo "MOBSF_API_KEY=$MOBSF_API_KEY" >> "$GITHUB_ENV"
+          docker run --detach --name mobsf --publish 127.0.0.1:8000:8000 --env MOBSF_API_KEY "$MOBSF_IMAGE"
+          for _ in $(seq 60); do
+            if printf 'Authorization: %s\n' "$MOBSF_API_KEY" |
+              curl --silent --fail --max-time 5 --header @- --output /dev/null "$MOBSF_URL/api/v1/scans"; then
+              echo "MobSF is up"
+              exit 0
+            fi
+            sleep 5
+          done
+          docker logs --tail 50 mobsf
+          echo "::error::MobSF did not answer within the wait"
+          exit 1
+
       - name: Inventory and scan
-        # The key goes in the environment, not argv: this runner is persistent and shared, and the process list
-        # is readable by every local user.
+        # Runs when only MobSF failed to start. Never without a settled baseline: an inventory that was not
+        # compared would be attached and become the next release's baseline.
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
         env:
-          MOBSF_API_KEY: ${{ secrets.MOBSF_API_KEY }}
           BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
         run: |
           set -euo pipefail
@@ -127,14 +136,7 @@ jobs:
               --baseline-tag "$BASELINE_TAG"
             )
           fi
-          if [ -n "$MOBSF_API_KEY" ]; then
-            python3 tool/mobsf_scan.py "${args[@]}"
-          else
-            # The inventory needs no service. Losing it because the scanner is not configured yet would leave
-            # the next release with no baseline.
-            echo "::warning::MOBSF_API_KEY is not set; recorded the inventory without a scan."
-            python3 tool/mobsf_scan.py "${args[@]}" --skip-scan
-          fi
+          python3 tool/mobsf_scan.py "${args[@]}"
 
       - name: Upload the reports
         if: always()

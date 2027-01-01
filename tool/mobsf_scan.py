@@ -21,8 +21,8 @@ diffable record of what shipped.
         --out-dir "$RUNNER_TEMP/mobsf" --tag v0.3.18 \
         --baseline previous-native-libs.json --baseline-tag v0.3.17
 
-The MobSF URL defaults to ``http://mobsf:8000`` (the container on the runner's
-docker network) and is overridden by ``--url`` or ``MOBSF_URL``. The API key
+The MobSF URL defaults to ``http://127.0.0.1:8000`` (the container the workflow
+starts) and is overridden by ``--url`` or ``MOBSF_URL``. The API key
 comes from ``--api-key`` or ``MOBSF_API_KEY``.
 
 Exit codes: 0 = done, 1 = MobSF failed, 2 = APK missing or unreadable,
@@ -41,7 +41,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_URL = "http://mobsf:8000"
+DEFAULT_URL = "http://127.0.0.1:8000"
 INVENTORY_SCHEMA = 1
 CHUNK = 1024 * 1024
 
@@ -363,7 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.api_key:
         print(
             "error: no API key; pass --api-key or set MOBSF_API_KEY "
-            "(the key is the MOBSF_API_KEY stack variable)",
+            "(the key the MobSF container was started with)",
             file=sys.stderr,
         )
         return 64
@@ -377,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
         (args.out_dir / "mobsf-report.pdf").write_bytes(client.pdf(checksum))
     except (RuntimeError, json.JSONDecodeError) as error:
         print(f"error: MobSF scan failed: {error}", file=sys.stderr)
-        print(f"is the stack up? curl -s -o /dev/null -w '%{{http_code}}' {args.url}/")
+        print(f"is MobSF up? curl -s -o /dev/null -w '%{{http_code}}' {args.url}/")
         return 1
 
     appsec = summary.get("appsec") or {}
