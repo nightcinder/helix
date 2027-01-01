@@ -8,46 +8,23 @@ on:
 permissions:
   contents: read
 
-# These jobs run pull request code (osv-scanner runs ./gradlew, semgrep runs pip install), so they run only on
-# GitHub-hosted runners, never on a self-hosted one.
+# This job runs pull request code (the dependency resolve runs ./gradlew, semgrep runs pip install), so it runs only
+# on GitHub-hosted runners, never on a self-hosted one.
 concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  gitleaks:
-    name: gitleaks
-    # Kept for one cycle so the existing required check keeps reporting; removed once the required check moves to betterleaks in Settings -> Branches.
-    continue-on-error: true
+  # All scanners share one job. Every step after the checkout runs even when an earlier one failed
+  # (`!cancelled()`), and any failed scan still fails the job.
+  security:
+    name: security
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
-      # Needed by gitleaks-action to enumerate commits on pull_request events.
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Scan for secrets
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
-          # The Actions artifact quota is shared with every artifact in the account and was
-          # full on 2026-11-30 while this repo was private, which made this step fail with "Artifact storage quota has been hit"
-          # before it ever reported a finding. The scan still fails on a real leak; only the SARIF upload is off.
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
-
-  # Betterleaks (github.com/betterleaks/betterleaks, MIT) is the gitleaks author's successor and reads
-  # .gitleaksignore plus .betterleaks.toml. This is the secret-scanning gate: a finding fails the job, and so
-  # does a tool or config failure that produces no findings report.
-  betterleaks:
-    name: betterleaks
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
+      # Required for SARIF upload to GitHub code scanning.
+      security-events: write
     env:
       BETTERLEAKS_VERSION: '1.10.1'
       # sha256 of betterleaks_1.10.1_linux_x64.tar.gz from the release's checksums.txt.
@@ -57,7 +34,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # betterleaks (github.com/betterleaks/betterleaks, MIT) is the gitleaks author's successor and reads
+      # .gitleaksignore plus .betterleaks.toml. It adds generic rules (passwords, private keys, API keys, JWTs) to
+      # GitHub secret scanning, which only matches known token formats here. A finding fails the job, and so does a
+      # tool or config failure that produces no findings report.
       - name: Install betterleaks
+        if: ${{ !cancelled() }}
+        id: betterleaks
         run: |
           set -euo pipefail
           archive="betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
@@ -66,7 +50,9 @@ jobs:
           echo "${BETTERLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/betterleaks"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/betterleaks" betterleaks
+
       - name: Scan for secrets
+        if: ${{ !cancelled() && steps.betterleaks.outcome == 'success' }}
         run: |
           set -uo pipefail
           # Exit code 0 is clean. Exit code 1 means findings, but only when the report exists and holds at
@@ -74,66 +60,71 @@ jobs:
           # code is a tool or config failure. Everything except 0 fails the job; the messages tell them apart.
           rc=0
           "$RUNNER_TEMP/betterleaks/betterleaks" git . --config .betterleaks.toml --no-banner --redact \
-            --report-format json --report-path betterleaks.json || rc=$?
+            --report-format json --report-path "$RUNNER_TEMP/betterleaks.json" || rc=$?
           if [ "$rc" -eq 0 ]; then
             echo "betterleaks found no secrets"
             exit 0
           fi
-          if [ "$rc" -eq 1 ] && [ -s betterleaks.json ] && grep -q '"RuleID"' betterleaks.json; then
+          if [ "$rc" -eq 1 ] && [ -s "$RUNNER_TEMP/betterleaks.json" ] && grep -q '"RuleID"' "$RUNNER_TEMP/betterleaks.json"; then
             echo "::error::betterleaks found secrets; see the betterleaks-report artifact"
             exit 1
           fi
           echo "::error::betterleaks failed with exit code $rc and produced no findings report; this is a tool or config error, not a leak"
           exit 1
+
       - name: Upload report
+        if: ${{ !cancelled() }}
         # Informational upload: a full account artifact quota must not turn the report into a failure.
-        if: always()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: betterleaks-report
-          path: betterleaks.json
+          path: ${{ runner.temp }}/betterleaks.json
           if-no-files-found: ignore
           retention-days: 30
 
-  # Static analysis of the workflow files themselves (template injection, unpinned actions, excessive
-  # permissions). Informational for now: continue-on-error so existing findings do not block pull requests.
-  # The repo is public, but the action runs with advanced-security: false, so there is no code scanning
-  # upload; findings are printed in the log as annotations.
-  zizmor:
-    name: zizmor
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Private data that no secret scanner looks for, such as private IP addresses and home paths.
+      - name: Run public-check unit tests
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest -v tools/test_check_public.py
+
+      - name: Run build-private-apk unit tests
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest -v tools/test_build_private_apk.py
+
+      - name: Run build-debug-op unit tests
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest -v tools/test_build_debug_op.py
+
+      - name: Run CI workflow unit tests
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest -v tools/test_ci_workflow.py
+
+      - name: Scan repository for private data
+        if: ${{ !cancelled() }}
+        run: python3 tools/check_public.py
+
+      # Static analysis of the workflow files themselves (template injection, unpinned actions, excessive
+      # permissions). Informational for now: continue-on-error so existing findings do not block pull requests.
+      # The repo is public, but the action runs with advanced-security: false, so there is no code scanning
+      # upload; findings are printed in the log as annotations.
       - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        if: ${{ !cancelled() }}
         continue-on-error: true
         with:
           advanced-security: false
           annotations: true
 
-  semgrep:
-    name: semgrep
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # Required for SARIF upload to GitHub code scanning.
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - name: Install semgrep
+        if: ${{ !cancelled() }}
+        id: semgrep
         run: |
           python3 -m venv "$RUNNER_TEMP/semgrep-venv"
           "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep
+
       - name: Scan
-        # `--error` fails the job on findings; the SARIF steps below still run (`if: always()`).
+        if: ${{ !cancelled() && steps.semgrep.outcome == 'success' }}
+        # `--error` fails the job on findings; the SARIF upload below still runs.
         run: |
           "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan \
             --error \
@@ -141,49 +132,34 @@ jobs:
             --config p/secrets \
             --sarif \
             --output semgrep.sarif
-      - name: Upload Semgrep SARIF artifact
-        # Informational upload: a full account artifact quota must not turn the report into a failure.
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: semgrep-sarif
-          path: semgrep.sarif
-          if-no-files-found: warn
-          retention-days: 30
+
       # Code scanning keeps state across runs and dedupes fixed findings. The repo is public, so
       # the upload runs on every push.
       - name: Publish to code scanning
-        if: always() && !github.event.repository.private
+        if: ${{ !cancelled() && !github.event.repository.private && hashFiles('semgrep.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: semgrep.sarif
           category: semgrep
 
-  # Dependency CVEs for the resolved Gradle dependency tree, transitive ones included. OSV carries
-  # advisories the GitHub Advisory Database does not always mirror, so this is not a duplicate
-  # of Dependabot. A finding fails the job and blocks the merge, like gitleaks and semgrep.
-  osv-scanner:
-    name: osv-scanner
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      # Required for SARIF upload to GitHub code scanning.
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Dependency CVEs for the resolved Gradle dependency tree, transitive ones included. GitHub's dependency
+      # graph holds no Gradle packages for this repo, so Dependabot alerts do not replace this.
+      # Keep these steps last: Gradle runs pull request code.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: ${{ !cancelled() }}
         with:
           distribution: temurin
           java-version: '21'
+
       - uses: ./.github/actions/build-tsnet
+        if: ${{ !cancelled() }}
+
       # The resolve below takes seconds; saving the Gradle cache added over 3 minutes of post-job time.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: ${{ !cancelled() }}
         with:
           cache-disabled: true
+
       # osv-scanner cannot read build.gradle.kts or the version catalog, only lockfiles. The repo
       # keeps no lockfiles (Dependabot owns versions), so this run writes a throwaway
       # gradle.lockfile with an init script that turns on locking. Only releaseRuntimeClasspath is
@@ -191,6 +167,8 @@ jobs:
       # runner (which pull in netty, protobuf, guava and an older Bouncy Castle) never ship and are
       # kept current through Dependabot instead.
       - name: Resolve the shipped dependencies into a lockfile
+        if: ${{ !cancelled() }}
+        id: resolve
         run: |
           cat > "$RUNNER_TEMP/lock-all.init.gradle" <<'EOF'
           allprojects {
@@ -201,7 +179,10 @@ jobs:
             :app:dependencies --configuration releaseRuntimeClasspath --write-locks > /dev/null
           find . -name '*gradle.lockfile' -not -path './.gradle/*'
           # The lockfiles are gitignored, hence --no-ignore on the scan below.
+
       - name: Install osv-scanner
+        if: ${{ !cancelled() }}
+        id: osv
         run: |
           curl -sSfL -o "$RUNNER_TEMP/osv-scanner_linux_amd64" \
             https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
@@ -209,45 +190,17 @@ jobs:
             https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_SHA256SUMS
           (cd "$RUNNER_TEMP" && grep ' osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum -c -)
           chmod +x "$RUNNER_TEMP/osv-scanner_linux_amd64"
+
       - name: Scan dependencies
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.osv.outcome == 'success' }}
         run: |
           "$RUNNER_TEMP/osv-scanner_linux_amd64" scan source -r --no-ignore . \
             --format sarif \
             --output-file osv.sarif
-      - name: Upload SARIF
-        # Informational upload: a full account artifact quota must not turn the report into a failure.
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: osv-sarif
-          path: osv.sarif
-          if-no-files-found: warn
-          retention-days: 30
+
       - name: Publish to code scanning
-        if: always() && !github.event.repository.private
+        if: ${{ !cancelled() && !github.event.repository.private && hashFiles('osv.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: osv.sarif
           category: osv-scanner
-
-  public-check:
-    name: public-check
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Run public-check unit tests
-        run: python3 -m unittest -v tools/test_check_public.py
-      - name: Run build-private-apk unit tests
-        run: python3 -m unittest -v tools/test_build_private_apk.py
-      - name: Run build-debug-op unit tests
-        run: python3 -m unittest -v tools/test_build_debug_op.py
-      - name: Run CI workflow unit tests
-        run: python3 -m unittest -v tools/test_ci_workflow.py
-      - name: Scan repository for private data
-        run: python3 tools/check_public.py

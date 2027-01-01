@@ -124,7 +124,7 @@ Release signing reads `HELIX_RELEASE_KEYSTORE_PATH`, `HELIX_RELEASE_STORE_PASSWO
 Issues and pull requests are welcome. Pull requests run the `CI`, `security` and `codeql` workflows:
 
 - `CI` runs the unit tests, lint and a debug build.
-- `security` runs betterleaks, gitleaks, semgrep, zizmor, osv-scanner and public-check.
+- `security` is one job that runs betterleaks, public-check, zizmor, semgrep and osv-scanner. Each runs even if an earlier one failed.
 - `codeql` analyses Kotlin, Python and the workflows. It also runs each week.
 
 Do not include real hostnames, IP addresses or credentials in code or tests. Use `example.com` and the `192.0.2.0/24` documentation range.

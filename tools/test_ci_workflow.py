@@ -1,4 +1,4 @@
-"""Guards what the build prints in the CI log about a failed unit test, and when MobSF records an inventory.
+"""Guards the CI log of a failed unit test, when MobSF records an inventory, and that every security scan runs.
 
 Run: python3 -m unittest -v tools/test_ci_workflow.py
 """
@@ -52,6 +52,15 @@ class CiWorkflowTests(unittest.TestCase):
             "an inventory that was never diffed must not be attached to the release",
         )
         self.assertIn("        id: baseline\n", workflow)
+
+    def test_one_failed_security_scan_does_not_stop_the_others(self):
+        with open(os.path.join(ROOT, ".github/workflows/security.yml"), encoding="utf-8") as handle:
+            steps = re.split(r"(?m)^(?=      - )", handle.read().split("    steps:\n", 1)[1])
+        steps = [step for step in steps if step.startswith("      - ") and "actions/checkout@" not in step]
+        self.assertTrue(steps)
+        for step in steps:
+            # Without a status function GitHub adds success() and skips the step after any failure.
+            self.assertRegex(step, r"(?m)^        if: \$\{\{ !cancelled\(\)", step)
 
 
 if __name__ == "__main__":

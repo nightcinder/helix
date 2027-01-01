@@ -29,7 +29,7 @@ desktop.ini
 __pycache__/
 *.py[cod]
 
-# Throwaway lockfiles written by the osv-scanner job (security.yml)
+# Throwaway lockfiles written by the osv-scanner steps (security.yml)
 *gradle.lockfile
 
 # Generated tsnet binding
