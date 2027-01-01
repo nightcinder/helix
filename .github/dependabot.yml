@@ -25,9 +25,13 @@ updates:
         versions: [">= 1.2.0"]
       - dependency-name: "androidx.xr.*"
         versions:
+          # One range per minor, as there is no "any alpha" filter: extend for new minors.
           - ">= 1.1.0-alpha01, < 1.1.0-beta01"
           - ">= 1.2.0-alpha01, < 1.2.0-beta01"
+          - ">= 1.3.0-alpha01, < 1.3.0-beta01"
+          - ">= 1.4.0-alpha01, < 1.4.0-beta01"
           - ">= 2.0.0-alpha01, < 2.0.0-beta01"
+          - ">= 2.1.0-alpha01, < 2.1.0-beta01"
 
   - package-ecosystem: gomod
     directory: /tsnet
