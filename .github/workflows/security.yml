@@ -166,7 +166,8 @@ jobs:
   osv-scanner:
     name: osv-scanner
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Usually a few minutes; a Plezy AAR cache miss adds a ~11 minute Flutter build.
+    timeout-minutes: 30
     permissions:
       contents: read
       # Required for SARIF upload to GitHub code scanning.
@@ -180,6 +181,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: ./.github/actions/build-tsnet
+      # The app depends on the Plezy Flutter module AARs: without them releaseRuntimeClasspath does not
+      # resolve and Gradle writes no lockfile. The action restores the cache entry and builds them on a miss.
+      # Not through plezy-aar.yml: its concurrency group holds one pending caller, so a third one beside
+      # CI and CodeQL would cancel a check.
+      - uses: ./.github/actions/plezy-aar
       # The resolve below takes seconds; saving the Gradle cache added over 3 minutes of post-job time.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -198,8 +204,11 @@ jobs:
           }
           EOF
           ./gradlew --no-daemon -I "$RUNNER_TEMP/lock-all.init.gradle" \
-            :app:dependencies --configuration releaseRuntimeClasspath --write-locks > /dev/null
+            :app:dependencies --configuration releaseRuntimeClasspath --write-locks > "$RUNNER_TEMP/dependencies.txt"
+          # `dependencies` exits 0 when something does not resolve; name it, then require the lockfile.
+          grep -E ' FAILED$' "$RUNNER_TEMP/dependencies.txt" || true
           find . -name '*gradle.lockfile' -not -path './.gradle/*'
+          python3 tools/check_gradle_lockfile.py app/gradle.lockfile
           # The lockfiles are gitignored, hence --no-ignore on the scan below.
       - name: Install osv-scanner
         run: |
@@ -210,10 +219,16 @@ jobs:
           (cd "$RUNNER_TEMP" && grep ' osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum -c -)
           chmod +x "$RUNNER_TEMP/osv-scanner_linux_amd64"
       - name: Scan dependencies
+        # `shell: bash` turns on pipefail, so a finding still fails the step through `tee`.
+        shell: bash
         run: |
           "$RUNNER_TEMP/osv-scanner_linux_amd64" scan source -r --no-ignore . \
             --format sarif \
-            --output-file osv.sarif
+            --output-file osv.sarif 2>&1 | tee "$RUNNER_TEMP/osv-scan.log"
+          if ! grep -qE 'Scanned .*/app/gradle\.lockfile file and found [1-9][0-9]* package' "$RUNNER_TEMP/osv-scan.log"; then
+            echo "::error::osv-scanner did not report app/gradle.lockfile as scanned"
+            exit 1
+          fi
       - name: Upload SARIF
         # Informational upload: a full account artifact quota must not turn the report into a failure.
         if: always()
@@ -247,6 +262,8 @@ jobs:
         run: python3 -m unittest -v tools/test_build_private_apk.py
       - name: Run build-debug-op unit tests
         run: python3 -m unittest -v tools/test_build_debug_op.py
+      - name: Run Gradle lockfile check unit tests
+        run: python3 -m unittest -v tools/test_check_gradle_lockfile.py
       - name: Run CI workflow unit tests
         run: python3 -m unittest -v tools/test_ci_workflow.py
       - name: Scan repository for private data
