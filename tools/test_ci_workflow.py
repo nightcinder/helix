@@ -210,7 +210,7 @@ class CiWorkflowTests(unittest.TestCase):
             javac = os.path.join(sdk, "javac")
             with open(javac, "w", encoding="utf-8") as handle:
                 handle.write("#!/bin/sh\necho 'javac 21.0.1'\n")
-            os.chmod(javac, 0o755)
+            os.chmod(javac, 0o700)
             output = os.path.join(sdk, "github-output")
             env = dict(os.environ, ANDROID_HOME=sdk, GITHUB_OUTPUT=output, PATH=sdk + os.pathsep + os.environ["PATH"])
 
