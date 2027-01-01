@@ -236,9 +236,13 @@ class CiWorkflowTests(unittest.TestCase):
             platform("android-37-ext19", "ext")
             platform("android-39", None)
             first = run()
-            self.assertRegex(first, r"^id=javac21-android-37\.2-[0-9a-f]{12}$")
+            self.assertRegex(first, r"^id=javac21\.0\.1-android-37\.2-[0-9a-f]{12}$")
             platform("android-37.2", "second")
-            self.assertNotEqual(first, run(), "a new revision of the same platform must rebuild")
+            second = run()
+            self.assertNotEqual(first, second, "a new revision of the same platform must rebuild")
+            with open(javac, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\necho 'javac 21.0.2'\n")
+            self.assertNotEqual(second, run(), "a JDK update must rebuild")
 
     @unittest.skipUnless(shutil.which("git") and shutil.which("bash"), "needs git and bash")
     def test_flutter_lint_runs_only_for_its_own_files(self):

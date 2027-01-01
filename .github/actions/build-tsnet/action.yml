@@ -13,7 +13,7 @@ runs:
       run: |
         set -euo pipefail
         sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is required}}"
-        javac="$(javac -version 2>&1 | sed -n 's/^javac \([0-9]*\).*/\1/p')"
+        javac="$(javac -version 2>&1 | sed -n 's/^javac \([^ ]*\).*/\1/p')"
         platform="$(find "$sdk/platforms" -mindepth 2 -maxdepth 2 -name android.jar -printf '%h\n' |
           sed 's|.*/||' | grep -E '^android-[0-9]+(\.[0-9]+)?$' | sort -V | tail -n 1)"
         test -n "$javac"
