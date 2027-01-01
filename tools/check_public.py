@@ -137,16 +137,21 @@ def _is_allowed_upstream_users_route(norm_path, line, match):
     return line[match.end():match.end() + 1] != "/"
 
 
-def _normalize_line(line):
-    """Undo %xx and \\xNN escapes and turn every run of backslashes (with its escaped `/`) into `/`."""
+def _decode_line(line):
+    """Undo %xx escapes and the escaped spellings of the two separators."""
     for _ in range(3):  # %255C is an encoded %5C
         decoded = unquote(line)
         if decoded == line:
             break
         line = decoded
-    line = ESCAPED_SEPARATOR.sub(
+    return ESCAPED_SEPARATOR.sub(
         lambda m: "/" if (m.group(1) or "").lower() == "2f" or m.group(2) == "057" else "\\", line
     )
+
+
+def _fold_separators(line):
+    """For paths only: every run of backslashes (with its escaped `/`) becomes `/`. It would put a `/` after
+    the prefix length in `10.0.0.0/8\\n`, so addresses are never looked for in its result."""
     return BACKSLASHES.sub("/", ESCAPED_BREAK.sub(" ", line))
 
 
@@ -168,13 +173,13 @@ def scan_text(text, path=None):
     """Yield (line number, kind, matched text) for private data in one file's text."""
     norm_path = _normalize_path(path)
     for lineno, line in enumerate(text.splitlines(), 1):
-        normalized = _normalize_line(line)
+        decoded = _decode_line(line)
         # Addresses and tokens are looked for in the line as written and with its escapes undone.
         found = dict.fromkeys(_addresses_and_tokens(line, norm_path))
-        found.update(dict.fromkeys(_addresses_and_tokens(normalized, norm_path)))
+        found.update(dict.fromkeys(_addresses_and_tokens(decoded, norm_path)))
         for kind, match in found:
             yield lineno, kind, match
-        line = normalized
+        line = _fold_separators(decoded)
         win_spans = []
         for m in WINDOWS_HOME.finditer(line):
             win_spans.append(m.span())

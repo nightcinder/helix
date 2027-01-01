@@ -219,6 +219,18 @@ class PublicDataTests(unittest.TestCase):
             with self.subTest(sample=sample):
                 self.assertEqual(len(kinds(sample)), 1, kinds(sample))
 
+    def test_network_ranges_inside_escaped_strings_pass(self):
+        bs = "\\"
+        for sample in (
+            f'"10.0.0.0/8{bs}n"',
+            f'{bs}"10.0.0.0/8{bs}"',
+            f'{{{bs}"net{bs}":{bs}"192.168.1.0/24{bs}"}}',
+            f"10.0.0.0/8{bs}t172.16.0.0/12",
+        ):
+            with self.subTest(sample=sample):
+                self.assertEqual(kinds(sample), [])
+        self.assertEqual(kinds('"192.168.' + f'1.20{bs}n"'), ["private IPv4 address"])
+
     def test_wide_and_nul_data_is_scanned(self):
         path = "C:\\" + "Us" + "ers\\J\u00f3zef\\key"
         address = "192.168." + "1.20"
