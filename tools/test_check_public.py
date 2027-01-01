@@ -187,6 +187,14 @@ class PublicDataTests(unittest.TestCase):
             f"/{home}/\u00e9mile",
             f"C:{bs}{users}{bs}J\u00f3zef",
             f"/{home}/%C3%A9mile",
+            f"/cygdrive/c/{users.lower()}/alice",
+            f"/host_mnt/c/{users.lower()}/alice",
+            f"/run/desktop/mnt/host/c/{users.lower()}/alice",
+            f"{bs}u{{2f}}{home}{bs}u{{002f}}alice",
+            f"{bs}057{home}{bs}057alice",
+            f"C:{bs}134{users}{bs}134alice",
+            f"cwd:{bs}n/" + "root/x",
+            f"cwd:{bs * 2}t{bs}/" + "root",
         )
         for sample in cases:
             with self.subTest(sample=sample):
@@ -204,12 +212,20 @@ class PublicDataTests(unittest.TestCase):
             with self.subTest(sample=sample):
                 self.assertEqual(kinds(sample), [])
 
+    def test_encoded_addresses_and_tokens_fail_once(self):
+        address = "192.168." + "1.20"
+        token = "ghp_" + "a" * 30
+        for sample in (f"redirect=%2F%2F{address}", f"\\x2F\\x2F{address}", f"t%3D{token}", address, token):
+            with self.subTest(sample=sample):
+                self.assertEqual(len(kinds(sample)), 1, kinds(sample))
+
     def test_wide_and_nul_data_is_scanned(self):
         path = "C:\\" + "Us" + "ers\\J\u00f3zef\\key"
         address = "192.168." + "1.20"
+        token = "ghp_" + "a" * 30
         for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be"):
             for prefix in (b"", b"x", b"ab", b"abc\n\x00\x01"):
-                for text in (path, address):
+                for text in (path, address, token):
                     with self.subTest(encoding=encoding, prefix=prefix, text=text):
                         self.assertTrue(check_public.scan_data(prefix + text.encode(encoding)))
         self.assertTrue(check_public.scan_data(b"\x00\x00binary " + path.encode("utf-8")))

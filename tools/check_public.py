@@ -40,10 +40,12 @@ DOC_IP_PREFIXES = ("192.0.2.", "198.51.100.", "203.0.113.", "127.", "0.0.0.0")
 # A path can follow a compiler or Docker flag without a space.
 AFTER_FLAG = r"(?<=-[ILv])"
 USER_NAME = r"(\w[\w.-]*)"
-# A drive (`C:`), its administrative share (`C$`), or the Git Bash and WSL spellings (`/c`, `/mnt/c`).
+# A drive (`C:`), its administrative share (`C$`), or the Git Bash, WSL, Cygwin and Docker spellings of it
+# (`/c`, `/mnt/c`, `/cygdrive/c`, `/host_mnt/c`).
 WINDOWS_HOME = re.compile(
     rf"(?:(?:(?<![A-Za-z0-9_])|{AFTER_FLAG})[A-Za-z][:$]"
-    rf"|(?:(?<![A-Za-z0-9_.])|{AFTER_FLAG})(?:/mnt)?/[A-Za-z])/+Users/+{USER_NAME}",
+    rf"|(?:(?<![A-Za-z0-9_.])|{AFTER_FLAG})(?:/(?:mnt|cygdrive|host_mnt|run/desktop/mnt/host))?/[A-Za-z])"
+    rf"/+Users/+{USER_NAME}",
     re.IGNORECASE,
 )
 UNIX_HOME = re.compile(rf"/(?:home|Users)/+{USER_NAME}")
@@ -52,12 +54,16 @@ ROOT_HOME = re.compile(
     # Split literal so the pattern does not itself trip the repo scan.
     "/" r"root(?:/[\w.-]+|(?![\w.-]))"
 )
-ESCAPED_SEPARATOR = re.compile(r"\\(?:u00|x)(2f|5c)", re.IGNORECASE)
+# `\u002f`, `\x2f`, `\u{2f}` and octal `\057`, and the same for the backslash.
+ESCAPED_SEPARATOR = re.compile(r"\\(?:(?:u00|x|u\{0*)(2f|5c)\}?|(057|134))", re.IGNORECASE)
+# An escaped newline or tab right before a path would otherwise read as part of it.
+ESCAPED_BREAK = re.compile(r"\\+[nrt](?=\\*/)")
 BACKSLASHES = re.compile(r"\\+/?")
 ALLOWED_USERS = {"user", "users", "example", "runner", "public"}
 TOKEN = re.compile(
     r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|pcp_board_[A-Za-z0-9]{20,}|"
-    r"sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    r"sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    re.ASCII,
 )
 # Unmodified upstream edde746/plezy files under media-plezy/lib/ (see
 # media-plezy/HELIX-NOTICE.md) contain fixed UI placeholder/example IPs.
@@ -138,26 +144,37 @@ def _normalize_line(line):
         if decoded == line:
             break
         line = decoded
-    line = ESCAPED_SEPARATOR.sub(lambda m: "/" if m.group(1).lower() == "2f" else "\\", line)
-    return BACKSLASHES.sub("/", line)
+    line = ESCAPED_SEPARATOR.sub(
+        lambda m: "/" if (m.group(1) or "").lower() == "2f" or m.group(2) == "057" else "\\", line
+    )
+    return BACKSLASHES.sub("/", ESCAPED_BREAK.sub(" ", line))
+
+
+def _addresses_and_tokens(line, norm_path):
+    for m in PRIVATE_IP.finditer(line):
+        ip = m.group(0)
+        if ip.startswith(DOC_IP_PREFIXES):
+            continue
+        if _is_cidr_network(line, m):
+            continue
+        if _is_allowed_upstream_ip(norm_path, line, m, ip):
+            continue
+        yield "private IPv4 address", ip
+    for m in TOKEN.finditer(line):
+        yield "credential-like token", m.group(0)[:8] + "..."
 
 
 def scan_text(text, path=None):
     """Yield (line number, kind, matched text) for private data in one file's text."""
     norm_path = _normalize_path(path)
     for lineno, line in enumerate(text.splitlines(), 1):
-        for m in PRIVATE_IP.finditer(line):
-            ip = m.group(0)
-            if ip.startswith(DOC_IP_PREFIXES):
-                continue
-            if _is_cidr_network(line, m):
-                continue
-            if _is_allowed_upstream_ip(norm_path, line, m, ip):
-                continue
-            yield lineno, "private IPv4 address", ip
-        for m in TOKEN.finditer(line):
-            yield lineno, "credential-like token", m.group(0)[:8] + "..."
-        line = _normalize_line(line)
+        normalized = _normalize_line(line)
+        # Addresses and tokens are looked for in the line as written and with its escapes undone.
+        found = dict.fromkeys(_addresses_and_tokens(line, norm_path))
+        found.update(dict.fromkeys(_addresses_and_tokens(normalized, norm_path)))
+        for kind, match in found:
+            yield lineno, kind, match
+        line = normalized
         win_spans = []
         for m in WINDOWS_HOME.finditer(line):
             win_spans.append(m.span())
