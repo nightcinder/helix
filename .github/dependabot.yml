@@ -23,6 +23,11 @@ updates:
         versions: [">= 2026.0.0"]
       - dependency-name: "androidx.datastore:*"
         versions: [">= 1.2.0"]
+      - dependency-name: "androidx.xr.*"
+        versions:
+          - ">= 1.1.0-alpha01, < 1.1.0-beta01"
+          - ">= 1.2.0-alpha01, < 1.2.0-beta01"
+          - ">= 2.0.0-alpha01, < 2.0.0-beta01"
 
   - package-ecosystem: gomod
     directory: /tsnet
