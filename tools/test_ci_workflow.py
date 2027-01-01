@@ -198,6 +198,48 @@ class CiWorkflowTests(unittest.TestCase):
             self.assertIn(part, key.group(1), "a library built from other inputs must not be restored")
         self.assertNotIn("restore-keys", action, "a partial match would restore a stale library")
 
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("sha256sum"), "needs bash and sha256sum")
+    def test_tsnet_key_names_the_android_jar_gomobile_uses(self):
+        with open(os.path.join(ROOT, ".github/actions/build-tsnet/action.yml"), encoding="utf-8") as handle:
+            action = handle.read()
+        step = re.search(r"(?ms)^      id: toolchain\n.*?^      run: \|\n(.*?)\n\n", action)
+        self.assertIsNotNone(step)
+        script = textwrap.dedent(step.group(1))
+
+        with tempfile.TemporaryDirectory() as sdk:
+            javac = os.path.join(sdk, "javac")
+            with open(javac, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\necho 'javac 21.0.1'\n")
+            os.chmod(javac, 0o755)
+            output = os.path.join(sdk, "github-output")
+            env = dict(os.environ, ANDROID_HOME=sdk, GITHUB_OUTPUT=output, PATH=sdk + os.pathsep + os.environ["PATH"])
+
+            def platform(name, jar):
+                os.makedirs(os.path.join(sdk, "platforms", name), exist_ok=True)
+                if jar is not None:
+                    with open(os.path.join(sdk, "platforms", name, "android.jar"), "w", encoding="utf-8") as handle:
+                        handle.write(jar)
+
+            def run():
+                if os.path.exists(output):
+                    os.remove(output)
+                result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+                if result.returncode != 0:
+                    return None
+                with open(output, encoding="utf-8") as handle:
+                    return handle.read().strip()
+
+            platform("android-38.0-beta2", "beta")
+            self.assertIsNone(run(), "no platform gomobile can use must fail the step, not make a key")
+            platform("android-9", "nine")
+            platform("android-37.2", "first")
+            platform("android-37-ext19", "ext")
+            platform("android-39", None)
+            first = run()
+            self.assertRegex(first, r"^id=javac21-android-37\.2-[0-9a-f]{12}$")
+            platform("android-37.2", "second")
+            self.assertNotEqual(first, run(), "a new revision of the same platform must rebuild")
+
     @unittest.skipUnless(shutil.which("git") and shutil.which("bash"), "needs git and bash")
     def test_flutter_lint_runs_only_for_its_own_files(self):
         with open(os.path.join(ROOT, ".github/workflows/flutter-lint.yml"), encoding="utf-8") as handle:
@@ -208,6 +250,7 @@ class CiWorkflowTests(unittest.TestCase):
 
         cases = {
             "media-plezy/lib/main.dart": "true",
+            "media-plezy/lib/\u00e9.dart": "true",
             ".github/workflows/flutter-lint.yml": "true",
             ".github/scripts/flutter_lint_report.py": "true",
             "app/build.gradle.kts": "false",

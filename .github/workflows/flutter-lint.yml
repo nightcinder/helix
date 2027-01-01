@@ -35,9 +35,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")"
+          # git filters by path itself: its output quotes unusual file names, so matching that text would miss them.
+          files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- \
+            media-plezy .github/scripts .github/workflows/flutter-lint.yml)"
           echo "$files"
-          if grep -qE '^(media-plezy/|\.github/scripts/|\.github/workflows/flutter-lint\.yml$)' <<<"$files"; then
+          if [ -n "$files" ]; then
             echo "lint=true" >> "$GITHUB_OUTPUT"
           else
             echo "No Flutter lint file changed: the lint job is skipped."

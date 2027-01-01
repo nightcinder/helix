@@ -4,8 +4,8 @@ runs:
   using: composite
   steps:
     # The two inputs of the library that no tracked file pins: the javac that compiles the Java bindings and the
-    # newest Android platform on the runner, which gomobile compiles them against. Call this action after
-    # actions/setup-java.
+    # android.jar gomobile compiles them against. gomobile takes the newest android-N or android-N.M directory that
+    # holds one, and passes over beta and extension platforms. Call this action after actions/setup-java.
     - name: Name the toolchain the runner supplies
       id: toolchain
       if: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -14,10 +14,12 @@ runs:
         set -euo pipefail
         sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is required}}"
         javac="$(javac -version 2>&1 | sed -n 's/^javac \([0-9]*\).*/\1/p')"
-        platform="$(find "$sdk/platforms" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -n 1)"
+        platform="$(find "$sdk/platforms" -mindepth 2 -maxdepth 2 -name android.jar -printf '%h\n' |
+          sed 's|.*/||' | grep -E '^android-[0-9]+(\.[0-9]+)?$' | sort -V | tail -n 1)"
         test -n "$javac"
         test -n "$platform"
-        echo "id=javac$javac-$platform" >> "$GITHUB_OUTPUT"
+        jar="$(sha256sum "$sdk/platforms/$platform/android.jar" | cut -c1-12)"
+        echo "id=javac$javac-$platform-$jar" >> "$GITHUB_OUTPUT"
 
     # The key covers every input: the Go module (go.mod pins Go, gomobile and every dependency), the build script,
     # this file (NDK version) and the toolchain above. Bump the `v1` prefix to force a rebuild. Restored on every
