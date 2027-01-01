@@ -223,7 +223,8 @@ def scan_data(data, path=None):
             for lineno, kind, text in scan_text(data[offset:].decode(encoding, "replace"), path=path):
                 if (kind, text) not in seen:
                     seen.add((kind, text))
-                    findings.append((lineno, kind, text))
+                    # Line breaks of the narrow text before it are lost in this decoding.
+                    findings.append((lineno, f"{kind} (UTF-16/32, line may be off)", text))
     return findings
 
 

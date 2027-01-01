@@ -242,6 +242,8 @@ class PublicDataTests(unittest.TestCase):
                         self.assertTrue(check_public.scan_data(prefix + text.encode(encoding)))
         self.assertTrue(check_public.scan_data(b"\x00\x00binary " + path.encode("utf-8")))
         self.assertEqual(check_public.scan_data("plain text".encode("utf-16")), [])
+        appended = check_public.scan_data(b"a\nb\n" + address.encode("utf-16-le"))
+        self.assertEqual([kind for _, kind, _ in appended], ["private IPv4 address (UTF-16/32, line may be off)"])
 
     def test_symlink_target_is_scanned(self):
         with tempfile.TemporaryDirectory() as folder:

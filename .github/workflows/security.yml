@@ -157,12 +157,24 @@ jobs:
       # Code scanning keeps state across runs and dedupes fixed findings. The repo is public, so
       # the upload runs on every push. A finding that is missing from an upload is marked as fixed.
       - name: Publish Semgrep results to code scanning
+        id: publish-semgrep
         if: ${{ !cancelled() && steps.semgrep.outputs.complete == 'true' && !github.event.repository.private }}
         timeout-minutes: 10
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - name: Keep the Semgrep results that code scanning does not hold
+        # Informational upload: a full account artifact quota must not turn the report into a failure.
+        if: ${{ !cancelled() && steps.publish-semgrep.outcome != 'success' }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-sarif
+          path: semgrep.sarif
+          if-no-files-found: warn
+          retention-days: 30
 
       # osv-scanner: dependency CVEs for the resolved Gradle dependency tree, transitive ones included. OSV
       # carries advisories the GitHub Advisory Database does not always mirror, so this is not a duplicate
@@ -238,9 +250,20 @@ jobs:
       # published: code scanning would mark the open Gradle alerts as fixed. The same holds for a scan that did
       # not finish or did not read the lockfile.
       - name: Publish osv-scanner results to code scanning
+        id: publish-osv
         if: ${{ !cancelled() && steps.lockfile.outcome == 'success' && steps.osv.outputs.complete == 'true' && !github.event.repository.private }}
         timeout-minutes: 10
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: osv.sarif
           category: osv-scanner
+      - name: Keep the osv-scanner results that code scanning does not hold
+        # Informational upload: a full account artifact quota must not turn the report into a failure.
+        if: ${{ !cancelled() && steps.publish-osv.outcome != 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: osv-sarif
+          path: osv.sarif
+          if-no-files-found: warn
+          retention-days: 30

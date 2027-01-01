@@ -50,6 +50,8 @@ jobs:
           dependency-graph-include-configurations: releaseRuntimeClasspath
           artifact-retention-days: 1
           cache-disabled: true
+      - name: Require a Maven package in the graph
+        run: python3 tools/check_gradle_lockfile.py --graph dependency-graph-reports
 
   submit:
     name: Submit the dependency graph

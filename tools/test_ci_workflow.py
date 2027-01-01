@@ -128,6 +128,18 @@ class CiWorkflowTests(unittest.TestCase):
                     self.assertNotEqual(0, code)
         self.assert_published_only_if("category: osv-scanner", "steps.osv.outputs.complete == 'true'")
 
+    def test_result_files_are_uploaded_only_when_code_scanning_does_not_hold_them(self):
+        steps = security_steps()
+        for publish_id, sarif in (("publish-semgrep", "semgrep.sarif"), ("publish-osv", "osv.sarif")):
+            with self.subTest(sarif=sarif):
+                publish = [step for step in steps if f"        id: {publish_id}\n" in step]
+                self.assertEqual(1, len(publish))
+                self.assertIn(f"sarif_file: {sarif}\n", publish[0])
+                artifact = [step for step in steps if f"path: {sarif}\n" in step]
+                self.assertEqual(1, len(artifact))
+                self.assertIn(f"if: ${{{{ !cancelled() && steps.{publish_id}.outcome != 'success' }}}}", artifact[0])
+                self.assertLess(steps.index(publish[0]), steps.index(artifact[0]))
+
     def assert_published_only_if(self, category, condition):
         publish = [step for step in security_steps() if category in step]
         self.assertEqual(1, len(publish))
