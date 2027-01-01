@@ -6,7 +6,11 @@ the osv-scanner job would pass without having checked any Android dependency.
 With the osv-scanner output as a second argument it also fails unless the scanner reports that lockfile as
 scanned.
 
+With --resolved and the `gradlew dependencies` output it fails when that output marks a dependency FAILED,
+so a lockfile that holds only part of the tree cannot pass.
+
 Run: python3 tools/check_gradle_lockfile.py app/gradle.lockfile [osv-scan.log]
+     python3 tools/check_gradle_lockfile.py --resolved dependencies.txt
 """
 import re
 import sys
@@ -25,7 +29,19 @@ def check_scanned(path, log_path):
     return 1
 
 
+def check_resolved(report_path):
+    with open(report_path, encoding="utf-8", errors="replace") as handle:
+        failed = [line.rstrip() for line in handle if line.rstrip().endswith(" FAILED")]
+    if not failed:
+        return 0
+    print("\n".join(failed))
+    print("::error::Gradle did not resolve every release dependency: not all of them would be scanned")
+    return 1
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--resolved":
+        return check_resolved(argv[2])
     if len(argv) not in (2, 3):
         print("usage: check_gradle_lockfile.py <gradle.lockfile> [osv-scan.log]", file=sys.stderr)
         return 2
