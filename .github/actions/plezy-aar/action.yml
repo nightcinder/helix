@@ -15,7 +15,7 @@ runs:
     # The Flutter module AARs only change when media-plezy changes, and building them costs ~8-11 minutes,
     # so they are cached. The key hashes every tracked media-plezy file except the Gradle-built native
     # modules (the module build never reads media-plezy/native), the lockfile for them and docs; build
-    # output is not in the checkout yet, so it cannot leak into the hash. Bump the `v1` prefix or the
+    # output is not in the checkout yet, so it cannot leak into the hash. Bump the `v2` prefix or the
     # Flutter version to force a rebuild. Restored on every ref except tags; saved on main and on pull
     # requests (the entry is small, and a pull request that touches media-plezy then rebuilds once
     # instead of on every push).
@@ -26,7 +26,7 @@ runs:
       with:
         path: media-plezy/build/host/outputs/repo
         lookup-only: ${{ inputs.lookup-only }}
-        key: plezy-aar-v1-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
+        key: plezy-aar-v2-${{ runner.os }}-flutter-3.47.7-${{ hashFiles('media-plezy/**', '!media-plezy/build/**', '!media-plezy/native/**', '!media-plezy/**/*.md', '!media-plezy/mpv-build.lock.json') }}
 
     # Plezy is a Flutter module: Gradle resolves flutter_debug/flutter_release from
     # media-plezy/build/host/outputs/repo, which only `flutter build aar` produces. On a cache hit the
@@ -48,7 +48,8 @@ runs:
         set -euo pipefail
         # FREE_DISK_PID is set by the Android CI job, which deletes toolchains in the background.
         while [ -n "${FREE_DISK_PID:-}" ] && kill -0 "$FREE_DISK_PID" 2>/dev/null; do sleep 2; done
-        flutter pub get
+        # The osv-scanner job scans the committed pubspec.lock, so the AARs must be built from exactly that.
+        flutter pub get --enforce-lockfile
         # Flutter rewrites the tracked .android host (dropping the Helix tweaks at the bottom of
         # .android/build.gradle) when it finds it stale, as it does on a fresh checkout. Restore the committed
         # files so the KGP/compileSdk/Dokka tweaks survive, then build.
