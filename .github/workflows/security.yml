@@ -110,6 +110,10 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: python3 -m unittest -v tools/test_ci_workflow.py
+      - name: Run MobSF scan unit tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: python3 -m unittest -v tool/test_mobsf_scan.py
       - name: Scan repository for private data
         if: ${{ !cancelled() }}
         timeout-minutes: 5

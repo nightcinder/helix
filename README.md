@@ -127,6 +127,8 @@ Issues and pull requests are welcome. Pull requests run the `CI`, `security` and
 - `security` runs betterleaks, public-check, zizmor, semgrep and osv-scanner in one job.
 - `codeql` analyses Kotlin, Python and the workflows. It also runs each week.
 
+A fourth workflow, `flutter-lint`, lints the Flutter module. Its lint job runs only when a pull request changes `media-plezy/`, `.github/workflows/flutter-lint.yml` or `.github/scripts/`.
+
 Do not include real hostnames, IP addresses or credentials in code or tests. Use `example.com` and the `192.0.2.0/24` documentation range.
 
 ## License
