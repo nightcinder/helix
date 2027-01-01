@@ -310,12 +310,22 @@ class CiWorkflowTests(unittest.TestCase):
         # A push or the weekly run always analyses.
         self.assertEqual("code=true\n", self._run_diff_step(script, "README.md", EVENT_NAME="schedule"))
 
-        # The required check is skipped by the job's own `if`, never by a workflow path filter.
+        # The required check always reports: no workflow path filter, and the job itself runs on docs-only changes.
         self.assertNotIn("paths", workflow.split("\njobs:\n", 1)[0])
         kotlin = workflow.split("\n  analyze-kotlin:\n", 1)[1].split("\n  analyze:\n", 1)[0]
         self.assertIn("needs: [changes, plezy-aar]", kotlin)
-        self.assertIn("if: ${{ !cancelled() && ", kotlin)
-        self.assertIn("needs.changes.outputs.code != 'false'", kotlin)
+        head, steps = kotlin.split("\n    steps:\n", 1)
+        self.assertNotIn("needs.changes", head)
+        steps = [step for step in re.split(r"(?m)^      - ", steps) if step.strip() and not step.startswith(" ")]
+        for step in steps:
+            if "Stop if the Plezy AAR" in step or "uses: actions/checkout@" in step:
+                continue
+            empty_result = "no-kotlin-change.sarif" in step
+            condition = f"needs.changes.outputs.code {'==' if empty_result else '!='} 'false'"
+            self.assertIn(condition, step, f"wrong condition on: {step.splitlines()[0]}")
+        upload = [step for step in steps if "codeql-action/upload-sarif@" in step]
+        self.assertEqual(1, len(upload))
+        self.assertIn("category: /language:java-kotlin\n", upload[0])
 
     def test_codeql_and_ci_agree_on_what_docs_only_means(self):
         lists = []

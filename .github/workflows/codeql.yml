@@ -21,7 +21,7 @@ concurrency:
 jobs:
   # Decides whether the Kotlin analysis runs. Only a docs-only pull request skips it: pushes and the weekly run
   # always analyse. "Docs only" is the file list of ci.yml's `changes` job; tools/test_ci_workflow.py keeps the
-  # two in step. A job skipped by `if` reports "Skipped", which satisfies the required check.
+  # two in step.
   changes:
     name: Detect Kotlin analysis changes
     if: ${{ !github.event.repository.private }}
@@ -42,7 +42,6 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          echo "code=false" >> "$GITHUB_OUTPUT"; exit 0 # TEMPORARY: prove the docs-only path
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -52,7 +51,7 @@ jobs:
           if [ -n "$(printf '%s\n' "$files" | grep -vE '(\.md$|^docs/|^LICENSE$|^\.github/dependabot\.yml$|^\.github/workflows/security\.yml$)' | grep -v '^$' || true)" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Docs-only change: the Kotlin analysis is skipped."
+            echo "Docs-only change: no Kotlin build or analysis."
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 

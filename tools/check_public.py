@@ -36,7 +36,7 @@ PRIVATE_IP = re.compile(
 )
 CIDR_SUFFIX = re.compile(r"/(\d{1,2})(?![0-9A-Za-z_/-]|\.[0-9A-Za-z])")
 DOC_IP_PREFIXES = ("192.0.2.", "198.51.100.", "203.0.113.", "127.", "0.0.0.0")
-# The home patterns run on a line passed through _normalize_line, so `/` is the only separator they need.
+# The home patterns run on a line passed through _fold_separators, so `/` is the only separator they need.
 # A path can follow a compiler or Docker flag without a space.
 AFTER_FLAG = r"(?<=-[ILv])"
 USER_NAME = r"(\w[\w.-]*)"
