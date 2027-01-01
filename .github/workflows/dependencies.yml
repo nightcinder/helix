@@ -1,0 +1,69 @@
+name: dependencies
+
+# Sends the Gradle libraries that ship in the APK to GitHub's dependency graph, so Dependabot can alert on them:
+# GitHub cannot read build.gradle.kts or the version catalog itself. Only releaseRuntimeClasspath, the set
+# osv-scanner checks (security.yml).
+#
+# Push to `main` is the only trigger, so no pull request code ever runs here. Gradle, which runs the build
+# scripts and plugins, has a read-only token; the one job with `contents: write` runs no code of the repository.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push waits for the running one, so the last graph submitted is the newest.
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  graph:
+    name: Resolve the Gradle dependencies
+    runs-on: ubuntu-latest
+    # Usually a few minutes; a Plezy AAR cache miss adds a ~11 minute Flutter build.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/build-tsnet
+      - uses: ./.github/actions/plezy-aar
+      # The graph leaves out what does not resolve, without failing. An incomplete graph would close the open
+      # alerts of the missing libraries, so stop here instead.
+      - name: Require every release dependency to resolve
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/dependencies.txt"
+          python3 tools/check_gradle_lockfile.py --resolved "$RUNNER_TEMP/dependencies.txt"
+      - name: Generate the dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: generate-and-upload
+          # A library module resolved on its own can pick older versions than the ones the app ships.
+          dependency-graph-include-projects: ':app'
+          dependency-graph-include-configurations: releaseRuntimeClasspath
+          artifact-retention-days: 1
+          cache-disabled: true
+      - name: Require a Maven package in the graph
+        run: python3 tools/check_gradle_lockfile.py --graph dependency-graph-reports
+
+  submit:
+    name: Submit the dependency graph
+    needs: graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The dependency submission API needs it.
+      contents: write
+    steps:
+      - name: Submit the graph of the job above
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: download-and-submit
+          cache-disabled: true

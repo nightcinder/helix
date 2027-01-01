@@ -7,6 +7,7 @@ import io
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -158,6 +159,100 @@ class PublicDataTests(unittest.TestCase):
             "personal home path",
             kinds("'/Users/" + "alice/config.json'", path=plezy_path),
         )
+
+    def test_escaped_and_encoded_home_paths_fail(self):
+        # Split literals so this test file does not itself trip the repo scan.
+        users, home, bs = "Us" + "ers", "ho" + "me", "\\"
+        cases = (
+            f"C:{bs * 4}{users}{bs * 4}alice",
+            f"C:{bs}/{users}{bs}/alice",
+            f"{bs}/{home}{bs}/alice",
+            f"C%3A%5C{users}%5Calice",
+            f"C%253A%255C{users}%255Calice",
+            f"%2F{home}%2Falice",
+            f"C:{bs}u005c{users}{bs}u005calice",
+            f"{bs}u002f{home}{bs}x2falice",
+            f"/c/{users.lower()}/alice",
+            f"/mnt/c/{users}/alice",
+            f"{bs * 2}server{bs}C${bs}{users}{bs}alice",
+            f"{bs * 2}wsl${bs}Ubuntu{bs}{home}{bs}alice",
+            f"{bs * 2}wsl.localhost{bs}Ubuntu{bs}{home}{bs}alice",
+            f"{bs * 2}wsl.localhost{bs}Ubuntu{bs}" + "root",
+            f"-I/{home}/alice/include",
+            "-L/" + "root/lib",
+            f"-IC:{bs}{users}{bs}alice",
+            f"-v/{home}/alice:/data",
+            "-v/" + "root:/data",
+            f"docker run -v //c/{users}/alice:/data image",
+            f"/{home}/\u00e9mile",
+            f"C:{bs}{users}{bs}J\u00f3zef",
+            f"/{home}/%C3%A9mile",
+            f"/cygdrive/c/{users.lower()}/alice",
+            f"/host_mnt/c/{users.lower()}/alice",
+            f"/run/desktop/mnt/host/c/{users.lower()}/alice",
+            f"{bs}u{{2f}}{home}{bs}u{{002f}}alice",
+            f"{bs}057{home}{bs}057alice",
+            f"C:{bs}134{users}{bs}134alice",
+            f"cwd:{bs}n/" + "root/x",
+            f"cwd:{bs * 2}t{bs}/" + "root",
+        )
+        for sample in cases:
+            with self.subTest(sample=sample):
+                self.assertEqual(len(kinds(sample)), 1, kinds(sample))
+
+    def test_escaped_placeholders_and_routes_pass(self):
+        users, bs = "Us" + "ers", "\\"
+        for sample in (
+            f"C:{bs * 4}{users}{bs * 4}Public",
+            f"C%3A%5C{users}%5C%USERNAME%",
+            f"/mnt/c/{users.lower()}/example",
+            "https://example.com/a/" + "users/42",
+            "<" + bs + "/" + "root>",
+        ):
+            with self.subTest(sample=sample):
+                self.assertEqual(kinds(sample), [])
+
+    def test_encoded_addresses_and_tokens_fail_once(self):
+        address = "192.168." + "1.20"
+        token = "ghp_" + "a" * 30
+        for sample in (f"redirect=%2F%2F{address}", f"\\x2F\\x2F{address}", f"t%3D{token}", address, token):
+            with self.subTest(sample=sample):
+                self.assertEqual(len(kinds(sample)), 1, kinds(sample))
+
+    def test_network_ranges_inside_escaped_strings_pass(self):
+        bs = "\\"
+        for sample in (
+            f'"10.0.0.0/8{bs}n"',
+            f'{bs}"10.0.0.0/8{bs}"',
+            f'{{{bs}"net{bs}":{bs}"192.168.1.0/24{bs}"}}',
+            f"10.0.0.0/8{bs}t172.16.0.0/12",
+        ):
+            with self.subTest(sample=sample):
+                self.assertEqual(kinds(sample), [])
+        self.assertEqual(kinds('"192.168.' + f'1.20{bs}n"'), ["private IPv4 address"])
+
+    def test_wide_and_nul_data_is_scanned(self):
+        path = "C:\\" + "Us" + "ers\\J\u00f3zef\\key"
+        address = "192.168." + "1.20"
+        token = "ghp_" + "a" * 30
+        for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be"):
+            for prefix in (b"", b"x", b"ab", b"abc\n\x00\x01"):
+                for text in (path, address, token):
+                    with self.subTest(encoding=encoding, prefix=prefix, text=text):
+                        self.assertTrue(check_public.scan_data(prefix + text.encode(encoding)))
+        self.assertTrue(check_public.scan_data(b"\x00\x00binary " + path.encode("utf-8")))
+        self.assertEqual(check_public.scan_data("plain text".encode("utf-16")), [])
+        appended = check_public.scan_data(b"a\nb\n" + address.encode("utf-16-le"))
+        self.assertEqual([kind for _, kind, _ in appended], ["private IPv4 address (UTF-16/32, line may be off)"])
+
+    def test_symlink_target_is_scanned(self):
+        with tempfile.TemporaryDirectory() as folder:
+            link = os.path.join(folder, "link")
+            try:
+                os.symlink("/ho" + "me/alice/missing", link)
+            except OSError:
+                self.skipTest("this system does not allow symlinks")
+            self.assertEqual([f[2] for f in check_public.scan_paths([link])], ["personal home path"])
 
     def test_git_files_fails_closed_on_error_and_empty(self):
         failed = subprocess.CompletedProcess(

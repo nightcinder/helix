@@ -9,9 +9,15 @@ scanned.
 With --resolved and the `gradlew dependencies` output it fails when that output marks a dependency FAILED,
 so a lockfile that holds only part of the tree cannot pass.
 
+With --graph and the folder of the generated dependency graph it fails when no file there names a Maven
+package, so an empty graph is not submitted as if it were the app's.
+
 Run: python3 tools/check_gradle_lockfile.py app/gradle.lockfile [osv-scan.log]
+     python3 tools/check_gradle_lockfile.py --graph dependency-graph-reports
      python3 tools/check_gradle_lockfile.py --resolved dependencies.txt
 """
+import glob
+import os
 import re
 import sys
 
@@ -39,7 +45,18 @@ def check_resolved(report_path):
     return 1
 
 
+def check_graph(folder):
+    for path in glob.glob(os.path.join(folder, "*.json")):
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            if "pkg:maven/" in handle.read():
+                return 0
+    print(f"::error::No Maven package in a dependency graph under {folder}: nothing to submit")
+    return 1
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--graph":
+        return check_graph(argv[2])
     if len(argv) == 3 and argv[1] == "--resolved":
         return check_resolved(argv[2])
     if len(argv) not in (2, 3):

@@ -78,5 +78,22 @@ class CheckGradleLockfileTests(unittest.TestCase):
         self.assertEqual(1, self.run_resolved_check(report))
 
 
+    def run_graph_check(self, content):
+        with tempfile.TemporaryDirectory() as directory:
+            if content is not None:
+                with open(os.path.join(directory, "graph.json"), "w", encoding="utf-8") as handle:
+                    handle.write(content)
+            with contextlib.redirect_stdout(io.StringIO()):
+                return check_gradle_lockfile.main(["check", "--graph", directory])
+
+    def test_graph_with_a_maven_package_passes(self):
+        graph = '{"manifests":{"a":{"resolved":{"x":{"package_url":"pkg:maven/com.example/lib@1.0"}}}}}'
+        self.assertEqual(0, self.run_graph_check(graph))
+
+    def test_empty_or_missing_graph_fails(self):
+        self.assertEqual(1, self.run_graph_check('{"manifests":{}}'))
+        self.assertEqual(1, self.run_graph_check(None))
+
+
 if __name__ == "__main__":
     unittest.main()

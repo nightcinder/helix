@@ -19,12 +19,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether the Kotlin analysis runs. Only a docs-only pull request skips it: pushes and the weekly run
+  # always analyse. "Docs only" is the file list of ci.yml's `changes` job; tools/test_ci_workflow.py keeps the
+  # two in step.
+  changes:
+    name: Detect Kotlin analysis changes
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the base branch
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")"
+          echo "$files"
+          if [ -n "$(printf '%s\n' "$files" | grep -vE '(\.md$|^docs/|^LICENSE$|^\.github/dependabot\.yml$|^\.github/workflows/security\.yml$)' | grep -v '^$' || true)" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change: no Kotlin build or analysis."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # Builds the Plezy Flutter module AARs once per head. ci.yml calls the same workflow; a job-level
   # concurrency group on the head SHA makes the second caller wait for the first one's cache entry. Only the
   # Kotlin analysis below needs them, so the python and actions jobs do not wait on it.
   plezy-aar:
     name: Plezy AARs
-    if: ${{ !github.event.repository.private }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.code != 'false' }}
     uses: ./.github/workflows/plezy-aar.yml
     permissions:
       contents: read
@@ -37,7 +74,9 @@ jobs:
     name: codeql (java-kotlin)
     # Code scanning needs GitHub Advanced Security on a private repo, so this only runs on a public repo.
     # `!cancelled()` and the failure step below: a failed AAR job fails this required check, never skips it.
-    needs: plezy-aar
+    needs: [changes, plezy-aar]
+    # A docs-only pull request runs this job without building or analysing (see the last step). Only an explicit
+    # `false` does that: if `changes` fails, the output is empty and the analysis runs.
     if: ${{ !cancelled() && !github.event.repository.private }}
     runs-on: ubuntu-latest
     # The Flutter AARs normally come from the `plezy-aar` job; this job rebuilds them (~11 min) only if the
@@ -59,28 +98,48 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: ${{ needs.changes.outputs.code != 'false' }}
         with:
           distribution: temurin
           java-version: '21'
       - uses: ./.github/actions/build-tsnet
+        if: ${{ needs.changes.outputs.code != 'false' }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: ${{ needs.changes.outputs.code != 'false' }}
       # compileDebugKotlin resolves flutter_debug from media-plezy/build/host/outputs/repo, which only
       # `flutter build aar` produces. The action restores the entry the `plezy-aar` job saved (same key and
       # Flutter version as ci.yml). It runs before CodeQL is initialised so the Flutter module's own Gradle
       # build is never traced, even on the rebuild fallback; only the app compile below is analysed.
       - uses: ./.github/actions/plezy-aar
+        if: ${{ needs.changes.outputs.code != 'false' }}
       - name: Initialize CodeQL
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: java-kotlin
           build-mode: manual
           queries: security-extended
       - name: Build Kotlin
+        if: ${{ needs.changes.outputs.code != 'false' }}
         run: |
           ./gradlew --no-daemon --no-build-cache :app:compileDebugKotlin
       - name: Analyze
+        if: ${{ needs.changes.outputs.code != 'false' }}
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
+          category: /language:java-kotlin
+      # Without a Java/Kotlin upload the `CodeQL` results check of the pull request ends neutral, which the merge
+      # rule does not accept. A docs-only change cannot add a Kotlin alert, so an empty result is true for it.
+      # It is filed under the pull request only; `main` is always analysed.
+      - name: Write an empty Kotlin result for a docs-only pull request
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        run: |
+          echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL"}},"results":[]}]}' > "$RUNNER_TEMP/no-kotlin-change.sarif"
+      - name: Upload the empty Kotlin result
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/no-kotlin-change.sarif
           category: /language:java-kotlin
 
   analyze:

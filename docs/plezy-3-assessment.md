@@ -201,7 +201,7 @@ server on plain HTTP on another host would be blocked in such a build. Allowing 
 | `H:.github/workflows/ci.yml`, `codeql.yml` | Remove the AAR job and its restore steps. Add JDK 27 | M | Medium |
 | `H:.github/workflows/flutter-lint.yml`, `.github/scripts/flutter_lint_report.py` and its test | Delete (732 lines) | none | Low |
 | `H:tools/build-private-apk.sh`, `build-debug-op.sh` and their tests | Remove the Flutter steps (80 Plezy or Flutter lines in the first script) | M | Medium |
-| `H:tools/check_public.py:39-60,90-106` and its test, `.gitleaks.toml`, `.betterleaks.toml`, `.gitleaksignore` | Remove allowances for deleted paths. Do not add broad new ones for the Kotlin source | S | Medium |
+| `H:tools/check_public.py:39-60,90-106` and its test, `.betterleaks.toml`, `.gitleaksignore` | Remove allowances for deleted paths. Do not add broad new ones for the Kotlin source | S | Medium |
 | `H:config/detekt/baseline-plezy_native.xml` | Delete | none | Low |
 | `H:README.md`, `CLAUDE.md`, `NOTICE` | Update the build steps and the module description | S | Low |
 
