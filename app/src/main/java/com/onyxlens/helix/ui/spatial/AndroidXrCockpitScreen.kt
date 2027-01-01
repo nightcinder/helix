@@ -338,6 +338,7 @@ fun AndroidXrCockpitScreen(
                             onOpenAlerts = { currentRightItems.pressAlerts(workspaceViewModel.pages::leave) },
                             streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                             onToggleSpace = { currentOnRequestHomeSpace() },
+                            onRecenter = { spatialViewModel.recenter3Dof() },
                             inFullSpace = true,
                         )
                         errorMessage?.let {

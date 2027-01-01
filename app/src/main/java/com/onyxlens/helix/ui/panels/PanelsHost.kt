@@ -224,6 +224,7 @@ fun HelixPanelsHost(
                 },
                 streamChipContent = { LiveStreamStatusChip(streamViewModel.uiState, network) },
                 onToggleSpace = if (isAndroidXr) onRequestFullSpace else null,
+                onRecenter = if (isAndroidXr) spatialViewModel::recenter3Dof else null,
                 inFullSpace = false,
                 streamControls = if (streaming && !controlsOwnRow) controlsSlot else null,
                 overflow = { OverflowMenuButton(overflowEntries, onOverflow) },

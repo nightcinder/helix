@@ -67,6 +67,7 @@ jobs:
 
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
+          # Pinned inline to match .github/actions/plezy-aar/action.yml so lint checks the AAR build SDK (DEC-180).
           flutter-version: '3.47.7'
           channel: stable
           # No cache: this job must not touch the Plezy AAR cache or its key.
@@ -74,11 +75,13 @@ jobs:
 
       - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
         with:
+          # Pinned inline for reproducible PR check reporting (DEC-180).
           reviewdog_version: v0.21.3
 
       - name: Install lint report dependency
         run: |
           python3 -m venv "$RUNNER_TEMP/flutter-lint-venv"
+          # Pinned inline for reproducible XML parsing in flutter_lint_report.py (DEC-180).
           "$RUNNER_TEMP/flutter-lint-venv/bin/pip" install --quiet defusedxml==0.7.1
 
       - name: Test lint report converter
