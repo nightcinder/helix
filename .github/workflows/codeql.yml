@@ -19,12 +19,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether the Kotlin analysis runs. Only a docs-only pull request skips it: pushes and the weekly run
+  # always analyse. "Docs only" is the file list of ci.yml's `changes` job; tools/test_ci_workflow.py keeps the
+  # two in step. A job skipped by `if` reports "Skipped", which satisfies the required check.
+  changes:
+    name: Detect Kotlin analysis changes
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the base branch
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")"
+          echo "$files"
+          if [ -n "$(printf '%s\n' "$files" | grep -vE '(\.md$|^docs/|^LICENSE$|^\.github/dependabot\.yml$|^\.github/workflows/security\.yml$)' | grep -v '^$' || true)" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change: the Kotlin analysis is skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # Builds the Plezy Flutter module AARs once per head. ci.yml calls the same workflow; a job-level
   # concurrency group on the head SHA makes the second caller wait for the first one's cache entry. Only the
   # Kotlin analysis below needs them, so the python and actions jobs do not wait on it.
   plezy-aar:
     name: Plezy AARs
-    if: ${{ !github.event.repository.private }}
+    needs: changes
+    if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.code != 'false' }}
     uses: ./.github/workflows/plezy-aar.yml
     permissions:
       contents: read
@@ -37,8 +74,9 @@ jobs:
     name: codeql (java-kotlin)
     # Code scanning needs GitHub Advanced Security on a private repo, so this only runs on a public repo.
     # `!cancelled()` and the failure step below: a failed AAR job fails this required check, never skips it.
-    needs: plezy-aar
-    if: ${{ !cancelled() && !github.event.repository.private }}
+    needs: [changes, plezy-aar]
+    # Only an explicit `false` skips it: if `changes` fails, the output is empty and the analysis runs.
+    if: ${{ !cancelled() && !github.event.repository.private && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     # The Flutter AARs normally come from the `plezy-aar` job; this job rebuilds them (~11 min) only if the
     # cache entry is still missing.

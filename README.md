@@ -124,10 +124,12 @@ Release signing reads `HELIX_RELEASE_KEYSTORE_PATH`, `HELIX_RELEASE_STORE_PASSWO
 Issues and pull requests are welcome. Pull requests run the `CI`, `security` and `codeql` workflows:
 
 - `CI` runs the unit tests, lint and a debug build.
-- `security` runs betterleaks, public-check, zizmor, semgrep and osv-scanner in one job.
-- `codeql` analyses Kotlin, Python and the workflows. It also runs each week.
+- `security` runs betterleaks, public-check, zizmor, semgrep and osv-scanner in one job. osv-scanner checks the Gradle release runtime dependencies, `tsnet/go.mod` and the committed `pubspec.lock` files.
+- `codeql` analyses Kotlin, Python and the workflows. It also runs each week. A docs-only pull request skips the Kotlin analysis.
 
-A fourth workflow, `flutter-lint`, lints the Flutter module. Its lint job runs only when a pull request changes `media-plezy/`, `.github/workflows/flutter-lint.yml` or `.github/scripts/`.
+A fourth workflow, `flutter-lint`, lints the Flutter module and reports findings on changed lines. Its lint job runs only when a pull request changes `media-plezy/`, `.github/workflows/flutter-lint.yml` or `.github/scripts/`.
+
+Pushes to `main` also run `dependencies`, which sends the Gradle release runtime dependencies to GitHub's dependency graph for Dependabot alerts.
 
 Do not include real hostnames, IP addresses or credentials in code or tests. Use `example.com` and the `192.0.2.0/24` documentation range.
 

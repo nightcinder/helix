@@ -1,6 +1,6 @@
 """Guards what the build prints in the CI log about a failed unit test, which pubspec lock the Plezy AARs are
-built from, how the security job runs its scans, what the tsnet AAR cache key covers, when Flutter lint runs,
-and when MobSF records an inventory.
+built from, how the security job runs its scans, what the tsnet AAR cache key covers, when Flutter lint and the
+Kotlin CodeQL analysis run, what may write in the dependency submission, and when MobSF records an inventory.
 
 Run: python3 -m unittest -v tools/test_ci_workflow.py
 """
@@ -265,7 +265,7 @@ class CiWorkflowTests(unittest.TestCase):
             with self.subTest(changed=changed):
                 self.assertEqual(f"lint={expected}\n", self._run_diff_step(script, changed))
 
-    def _run_diff_step(self, script, changed):
+    def _run_diff_step(self, script, changed, **variables):
         """Runs the step's script on a repository whose head adds the file [changed]."""
         with tempfile.TemporaryDirectory() as repo:
             def git(*args):
@@ -282,10 +282,61 @@ class CiWorkflowTests(unittest.TestCase):
             git("add", changed)
             git("commit", "-q", "-m", "head")
             output = os.path.join(repo, "github-output")
-            env = dict(os.environ, BASE_SHA=base, HEAD_SHA=git("rev-parse", "HEAD"), GITHUB_OUTPUT=output)
+            env = dict(os.environ, BASE_SHA=base, HEAD_SHA=git("rev-parse", "HEAD"), GITHUB_OUTPUT=output,
+                       **variables)
             subprocess.run(["bash", "-c", script], cwd=repo, env=env, check=True, capture_output=True)
             with open(output, encoding="utf-8") as handle:
                 return handle.read()
+
+    @unittest.skipUnless(shutil.which("git") and shutil.which("bash"), "needs git and bash")
+    def test_docs_only_pull_requests_skip_the_kotlin_analysis(self):
+        with open(os.path.join(ROOT, ".github/workflows/codeql.yml"), encoding="utf-8") as handle:
+            workflow = handle.read()
+        step = re.search(r"(?ms)^        id: diff\n.*?^        run: \|\n(.*?)\n\n", workflow)
+        self.assertIsNotNone(step)
+        script = textwrap.dedent(step.group(1))
+        cases = {
+            "README.md": "false",
+            "docs/testing.md": "false",
+            "LICENSE": "false",
+            "app/src/main/java/Main.kt": "true",
+            "gradle/libs.versions.toml": "true",
+            ".github/workflows/codeql.yml": "true",
+        }
+        for changed, expected in cases.items():
+            with self.subTest(changed=changed):
+                output = self._run_diff_step(script, changed, EVENT_NAME="pull_request")
+                self.assertEqual(f"code={expected}\n", output)
+        # A push or the weekly run always analyses.
+        self.assertEqual("code=true\n", self._run_diff_step(script, "README.md", EVENT_NAME="schedule"))
+
+        # The required check is skipped by the job's own `if`, never by a workflow path filter.
+        self.assertNotIn("paths", workflow.split("\njobs:\n", 1)[0])
+        kotlin = workflow.split("\n  analyze-kotlin:\n", 1)[1].split("\n  analyze:\n", 1)[0]
+        self.assertIn("needs: [changes, plezy-aar]", kotlin)
+        self.assertIn("if: ${{ !cancelled() && ", kotlin)
+        self.assertIn("needs.changes.outputs.code != 'false'", kotlin)
+
+    def test_codeql_and_ci_agree_on_what_docs_only_means(self):
+        lists = []
+        for name in ("ci.yml", "codeql.yml"):
+            with open(os.path.join(ROOT, ".github/workflows", name), encoding="utf-8") as handle:
+                lists.append(re.findall(r"grep -vE '([^']+)'", handle.read()))
+        self.assertEqual(1, len(lists[0]))
+        self.assertEqual(lists[0], lists[1])
+
+    def test_only_a_job_without_repository_code_can_write(self):
+        with open(os.path.join(ROOT, ".github/workflows/dependencies.yml"), encoding="utf-8") as handle:
+            workflow = "".join(line for line in handle if not line.lstrip().startswith("#"))
+        triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0]
+        self.assertEqual("  push:\n    branches: [main]\n", triggers, "no pull request may start this workflow")
+        graph, submit = workflow.split("\n  submit:\n", 1)
+        self.assertNotIn("write", graph)
+        self.assertIn("contents: write", submit)
+        self.assertNotIn("run:", submit)
+        self.assertNotIn("actions/checkout", submit)
+        self.assertNotIn("uses: ./", submit)
+        self.assertIn("check_gradle_lockfile.py --resolved", graph)
 
     def test_mobsf_inventory_needs_a_settled_baseline(self):
         with open(os.path.join(ROOT, ".github/workflows/mobsf.yml"), encoding="utf-8") as handle:

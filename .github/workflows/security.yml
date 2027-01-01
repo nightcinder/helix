@@ -154,17 +154,6 @@ jobs:
           # Any other exit code is a scan that did not finish: its result must not be published.
           if [ "$rc" -le 1 ]; then echo "complete=true" >> "$GITHUB_OUTPUT"; fi
           exit "$rc"
-      - name: Upload Semgrep SARIF artifact
-        # Informational upload: a full account artifact quota must not turn the report into a failure.
-        if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: semgrep-sarif
-          path: semgrep.sarif
-          if-no-files-found: warn
-          retention-days: 30
       # Code scanning keeps state across runs and dedupes fixed findings. The repo is public, so
       # the upload runs on every push. A finding that is missing from an upload is marked as fixed.
       - name: Publish Semgrep results to code scanning
@@ -245,16 +234,6 @@ jobs:
           # Exit 0 is clean and 1 is advisories found. Anything else is a scan that did not finish.
           if [ "$rc" -le 1 ]; then echo "complete=true" >> "$GITHUB_OUTPUT"; fi
           exit "$rc"
-      - name: Upload osv-scanner SARIF artifact
-        # Informational upload: a full account artifact quota must not turn the report into a failure.
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: osv-sarif
-          path: osv.sarif
-          if-no-files-found: warn
-          retention-days: 30
       # Without the lockfile the scan above still checks go.mod and the pubspec locks, but its result must not be
       # published: code scanning would mark the open Gradle alerts as fixed. The same holds for a scan that did
       # not finish or did not read the lockfile.

@@ -5,8 +5,16 @@ Usage:
   python3 tools/check_public.py [path ...]     (default: every git-tracked file)
 
 Fails on private IPv4 addresses (except the RFC 5737 documentation ranges, loopback and CIDR network
-ranges), personal home paths and credential-looking strings. Binary files are skipped. The exit status
-is 1 on any finding and 2 on scanner/git error.
+ranges), personal home paths and credential-looking strings. The exit status is 1 on any finding and 2
+on scanner/git error.
+
+Home paths are also found when written with escaped or %xx-encoded separators, as Git Bash, WSL, UNC,
+C$ share or -I/-L/-v flag paths, and with non-ASCII user names. A file with NUL bytes is read as UTF-16
+and UTF-32 too, and a symlink is checked by its target.
+
+Not covered: files named like archives or media (BINARY_SUFFIXES), compressed or base64 content, HTML
+entities, `~name`, a lower-case `\\users` path without a drive, and user names that start with a
+character that is not a letter, digit or underscore.
 """
 import argparse
 import ipaddress
@@ -14,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+from urllib.parse import unquote
 
 BINARY_SUFFIXES = (
     ".c4z", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf", ".gz", ".tgz", ".pyc", ".woff",
@@ -21,16 +30,30 @@ BINARY_SUFFIXES = (
 )
 PRIVATE_IP = re.compile(
     r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|"
-    r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b"
+    r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
+    # ASCII word boundaries: wide text appended to other text decodes with a CJK character before it.
+    re.ASCII,
 )
 CIDR_SUFFIX = re.compile(r"/(\d{1,2})(?![0-9A-Za-z_/-]|\.[0-9A-Za-z])")
 DOC_IP_PREFIXES = ("192.0.2.", "198.51.100.", "203.0.113.", "127.", "0.0.0.0")
+# The home patterns run on a line passed through _normalize_line, so `/` is the only separator they need.
+# A path can follow a compiler or Docker flag without a space.
+AFTER_FLAG = r"(?<=-[ILv])"
+USER_NAME = r"(\w[\w.-]*)"
+# A drive (`C:`), its administrative share (`C$`), or the Git Bash and WSL spellings (`/c`, `/mnt/c`).
 WINDOWS_HOME = re.compile(
-    r"\b[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)([A-Za-z0-9_][A-Za-z0-9._-]*)",
+    rf"(?:(?:(?<![A-Za-z0-9_])|{AFTER_FLAG})[A-Za-z][:$]"
+    rf"|(?:(?<![A-Za-z0-9_.])|{AFTER_FLAG})(?:/mnt)?/[A-Za-z])/+Users/+{USER_NAME}",
     re.IGNORECASE,
 )
-UNIX_HOME = re.compile(r"/(?:home|Users)/([A-Za-z0-9_][A-Za-z0-9._-]*)")
-ROOT_HOME = re.compile(r"(?<![A-Za-z0-9_.)}~-])/root(?:/[A-Za-z0-9._-]+|(?![A-Za-z0-9_.-]))")
+UNIX_HOME = re.compile(rf"/(?:home|Users)/+{USER_NAME}")
+ROOT_HOME = re.compile(
+    rf"(?:(?<![A-Za-z0-9_.)}}~-])|{AFTER_FLAG}|(?:(?<=wsl\$)|(?<=wsl\.localhost))/+[^/\s\"']+)"
+    # Split literal so the pattern does not itself trip the repo scan.
+    "/" r"root(?:/[\w.-]+|(?![\w.-]))"
+)
+ESCAPED_SEPARATOR = re.compile(r"\\(?:u00|x)(2f|5c)", re.IGNORECASE)
+BACKSLASHES = re.compile(r"\\+/?")
 ALLOWED_USERS = {"user", "users", "example", "runner", "public"}
 TOKEN = re.compile(
     r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|pcp_board_[A-Za-z0-9]{20,}|"
@@ -108,10 +131,15 @@ def _is_allowed_upstream_users_route(norm_path, line, match):
     return line[match.end():match.end() + 1] != "/"
 
 
-def is_text(path, data):
-    if path.lower().endswith(BINARY_SUFFIXES):
-        return False
-    return b"\x00" not in data[:8192]
+def _normalize_line(line):
+    """Undo %xx and \\xNN escapes and turn every run of backslashes (with its escaped `/`) into `/`."""
+    for _ in range(3):  # %255C is an encoded %5C
+        decoded = unquote(line)
+        if decoded == line:
+            break
+        line = decoded
+    line = ESCAPED_SEPARATOR.sub(lambda m: "/" if m.group(1).lower() == "2f" else "\\", line)
+    return BACKSLASHES.sub("/", line)
 
 
 def scan_text(text, path=None):
@@ -127,6 +155,9 @@ def scan_text(text, path=None):
             if _is_allowed_upstream_ip(norm_path, line, m, ip):
                 continue
             yield lineno, "private IPv4 address", ip
+        for m in TOKEN.finditer(line):
+            yield lineno, "credential-like token", m.group(0)[:8] + "..."
+        line = _normalize_line(line)
         win_spans = []
         for m in WINDOWS_HOME.finditer(line):
             win_spans.append(m.span())
@@ -155,8 +186,23 @@ def scan_text(text, path=None):
             ):
                 continue
             yield lineno, "personal home path", m.group(0)
-        for m in TOKEN.finditer(line):
-            yield lineno, "credential-like token", m.group(0)[:8] + "..."
+
+
+def scan_data(data, path=None):
+    """scan_text over one file's bytes, also as UTF-16 and UTF-32 when it holds NUL bytes."""
+    findings = list(scan_text(data.decode("utf-8", "replace"), path=path))
+    if b"\x00" not in data:
+        return findings
+    # Every ASCII character in UTF-16 or UTF-32 carries a NUL. Each byte order and offset is tried, so wide
+    # text is found without a byte order mark and after other content.
+    seen = {(kind, text) for _, kind, text in findings}
+    for encoding, width in (("utf-16-le", 2), ("utf-16-be", 2), ("utf-32-le", 4), ("utf-32-be", 4)):
+        for offset in range(width):
+            for lineno, kind, text in scan_text(data[offset:].decode(encoding, "replace"), path=path):
+                if (kind, text) not in seen:
+                    seen.add((kind, text))
+                    findings.append((lineno, kind, text))
+    return findings
 
 
 def git_files():
@@ -179,13 +225,15 @@ def git_files():
 def scan_paths(paths):
     findings = []
     for path in paths:
-        if not os.path.isfile(path):
+        if os.path.islink(path):
+            # Git stores the target text, and that is what gets published.
+            data = os.fsencode(os.readlink(path))
+        elif os.path.isfile(path) and not path.lower().endswith(BINARY_SUFFIXES):
+            with open(path, "rb") as fh:
+                data = fh.read()
+        else:
             continue
-        with open(path, "rb") as fh:
-            data = fh.read()
-        if not is_text(path, data):
-            continue
-        for lineno, kind, text in scan_text(data.decode("utf-8", "replace"), path=path):
+        for lineno, kind, text in scan_data(data, path=path):
             findings.append((path, lineno, kind, text))
     return findings
 
